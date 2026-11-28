@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/SamsungDeviceHealthManagement.py (MIT), artifact sdhms_cpustats.
+schema: 1
+id: android/com.sec.android.sdhms/cpu_usage
+version: 1
+title: SDHMS CPU usage per process
+description: >-
+  CPUSTAT table of the Samsung Device Health Manager Service thermal_log database: per time window
+  (start/end, Unix ms) the process name, uid, pid, uptime (described as seconds) and process_usage
+  (CPU time in the window, scaled; kept as stored). Shows which processes ran when.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.sdhms
+  name: Samsung Device Health Manager Service
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP SamsungDeviceHealthManagement.py:88 ('*/com.sec.android.sdhms/databases/thermal_log*').
+  path_glob: "**/com.sec.android.sdhms/databases/thermal_log"
+  # Query from ALEAPP SamsungDeviceHealthManagement.py (sdhms_cpustats: start_time, end_time, uptime, process_name, uid, pid, process_usage FROM CPUSTAT).
+  query: |
+    SELECT rowid AS row_id, start_time, end_time, uptime, process_name, uid, pid, process_usage
+      FROM CPUSTAT
+     ORDER BY start_time, rowid
+fields:
+  id:            { from: row_id, type: integer, key: true }                                     # rowid (row identity)
+  start:         { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true } # start_time / 1000
+  end:           { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }   # end_time / 1000
+  uptime:        { from: uptime, type: integer, nullable: true }                                # uptime (described as seconds)
+  process_name:  { from: process_name, type: string, nullable: true }                           # process_name
+  uid:           { from: uid, type: integer, nullable: true }                                   # uid (as stored)
+  pid:           { from: pid, type: integer, nullable: true }                                   # pid
+  process_usage: { from: process_usage, type: float, nullable: true }                           # process_usage (as stored)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Process
+fixtures:
+  - fixtures/com.sec.android.sdhms/seed/data/data/com.sec.android.sdhms/databases/thermal_log
+ground_truth:
+  - truth/com.sec.android.sdhms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/SamsungDeviceHealthManagement.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

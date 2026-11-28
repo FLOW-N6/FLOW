@@ -1,0 +1,49 @@
+[
+ {
+  "identifier": "00000000-0000-4000-8000-000000000082",
+  "name": "Example Keys",
+  "serialNumber": "EXTAG0001",
+  "groupIdentifier": null,
+  "owner": "owner@example.com",
+  "role": {
+   "name": "Keys",
+   "emoji": "K",
+   "identifier": 1
+  },
+  "productType": {
+   "type": "b389",
+   "productInformation": {
+    "manufacturerName": "Example Corp",
+    "productIdentifier": 1,
+    "vendorIdentifier": 2,
+    "antennaPower": 4
+   }
+  },
+  "batteryStatus": 1,
+  "lostModeMetadata": null,
+  "capabilities": 31,
+  "systemVersion": "2.0.0",
+  "location": {
+   "timeStamp": 1792836120000,
+   "latitude": 0.75,
+   "longitude": 0.5,
+   "horizontalAccuracy": 30.0,
+   "verticalAccuracy": -1.0,
+   "altitude": 0.0,
+   "positionType": "crowdsourced",
+   "isOld": false,
+   "isInaccurate": false,
+   "locationFinished": true
+  },
+  "address": {
+   "formattedAddressLines": [
+    "Example Square",
+    "Example Town"
+   ],
+   "mapItemFullAddress": "Example Square, Example Town",
+   "locality": "Example Town",
+   "countryCode": "EX",
+   "country": "Exampleland"
+  }
+ }
+]

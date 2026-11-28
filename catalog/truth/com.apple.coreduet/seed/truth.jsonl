@@ -1,0 +1,7 @@
+{"artifact": "ios/com.apple.coreduet/app_usage", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "bundle_id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/battery_percentage", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "percentage": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/device_lock", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "locked": "boolean"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/do_not_disturb", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "enabled": "boolean"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/media_playing", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "bundle_id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/plugin_status", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "plugged_in": "boolean"}, "origin": "seed"}
+{"artifact": "ios/com.apple.coreduet/screen_backlight", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "backlit": "boolean"}, "origin": "seed"}

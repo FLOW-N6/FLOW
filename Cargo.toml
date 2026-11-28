@@ -1,0 +1,97 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Desktop app (Tauri) with its own lockfile: needs GUI libraries that CI and `cargo test --workspace` should not have.
+exclude = ["desktop", "third_party/outlook-pst"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/FLOW-N6/FLOW"
+rust-version = "1.98"
+# Not published to crates.io; releases are the portable packages.
+publish = false
+
+[workspace.dependencies]
+flown6-image = { path = "crates/flown6-image" }
+flown6-catalog = { path = "crates/flown6-catalog" }
+flown6-engine = { path = "crates/flown6-engine" }
+flown6-case = { path = "crates/flown6-case" }
+flown6-export = { path = "crates/flown6-export" }
+flown6-view = { path = "crates/flown6-view" }
+flown6-query = { path = "crates/flown6-query" }
+flown6-acquire = { path = "crates/flown6-acquire" }
+flown6-net = { path = "crates/flown6-net" }
+flown6-guard = { path = "crates/flown6-guard" }
+flown6-mail = { path = "crates/flown6-mail" }
+flown6-keys = { path = "crates/flown6-keys" }
+flown6-ai = { path = "crates/flown6-ai", default-features = false }
+
+rusqlite = { version = "0.43.0", features = ["bundled", "serde_json", "functions", "serialize"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_yaml = "0.9.34"
+serde_json = { version = "1.0", features = ["preserve_order"] }
+jsonschema = { version = "0.61.2", default-features = false }
+axum = "0.8.9"
+tower-http = { version = "0.6.11", default-features = false, features = ["compression-gzip", "compression-br"] }
+rust-embed = "8.13.0"
+clap = { version = "4.6.7", features = ["derive", "env"] }
+sha2 = "0.11.1"
+md-5 = "0.11.0"
+plist = "1.10.3"
+rusty-leveldb = "4.0.2"
+arrow = { version = "60.1.0", default-features = false }
+parquet = { version = "60.1.0", default-features = false, features = ["arrow", "snap"] }
+thiserror = "2.0.21"
+anyhow = "1.0.104"
+indexmap = { version = "2.14.2", features = ["serde"] }
+tar = "0.4.46"
+zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
+flate2 = "1.1.10"
+crc32fast = "1"
+regex = "1.11"
+mail-parser = { version = "1.0", features = ["full_encoding"] }
+aes = "0.9.4"
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+hmac = "0.13.0"
+pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tempfile = "3.27.0"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+# Arithmetic on offsets and lengths from untrusted evidence: an overflow in FLOW's own crates
+# panics (the artifact is skipped and reported, ADR 0065) instead of silently wrapping into
+# wrong data – as in the tests, which run with overflow checks. Dependencies (decoders,
+# decompressors, hashes) stay without, for speed.
+overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false
+
+# Key derivation (BitLocker 2^20 × SHA-256, PBKDF2, Argon2) takes minutes in tests without
+# optimization; so the crypto crates are optimized in the debug profile too.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.sha1]
+opt-level = 3
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.ring]
+opt-level = 3
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3

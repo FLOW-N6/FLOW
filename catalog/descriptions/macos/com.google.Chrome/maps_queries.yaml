@@ -1,0 +1,50 @@
+# Google Chrome: Google Maps use from the browser history – route (from/to), searched term or place, and
+# the map position (@lat,lon) from the URL; one row per visited Maps URL. Shows planned trips and
+# searched places even when the Maps app itself left no trace.
+# Format knowledge: Chromium profile databases (table and column names as in the Chromium source).
+schema: 1
+id: macos/com.google.Chrome/maps_queries
+version: 1
+title: "Google Chrome: Google Maps routes and searches"
+status: tested
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: macos
+category: searches
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Application Support/Google/Chrome/*/History"
+  query: |
+    SELECT id, url, title, visit_count, NULLIF(last_visit_time, 0) AS last_visit_time
+      FROM urls WHERE url LIKE '%google.%/maps/%' ORDER BY id
+  records: "$.url"
+  pattern: '/maps/(?:dir/(?P<origin>[^/?#]*)/(?P<destination>[^/?#@]+)|search/(?P<query>[^/?#@]+)|place/(?P<place>[^/?#@]+))?(?:/?@(?P<lat>-?\d+\.\d+),(?P<lon>-?\d+\.\d+))?'
+  decode:
+    item_origin: url
+    item_destination: url
+    item_query: url
+    item_place: url
+fields:
+  id:          { from: id, type: integer, key: true }
+  origin:      { from: item_origin, type: string, nullable: true, label: "Route from" }
+  destination: { from: item_destination, type: string, nullable: true, label: "Route to" }
+  query:       { from: item_query, type: string, nullable: true, label: "Search" }
+  place:       { from: item_place, type: string, nullable: true }
+  latitude:    { from: item_lat, type: float, nullable: true }
+  longitude:   { from: item_lon, type: float, nullable: true }
+  timestamp:   { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Last visit" }
+  visit_count: { from: visit_count, type: integer, nullable: true }
+  title:       { from: title, type: string, nullable: true }
+  url:         { from: url, type: string }
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: destination }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.google.Chrome/v2021/Users/quorvin/Library/Application Support/Google/Chrome/Default/History"
+ground_truth:
+  - truth/com.google.Chrome/v2021/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "macos/com.apple.knowledge-agent/events", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "stream": "string"}, "origin": "seed"}
+{"artifact": "macos/com.apple.knowledge-agent/user_events", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "stream": "string"}, "origin": "seed"}

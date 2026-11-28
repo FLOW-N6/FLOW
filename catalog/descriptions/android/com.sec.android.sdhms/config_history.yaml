@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/SamsungDeviceHealthManagement.py (MIT), artifact sdhms_config_reloads.
+schema: 1
+id: android/com.sec.android.sdhms/config_history
+version: 1
+title: SDHMS configuration reload history
+description: >-
+  config_history table of the Samsung Device Health Manager Service anomaly.db: time (Unix ms), reason,
+  configuration key and version. Reasons such as BOOT_COMPLETED have been reported to line up with
+  device reboots (module notes); the reason is kept as stored.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.sdhms
+  name: Samsung Device Health Manager Service
+  versions: []
+platform: android
+category: logs
+source:
+  kind: sqlite
+  # ALEAPP SamsungDeviceHealthManagement.py:14 ('*/com.sec.android.sdhms/databases/anomaly.db*').
+  path_glob: "**/com.sec.android.sdhms/databases/anomaly.db"
+  # Query from ALEAPP SamsungDeviceHealthManagement.py:148-155 (time / 1000 at :170).
+  query: |
+    SELECT rowid AS row_id, time, reason, config_key, config_version
+      FROM config_history
+     ORDER BY time, rowid
+fields:
+  id:             { from: row_id, type: integer, key: true }                                 # rowid (row identity)
+  timestamp:      { from: time, type: datetime, format: unix_ms, tz: utc, nullable: true }   # :170 (time / 1000)
+  reason:         { from: reason, type: string, nullable: true }                             # :151
+  config_key:     { from: config_key, type: string, nullable: true }                         # :152
+  config_version: { from: config_version, type: string, nullable: true }                     # :153
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.sec.android.sdhms/seed/data/data/com.sec.android.sdhms/databases/anomaly.db
+ground_truth:
+  - truth/com.sec.android.sdhms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/SamsungDeviceHealthManagement.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

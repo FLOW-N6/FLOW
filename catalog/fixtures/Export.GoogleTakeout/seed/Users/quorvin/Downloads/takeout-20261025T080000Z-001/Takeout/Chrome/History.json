@@ -1,0 +1,13 @@
+{
+ "Browser History": [
+  {
+   "favicon_url": "https://www.example.org/favicon.ico",
+   "page_transition": "LINK",
+   "title": "Fahrplan Hafenfähre",
+   "ptoken": {},
+   "url": "https://www.example.org/faehre",
+   "client_id": "synthetic-client",
+   "time_usec": 1792396800000000
+  }
+ ]
+}

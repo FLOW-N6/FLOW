@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.providers.blockednumber/blocked_numbers", "match": {}, "expect_types": {"id": "integer", "original_number": "string"}, "origin": "seed"}

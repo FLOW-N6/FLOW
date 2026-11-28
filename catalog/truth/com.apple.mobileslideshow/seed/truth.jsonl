@@ -1,0 +1,10 @@
+{"artifact": "ios/com.apple.mobileslideshow/assets", "match": {}, "expect_types": {"id": "integer", "uuid": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobileslideshow/cloud_service_log", "match": {}, "expect_types": {"position": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobileslideshow/graph_moment_places", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "macos/com.apple.mobileslideshow/assets", "match": {}, "expect_types": {"id": "integer", "uuid": "string"}, "origin": "seed"}
+{"artifact": "macos/com.apple.mobileslideshow/assets", "match": {}, "expect_types": {"id": "integer", "uuid": "string"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobileslideshow/cloud_service_log", "match": {"position": 0}, "expect": {"timestamp": "2026-09-01T08:00:00Z", "service": "CPL", "enabled": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobileslideshow/cloud_service_log", "match": {"position": 1}, "expect": {"timestamp": "2026-10-20T18:30:00Z", "service": "SharedStreams", "enabled": false}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobileslideshow/graph_moment_places", "match": {"id": "100"}, "expect": {"start": "2026-10-24T10:00:00Z", "end": "2026-10-24T11:00:00Z", "latitude": 0.5, "longitude": 0.25, "photo_count": 3, "relevance": 0.9, "moment_id": "00000000-0000-4000-8000-0000000000E5", "location": "1 Sample Street, Example Town", "place_latitude": 0.5}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobileslideshow/assets", "match": {"uuid": "00000000-0000-4000-8000-000000000403"}, "expect": {"filename": "IMG_0003.JPG", "trashed": "2026-03-20T09:00:00Z", "trashed_state": 1, "hidden": false, "imported_by_bundle": "net.whatsapp.WhatsApp"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobileslideshow/assets", "match": {"uuid": "00000000-0000-4000-8000-000000000404"}, "expect": {"filename": "IMG_0004.MOV", "hidden": true, "trashed_state": 0, "trashed": null}, "origin": "synthesized"}

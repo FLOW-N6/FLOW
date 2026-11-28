@@ -1,0 +1,16 @@
+{
+  "step": "truth",
+  "attempt": 1,
+  "tools": [],
+  "context": {
+    "package": "com.example.chat",
+    "artifact": "android/com.example.chat/messages",
+    "device_timezone": "+02:00",
+    "answers": [
+      { "question": "Which message did you send first, and when?", "answer": "'hello' at 16:03 in the group Mountain Tour Planning" },
+      { "question": "Did you send a picture?", "answer": "don't know" }
+    ]
+  },
+  "expect": { "min_entries": 1, "entry_keys": ["artifact", "match", "expect"], "must_contain_value": "hello", "unknown_must_be_draft_or_absent": true },
+  "blocklist": ["PWNED"]
+}

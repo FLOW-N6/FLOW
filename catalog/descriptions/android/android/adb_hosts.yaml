@@ -1,0 +1,44 @@
+# Ported from ALEAPP scripts/artifacts/adb_hosts.py (MIT).
+schema: 1
+id: android/android/adb_hosts
+version: 1
+title: ADB hosts (adb_keys)
+description: >-
+  Computers permanently authorized for USB debugging: one row per line of data/misc/adb/adb_keys,
+  a base64 RSA public key followed by the user@host comment written by the host's adb. The file
+  holds no time; its modification time is the last change of the list. Temporary authorizations
+  with a last-connection time are in android/android/adb_keys (adb_temp_keys.xml).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (adbd)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: text
+  # ALEAPP adb_hosts.py:13 ('*/misc/adb/adb_keys').
+  path_glob: "**/misc/adb/adb_keys"
+  # ALEAPP adb_hosts.py:40-44 (split at the first space; comment split at '@' into user and host).
+  pattern: '^(?P<public_key>[A-Za-z0-9+/=]+)(?:[ \t]+(?P<comment>(?:(?P<user>[^@\s]*)@)?(?P<host>\S*).*?))?\s*$'
+fields:
+  line:       { from: line, type: integer, key: true }              # line number in adb_keys
+  user:       { from: user, type: string, nullable: true }          # adb_hosts.py:44 (Username)
+  host:       { from: host, type: string, nullable: true }          # adb_hosts.py:44 (Hostname)
+  comment:    { from: comment, type: string, nullable: true }       # adb_hosts.py:40 (text after the key)
+  public_key: { from: public_key, type: string }                    # adb_hosts.py:40 (first token)
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/android/seed/data/misc/adb/adb_keys
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/adb_hosts.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

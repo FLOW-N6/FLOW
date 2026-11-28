@@ -1,0 +1,42 @@
+# Shortcuts in a user's or the common Startup folder: started at every logon (persistence).
+# Format knowledge: [MS-SHLLINK] Shell Link Binary File Format and [MS-CFB] Compound File Binary
+# Format (open specifications); DestList layout as documented publicly for Windows 10 jump lists.
+schema: 1
+id: windows/Microsoft.Windows.Shell/startup_items
+version: 1
+title: "Startup folder shortcuts"
+status: tested
+app:
+  package: Microsoft.Windows.Shell
+  name: Windows Shell (Explorer)
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: lnk
+  path_glob: "**/Start Menu/Programs/Startup/*.lnk"
+fields:
+  id:              { from: "$file.name", type: string, key: true }
+  timestamp:       { from: lnk_modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Link modified (last opened)" }
+  first_opened:    { from: lnk_created, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Link created (first opened)" }
+  target_path:     { from: target_path, type: string, nullable: true }
+  arguments:       { from: arguments, type: string, nullable: true }
+  working_dir:     { from: working_dir, type: string, nullable: true }
+  target_created:  { from: target_created, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target created" }
+  target_modified: { from: target_modified, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target modified" }
+  target_accessed: { from: target_accessed, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target accessed" }
+  target_size:     { from: target_size, type: integer, nullable: true }
+  volume_serial:   { from: volume_serial, type: string, nullable: true }
+  volume_label:    { from: volume_label, type: string, nullable: true }
+  drive_type:      { from: drive_type, type: string, nullable: true, values: { 2: removable, 3: fixed, 4: network, 5: cdrom } }
+  network_share:   { from: network_share, type: string, nullable: true }
+  machine_id:      { from: machine_id, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Shell/seed/Users/quorvin/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/kites.lnk
+ground_truth:
+  - truth/Microsoft.Windows.Shell/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

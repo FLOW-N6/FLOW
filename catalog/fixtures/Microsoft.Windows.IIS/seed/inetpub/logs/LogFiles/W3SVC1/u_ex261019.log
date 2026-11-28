@@ -1,0 +1,9 @@
+#Software: Microsoft Internet Information Services 10.0
+#Version: 1.0
+#Date: 2026-10-19 06:00:00
+#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken
+2026-10-19 06:04:11 192.0.2.10 GET /kites/default.aspx - 443 - 198.51.100.23 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+KiteBrowser/1.0 - 200 0 0 31
+2026-10-19 06:05:02 192.0.2.10 POST /kites/upload.aspx - 443 HARBOUR\quorvin 198.51.100.23 curl/8.4.0 https://192.0.2.10/kites/ 200 0 0 112
+2026-10-19 06:05:30 192.0.2.10 GET /kites/files/cmd.aspx cmd=ipconfig 443 - 198.51.100.23 curl/8.4.0 - 200 0 0 15
+#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) sc-status sc-substatus sc-win32-status time-taken
+2026-10-19 06:06:00 192.0.2.10 GET /kites/old.asp - 80 - 203.0.113.50 Wget/1.21 404 0 2 0

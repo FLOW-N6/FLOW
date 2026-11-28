@@ -1,0 +1,66 @@
+# Ported from ALEAPP scripts/artifacts/line.py (MIT): get_line_messages.
+schema: 1
+id: android/jp.naver.line.android/messages
+version: 1
+title: LINE messages
+description: >-
+  chat_history of the naver_line database, except attachement_type 6 (calls, reported from
+  call_history by ALEAPP). to_ids is the membership list of the chat for outgoing rows only.
+  Attachment files under files/chats/<chat id>/messages/<message id> are not paired here.
+  Status values other than 1/2 are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: jp.naver.line.android
+  name: LINE
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP line.py:126 (*/jp.naver.line.android/databases/**), file name naver_line (line.py:298).
+  path_glob: "**/jp.naver.line.android/databases/naver_line"
+  # Query from ALEAPP line.py:367-380 (members via membership; the UNION with contacts only
+  # supplied NULL members and is dropped).
+  query: |
+    SELECT messages.id AS message_id,
+           messages.chat_id AS chat_id,
+           messages.from_mid AS from_mid,
+           messages.content AS content,
+           CAST(messages.created_time AS INTEGER) AS created_time,
+           messages.attachement_type AS attachment_type,
+           messages.attachement_local_uri AS local_uri,
+           CASE messages.status WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing'
+                ELSE CAST(messages.status AS TEXT) END AS direction,
+           CASE WHEN messages.status = 2 THEN
+             (SELECT group_concat(M.m_id) FROM membership AS M WHERE M.id = messages.chat_id)
+           END AS to_ids
+      FROM chat_history AS messages
+     WHERE COALESCE(messages.attachement_type, -1) != 6
+     ORDER BY messages.created_time
+fields:
+  id:              { from: message_id, type: integer, key: true }                   # line.py:373 (messages.id)
+  thread:          { from: chat_id, type: string }                                 # line.py:373, 394 (thread_id = chat_id)
+  from_id:         { from: from_mid, type: string, nullable: true }                # line.py:369
+  body:            { from: content, type: string, nullable: true }                 # line.py:370
+  timestamp:       { from: created_time, type: datetime, format: unix_ms, tz: utc } # line.py:370 (created_time/1000), 400
+  attachment_type: { from: attachment_type, type: integer, nullable: true }        # line.py:370 (as stored)
+  local_uri:       { from: local_uri, type: string, nullable: true }               # line.py:371 (as stored)
+  direction:       { from: direction, type: string, nullable: true }               # line.py:372 (status 1/2)
+  to_ids:          { from: to_ids, type: string, nullable: true }                  # line.py:375-376, 395
+views:
+  chat: { thread: thread, sender: from_id, body: body, time: timestamp, direction: direction, recipient: to_ids }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/jp.naver.line.android/seed/data/data/jp.naver.line.android/databases/naver_line
+ground_truth:
+  - truth/jp.naver.line.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/line.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

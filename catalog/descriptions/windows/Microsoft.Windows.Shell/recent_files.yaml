@@ -1,0 +1,46 @@
+# Recent items of a user (AppData/Roaming/Microsoft/Windows/Recent/*.lnk): Explorer creates a link when
+# a file or folder is opened; link created ≈ first opened, link modified ≈ last opened. The link keeps
+# the target path, its times and size, the volume serial and the NetBIOS name of the machine, also
+# for files on removable media and network shares that are gone.
+# Format knowledge: [MS-SHLLINK] Shell Link Binary File Format and [MS-CFB] Compound File Binary
+# Format (open specifications); DestList layout as documented publicly for Windows 10 jump lists.
+schema: 1
+id: windows/Microsoft.Windows.Shell/recent_files
+version: 1
+title: "Recently opened files (Recent)"
+status: tested
+app:
+  package: Microsoft.Windows.Shell
+  name: Windows Shell (Explorer)
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: lnk
+  path_glob: "Users/*/AppData/Roaming/Microsoft/Windows/Recent/*.lnk"
+fields:
+  id:              { from: "$file.name", type: string, key: true }
+  timestamp:       { from: lnk_modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Link modified (last opened)" }
+  first_opened:    { from: lnk_created, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Link created (first opened)" }
+  target_path:     { from: target_path, type: string, nullable: true }
+  arguments:       { from: arguments, type: string, nullable: true }
+  working_dir:     { from: working_dir, type: string, nullable: true }
+  target_created:  { from: target_created, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target created" }
+  target_modified: { from: target_modified, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target modified" }
+  target_accessed: { from: target_accessed, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target accessed" }
+  target_size:     { from: target_size, type: integer, nullable: true }
+  volume_serial:   { from: volume_serial, type: string, nullable: true }
+  volume_label:    { from: volume_label, type: string, nullable: true }
+  drive_type:      { from: drive_type, type: string, nullable: true, values: { 2: removable, 3: fixed, 4: network, 5: cdrom } }
+  network_share:   { from: network_share, type: string, nullable: true }
+  machine_id:      { from: machine_id, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Shell/seed/Users/quorvin/AppData/Roaming/Microsoft/Windows/Recent/tides.xlsx.lnk
+  - fixtures/Microsoft.Windows.Shell/seed/Users/quorvin/AppData/Roaming/Microsoft/Windows/Recent/drop.lnk
+ground_truth:
+  - truth/Microsoft.Windows.Shell/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

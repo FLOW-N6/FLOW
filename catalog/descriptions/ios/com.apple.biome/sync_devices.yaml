@@ -1,0 +1,47 @@
+# Devices that sync Biome data with this device (Biome sync.db, table DevicePeer): platform, OS build, last sync.
+# Source: iLEAPP scripts/artifacts/biomeSync.py @ ecea871c (MIT), query lines 252-264; last_sync_date Unix seconds (274);
+# platform codes 0 Unknown, 1 iPad, 2 iPhone, 3 MacDesktop, 4 MacPortable, 5 TV, 6 Watch, 7 HomePod, 8 Vision (PLATFORM_NAMES);
+# 'model' holds the OS build and may be stored as a number (NUMERIC affinity, notes 32-42), see model_storage_type.
+schema: 1
+id: ios/com.apple.biome/sync_devices
+version: 1
+title: "Biome: synced devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.biome
+  name: Biome
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Biome/sync/sync.db"   # biomeSync.py:49 '*/Biome/sync/sync.db*'
+  query: |
+    SELECT rowid AS row_id, device_identifier, name, platform, model, typeof(model) AS model_type, me, last_sync_date
+    FROM DevicePeer ORDER BY rowid
+fields:
+  id:                 { from: row_id, type: string, key: true }                                         # rowid
+  timestamp:          { from: last_sync_date, type: datetime, format: unix_s, tz: utc, nullable: true } # last_sync_date
+  device_id:          { from: device_identifier, type: string, nullable: true }                         # device_identifier
+  title:              { from: name, type: string, nullable: true }                                      # name (often empty)
+  platform:           { from: platform, type: string, nullable: true, values: {0: Unknown, 1: iPad, 2: iPhone, 3: MacDesktop, 4: MacPortable, 5: TV, 6: Watch, 7: HomePod, 8: Vision} } # biomeSync.py PLATFORM_NAMES
+  os_build:           { from: model, type: string, nullable: true }                                     # model (OS build; numeric if stored as number)
+  model_storage_type: { from: model_type, type: string, nullable: true }                                # typeof(model): text | integer | real
+  local_device:       { from: me, type: boolean, nullable: true }                                       # me = 1: this device
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.biome/seed/private/var/mobile/Library/Biome/sync/sync.db
+ground_truth:
+  - truth/com.apple.biome/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeSync.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

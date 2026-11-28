@@ -1,0 +1,49 @@
+[
+ {
+  "id": "dev-example-1",
+  "baUUID": "00000000-0000-4000-8000-000000000081",
+  "name": "Example iPhone",
+  "deviceDisplayName": "iPhone",
+  "modelDisplayName": "iPhone",
+  "rawDeviceModel": "iPhone00,0",
+  "deviceClass": "iPhone",
+  "thisDevice": true,
+  "batteryLevel": 0.8,
+  "batteryStatus": "NotCharging",
+  "deviceStatus": "200",
+  "lostModeEnabled": false,
+  "fmlyShare": false,
+  "location": {
+   "timeStamp": 1792836000000,
+   "latitude": 0.5,
+   "longitude": 0.25,
+   "horizontalAccuracy": 12.0,
+   "positionType": "GPS",
+   "isOld": false,
+   "isInaccurate": false
+  },
+  "address": {
+   "formattedAddressLines": [
+    "1 Sample Street",
+    "Example Town"
+   ],
+   "mapItemFullAddress": "1 Sample Street, Example Town"
+  },
+  "crowdSourcedLocation": {
+   "timeStamp": 1792835940000,
+   "latitude": 0.5,
+   "longitude": 0.25
+  }
+ },
+ {
+  "id": "dev-example-2",
+  "name": "Example Watch",
+  "deviceDisplayName": "Apple Watch",
+  "rawDeviceModel": "Watch0,0",
+  "deviceClass": "Watch",
+  "thisDevice": false,
+  "batteryLevel": 0.3,
+  "location": null,
+  "address": null
+ }
+]

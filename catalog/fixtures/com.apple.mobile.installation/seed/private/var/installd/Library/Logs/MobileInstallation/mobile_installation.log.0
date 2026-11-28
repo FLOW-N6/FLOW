@@ -1,0 +1,8 @@
+Sun Aug  2 12:11:30 2026 [141] <notice> (0x16f2a7000) -[MIClientConnection _doBackgroundInstallationForPath:withOptions:completion:]: Installing <MIInstallableBundle ID=com.example.chat; Version=4200, ShortVersion=4.2.0>
+Sun Aug  2 12:12:05 2026 [141] <notice> (0x16f2a7000) -[MIClientConnection _doBackgroundInstallationForPath:withOptions:completion:]: Install Successful for (Placeholder:com.example.chat); Staging: 0.01s; Waiting: 0.00s; Preflight/Patch: 0.00s, Verifying: 0.00s; Overall: 0.20s
+Sun Aug  2 12:12:05 2026 [141] <notice> (0x16f2a7000) -[MIContainer makeContainerLiveReplacingContainer:reason:withError:]: Made container live for com.example.chat at /private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000072
+Wed Oct 14 21:00:00 2026 [141] <notice> (0x16f2a7000) main: Reboot detected
+Thu Oct 15 09:30:00 2026 [141] <notice> (0x16f2a7000) -[MIUninstaller _uninstallBundleWithIdentity:linkedToChildren:waitForDeletion:uninstallReason:temporaryReference:wasLastReference:error:]: Uninstalling identifier com.example.game
+Thu Oct 15 09:30:01 2026 [141] <notice> (0x16f2a7000) -[MIUninstallNotifier performRemovalWithCompletion:]: Destroying container com.example.game with persona 00000000-0000-4000-8000-000000000073 at /private/var/containers/Bundle/Application/00000000-0000-4000-8000-000000000074
+Thu Oct 15 09:31:00 2026 [141] <notice> (0x16f2a7000) -[MIClientConnection _doBackgroundInstallationForPath:withOptions:completion:]: Attempting Delta patch update of com.example.chat from 4.2.0 (4200) to 4300 (4.3.0)
+Thu Oct 15 09:31:02 2026 [141] <notice> (0x16f2a7000) -[MIFileManager ordinary]: unrelated line

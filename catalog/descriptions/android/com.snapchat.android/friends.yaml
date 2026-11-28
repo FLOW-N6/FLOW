@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/snapchat.py (MIT): get_snapchat_friends.
+schema: 1
+id: android/com.snapchat.android/friends
+version: 1
+title: Snapchat friends (main.db)
+description: >-
+  Friend rows of main.db that the account added (addedTimestamp > 0; 0 marks rows never added,
+  including the account's own). friendLinkType is reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/databases/main.db"   # ALEAPP snapchat.py:66 (main.db; tcspahn.db is an older name)
+  # Query from ALEAPP snapchat.py:632-637; _id added as key.
+  query: |
+    SELECT _id, addedTimestamp, NULLIF(reverseAddedTimestamp, 0) AS reverseAddedTimestamp,
+           username, userId, displayName, phone, birthday, friendLinkType
+      FROM Friend
+     WHERE addedTimestamp > 0
+fields:
+  id:             { from: _id, type: integer, key: true }                                               # Friend._id (snapchat.py:652 join key)
+  added:          { from: addedTimestamp, type: datetime, format: unix_ms, tz: utc }                    # snapchat.py:638 (_ms_to_utc)
+  reverse_added:  { from: reverseAddedTimestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # snapchat.py:638
+  username:       { from: username, type: string, nullable: true }                                      # snapchat.py:635
+  user_id:        { from: userId, type: string, nullable: true }                                        # snapchat.py:635
+  display_name:   { from: displayName, type: string, nullable: true }                                   # snapchat.py:635
+  phone:          { from: phone, type: string, nullable: true }                                         # snapchat.py:636
+  birthday:       { from: birthday, type: string, nullable: true }                                      # snapchat.py:636
+  friend_link_type: { from: friendLinkType, type: integer, nullable: true }                             # snapchat.py:636 (as stored)
+views:
+  timeline: [added]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/databases/main.db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

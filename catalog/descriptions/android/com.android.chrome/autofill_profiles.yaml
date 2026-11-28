@@ -1,0 +1,119 @@
+# Ported from ALEAPP scripts/artifacts/chromeAutofill.py (MIT), get_chromeAutofillProfiles,
+# current layout (addresses + address_type_tokens, chromeAutofill.py:183-202).
+schema: 1
+id: android/com.android.chrome/autofill_profiles
+version: 3
+title: Chrome autofill address profiles
+description: >-
+  One row per saved address profile (addresses table of Web Data), with the name, e-mail, phone and
+  address values pivoted out of address_type_tokens by Chromium FieldType number (3 NAME_FIRST,
+  4 NAME_MIDDLE, 5 NAME_LAST, 9 EMAIL_ADDRESS, 14 PHONE_HOME_WHOLE_NUMBER, 33 ADDRESS_HOME_CITY,
+  34 ADDRESS_HOME_STATE, 35 ADDRESS_HOME_ZIP, 60 COMPANY_NAME, 77 ADDRESS_HOME_STREET_ADDRESS).
+  The legacy autofill_profiles layout (chromeAutofill.py:205-243) is not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: browser_forms
+source:
+  kind: sqlite
+  # ALEAPP chromeAutofill.py:44 (*/app_chrome/Default/Web Data*), file name 'Web Data' only at line 262.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Web Data"
+  # The Python pivot of ALEAPP chromeAutofill.py:189-201 (tokens by guid and type, map at lines 164-175)
+  # written as a GROUP BY with conditional MAX.
+  variants:
+    - name: current
+      requires: {"addresses": ["guid", "date_modified"]}
+      query: |
+        SELECT addresses.guid AS guid,
+               addresses.date_modified AS date_modified,
+               addresses.use_date AS use_date,
+               addresses.use_count AS use_count,
+               MAX(CASE t.type WHEN 3 THEN t.value END) AS first_name,
+               MAX(CASE t.type WHEN 4 THEN t.value END) AS middle_name,
+               MAX(CASE t.type WHEN 5 THEN t.value END) AS last_name,
+               MAX(CASE t.type WHEN 9 THEN t.value END) AS email,
+               MAX(CASE t.type WHEN 14 THEN t.value END) AS phone,
+               MAX(CASE t.type WHEN 60 THEN t.value END) AS company,
+               MAX(CASE t.type WHEN 77 THEN t.value END) AS street,
+               MAX(CASE t.type WHEN 33 THEN t.value END) AS city,
+               MAX(CASE t.type WHEN 34 THEN t.value END) AS state,
+               MAX(CASE t.type WHEN 35 THEN t.value END) AS zip
+        FROM addresses
+        LEFT JOIN address_type_tokens AS t ON t.guid = addresses.guid
+        GROUP BY addresses.guid
+    - name: local_addresses                   # Chrome 2024+: tables renamed to local_addresses*
+      requires: {"local_addresses": ["guid", "date_modified"]}
+      query: |
+        SELECT local_addresses.guid AS guid,
+               local_addresses.date_modified AS date_modified,
+               local_addresses.use_date AS use_date,
+               local_addresses.use_count AS use_count,
+               MAX(CASE t.type WHEN 3 THEN t.value END) AS first_name,
+               MAX(CASE t.type WHEN 4 THEN t.value END) AS middle_name,
+               MAX(CASE t.type WHEN 5 THEN t.value END) AS last_name,
+               MAX(CASE t.type WHEN 9 THEN t.value END) AS email,
+               MAX(CASE t.type WHEN 14 THEN t.value END) AS phone,
+               MAX(CASE t.type WHEN 60 THEN t.value END) AS company,
+               MAX(CASE t.type WHEN 77 THEN t.value END) AS street,
+               MAX(CASE t.type WHEN 33 THEN t.value END) AS city,
+               MAX(CASE t.type WHEN 34 THEN t.value END) AS state,
+               MAX(CASE t.type WHEN 35 THEN t.value END) AS zip
+        FROM local_addresses
+        LEFT JOIN local_addresses_type_tokens AS t ON t.guid = local_addresses.guid
+        GROUP BY local_addresses.guid
+    - name: legacy                            # Chrome before ~2023: autofill_profiles + name/email/phone tables
+      requires: {"autofill_profiles": ["guid", "date_modified", "company_name"], "autofill_profile_names": ["guid", "first_name"]}
+      query: |
+        SELECT p.guid AS guid,
+               p.date_modified AS date_modified,
+               p.use_date AS use_date,
+               p.use_count AS use_count,
+               (SELECT n.first_name FROM autofill_profile_names n WHERE n.guid = p.guid LIMIT 1) AS first_name,
+               (SELECT n.middle_name FROM autofill_profile_names n WHERE n.guid = p.guid LIMIT 1) AS middle_name,
+               (SELECT n.last_name FROM autofill_profile_names n WHERE n.guid = p.guid LIMIT 1) AS last_name,
+               (SELECT group_concat(e.email, ', ') FROM autofill_profile_emails e WHERE e.guid = p.guid) AS email,
+               (SELECT group_concat(ph.number, ', ') FROM autofill_profile_phones ph WHERE ph.guid = p.guid) AS phone,
+               p.company_name AS company,
+               p.street_address AS street,
+               p.city AS city,
+               p.state AS state,
+               p.zipcode AS zip
+          FROM autofill_profiles p
+fields:
+  guid:          { from: guid, type: string, key: true }                                            # ALEAPP chromeAutofill.py:194
+  date_modified: { from: date_modified, type: datetime, format: unix_s, tz: utc }                  # ALEAPP chromeAutofill.py:194, 290 (_seconds_to_utc, lines 78-81)
+  use_date:      { from: use_date, type: datetime, format: unix_s, tz: utc, nullable: true }       # ALEAPP chromeAutofill.py:194, 291
+  use_count:     { from: use_count, type: integer }                                                 # ALEAPP chromeAutofill.py:194
+  first_name:    { from: first_name, type: string, nullable: true }                                 # ALEAPP chromeAutofill.py:165
+  middle_name:   { from: middle_name, type: string, nullable: true }                                # ALEAPP chromeAutofill.py:166
+  last_name:     { from: last_name, type: string, nullable: true }                                  # ALEAPP chromeAutofill.py:167
+  email:         { from: email, type: string, nullable: true }                                      # ALEAPP chromeAutofill.py:168
+  phone:         { from: phone, type: string, nullable: true }                                      # ALEAPP chromeAutofill.py:169
+  company:       { from: company, type: string, nullable: true }                                    # ALEAPP chromeAutofill.py:173
+  street:        { from: street, type: string, nullable: true }                                     # ALEAPP chromeAutofill.py:174
+  city:          { from: city, type: string, nullable: true }                                       # ALEAPP chromeAutofill.py:170
+  state:         { from: state, type: string, nullable: true }                                      # ALEAPP chromeAutofill.py:171
+  zip:           { from: zip, type: string, nullable: true }                                        # ALEAPP chromeAutofill.py:172
+views:
+  timeline: [date_modified, use_date]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Web Data
+  - fixtures/com.android.chrome/legacy/data/data/com.android.chrome/app_chrome/Default/Web Data
+  - fixtures/com.android.chrome/v2024/data/data/com.android.chrome/app_chrome/Default/Web Data
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+  - truth/com.android.chrome/legacy/truth.jsonl
+  - truth/com.android.chrome/v2024/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeAutofill.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

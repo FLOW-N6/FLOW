@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/sleep_levels
+version: 1
+title: Fitbit sleep stages
+description: >-
+  SLEEP_LEVEL_DATA of Fitbit's sleep database: sleep stage segments (wake, light, deep, rem, or
+  asleep/restless/awake for classic logs), each with start time and length in seconds. LOG_ID links
+  to SLEEP_LOG (see sleep_logs).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/sleep*'), exact name 'sleep' at :190.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/sleep"
+  # Query from ALEAPP fitbit.py:194-201. Changes: _id added as key, time kept raw.
+  query: |
+    SELECT _id AS level_id,
+           DATE_TIME AS date_time,
+           SECONDS AS seconds,
+           LEVEL_STRING AS level,
+           LOG_ID AS log_id
+      FROM SLEEP_LEVEL_DATA
+     ORDER BY DATE_TIME ASC, _id
+fields:
+  id:        { from: level_id, type: integer, key: true }                     # SLEEP_LEVEL_DATA._id
+  timestamp: { from: date_time, type: datetime, format: unix_ms, tz: utc }    # ALEAPP fitbit.py:196,207
+  seconds:   { from: seconds, type: integer }                                 # ALEAPP fitbit.py:197
+  level:     { from: level, type: string, nullable: true }                    # ALEAPP fitbit.py:198
+  log_id:    { from: log_id, type: integer }                                  # ALEAPP fitbit.py:199
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Observation
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/sleep
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

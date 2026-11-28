@@ -1,0 +1,64 @@
+# Ported from ALEAPP scripts/artifacts/Viber.py (MIT): get_Viber_messages.
+schema: 1
+id: android/com.viber.voip/messages
+version: 1
+title: Viber messages
+description: >-
+  Messages from the viber_messages database. from_number is the number of the participant row the
+  message names; recipients lists the other participants of the conversation (derived, not stored).
+  Direction mapping of send_type is not vendor-documented (ALEAPP Viber.py:58-68).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber.voip
+  name: Viber
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP Viber.py:74 (*/com.viber.voip/databases/*), file picked by exact name viber_messages (Viber.py:137-143).
+  path_glob: "**/com.viber.voip/databases/viber_messages"
+  # Query from ALEAPP Viber.py:209-219; M._id added as key.
+  query: |
+    SELECT M._id AS msg_id,
+           M.msg_date AS msg_date,
+           PI.number AS from_number,
+           (SELECT group_concat(PI2.number)
+              FROM participants AS P2 JOIN participants_info AS PI2 ON P2.participant_info_id = PI2._id
+             WHERE P2.conversation_id = M.conversation_id AND P2._id != M.participant_id) AS recipients,
+           M.conversation_id AS thread_id,
+           M.body AS body,
+           CASE M.send_type WHEN 0 THEN 'Incoming' WHEN 1 THEN 'Outgoing' ELSE CAST(M.send_type AS TEXT) END AS direction,
+           M.unread AS unread,
+           M.extra_uri AS attachment
+      FROM messages AS M
+      LEFT JOIN participants AS P ON P._id = M.participant_id AND P.conversation_id = M.conversation_id
+      LEFT JOIN participants_info AS PI ON PI._id = P.participant_info_id
+     ORDER BY M._id
+fields:
+  id:          { from: msg_id, type: integer, key: true }                   # messages._id (Viber.py:219 ORDER BY M._id)
+  timestamp:   { from: msg_date, type: datetime, format: unix_ms, tz: utc } # Viber.py:209, 227 (_ms_to_utc, Viber.py:123-126)
+  from_number: { from: from_number, type: string, nullable: true }          # Viber.py:209
+  recipients:  { from: recipients, type: string, nullable: true }           # Viber.py:210-212
+  thread:      { from: thread_id, type: integer }                           # Viber.py:213 (conversation_id)
+  body:        { from: body, type: string, nullable: true }                 # Viber.py:213
+  direction:   { from: direction, type: string }                            # Viber.py:214 (send_type)
+  unread:      { from: unread, type: integer, nullable: true }              # Viber.py:215 (as stored, not a read flag; notes Viber.py:72-73)
+  attachment:  { from: attachment, type: media_ref, nullable: true }        # Viber.py:215 (extra_uri)
+views:
+  chat: { thread: thread, sender: from_number, body: body, time: timestamp, direction: direction, recipient: recipients, media: attachment }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.viber.voip/seed/data/data/com.viber.voip/databases/viber_messages
+ground_truth:
+  - truth/com.viber.voip/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Viber.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

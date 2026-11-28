@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/airtagAndroid.py (MIT), artifact airtagScans.
+schema: 1
+id: android/com.google.android.gms/personalsafety_scans
+version: 1
+title: Unknown tracker scans (Play services personal safety)
+description: >-
+  Scan table of Google Play services' personalsafety_db: sightings of a Bluetooth tracker by MAC
+  address with state, the RSSI from the BLE scan protobuf (field 2) and a position from the location
+  scan protobuf (fields 4/5). The position is stored as E7 fixed-point integers (degrees x 10^7) and
+  is delivered as such (latitude_e7/longitude_e7), not as degrees; what the position refers to is not
+  established by the source.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP airtagAndroid.py:41 ('*/com.google.android.gms/databases/personalsafety_db*').
+  path_glob: "**/com.google.android.gms/databases/personalsafety_db"
+  # ALEAPP airtagAndroid.py:163-172.
+  query: |
+    SELECT rowid AS row_id, creationTimestampMillis, lastUpdatedTimestampMillis, macAddress, state,
+           blescan, locationScan
+      FROM Scan
+     ORDER BY creationTimestampMillis, rowid
+  # ALEAPP airtagAndroid.py:191-203 (both blobs are protobuf).
+  decode: { blescan: protobuf, locationScan: protobuf }
+fields:
+  id:            { from: row_id, type: integer, key: true }                                                       # rowid
+  created:       { from: creationTimestampMillis, type: datetime, format: unix_ms, tz: utc, nullable: true }     # airtagAndroid.py:165
+  last_updated:  { from: lastUpdatedTimestampMillis, type: datetime, format: unix_ms, tz: utc, nullable: true }  # airtagAndroid.py:166
+  mac_address:   { from: macAddress, type: string, nullable: true }                                              # airtagAndroid.py:167
+  state:         { from: state, type: string, nullable: true }                                                   # airtagAndroid.py:168 (as stored: integer or enum name such as STATE_STILL, depending on version)
+  rssi:          { from: blescan.2, type: integer, nullable: true }                                              # airtagAndroid.py:195 ('Possible RSSI')
+  latitude_e7:   { from: locationScan.4, type: integer, nullable: true }                                         # airtagAndroid.py:202, 204 (/1e7 = degrees)
+  longitude_e7:  { from: locationScan.5, type: integer, nullable: true }                                         # airtagAndroid.py:203, 205 (/1e7 = degrees)
+views:
+  timeline: [created, last_updated]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/personalsafety_db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/airtagAndroid.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

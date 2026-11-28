@@ -1,0 +1,35 @@
+# Messages retention setting (Keep Messages) from com.apple.MobileSMS.plist: KeepMessageForDays / SSKeepMessages,
+# 0 = forever, 365 = 1 year, 30 = 30 days (values seen in tested corpora). A short retention explains missing old messages.
+# Source: iLEAPP scripts/artifacts/messageRetention.py @ ecea871c (MIT), _KEEP_VALUES and _KEEP_KEYS (lines 69-73), notes.
+schema: 1
+id: ios/com.apple.MobileSMS/message_retention
+version: 1
+title: "Messages: keep messages setting"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileSMS
+  name: Messages
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.{MobileSMS,mobileSMS}.plist"   # messageRetention.py:36
+  path: "$"
+fields:
+  source_file:           { from: $file.path, type: string, key: true }                                                       # one record per plist
+  keep_message_for_days: { from: KeepMessageForDays, type: string, nullable: true, values: {0: forever, 365: 1_year, 30: 30_days} } # KeepMessageForDays
+  ss_keep_messages:      { from: SSKeepMessages, type: string, nullable: true, values: {0: forever, 365: 1_year, 30: 30_days} }     # SSKeepMessages
+fixtures:
+  - fixtures/com.apple.MobileSMS/seed/private/var/mobile/Library/Preferences/com.apple.MobileSMS.plist
+ground_truth:
+  - truth/com.apple.MobileSMS/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/messageRetention.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

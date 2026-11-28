@@ -1,0 +1,42 @@
+# Medical ID as entered by the user in the Health app (mobile/Library/MedicalID/MedicalIDData.archive,
+# NSKeyedArchiver dictionary): one row per stored item (keys HKMedicalIDData<Name>Key, e.g. name, birth date,
+# blood type, organ donor, conditions, medications, allergies, emergency contacts, height/weight). Quantities
+# are dictionaries with ValueKey and UnitKey.HKUnitStringKey. The content is user-entered and not verified
+# as describing the device owner.
+# Source: iLEAPP scripts/artifacts/medicalID.py @ ecea871c (MIT), description lines 4-5, path line 11,
+# key names lines 27-34, quantities lines 53-57.
+schema: 1
+id: ios/com.apple.Health/medical_id
+version: 1
+title: "Medical ID"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: health
+source:
+  kind: plist
+  path_glob: "mobile/Library/MedicalID/MedicalIDData.[aA]rchive"   # medicalID.py:11
+  path: "$.*"                                                      # medicalID.py:51 every item of the root dictionary
+fields:
+  key:      { from: $key, type: string, key: true }                                 # medicalID.py:52 (HKMedicalIDData…Key)
+  value:    { from: ".", type: string, binary_as_hex: true, nullable: true }        # medicalID.py:58-63, as stored (dictionaries as JSON)
+  quantity: { from: ValueKey, type: float, nullable: true }                         # medicalID.py:56
+  unit:     { from: UnitKey.HKUnitStringKey, type: string, nullable: true }         # medicalID.py:55
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.Health/seed/private/var/mobile/Library/MedicalID/MedicalIDData.archive
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/medicalID.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

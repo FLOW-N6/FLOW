@@ -1,0 +1,42 @@
+# Skype (classic desktop) file transfers from main.db: files sent or received in chats, with the
+# partner, start and finish time, local path, name, size and outcome.
+# Format knowledge: Skype classic main.db schema (Transfers; type 1 incoming, 2 outgoing; status 8
+# completed, 7/12 cancelled, 9/10 failed).
+schema: 1
+id: windows/com.skype.skype/file_transfers
+version: 1
+title: "Skype (classic): file transfers"
+status: tested
+app:
+  package: com.skype.skype
+  name: Skype (classic desktop)
+  versions: []
+platform: windows
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Roaming/Skype/*/main.db"
+  query: |
+    SELECT id, type, partner_handle, partner_dispname, status, NULLIF(starttime, 0) AS starttime,
+           NULLIF(finishtime, 0) AS finishtime, filepath, filename, filesize, convo_id
+      FROM Transfers ORDER BY starttime, id
+fields:
+  id:           { from: id, type: integer, key: true }
+  direction:    { from: type, type: string, nullable: true, values: { 1: Incoming, 2: Outgoing } }
+  partner:      { from: partner_handle, type: string, nullable: true }
+  partner_name: { from: partner_dispname, type: string, nullable: true }
+  timestamp:    { from: starttime, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Started" }
+  finished:     { from: finishtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  filename:     { from: filename, type: string, nullable: true }
+  filepath:     { from: filepath, type: string, nullable: true }
+  filesize:     { from: filesize, type: integer, nullable: true }
+  status:       { from: status, type: string, nullable: true, values: { 7: cancelled, 8: completed, 9: failed, 10: failed, 12: cancelled_by_remote } }
+views:
+  timeline: [timestamp, finished]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - "fixtures/com.skype.skype/seed/Users/quorvin/AppData/Roaming/Skype/live#3aquorvin/main.db"
+ground_truth:
+  - truth/com.skype.skype/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "ios/com.google.Dynamite/image_fetcher_cache", "match": {"id": "https://lh3.example.com/a/BBBB0001=s64"}, "expect": {"cache": "ImageFetcherCache"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Dynamite/image_fetcher_cache", "match": {"id": "https://lh3.example.com/a/BBBB0002=s64"}, "expect": {"cache": "ImageFetcherCache"}, "origin": "synthesized"}

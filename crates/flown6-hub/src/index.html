@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLOW – Verification on the device</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1b1b1b; --bg: #fff; --muted: #5a5a5a; --line: #d0d0d0;
+          --ok: #1a6b2f; --err: #a4161a; --accent: #0b5cad; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e8e8e8; --bg: #161616; --muted: #a8a8a8; --line: #3a3a3a;
+            --ok: #6fd18a; --err: #ff8a8a; --accent: #7ab8ff; }
+  }
+  body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg);
+         margin: 0 auto; max-width: 70rem; padding: 1rem; }
+  h1 { font-size: 1.6rem; margin: .5rem 0 1rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  p, li { max-width: 48rem; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .box { border: 1px solid var(--line); border-radius: 6px; padding: 1rem; }
+  button { font: inherit; padding: .35rem .9rem; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: .35rem .5rem; text-align: left;
+           vertical-align: top; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  code { font-size: .92em; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>FLOW – Verification on the device</h1>
+
+<p>Anyone who works on a case with FLOW and still has the device at hand compares, by sampling,
+whether FLOW shows what the device shows. This page collects the results. They show how well a
+description is backed for an app and system version.</p>
+
+<h2>What is collected</h2>
+<ul>
+  <li>For each check the result (correct, deviates with the kind of deviation, not checkable), the
+    description and its hash, operating system and app version, time and the FLOW software version.</li>
+  <li>Names of apps that FLOW did not decode on a device.</li>
+  <li>The reviewer: a public alias and a key with which the submission is signed.</li>
+</ul>
+
+<h2>What is never collected</h2>
+<ul>
+  <li>No contents of a case: no chat names, participants, texts, times of records, counts, paths,
+    device identifiers, case names or notes. Anything not in the schema is rejected.</li>
+  <li>Only the operator of this database knows a reviewer's name, organisation and contact. Only the
+    alias is public. Only reviewers confirmed by the operator are counted.</li>
+</ul>
+
+<h2 id="upload-title">Upload submission</h2>
+<div class="box">
+  <p>FLOW Explore saves a submission as a JSON file (<code>flown6-verification/1</code>). Without a
+    network at the workstation it can be uploaded here. With a network it also works directly:
+    <code>flowN6 verification sync</code>.</p>
+  <form id="upload" aria-labelledby="upload-title">
+    <label for="file">File:</label>
+    <input id="file" name="file" type="file" accept=".json,application/json" required>
+    <button type="submit">Upload</button>
+  </form>
+  <p id="upload-result" role="status" aria-live="polite"></p>
+</div>
+
+<h2 id="stats-title">Overview</h2>
+<p id="totals" class="muted">Loading …</p>
+<div class="table-wrap">
+<table aria-labelledby="stats-title">
+  <thead>
+    <tr>
+      <th scope="col">Description</th>
+      <th scope="col">Platform</th>
+      <th scope="col">System</th>
+      <th scope="col" class="n">Reviewers confirmed</th>
+      <th scope="col" class="n">pending</th>
+      <th scope="col" class="n">Checks</th>
+      <th scope="col" class="n">correct</th>
+      <th scope="col" class="n">Deviations</th>
+      <th scope="col" class="n">not checkable</th>
+      <th scope="col">Reviewers (alias)</th>
+      <th scope="col">Latest</th>
+    </tr>
+  </thead>
+  <tbody id="stats-body"></tbody>
+</table>
+</div>
+
+<h2 id="apps-title">Apps not decoded</h2>
+<p class="muted">Apps that reviewers found on devices and that FLOW does not read yet. Helps to choose
+which descriptions to write next.</p>
+<div class="table-wrap">
+<table aria-labelledby="apps-title">
+  <thead><tr><th scope="col">App</th><th scope="col" class="n">reported by reviewers</th></tr></thead>
+  <tbody id="apps-body"></tbody>
+</table>
+</div>
+</main>
+
+<script>
+"use strict";
+function cell(row, text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text == null ? "" : String(text);
+  if (cls) td.className = cls;
+  row.appendChild(td);
+}
+function emptyRow(body, cols, text) {
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = cols;
+  td.className = "muted";
+  td.textContent = text;
+  tr.appendChild(td);
+  body.appendChild(tr);
+}
+async function loadStats() {
+  const totals = document.getElementById("totals");
+  const body = document.getElementById("stats-body");
+  const apps = document.getElementById("apps-body");
+  try {
+    const r = await fetch("/api/v1/stats", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const s = await r.json();
+    totals.textContent = s.totals.submissions + " submissions, " + s.totals.confirmed_reviewers +
+      " confirmed and " + s.totals.pending_reviewers + " pending reviewers. As of " + s.generated_at + ".";
+    body.replaceChildren();
+    for (const e of s.descriptions) {
+      const tr = document.createElement("tr");
+      cell(tr, e.description_id);
+      cell(tr, e.platform);
+      cell(tr, e.os_major);
+      cell(tr, e.reviewers, "n");
+      cell(tr, e.pending_reviewers, "n");
+      cell(tr, e.checks, "n");
+      cell(tr, e.ok, "n");
+      cell(tr, e.deviations, "n");
+      cell(tr, e.not_checkable, "n");
+      cell(tr, e.aliases.join(", "));
+      cell(tr, e.last_at);
+      body.appendChild(tr);
+    }
+    if (!s.descriptions.length) emptyRow(body, 11, "No results yet.");
+    apps.replaceChildren();
+    for (const a of s.missing_apps) {
+      const tr = document.createElement("tr");
+      cell(tr, a.app_name);
+      cell(tr, a.reviewers, "n");
+      apps.appendChild(tr);
+    }
+    if (!s.missing_apps.length) emptyRow(apps, 2, "None reported.");
+  } catch (err) {
+    totals.textContent = "Overview not available: " + err.message;
+    totals.className = "err";
+  }
+}
+document.getElementById("upload").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = document.getElementById("upload-result");
+  const file = document.getElementById("file").files[0];
+  out.className = "";
+  if (!file) { out.textContent = "Please choose a file."; out.className = "err"; return; }
+  out.textContent = "Uploading …";
+  try {
+    const r = await fetch("/api/v1/submissions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: await file.arrayBuffer(),
+    });
+    let j = null;
+    try { j = await r.json(); } catch (_) { j = null; }
+    if (r.ok && j) {
+      const st = j.reviewer.status === "confirmed" ? "confirmed" :
+                 j.reviewer.status === "pending" ? "not confirmed yet" : j.reviewer.status;
+      out.textContent = (r.status === 201 ? "Saved" : "Was already saved") +
+        ": submission " + j.id + ", reviewer " + j.reviewer.alias + " (" + st + ").";
+      out.className = "ok";
+      loadStats();
+    } else {
+      out.textContent = "Rejected: " + (j && j.error ? j.error : "HTTP " + r.status);
+      out.className = "err";
+    }
+  } catch (err) {
+    out.textContent = "Upload failed: " + err.message;
+    out.className = "err";
+  }
+});
+loadStats();
+</script>
+</body>
+</html>

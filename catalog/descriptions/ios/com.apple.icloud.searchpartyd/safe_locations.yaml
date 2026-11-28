@@ -1,0 +1,41 @@
+# Find My (searchpartyd) records: every *.record file is a plist list [nonce, tag, ciphertext], AES-256-GCM with a
+# 16-byte nonce; the key is the keychain item service "BeaconStore", account "BeaconStoreKey" (32 bytes, raw).
+# The plaintext is a plist; the engine decrypts it (cipher aes_gcm_record) with the keychain from the image root
+# (*keychain.plist) or --keychain. Without the keychain the files cannot be read.
+# SafeLocations: places where separation alerts for an item are suppressed ("Notify When Left Behind" exceptions),
+# with name, centre and radius.
+schema: 1
+id: ios/com.apple.icloud.searchpartyd/safe_locations
+version: 1
+title: "Find My: Safe locations"
+status: tested
+app:
+  package: com.apple.icloud.searchpartyd
+  name: Find My (searchpartyd)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: plist
+  path_glob: "Library/com.apple.icloud.searchpartyd/SafeLocations/*.record"
+  path: "$"
+  cipher: { kind: aes_gcm_record, key: { keychain: { service: BeaconStore, account: BeaconStoreKey }, format: raw } }
+fields:
+  identifier: { from: identifier, type: string, key: true }
+  name:       { from: name, type: string, nullable: true }
+  latitude:   { from: latitude, type: float, nullable: true }
+  longitude:  { from: longitude, type: float, nullable: true }
+  radius:     { from: radius, type: float, nullable: true }          # metres
+  type:       { from: type, type: integer, nullable: true }
+  approval_state:  { from: approvalState, type: integer, nullable: true }
+  reference_frame: { from: referenceFrame, type: integer, nullable: true }
+  beacons:    { from: associatedBeacons, type: json, nullable: true } # item identifiers (OwnedBeacons)
+views:
+  map: { lat: latitude, lon: longitude, label: name }
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.icloud.searchpartyd/18.0/private/var/mobile/Library/com.apple.icloud.searchpartyd/SafeLocations/0D0D0D0D-0000-4000-8000-0000000000D1.record
+ground_truth:
+  - truth/com.apple.icloud.searchpartyd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

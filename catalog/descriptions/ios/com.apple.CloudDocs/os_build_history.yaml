@@ -1,0 +1,39 @@
+# OS build history recorded by iCloud Drive (CloudDocs client.db, table boot_history): build and date (Unix seconds).
+# Source: iLEAPP scripts/artifacts/filesApp.py @ ecea871c (MIT), query lines 800-805, date conversion 812.
+schema: 1
+id: ios/com.apple.CloudDocs/os_build_history
+version: 1
+title: "iCloud Drive: OS build history"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CloudDocs
+  name: iCloud Drive
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/CloudDocs/session/db/client.db"   # filesApp.py:229
+  query: |
+    SELECT rowid AS row_id, date, os FROM boot_history ORDER BY rowid
+fields:
+  id:        { from: row_id, type: string, key: true }                                 # rowid
+  timestamp: { from: date, type: datetime, format: unix_s, tz: utc, nullable: true }   # boot_history.date
+  os_build:  { from: os, type: string, nullable: true }                                # boot_history.os
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:OperatingSystem
+fixtures:
+  - fixtures/com.apple.CloudDocs/seed/private/var/mobile/Library/Application Support/CloudDocs/session/db/client.db
+ground_truth:
+  - truth/com.apple.CloudDocs/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/filesApp.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

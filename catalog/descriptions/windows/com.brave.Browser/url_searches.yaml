@@ -1,0 +1,47 @@
+# Search terms from search-result URLs in the Brave history (urls table). The keyword_search_terms
+# table (windows/com.brave.Browser/keyword_searches) only holds searches typed into the address bar with the default
+# engine; searches entered on a search engine's own page, on another engine or inside a site
+# (shop, video portal) appear only as result URLs. One row per such URL with the decoded term, its
+# last visit and visit count. Rule: the URL is a result page (/search?, DuckDuckGo /?, YouTube
+# /results?, Amazon /s?, Baidu /s?) and carries a query parameter q, p, query, text, wd,
+# search_query or k.
+# Format knowledge: Chromium History schema (urls) and the query parameters of common engines.
+schema: 1
+id: windows/com.brave.Browser/url_searches
+version: 1
+title: "Brave: searches from result URLs"
+status: tested
+app:
+  package: com.brave.Browser
+  name: Brave
+  versions: []
+platform: windows
+category: searches
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/BraveSoftware/Brave-Browser/User Data/*/History"
+  query: |
+    SELECT id, url, title, visit_count, NULLIF(last_visit_time, 0) AS last_visit_time
+    FROM urls
+    WHERE url LIKE '%/search?%' OR url LIKE '%/search/?%' OR url LIKE '%duckduckgo.com/?%'
+       OR url LIKE '%/results?search_query=%' OR url LIKE '%amazon.%/s?%' OR url LIKE '%baidu.com/s?%'
+    ORDER BY id
+  records: "$.url"
+  pattern: '[?&](?:q|p|query|text|wd|search_query|k)=(?P<term>[^&#]+)'
+  decode: { item_term: url }
+fields:
+  id:          { from: id, type: string, key: true }
+  term:        { from: item_term, type: string }
+  timestamp:   { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Last visit" }
+  visit_count: { from: visit_count, type: integer, nullable: true }
+  title:       { from: title, type: string, nullable: true }
+  url:         { from: url, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.brave.Browser/seed/Users/quorvin/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/History"
+ground_truth:
+  - truth/com.brave.Browser/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

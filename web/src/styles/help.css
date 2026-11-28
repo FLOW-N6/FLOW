@@ -1,0 +1,217 @@
+/* Help layer (src/help): tooltips, help panel, "?" buttons — deliberately quiet. */
+
+.help-tip {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface-container-high, #2b2d31);
+  color: var(--on-surface, #e8e8ea);
+  border: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+  box-shadow: var(--shadow-2, 0 4px 16px rgba(0, 0, 0, 0.18));
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  unicode-bidi: plaintext;
+  animation: help-fade 120ms ease-out;
+}
+.help-tip__title {
+  font-weight: 600;
+}
+.help-tip__title + .help-tip__body {
+  margin-top: 3px;
+}
+.help-tip__body {
+  color: var(--on-surface-variant, inherit);
+}
+@keyframes help-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.help-button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.4));
+  background: transparent;
+  color: var(--on-surface-variant, inherit);
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+  /* No dimming: at 0.7 the "?" fell to about 2.6:1 against the rail (WCAG asks 3:1 for controls). */
+}
+.help-button:hover,
+.help-button[aria-pressed="true"] {
+  color: var(--on-surface, inherit);
+}
+.help-button--rail,
+.help-button--launch {
+  font-weight: 600;
+  font-size: 15px;
+}
+.help-button--rail:hover,
+.help-button--launch:hover,
+.help-button--rail[aria-pressed="true"],
+.help-button--launch[aria-pressed="true"] {
+  color: var(--on-surface, inherit);
+}
+
+.help-panel {
+  position: fixed;
+  z-index: 9000;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #fff);
+  color: var(--on-surface, #1b1b1f);
+  border-left: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+  box-shadow: var(--shadow-2, -4px 0 24px rgba(0, 0, 0, 0.12));
+  font-size: 13px;
+  animation: help-slide 140ms ease-out;
+}
+@keyframes help-slide {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+.help-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+}
+.help-panel__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+.help-panel__toc-btn,
+.help-panel__close {
+  border: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+  background: transparent;
+  color: inherit;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.help-panel__close {
+  border: 0;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+.help-panel__body {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 16px 16px;
+}
+.help-panel__article,
+.help-panel__toc {
+  line-height: 1.55;
+  unicode-bidi: plaintext;
+}
+.help-panel__article h3 {
+  font-size: 14px;
+  margin: 18px 0 6px;
+}
+.help-panel__article h4 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+}
+.help-panel__article p,
+.help-panel__article ul,
+.help-panel__article ol {
+  margin: 8px 0;
+}
+.help-panel__article ul,
+.help-panel__article ol {
+  padding-inline-start: 20px;
+}
+.help-panel__article li {
+  margin: 3px 0;
+}
+.help-panel__article code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--surface-container, rgba(127, 127, 127, 0.12));
+}
+.help-panel__article table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.help-panel__article td {
+  padding: 3px 10px 3px 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.2));
+}
+.help-panel a {
+  color: var(--primary, #3060c0);
+}
+.help-panel__toc {
+  list-style: none;
+  padding: 8px 0;
+  margin: 0;
+}
+.help-panel__toc li {
+  margin: 2px 0;
+}
+.help-panel__toc-sub {
+  padding-inline-start: 16px;
+}
+.help-panel__toc a {
+  text-decoration: none;
+}
+.help-panel__toc a[aria-current="page"] {
+  font-weight: 600;
+}
+.help-panel__empty {
+  color: var(--on-surface-variant, inherit);
+}
+.help-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+  font-size: 12px;
+  color: var(--on-surface-variant, inherit);
+}
+.help-panel__foot label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.help-panel__mt {
+  opacity: 0.8;
+  font-style: italic;
+}
+
+/* Right-to-left languages (Arabic, Persian, Urdu): the layout stays left-to-right (no mirroring);
+   text takes its direction from its own content, so labels read RTL while paths, hashes,
+   timestamps and other data stay LTR. */
+html[data-rtl] :is(p, li, h1, h2, h3, h4, label, button, option, th, td, span, legend, summary, figcaption, dt, dd, [role="tooltip"]) {
+  unicode-bidi: plaintext;
+}
+html[data-rtl] :is(code, pre, kbd, samp, input, textarea, .mono, [class*="hash"], [class*="path"], [class*="hex"]) {
+  unicode-bidi: isolate;
+}
+html[data-rtl] .help-panel__article,
+html[data-rtl] .help-tip {
+  direction: rtl;
+  text-align: right;
+}

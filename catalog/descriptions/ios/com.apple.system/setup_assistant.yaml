@@ -1,0 +1,42 @@
+# Setup Assistant state from mobile/Library/Preferences/com.apple.purplebuddy.plist (one row: the plist root).
+# SetupLastExit is when the Setup Assistant was last left; compared with a known factory reset it lies
+# shortly after the reset (setup after erase). SetupState is reported as stored. All other keys are kept
+# in values; their meanings are not established.
+# Source: iLEAPP scripts/artifacts/Ph083comapplePurpleBuddyPlist.py @ ecea871c (MIT), lines 5-9 (SetupState,
+# SetupLastExit compared with a known factory reset), path line 16, keys lines 50-57.
+schema: 1
+id: ios/com.apple.system/setup_assistant
+version: 1
+title: "Setup Assistant (last setup)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.purplebuddy.plist"   # Ph083…:16
+  path: "$"
+fields:
+  setup_last_exit: { from: SetupLastExit, type: datetime, format: iso8601, tz: utc, nullable: true }   # Ph083…:6 (plist date)
+  setup_state:     { from: SetupState, type: string, key: true }                                       # Ph083…:52-54
+  values:          { from: ".", type: json }                                                           # Ph083…:50-57 all keys as stored
+views:
+  timeline: [setup_last_exit]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Ph083comapplePurpleBuddyPlist.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/googleCalendar.py (MIT), artifact get_calendar_calendars.
+schema: 1
+id: android/com.android.providers.calendar/calendars
+version: 1
+title: Calendars (calendar provider)
+description: >-
+  Calendars table of calendar.db: one row per calendar with its account. cal_sync8 is a generic
+  sync-adapter column; ALEAPP reads it as Unix milliseconds only because of the size of observed
+  values (googleCalendar.py:41-60), so it is kept here as stored text, not as a datetime.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.calendar
+  name: Calendar Storage
+  versions: []
+platform: android
+category: calendar
+source:
+  kind: sqlite
+  # ALEAPP googleCalendar.py:62, file name calendar.db at :173.
+  path_glob: "**/com.android.providers.calendar/databases/calendar.db"
+  # Query from ALEAPP googleCalendar.py:174-181; _id added as key, visible/isPrimary kept as stored.
+  query: |
+    SELECT _id, cal_sync8, name, calendar_displayName, account_name, account_type,
+           visible, calendar_location, calendar_timezone, ownerAccount, isPrimary,
+           calendar_color, calendar_color_index
+      FROM Calendars
+fields:
+  id:             { from: _id, type: integer, key: true }                        # Calendars._id
+  cal_sync8:      { from: cal_sync8, type: string, nullable: true }              # ALEAPP googleCalendar.py:175 (as stored, notes :41-60)
+  name:           { from: name, type: string, nullable: true }                   # ALEAPP googleCalendar.py:175
+  display_name:   { from: calendar_displayName, type: string, nullable: true }   # ALEAPP googleCalendar.py:175
+  account_name:   { from: account_name, type: string }                           # ALEAPP googleCalendar.py:175
+  account_type:   { from: account_type, type: string }                           # ALEAPP googleCalendar.py:175
+  visible:        { from: visible, type: boolean, nullable: true }               # ALEAPP googleCalendar.py:176
+  location:       { from: calendar_location, type: string, nullable: true }      # ALEAPP googleCalendar.py:177
+  timezone:       { from: calendar_timezone, type: string, nullable: true }      # ALEAPP googleCalendar.py:177
+  owner_account:  { from: ownerAccount, type: string, nullable: true }           # ALEAPP googleCalendar.py:177
+  is_primary:     { from: isPrimary, type: boolean, nullable: true }             # ALEAPP googleCalendar.py:178
+  color:          { from: calendar_color, type: integer, nullable: true }        # ALEAPP googleCalendar.py:179
+  color_index:    { from: calendar_color_index, type: string, nullable: true }   # ALEAPP googleCalendar.py:179
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.android.providers.calendar/seed/data/data/com.android.providers.calendar/databases/calendar.db
+ground_truth:
+  - truth/com.android.providers.calendar/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleCalendar.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,55 @@
+# Per-application count entries of geoanalyticsd (AP.db: table mkcount, or dailycounts on other versions).
+# Source: iLEAPP scripts/artifacts/geodApplications.py @ ecea871c (MIT), lines 72-78; createtime is Cocoa seconds or
+# 'YYYY-MM-DD HH:MM:SS' text read as UTC (notes 9-11). What count_type counts is not established.
+schema: 1
+id: ios/com.apple.geod/app_counts
+version: 1
+title: "geoanalyticsd: apps using location services (counts)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.geod
+  name: geod
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/com.apple.geoanalyticsd/AP.db"   # geodApplications.py paths '**/AP.db*'
+  variants:
+    - name: mkcount                                                 # geodApplications.py:72-73
+      requires: { mkcount: [count_type, app_id, createtime] }
+      query: |
+        SELECT 'mkcount:' || rowid AS row_id, 'mkcount' AS table_name, count_type, app_id,
+               CASE WHEN typeof(createtime) IN ('integer', 'real') THEN createtime END AS create_cocoa,
+               CASE WHEN typeof(createtime) = 'text' THEN replace(createtime, ' ', 'T') END AS create_text
+        FROM mkcount ORDER BY rowid
+    - name: dailycounts                                             # geodApplications.py:74-75
+      requires: { dailycounts: [count_type, app_id, createtime] }
+      query: |
+        SELECT 'dailycounts:' || rowid AS row_id, 'dailycounts' AS table_name, count_type, app_id,
+               CASE WHEN typeof(createtime) IN ('integer', 'real') THEN createtime END AS create_cocoa,
+               CASE WHEN typeof(createtime) = 'text' THEN replace(createtime, ' ', 'T') END AS create_text
+        FROM dailycounts ORDER BY rowid
+fields:
+  id:            { from: row_id, type: string, key: true }                                         # table:rowid
+  timestamp:     { from: create_cocoa, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # geodApplications.py:48-49 numeric createtime
+  created_text:  { from: create_text, type: datetime, format: iso8601, tz: utc, nullable: true }     # geodApplications.py:50-51 text createtime, UTC
+  bundle_id:     { from: app_id, type: string, nullable: true }                                    # geodApplications.py:78 app_id
+  count_type:    { from: count_type, type: integer, nullable: true }                               # geodApplications.py:78 (meaning not established)
+  table_name:    { from: table_name, type: string }                                                # source table
+views:
+  timeline: [timestamp, created_text]
+fixtures:
+  - fixtures/com.apple.geod/seed/private/var/mobile/Library/Caches/com.apple.geoanalyticsd/AP.db
+  - fixtures/com.apple.geod/seed_dailycounts/private/var/mobile/Library/Caches/com.apple.geoanalyticsd/AP.db
+ground_truth:
+  - truth/com.apple.geod/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/geodApplications.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

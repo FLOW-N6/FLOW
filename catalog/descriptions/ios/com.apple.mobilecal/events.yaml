@@ -1,0 +1,80 @@
+# Calendar events from Calendar.sqlitedb (birthdays, calendar_scale 'gregorian', excluded as in iLEAPP).
+# Source: iLEAPP scripts/artifacts/calendarAll.py @ 41ecc6b8 (MIT), function calendarEvents, query lines 270-296.
+# Times: stored as Cocoa seconds; iLEAPP converts with datetime('2001-01-01', x || ' seconds') (271-272).
+# Floating events (start_tz '_float') store local wall-clock time; exposed as UTC with start_tz kept as a field.
+# Not covered: invitees/sharees (separate queries 131-218), attachments (250-260, version dependent).
+schema: 1
+id: ios/com.apple.mobilecal/events
+version: 1
+title: Calendar events
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilecal
+  name: Calendar
+  versions: []
+platform: ios
+category: calendar
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Calendar/Calendar.sqlitedb"   # calendarAll.py:23 '*/Calendar.sqlitedb*'
+  query: |
+    SELECT
+      CalendarItem.ROWID AS item_id,
+      CalendarItem.start_date AS start_date,
+      CalendarItem.end_date AS end_date,
+      CalendarItem.start_tz AS start_tz,
+      Calendar.title AS calendar_name,
+      Store.name AS account_name,
+      CalendarItem.summary AS title,
+      Location.title AS location_name,
+      Location.address AS location_address,
+      NULLIF(Location.latitude, 0) AS latitude,
+      NULLIF(Location.longitude, 0) AS longitude,
+      Identity.display_name AS organizer_name,
+      Participant.email AS organizer_email,
+      CalendarItem.has_attendees AS has_attendees,
+      CalendarItem.description AS notes,
+      CalendarItem.creation_date AS creation_date,
+      CalendarItem.last_modified AS last_modified
+    FROM CalendarItem
+    LEFT JOIN Location ON CalendarItem.location_id = Location.ROWID
+    LEFT JOIN Calendar ON CalendarItem.calendar_id = Calendar.ROWID
+    LEFT JOIN Store ON Calendar.store_id = Store.ROWID
+    LEFT JOIN Participant ON CalendarItem.organizer_id = Participant.ROWID
+    LEFT JOIN Identity ON Participant.identity_id = Identity.ROWID
+    WHERE CalendarItem.calendar_scale IS NOT 'gregorian'
+fields:
+  id:             { from: item_id, type: integer, key: true }                   # calendarAll.py:270
+  start:          { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }  # calendarAll.py:271
+  end:            { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # calendarAll.py:272
+  start_tz:       { from: start_tz, type: string, nullable: true }              # calendarAll.py:273 (Olson name or _float)
+  calendar:       { from: calendar_name, type: string, nullable: true }         # calendarAll.py:274
+  account:        { from: account_name, type: string, nullable: true }          # calendarAll.py:276 Store.name
+  title:          { from: title, type: string, nullable: true }                 # calendarAll.py:277 CalendarItem.summary
+  location_name:  { from: location_name, type: string, nullable: true }         # calendarAll.py:278
+  location_address: { from: location_address, type: string, nullable: true }   # calendarAll.py:279
+  latitude:       { from: latitude, type: float, nullable: true }               # calendarAll.py:280 (0 = none)
+  longitude:      { from: longitude, type: float, nullable: true }              # calendarAll.py:281
+  organizer_name: { from: organizer_name, type: string, nullable: true }        # calendarAll.py:282
+  organizer_email: { from: organizer_email, type: string, nullable: true }      # calendarAll.py:283
+  has_attendees:  { from: has_attendees, type: boolean, nullable: true }        # calendarAll.py:284
+  notes:          { from: notes, type: string, nullable: true }                 # calendarAll.py:287
+  created:        { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # calendarAll.py:288
+  modified:       { from: last_modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # calendarAll.py:289
+views:
+  map: { lat: latitude, lon: longitude, time: start, label: title }
+  timeline: [start, end, created, modified]
+maps_to:
+  case: uco-observable:CalendarEntry
+fixtures:
+  - fixtures/com.apple.mobilecal/seed/private/var/mobile/Library/Calendar/Calendar.sqlitedb
+ground_truth:
+  - truth/com.apple.mobilecal/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/calendarAll.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

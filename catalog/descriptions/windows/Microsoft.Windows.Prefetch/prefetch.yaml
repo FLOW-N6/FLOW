@@ -1,0 +1,40 @@
+# Windows Prefetch: one row per .pf file in Windows/Prefetch – evidence that a program ran, with run
+# count, the last (up to eight) run times, the full path of the executable and the files it loaded.
+# Windows 10/11 compress the files (MAM, XPRESS-Huffman). Prefetch is off on many servers and SSD
+# systems may keep it on; up to 1024 files (Windows 8+).
+# Format knowledge: libyal "Windows Prefetch File (PF) format" (SCCA versions 17, 23, 26, 30/31).
+schema: 1
+id: windows/Microsoft.Windows.Prefetch/prefetch
+version: 1
+title: "Prefetch (program execution)"
+status: tested
+app:
+  package: Microsoft.Windows.Prefetch
+  name: Windows Prefetch
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: prefetch
+  path_glob: "Windows/Prefetch/*.pf"
+fields:
+  id:            { from: "$file.name", type: string, key: true }
+  timestamp:     { from: last_run, type: datetime, format: filetime, tz: utc, nullable: true, label: "Last run" }
+  executable:    { from: executable, type: string }
+  path:          { from: path, type: string, nullable: true }
+  run_count:     { from: run_count, type: integer }
+  run_times:     { from: run_times, type: json }
+  hash:          { from: hash, type: string }
+  version:       { from: version, type: integer }
+  volume_serial: { from: volume_serial, type: string, nullable: true }
+  files:         { from: files, type: json }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.Prefetch/seed/Windows/Prefetch/LANTERNSVC.EXE-5A1E2D3C.pf
+  - fixtures/Microsoft.Windows.Prefetch/seed/Windows/Prefetch/CMD.EXE-0BD30981.pf
+ground_truth:
+  - truth/Microsoft.Windows.Prefetch/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

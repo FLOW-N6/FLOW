@@ -1,0 +1,362 @@
+# Release: portable packages for Windows and Linux (desktop programs + CLI + catalog), signed where
+# certificates are set (Windows Authenticode), plus checksums. macOS (codesign + notarization) is
+# prepared but only built in test runs for now.
+# There are no CLI-only archives: flowN6 is in every package. Certificates are repository secrets.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+    # Test run of all builds without a release: push to the branch `ci-packages` (no slash in the
+    # name, it becomes part of the file names) or start the workflow by hand.
+    branches: ["ci-packages"]
+  workflow_dispatch:
+
+# Write permission only for the job that creates the release; build, signing and packaging jobs only
+# read. Signing secrets are only in the sign jobs, which run no npm/build/packaging scripts.
+permissions:
+  contents: read
+
+jobs:
+  # Whisper helper for Windows (ADR 0084): whisper.cpp with Vulkan, cross-built with MinGW as in
+  # `desktop/build.sh whisper` (no Vulkan SDK needed on a Windows runner).
+  whisper-windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 cmake ninja-build glslc libvulkan-dev
+      - run: packaging/whisper/build-whisper.sh "$(python3 tools/fetch_whisper.py)" whisper-win-x64 win-x64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whisper-win-x64
+          retention-days: 1
+          if-no-files-found: error
+          path: whisper-win-x64
+
+  # Portable desktop version for Windows: five programs (MSVC, WebView2 loader static) + CLI + catalog
+  # + agent (agent/dist, pinned node.exe from nodejs.org) as a ZIP, all programs signed. No installer, no admin rights (tools/package_portable.py).
+  # Three jobs so that no job that runs `npm ci`, build scripts or packaging tools ever holds the
+  # signing secrets: build (unsigned binaries) → sign (only signtool on the downloaded binaries) →
+  # package (signed binaries + agent + catalog → ZIP).
+  desktop-windows-build:
+    runs-on: windows-latest
+    steps:
+      # Catalog fixtures have paths longer than 260 characters.
+      - run: git config --system core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: web
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - run: |
+          cargo build --release --locked -p flown6-cli -p flown6-pdfthumb
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --features viewer --bin flow-explore
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --features processing --bin flow-process
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --features analyse --bin flow-identify
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --features flow --bin flow
+          cargo build --release --locked --manifest-path desktop/Cargo.toml --features imager --bin flow-acquire
+      - run: npm ci --no-audit --no-fund && npm run bundle
+        working-directory: agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-unsigned
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            target/release/flowN6.exe
+            target/release/flown6-pdfthumb.exe
+            desktop/target/release/flow-explore.exe
+            desktop/target/release/flow-process.exe
+            desktop/target/release/flow-identify.exe
+            desktop/target/release/flow.exe
+            desktop/target/release/flow-acquire.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-agent
+          retention-days: 1
+          if-no-files-found: error
+          path: agent/dist
+
+  # Only signtool runs here: no checkout, no npm, no build or packaging scripts.
+  desktop-windows-sign:
+    needs: [desktop-windows-build, whisper-windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: windows-unsigned }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: whisper-win-x64, path: whisper-win-x64 }
+      - name: Windows Authenticode
+        shell: pwsh
+        env:
+          CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:CERT_PFX_BASE64) { Write-Host "::warning::WINDOWS_CERT_PFX_BASE64 not set - binaries stay unsigned"; exit 0 }
+          # Outside the workspace, and removed even if signing fails. A failing signtool call must fail
+          # the job: pwsh does not stop on a native command's exit code, and the step's result would
+          # otherwise be that of the last command, so unsigned binaries could be released unnoticed.
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+          try {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+            $files = @("target\release\flowN6.exe", "target\release\flown6-pdfthumb.exe", "desktop\target\release\flow-explore.exe", "desktop\target\release\flow-process.exe", "desktop\target\release\flow-identify.exe", "desktop\target\release\flow.exe", "desktop\target\release\flow-acquire.exe")
+            $files += Get-ChildItem whisper-win-x64 -Include *.exe, *.dll -Recurse | ForEach-Object { $_.FullName }
+            foreach ($f in $files) {
+              & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $f" }
+              & $signtool.FullName verify /pa $f
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $f" }
+            }
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-signed
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            target/release/*.exe
+            desktop/target/release/*.exe
+            whisper-win-x64
+
+  desktop-windows:
+    needs: desktop-windows-sign
+    runs-on: windows-latest
+    steps:
+      - run: git config --system core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: windows-signed }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: windows-agent, path: agent/dist }
+      - name: Portable ZIP
+        shell: bash
+        run: |
+          node_exe=$(python tools/fetch_node.py)
+          pdfium_dir=$(python tools/fetch_pdfium.py --platform win-x64)
+          python tools/package_portable.py --apps desktop/target/release \
+            --cli target/release/flowN6.exe --agent-dist agent/dist --node "$node_exe" \
+            --pdfthumb target/release/flown6-pdfthumb.exe --pdfium "$pdfium_dir" \
+            --no-ffmpeg --whisper whisper-win-x64 \
+            --out "FLOW-portable-${GITHUB_REF_NAME}-windows-x64.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: FLOW-portable-*.zip
+
+  # Portable desktop version for Linux: same contents as the Windows ZIP (without ffmpeg: from the
+  # distribution) as tar.gz. Built on Ubuntu 22.04, so glibc 2.35 is the minimum on the target.
+  desktop-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, arch: x64 }
+          - { os: ubuntu-22.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: web
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev librsvg2-dev xvfb xauth
+          sudo apt-get install -y cmake ninja-build glslc libvulkan-dev
+      - run: |
+          cargo build --release --locked -p flown6-cli -p flown6-pdfthumb
+          for app in viewer:flow-explore processing:flow-process analyse:flow-identify flow:flow imager:flow-acquire; do
+            cargo build --release --locked --manifest-path desktop/Cargo.toml --features "${app%%:*}" --bin "${app##*:}"
+          done
+      # Whisper helper (ADR 0084). Not yet proven on the old Ubuntu of this job (Vulkan headers,
+      # glslc): if it fails, the package is built without it and the run shows a warning.
+      - name: Whisper helper
+        id: whisper
+        continue-on-error: true
+        run: packaging/whisper/build-whisper.sh "$(python3 tools/fetch_whisper.py)" whisper-linux linux-${{ matrix.arch }}
+      - run: npm ci --no-audit --no-fund && npm run bundle
+        working-directory: agent
+      - name: Portable tar.gz
+        env: { WHISPER_OUTCOME: "${{ steps.whisper.outcome }}" }
+        run: |
+          if [ "$WHISPER_OUTCOME" = success ]; then whisper=(--whisper whisper-linux); else
+            echo "::warning::Whisper helper not built - package without it"; whisper=(--no-whisper); fi
+          python3 tools/package_portable.py --apps desktop/target/release "${whisper[@]}" \
+            --cli target/release/flowN6 --agent-dist agent/dist \
+            --node "$(python3 tools/fetch_node.py --platform linux-${{ matrix.arch }})" \
+            --pdfthumb target/release/flown6-pdfthumb \
+            --pdfium "$(python3 tools/fetch_pdfium.py --platform linux-${{ matrix.arch }})" \
+            --no-ffmpeg --out "FLOW-portable-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.tar.gz"
+      - name: Self-test of the unpacked package
+        run: |
+          repo=$PWD; out=$(mktemp -d)
+          tar -xzf FLOW-portable-*-linux-*.tar.gz -C "$out"; F=$out/FLOW; cd "$out"
+          "$F/flowN6" --version && "$F/flown6-pdfthumb" --version && "$F/agent/node" --version
+          [ ! -e "$F/whisper" ] || "$F/whisper/flown6-whisper" --devices
+          xvfb-run -a "$F/FLOW-Process" --self-test "$out/p" --self-test-image "$repo/catalog/fixtures/com.example.chat/14.3.2" || true
+          cat "$out/p"; grep -q '^ok' "$out/p"
+          xvfb-run -a "$F/FLOW-Explore" "$out/p.case/case.db" --self-test "$out/v" || true
+          cat "$out/v"; grep -q '^ok' "$out/v"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux-${{ matrix.arch }}
+          path: FLOW-portable-*.tar.gz
+
+  # macOS packages are not part of releases yet (not notarized, never tested on a real Mac): the job
+  # runs for test builds (branch ci-packages, by hand) but not for a version tag.
+  # macOS: FLOW.app (five programs + CLI + catalog + agent + pdfium, tools/package_macos.py), signed
+  # with hardened runtime and notarized if the certificate secrets are set, otherwise signed ad hoc.
+  desktop-macos-build:
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64, pdfium: mac-arm64, node: darwin-arm64 }
+          - { os: macos-15-intel, arch: x64, pdfium: mac-x64, node: darwin-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: web
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - run: |
+          cargo build --release --locked -p flown6-cli -p flown6-pdfthumb
+          for app in viewer:flow-explore processing:flow-process analyse:flow-identify flow:flow imager:flow-acquire; do
+            cargo build --release --locked --manifest-path desktop/Cargo.toml --features "${app%%:*}" --bin "${app##*:}"
+          done
+      - name: Whisper helper
+        run: |
+          brew install ninja
+          packaging/whisper/build-whisper.sh "$(python3 tools/fetch_whisper.py)" whisper-macos macos
+      - run: npm ci --no-audit --no-fund && npm run bundle
+        working-directory: agent
+      - name: FLOW.app
+        env:
+          # Only whether the secret is set, not its value: this job runs npm and build scripts.
+          HAS_MACOS_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+        run: |
+          unsigned=$([ "$HAS_MACOS_CERT" = true ] || echo --unsigned)
+          python3 tools/package_macos.py --apps desktop/target/release --cli target/release/flowN6 \
+            --agent-dist agent/dist --node "$(python3 tools/fetch_node.py --platform ${{ matrix.node }})" \
+            --pdfthumb target/release/flown6-pdfthumb \
+            --pdfium "$(python3 tools/fetch_pdfium.py --platform ${{ matrix.pdfium }})" \
+            --whisper whisper-macos $unsigned --out FLOW
+      # tar keeps the executable bits and symlinks of the bundle (artifacts do not).
+      - run: tar -cf FLOW-unsigned.tar FLOW
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-unsigned-${{ matrix.arch }}
+          retention-days: 1
+          if-no-files-found: error
+          path: FLOW-unsigned.tar
+
+  # Signing and notarization of FLOW.app in a job of its own that runs no npm, build or packaging
+  # scripts (only codesign/notarytool on the downloaded bundle, then the self-test).
+  desktop-macos:
+    needs: desktop-macos-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Only for the self-test fixture; nothing from the checkout runs before the secrets are gone.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "macos-unsigned-${{ matrix.arch }}" }
+      - run: tar -xf FLOW-unsigned.tar && rm FLOW-unsigned.tar
+      - name: Sign and notarize
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          app=FLOW/FLOW.app
+          if [ -z "$MACOS_CERT_P12_BASE64" ]; then
+            echo "::warning::MACOS_CERT_P12_BASE64 not set - FLOW.app is only signed ad hoc and not notarized"
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict "$app"
+            exit 0
+          fi
+          # Outside the workspace, removed on any exit.
+          p12="$RUNNER_TEMP/cert.p12"; trap 'rm -f "$p12"' EXIT
+          echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p ci build.keychain
+          security import "$p12" -k build.keychain -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+          security list-keychains -s build.keychain && security unlock-keychain -p ci build.keychain
+          sign() { codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$@"; }
+          # Inside out: library, helper programs, then the bundle (main program FLOW and the seal).
+          # Resources/agent/node keeps the official signature of the Node.js project.
+          sign "$app/Contents/Frameworks/libpdfium.dylib"
+          for f in "$app"/Contents/MacOS/whisper/*.dylib "$app"/Contents/MacOS/whisper/flown6-whisper; do sign "$f"; done
+          for f in "$app"/Contents/MacOS/*; do [ "$(basename "$f")" = FLOW ] || [ -d "$f" ] || sign "$f"; done
+          sign "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" notarize.zip
+          xcrun notarytool submit notarize.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$app"
+          rm notarize.zip
+          security delete-keychain build.keychain
+      - name: Self-test
+        run: |
+          app=$PWD/FLOW/FLOW.app; out=$(mktemp -d); cd "$out"
+          "$app/Contents/MacOS/flowN6" --version && "$app/Contents/MacOS/flown6-pdfthumb" --version
+          "$app/Contents/MacOS/whisper/flown6-whisper" --devices
+          "$app/Contents/MacOS/FLOW-Process" --self-test "$out/p" --self-test-image "$GITHUB_WORKSPACE/catalog/fixtures/com.example.chat/14.3.2" || true
+          cat "$out/p"; grep -q '^ok' "$out/p"
+      - name: ZIP
+        run: ditto -c -k --keepParent FLOW "FLOW-portable-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos-${{ matrix.arch }}
+          path: FLOW-portable-*.zip
+
+  publish:
+    needs: [desktop-windows, desktop-linux]
+    # Only for a version tag; test runs keep their packages as workflow artifacts.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # Build provenance (SLSA, signed via the workflow's OIDC token) only here, for the released files.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only the finished packages, not the intermediate (unsigned/signed binaries, agent) artifacts.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: artifacts, pattern: "desktop-*", merge-multiple: true }
+      # Version-free copies (e.g. FLOW-portable-windows-x64.zip) so the README can link
+      # releases/latest/download/<name> directly; the versioned files stay the canonical assets.
+      - name: Version-free copies
+        run: |
+          cd artifacts
+          for f in FLOW-portable-"$GITHUB_REF_NAME"-*; do
+            cp "$f" "${f/-$GITHUB_REF_NAME-/-}"
+          done
+      - run: cd artifacts && sha256sum FLOW-portable-* > SHA256SUMS
+      # Verify with `gh attestation verify <file> --repo <owner>/<repo>`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/FLOW-portable-*
+            artifacts/SHA256SUMS
+      - name: GitHub release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" artifacts/FLOW-portable-* artifacts/SHA256SUMS --title "FLOW $GITHUB_REF_NAME" --notes-file CHANGELOG.md

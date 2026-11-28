@@ -1,0 +1,3 @@
+{"artifact": "android/org.telegram.messenger/messages", "match": {}, "expect_types": {"id": "string", "dialog_id": "integer", "timestamp": "datetime", "direction": "string"}, "origin": "seed"}
+{"artifact": "android/org.telegram.messenger/chats", "match": {}, "expect_types": {"id": "integer", "last_activity": "datetime", "message_count": "integer", "folder": "string"}, "origin": "seed"}
+{"artifact": "android/org.telegram.messenger/contacts", "match": {}, "expect_types": {"key": "string"}, "origin": "seed"}

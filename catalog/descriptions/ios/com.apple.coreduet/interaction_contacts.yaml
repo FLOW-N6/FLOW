@@ -1,0 +1,72 @@
+# CoreDuet People interactionC.db: ZCONTACTS, the communication partners CoreDuet has seen, with counters and
+# first/last dates per role (incoming sender, incoming recipient, outgoing recipient). Cocoa seconds, UTC
+# (stored as integer or real). A date of 0 means "never" and is delivered as NULL, not as 2001-01-01.
+schema: 1
+id: ios/com.apple.coreduet/interaction_contacts
+version: 4
+title: "InteractionC: Contacts"
+description: >-
+  Communication partners from interactionC.db with identifier (phone/e-mail), display name, counters and
+  first/last contact per direction.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet People
+  versions: ["18.0"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/People/interactionC.db"
+  optional_columns:
+    ZCONTACTS: [ZPARTICIPANTSTATUS]
+  query: |
+    SELECT Z_PK AS pk, ZDISPLAYNAME AS display_name, ZIDENTIFIER AS identifier, ZPERSONID AS person_id,
+           ZCUSTOMIDENTIFIER AS custom_identifier, ZTYPE AS type, ZDISPLAYTYPE AS display_type,
+           ZPERSONIDTYPE AS person_id_type, ZPARTICIPANTSTATUS AS participant_status,
+           ZCREATIONDATE AS creation_date,
+           ZINCOMINGSENDERCOUNT AS incoming_sender_count, ZINCOMINGRECIPIENTCOUNT AS incoming_recipient_count,
+           ZOUTGOINGRECIPIENTCOUNT AS outgoing_recipient_count,
+           NULLIF(ZFIRSTINCOMINGSENDERDATE, 0) AS first_incoming_sender, NULLIF(ZLASTINCOMINGSENDERDATE, 0) AS last_incoming_sender,
+           NULLIF(ZFIRSTINCOMINGRECIPIENTDATE, 0) AS first_incoming_recipient, NULLIF(ZLASTINCOMINGRECIPIENTDATE, 0) AS last_incoming_recipient,
+           NULLIF(ZFIRSTOUTGOINGRECIPIENTDATE, 0) AS first_outgoing_recipient, NULLIF(ZLASTOUTGOINGRECIPIENTDATE, 0) AS last_outgoing_recipient
+    FROM ZCONTACTS
+    ORDER BY Z_PK
+fields:
+  id:                { from: pk, type: string, key: true }                                      # ZCONTACTS.Z_PK
+  created:           { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZCREATIONDATE, 7.8e8 → Cocoa s
+  display_name:      { from: display_name, type: string, nullable: true }                       # ZDISPLAYNAME
+  identifier:        { from: identifier, type: string, nullable: true }                         # ZIDENTIFIER (phone number / e-mail)
+  person_id:         { from: person_id, type: string, nullable: true }                          # ZPERSONID (address book link)
+  custom_identifier: { from: custom_identifier, type: string, nullable: true }                  # ZCUSTOMIDENTIFIER
+  type:              { from: type, type: integer, nullable: true }                              # ZTYPE (code as stored)
+  display_type:      { from: display_type, type: integer, nullable: true }                      # ZDISPLAYTYPE
+  person_id_type:    { from: person_id_type, type: integer, nullable: true }                    # ZPERSONIDTYPE
+  participant_status: { from: participant_status, type: integer, nullable: true }               # ZPARTICIPANTSTATUS
+  incoming_sender_count:    { from: incoming_sender_count, type: integer, nullable: true }      # ZINCOMINGSENDERCOUNT
+  incoming_recipient_count: { from: incoming_recipient_count, type: integer, nullable: true }   # ZINCOMINGRECIPIENTCOUNT
+  outgoing_recipient_count: { from: outgoing_recipient_count, type: integer, nullable: true }   # ZOUTGOINGRECIPIENTCOUNT
+  first_incoming_sender:    { from: first_incoming_sender, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # ZFIRSTINCOMINGSENDERDATE
+  last_incoming_sender:     { from: last_incoming_sender, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # ZLASTINCOMINGSENDERDATE
+  first_incoming_recipient: { from: first_incoming_recipient, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZFIRSTINCOMINGRECIPIENTDATE
+  last_incoming_recipient:  { from: last_incoming_recipient, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZLASTINCOMINGRECIPIENTDATE
+  first_outgoing_recipient: { from: first_outgoing_recipient, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZFIRSTOUTGOINGRECIPIENTDATE
+  last_outgoing_recipient:  { from: last_outgoing_recipient, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZLASTOUTGOINGRECIPIENTDATE
+views:
+  timeline: [created, last_incoming_sender, last_outgoing_recipient]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/People/interactionC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/People/interactionC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/interactionCcontacts.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

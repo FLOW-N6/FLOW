@@ -1,0 +1,57 @@
+# Clock alarms from mobile/Library/Preferences/com.apple.mobiletimerd.plist: one row per alarm of the lists
+# MTAlarms.MTAlarms (regular) and MTAlarms.MTSleepAlarms (sleep/wake-up; list = $key of the list), disabled
+# alarms included. Alarm time is MTAlarmHour:MTAlarmMinute (local wall-clock time, no date or zone); fire,
+# dismiss, last-modified and keep-off-until dates are plist dates (UTC). repeat_schedule is a bit mask
+# (1 Monday, 2 Tuesday, 4 Wednesday, 8 Thursday, 16 Friday, 32 Saturday, 64 Sunday; 127 every day, 0 never –
+# labels assigned by the source, no vendor documentation). The sound is a tone ID or a media item ID.
+# Alarms have no stable ID in the source, so there is no key field.
+# Source: iLEAPP scripts/artifacts/appleAlarms.py @ ecea871c (MIT), notes lines 10-35, path line 37, sound
+# lines 70-80, repeat schedule lines 82-100, fields lines 117-142, lists line 160.
+schema: 1
+id: ios/com.apple.mobiletimer/alarms
+version: 1
+title: "Clock alarms"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobiletimer
+  name: Clock
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.mobiletimerd.plist"   # appleAlarms.py:37
+  path: "$.MTAlarms.*[*]"                                                # appleAlarms.py:156-163
+fields:
+  last_modified:   { from: '["$MTAlarm"].MTAlarmLastModifiedDate', type: datetime, format: iso8601, tz: utc, nullable: true } # :130
+  fire_date:       { from: '["$MTAlarm"].MTAlarmFireDate', type: datetime, format: iso8601, tz: utc, nullable: true }         # :128
+  dismiss_date:    { from: '["$MTAlarm"].MTAlarmDismissDate', type: datetime, format: iso8601, tz: utc, nullable: true }      # :129
+  keep_off_until:  { from: '["$MTAlarm"].MTAlarmKeepOffUntilDate', type: datetime, format: iso8601, tz: utc, nullable: true } # :131
+  position:        { from: $index, type: integer }                                                                            # position in its list
+  hour:            { from: '["$MTAlarm"].MTAlarmHour', type: integer, nullable: true }                                         # :136
+  minute:          { from: '["$MTAlarm"].MTAlarmMinute', type: integer, nullable: true }                                       # :136
+  title:           { from: '["$MTAlarm"].MTAlarmTitle', type: string, nullable: true }                                         # :137
+  enabled:         { from: '["$MTAlarm"].MTAlarmEnabled', type: boolean, nullable: true }                                      # :138
+  repeat_schedule: { from: '["$MTAlarm"].MTAlarmRepeatSchedule', type: integer, nullable: true }                               # :119
+  is_sleep:        { from: '["$MTAlarm"].MTAlarmIsSleep', type: boolean, nullable: true }                                      # :141
+  bedtime_hour:    { from: '["$MTAlarm"].MTAlarmBedtimeHour', type: integer, nullable: true }                                  # :125
+  bedtime_minute:  { from: '["$MTAlarm"].MTAlarmBedtimeMinute', type: integer, nullable: true }                                # :126
+  sound_tone:      { from: '["$MTAlarm"].MTAlarmSound["$MTSound"].MTSoundToneID', type: string, nullable: true }               # :76-77
+  sound_media_item: { from: '["$MTAlarm"].MTAlarmSound["$MTSound"].MTSoundMediaItemID', type: string, nullable: true }         # :78-79
+views:
+  timeline: [last_modified, fire_date, dismiss_date]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobiletimer/seed/private/var/mobile/Library/Preferences/com.apple.mobiletimerd.plist
+ground_truth:
+  - truth/com.apple.mobiletimer/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleAlarms.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

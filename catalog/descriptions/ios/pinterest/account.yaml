@@ -1,0 +1,63 @@
+# Pinterest account record from Documents/activeUser (and the identical copy activeUser<account id>),
+# an NSKeyedArchiver archive of the account dictionary.
+# Source: iLEAPP scripts/artifacts/pinterest.py @ ecea871c (MIT): paths lines 30-34, notes lines 8-29,
+# record keys lines 625-658, archive reading lines 327-347, account id = record 'id' (line 522).
+# created_at / last_board_created_at are RFC 2822 strings with their own offset (pinterest.py:530-542);
+# no datetime format of the engine reads RFC 2822, so they are delivered as text.
+# Caveat: the file name activeUser is not specific to Pinterest (notes lines 21-27); the glob is limited to
+# Documents/activeUser* of app data containers and rows only appear when the archive carries an 'id'.
+# Both copies yield the same account id; the record key is per file.
+schema: 1
+id: ios/pinterest/account
+version: 1
+title: Pinterest account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: pinterest
+  name: Pinterest
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Documents/activeUser*"   # pinterest.py:31
+  path: "$"
+  where: { id: "." }
+fields:
+  key:                    { from: $file.name, type: string, key: true }                # activeUser / activeUser<id>
+  account_id:             { from: id, type: string }                                   # line 522
+  username:               { from: username, type: string, nullable: true }             # line 627
+  full_name:              { from: full_name, type: string, nullable: true }            # line 628
+  email:                  { from: email, type: string, nullable: true }                # line 629
+  first_name:             { from: first_name, type: string, nullable: true }           # line 630
+  last_name:              { from: last_name, type: string, nullable: true }            # line 631
+  created_at:             { from: created_at, type: string, nullable: true }           # RFC 2822 text (line 625)
+  last_board_created_at:  { from: last_board_created_at, type: string, nullable: true }# RFC 2822 text (line 626)
+  about:                  { from: about, type: string, nullable: true }                # line 633
+  location:               { from: location, type: string, nullable: true }             # line 634
+  country:                { from: country, type: string, nullable: true }              # line 635
+  locale:                 { from: locale, type: string, nullable: true }               # line 636
+  gender:                 { from: gender, type: string, nullable: true }               # line 637
+  private_profile:        { from: is_private_profile, type: boolean, nullable: true }  # line 639
+  follower_count:         { from: follower_count, type: integer, nullable: true }      # line 642
+  following_count:        { from: following_count, type: integer, nullable: true }     # line 643
+  board_count:            { from: board_count, type: integer, nullable: true }         # line 644
+  pin_count:              { from: pin_count, type: integer, nullable: true }           # line 647
+  connected_to_facebook:  { from: connected_to_facebook, type: boolean, nullable: true }   # line 652
+  connected_to_instagram: { from: connected_to_instagram, type: boolean, nullable: true }  # line 653
+  account_type:           { from: type, type: string, nullable: true }                 # line 658
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/pinterest/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000062/Documents/activeUser
+ground_truth:
+  - truth/pinterest/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/pinterest.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

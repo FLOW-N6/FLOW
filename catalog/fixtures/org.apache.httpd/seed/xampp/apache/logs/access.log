@@ -1,0 +1,4 @@
+198.51.100.23 - - [19/Oct/2026:08:01:12 +0200] "GET /kites/index.php HTTP/1.1" 200 5120 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KiteBrowser/1.0"
+198.51.100.23 - - [19/Oct/2026:08:01:40 +0200] "POST /kites/vulnerabilities/exec/ HTTP/1.1" 200 4380 "http://192.0.2.10/kites/vulnerabilities/exec/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KiteBrowser/1.0"
+198.51.100.23 - quorvin [19/Oct/2026:08:02:05 +0200] "GET /kites/uploads/shell.php?cmd=whoami HTTP/1.1" 200 21 "-" "curl/8.4.0"
+203.0.113.50 - - [19/Oct/2026:08:03:00 +0200] "-" 408 - "-" "-"

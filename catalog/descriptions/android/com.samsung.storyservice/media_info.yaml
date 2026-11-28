@@ -1,0 +1,69 @@
+# Ported from ALEAPP scripts/artifacts/samsungStoryService.py (MIT), artifact samsungStoryServiceInfo.
+schema: 1
+id: android/com.samsung.storyservice/media_info
+version: 1
+title: Samsung Story Service media info
+description: >-
+  info table of the Samsung story service dme.db: media indexed for gallery stories with date taken
+  and date added, path, media type, coordinates (0/0 = none), country, locality, POI name and city,
+  street, recognised scene names, face count, the is_delete value and the moment the item belongs to.
+  The time unit is not sourced (ALEAPP derives it from the magnitude); Unix milliseconds are assumed.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.storyservice
+  name: Samsung Story Service
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP samsungStoryService.py:14 ('*/com.samsung.storyservice/databases/dme.db*').
+  path_glob: "**/com.samsung.storyservice/databases/dme.db"
+  # Query from ALEAPP samsungStoryService.py:102-106; 0/0 blanked as _coord_pair.
+  optional_columns:
+    info: [poi_name, poi_city, street_name, scene_names, face_count, is_delete, moment_id, country_name, locality]
+  query: |
+    SELECT rowid AS row_id, datetaken, date_added, title, _data, media_type,
+           CASE WHEN latitude IS NULL OR longitude IS NULL OR (latitude = 0 AND longitude = 0) THEN NULL ELSE latitude END AS latitude,
+           CASE WHEN latitude IS NULL OR longitude IS NULL OR (latitude = 0 AND longitude = 0) THEN NULL ELSE longitude END AS longitude,
+           country_name, locality, poi_name, poi_city, street_name, scene_names, face_count, is_delete, moment_id
+      FROM info
+     ORDER BY rowid
+fields:
+  id:          { from: row_id, type: integer, key: true }                                         # rowid (row identity)
+  timestamp:   { from: datetaken, type: datetime, format: unix_ms, tz: utc, nullable: true }      # :102 datetaken (unit assumed ms)
+  date_added:  { from: date_added, type: datetime, format: unix_ms, tz: utc, nullable: true }     # :102 date_added (unit assumed ms)
+  title:       { from: title, type: string, nullable: true }                                      # :102
+  path:        { from: _data, type: string, nullable: true }                                      # :102
+  media:       { from: _data, type: media_ref, nullable: true }                                   # the file, if in the image
+  media_type:  { from: media_type, type: integer, nullable: true }                                # :102 (as stored)
+  latitude:    { from: latitude, type: float, nullable: true }                                    # :102
+  longitude:   { from: longitude, type: float, nullable: true }                                   # :102
+  country:     { from: country_name, type: string, nullable: true }                               # :103
+  locality:    { from: locality, type: string, nullable: true }                                   # :103
+  location:    { from: poi_name, type: string, nullable: true }                                   # :103 poi_name
+  poi_city:    { from: poi_city, type: string, nullable: true }                                   # :103
+  street_name: { from: street_name, type: string, nullable: true }                                # :103
+  scene_names: { from: scene_names, type: string, nullable: true }                                # :103
+  face_count:  { from: face_count, type: integer, nullable: true }                                # :104
+  is_delete:   { from: is_delete, type: integer, nullable: true }                                 # :104 (as stored)
+  moment_id:   { from: moment_id, type: string, nullable: true }                                  # :104
+views:
+  gallery:  { media: media, time: timestamp }
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: location }
+  timeline: [timestamp, date_added]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.samsung.storyservice/seed/data/data/com.samsung.storyservice/databases/dme.db
+ground_truth:
+  - truth/com.samsung.storyservice/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungStoryService.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

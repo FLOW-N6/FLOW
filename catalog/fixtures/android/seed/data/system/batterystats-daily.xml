@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<daily-items>
+<item start="1772323200000" end="1772409600000">
+<dis n="2" k="1772323200000">
+<s v="O-5a-1d4c0" />
+</dis>
+<upd pkg="com.example.notes" ver="4021" />
+<upd pkg="com.example.debugtool" ver="12" />
+</item>
+<item start="1772409600000" end="1772496000000">
+<upd pkg="com.example.removed" ver="0" />
+</item>
+</daily-items>

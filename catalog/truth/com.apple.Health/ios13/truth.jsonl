@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.Health/workouts", "match": {"id": 10}, "expect": {"workout_id": 10, "start": "2026-02-13T01:46:33Z", "end": "2026-02-13T02:16:33Z", "activity_type": 37, "location_type": null, "duration_s": 1800.0, "active_energy_kcal": 250.5, "resting_energy_kcal": 30.25}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/workouts", "match": {"id": 11}, "expect": {"start": "2026-02-14T13:16:33Z", "activity_type": 13, "duration_s": 2700.0, "active_energy_kcal": 180.0}, "origin": "synthesized"}

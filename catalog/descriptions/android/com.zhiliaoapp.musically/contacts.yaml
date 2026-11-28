@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/tikTok.py (MIT): get_tikTok_contacts (IM_USER_BASE_INFO store).
+schema: 1
+id: android/com.zhiliaoapp.musically/contacts
+version: 3
+title: TikTok IM contacts
+description: >-
+  IM_USER_BASE_INFO of db_im_contact and of the per-account store db_im_contact-<uid> (newer app
+  versions keep db_im_contact empty and write the contacts there; UID is INTEGER there). The older db_im_xx store (SIMPLE_USER, no update time) is not
+  covered by this description. Follow/block/deleted values are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP tikTok.py:96 (*/com.zhiliaoapp.musically/*db_im_contact*), exact name db_im_contact (tikTok.py:330);
+  # db_im_contact-<uid>: per-account store of newer app versions (Android 16), same table, more columns.
+  path_glob: "**/com.zhiliaoapp.musically/**/db_im_contact{,-[0-9]*}"
+  # Query from ALEAPP tikTok.py:428-430; avatar JSON path tikTok.py:442.
+  optional_columns:
+    IM_USER_BASE_INFO: [DELETED, BLOCK, FOLLOW_STATUS, UPDATE_TIME]
+  query: |
+    SELECT UID, NICK_NAME, UNIQUE_ID, INITIAL_LETTER,
+           CASE WHEN json_valid(AVATAR_THUMB) THEN json_extract(AVATAR_THUMB, '$.url_list[0]') END AS avatar_url,
+           FOLLOW_STATUS, NULLIF(UPDATE_TIME, 0) AS UPDATE_TIME, BLOCK, DELETED
+      FROM IM_USER_BASE_INFO
+fields:
+  id:             { from: UID, type: string, key: true }                                         # tikTok.py:428
+  nickname:       { from: NICK_NAME, type: string, nullable: true }                              # tikTok.py:428
+  unique_id:      { from: UNIQUE_ID, type: string, nullable: true }                              # tikTok.py:428
+  initial_letter: { from: INITIAL_LETTER, type: string, nullable: true }                         # tikTok.py:428
+  avatar_url:     { from: avatar_url, type: string, nullable: true }                             # tikTok.py:428, 442
+  follow_status:  { from: FOLLOW_STATUS, type: integer, nullable: true }                         # tikTok.py:429
+  updated:        { from: UPDATE_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true } # tikTok.py:429, 441 (_ms_to_utc)
+  blocked:        { from: BLOCK, type: integer, nullable: true }                                 # tikTok.py:429 (as stored)
+  deleted:        { from: DELETED, type: integer, nullable: true }                               # tikTok.py:429 (as stored)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/db_im_contact
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/db_im_contact-6900000000000000001
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/tikTok.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

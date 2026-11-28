@@ -1,0 +1,4 @@
+{"artifact": "ios/com.apple.mobilenotes/notes", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilenotes/notes", "match": {"id": 3, "created": "2026-04-10T09:03:00Z"}, "expect": {"title": "Lantern parts", "body": "Lantern parts\nwick, brass collar, two screws", "pinned": true, "folder": "Harbour"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilenotes/notes", "match": {"id": 4, "created": "2026-04-10T09:04:00Z"}, "expect": {"body": "Tide log\nhigh water 06:40, low 12:55"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilenotes/notes", "match": {"id": 5, "created": "2026-04-10T09:05:00Z"}, "expect": {"password_protected": true, "body": null, "password_hint": "the old boathouse"}, "origin": "synthesized"}

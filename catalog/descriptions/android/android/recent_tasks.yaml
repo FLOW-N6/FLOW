@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/recentactivity.py (MIT).
+schema: 1
+id: android/android/recent_tasks
+version: 1
+title: Recent tasks (recent apps list)
+description: >-
+  One row per task file data/system_ce/<user>/recent_tasks/<task id>_task.xml (TaskPersister): the
+  app (real activity, affinity, effective UID), first and last active time, last time moved (Unix
+  ms), the calling package that started the task and the launching intent (action, component,
+  data). Recent tasks is a mutable list the system trims, not a complete usage history. Task
+  screenshots (snapshots/<task id>.jpg, recent_images) are shown by the filesystem media
+  description. ABX is read too.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (ActivityTaskManager)
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: xml
+  # ALEAPP recentactivity.py:63 ('*/system_ce/*'), :194 (<user folder>/recent_tasks/**).
+  path_glob: "**/system_ce/*/recent_tasks/*.xml"
+  # ALEAPP recentactivity.py:200-202 (root element attributes, task_id).
+  path: "$.task"
+fields:
+  task_id:           { from: "@task_id", type: string, key: true }                                          # recentactivity.py:202
+  real_activity:     { from: "@real_activity", type: string, nullable: true }                               # recentactivity.py:220
+  affinity:          { from: "@affinity", type: string, nullable: true }                                    # recentactivity.py:219
+  effective_uid:     { from: "@effective_uid", type: string, nullable: true }                               # recentactivity.py:219
+  first_active_time: { from: "@first_active_time", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # recentactivity.py:221
+  last_active_time:  { from: "@last_active_time", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }   # recentactivity.py:222
+  last_time_moved:   { from: "@last_time_moved", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }    # recentactivity.py:223
+  calling_package:   { from: "@calling_package", type: string, nullable: true }                             # recentactivity.py:224
+  user_id:           { from: "@user_id", type: string, nullable: true }                                     # recentactivity.py:224
+  intent_action:     { from: "intent[0].@action", type: string, nullable: true }                            # recentactivity.py:225 (child action)
+  intent_component:  { from: "intent[0].@component", type: string, nullable: true }                         # recentactivity.py:225 (child component)
+  intent_data:       { from: "intent[0].@data", type: string, nullable: true }                              # child attributes (recentactivity.py:226)
+  icon:              { from: "@task_description_icon_filename", type: media_ref, nullable: true }           # recentactivity.py:207-209 (recent_images)
+views:
+  timeline: [last_active_time, first_active_time, last_time_moved]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system_ce/0/recent_tasks/101_task.xml
+  - fixtures/android/seed/data/system_ce/0/recent_tasks/102_task.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/recentactivity.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

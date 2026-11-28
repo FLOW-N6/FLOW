@@ -1,0 +1,53 @@
+# Ported from ALEAPP scripts/artifacts/factory_reset.py and last_boot_time.py (MIT).
+schema: 1
+id: android/android/bootstat
+version: 1
+title: Boot event records (bootstat)
+description: >-
+  One row per file in data/misc/bootstat: the boot event record store of bootstat keeps each
+  event's value in the file's modification time, not in the content. factory_reset holds the time
+  bootstat first ran after a factory reset (device clock), last_boot_time_utc the time of the last
+  boot; for these record_time is a point in time. Other records (e.g. durations) store a number in
+  the mtime; read record_value for them. The value depends on the extraction preserving file
+  times; validate against other sources.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (bootstat)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: file
+  # ALEAPP factory_reset.py:30 ('*/misc/bootstat/factory_reset'), last_boot_time.py:32 ('*/misc/bootstat/last_boot_time_utc');
+  # all records of the store (factory_reset.py:4, value stored in the file mtime).
+  path_glob: "**/misc/bootstat/*"
+fields:
+  record:       { from: name, type: string, key: true }                               # record name = file name
+  record_time:  { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }  # factory_reset.py:4 (event value in mtime)
+  record_value: { from: mtime, type: integer, nullable: true }                        # raw mtime value (seconds or other number)
+  path:         { from: path, type: string }
+views:
+  timeline: [record_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/misc/bootstat/factory_reset
+  - fixtures/android/seed/data/misc/bootstat/last_boot_time_utc
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/factory_reset.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: paths only
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/last_boot_time.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: paths only
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,44 @@
+# PowerShell commands hidden with -EncodedCommand (-e, -enc, -ec …): Base64 over UTF-16LE is the most
+# common way malware, loaders and attack frameworks start PowerShell ("powershell -nop -w hidden -e …").
+# This scans the event data of process starts (Security 4688, Sysmon 1), service installs (System 7045),
+# PowerShell engine/pipeline events (400, 403, 600, 800, 4103) and script blocks (4104) in every event
+# log, and decodes each encoded command. One row per encoded command found, with the decoded text and
+# the event it came from.
+# Format knowledge: PowerShell command-line syntax (-EncodedCommand takes Base64 of UTF-16LE text).
+schema: 1
+id: windows/Microsoft.Windows.EventLog/encoded_powershell
+version: 1
+title: "PowerShell: decoded -EncodedCommand"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/*.evtx"
+  where:
+    event_id: "^(1|400|403|600|800|4103|4104|4688|7045)$"
+  records: "$.data.*"
+  pattern: '(?i)(?:^|[\s"''])-e(?:c|n|nc\w*)?\s+["'']?(?P<b64>[A-Za-z0-9+/]{20,}={0,2})'
+  decode: { item_b64: [base64, utf16le] }
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id:  { from: event_id, type: integer }
+  channel:   { from: channel, type: string, nullable: true }
+  computer:  { from: computer, type: string, nullable: true }
+  user_sid:  { from: user_sid, type: string, nullable: true }
+  decoded:   { from: item_b64, type: string, label: "Decoded command" }
+  encoded:   { from: item, type: string, label: "Encoded argument" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,76 @@
+# Ported from ALEAPP scripts/artifacts/googleMessages.py (MIT).
+schema: 1
+id: android/com.google.android.apps.messaging/messages
+version: 2
+title: Google Messages (SMS/MMS/RCS) message parts
+description: >-
+  Message parts of Google Messages' bugle_db, one row per part (text or attachment) with its
+  message's sender and conversation. Direction follows the sending participant's sub_id: -2 marks
+  a participant other than the device owner (incoming); any other non-NULL value is the self
+  participant (outgoing); NULL is left undetermined (googleMessages.py:10-14, 87-91).
+  file_size_bytes / local_cache_path are missing in older generations (googleMessages.py:71-73).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.messaging
+  name: Google Messages
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP googleMessages.py:21 ('*/com.google.android.apps.messaging/databases/bugle_db*'), file name at :65.
+  path_glob: "**/com.google.android.apps.messaging/databases/bugle_db"
+  # Query from ALEAPP googleMessages.py:74-98. Changes: parts._id added as key; the source's
+  # "N/A" (a double-quoted identifier SQLite only accepts as a string by fallback) replaced by NULL.
+  optional_columns:
+    parts: [file_size_bytes, local_cache_path]
+  query: |
+    SELECT parts._id AS part_id,
+           parts.timestamp,
+           parts.content_type,
+           conversations.name AS conversation_name,
+           participants.display_destination AS sender,
+           parts.text,
+           CASE WHEN parts.file_size_bytes = -1 THEN NULL ELSE parts.file_size_bytes END AS attachment_size,
+           parts.local_cache_path,
+           parts.conversation_id,
+           CASE
+             WHEN participants.sub_id IS NULL THEN NULL
+             WHEN participants.sub_id != -2 THEN 'Outgoing'
+             ELSE 'Incoming'
+           END AS direction
+      FROM parts
+      JOIN messages ON messages._id = parts.message_id
+      JOIN participants ON participants._id = messages.sender_id
+      JOIN conversations ON conversations._id = parts.conversation_id
+     ORDER BY parts.timestamp ASC, parts._id
+fields:
+  id:               { from: part_id, type: integer, key: true }                      # parts._id
+  timestamp:        { from: timestamp, type: datetime, format: unix_ms, tz: utc }    # ALEAPP googleMessages.py:76,103 (/1000, UTC)
+  content_type:     { from: content_type, type: string, nullable: true }             # ALEAPP googleMessages.py:77
+  conversation_name: { from: conversation_name, type: string, nullable: true }       # ALEAPP googleMessages.py:78
+  sender:           { from: sender, type: string, nullable: true }                   # ALEAPP googleMessages.py:79
+  body:             { from: text, type: string, nullable: true }                     # ALEAPP googleMessages.py:80
+  attachment_size:  { from: attachment_size, type: integer, nullable: true }         # ALEAPP googleMessages.py:81-84
+  attachment:       { from: local_cache_path, type: media_ref, nullable: true }      # ALEAPP googleMessages.py:85
+  conversation_id:  { from: conversation_id, type: integer }                         # ALEAPP googleMessages.py:86
+  direction:        { from: direction, type: string, nullable: true }                # ALEAPP googleMessages.py:87-91
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp, direction: direction, media: attachment }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.google.android.apps.messaging/seed/data/data/com.google.android.apps.messaging/databases/bugle_db
+  - fixtures/com.google.android.apps.messaging/legacy/data/data/com.google.android.apps.messaging/databases/bugle_db
+ground_truth:
+  - truth/com.google.android.apps.messaging/seed/truth.jsonl
+  - truth/com.google.android.apps.messaging/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleMessages.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

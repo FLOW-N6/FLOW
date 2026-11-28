@@ -1,0 +1,65 @@
+# Learned places with map item and address (ZRTLEARNEDPLACEMO + ZRTMAPITEMMO + ZRTADDRESSMO + ZRTDEVICEMO in Cloud-V2.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 Cloud-V2.sqlite; dates are Cocoa seconds (~7.86e8).
+schema: 1
+id: ios/com.apple.routined/learned_places
+version: 2
+title: "Routined: Learned places"
+status: tested
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cloud-V2.sqlite"
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    ZRTMAPITEMMO: [ZCATEGORY]
+  query: |
+    SELECT P.Z_PK AS pk, NULLIF(hex(P.ZIDENTIFIER), '') AS place_id, P.ZTYPE AS place_type, P.ZTYPESOURCE AS place_type_source,
+           P.ZCUSTOMLABEL AS custom_label,
+           CASE WHEN P.ZCREATIONDATE > 0 THEN P.ZCREATIONDATE END AS creation_date,
+           CASE WHEN P.ZEXPIRATIONDATE > 0 THEN P.ZEXPIRATIONDATE END AS expiration_date,
+           M.ZNAME AS name, M.ZCATEGORY AS place_category, M.ZLATITUDE AS latitude, M.ZLONGITUDE AS longitude,
+           M.ZUNCERTAINTY AS uncertainty,
+           NULLIF(TRIM(COALESCE(A.ZTHOROUGHFARE, '') || ' ' || COALESCE(A.ZSUBTHOROUGHFARE, '')), '') AS street,
+           A.ZLOCALITY AS city, A.ZADMINISTRATIVEAREA AS state, A.ZPOSTALCODE AS postal_code, A.ZCOUNTRY AS country,
+           D.ZDEVICECLASS AS device_class, D.ZDEVICEMODEL AS device_model
+    FROM ZRTLEARNEDPLACEMO P
+    LEFT JOIN ZRTMAPITEMMO M ON M.Z_PK = P.ZMAPITEM
+    LEFT JOIN ZRTADDRESSMO A ON A.Z_PK = M.ZADDRESS
+    LEFT JOIN ZRTDEVICEMO D ON D.Z_PK = P.ZDEVICE
+    ORDER BY P.Z_PK
+fields:
+  id:                { from: pk, type: string, key: true }                    # P.Z_PK
+  place_id:          { from: place_id, type: string, nullable: true }         # P.ZIDENTIFIER (UUID, hex)
+  created:           { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # P.ZCREATIONDATE
+  expires:           { from: expiration_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # P.ZEXPIRATIONDATE
+  place_type:        { from: place_type, type: integer, nullable: true }      # P.ZTYPE (code as stored)
+  place_type_source: { from: place_type_source, type: integer, nullable: true } # P.ZTYPESOURCE (code as stored)
+  custom_label:      { from: custom_label, type: string, nullable: true }     # P.ZCUSTOMLABEL
+  name:              { from: name, type: string, nullable: true }             # M.ZNAME
+  place_category:    { from: place_category, type: string, nullable: true }   # M.ZCATEGORY
+  latitude:          { from: latitude, type: float, nullable: true }          # M.ZLATITUDE
+  longitude:         { from: longitude, type: float, nullable: true }         # M.ZLONGITUDE
+  uncertainty:       { from: uncertainty, type: float, nullable: true }       # M.ZUNCERTAINTY, metres
+  street:            { from: street, type: string, nullable: true }           # A.ZTHOROUGHFARE + A.ZSUBTHOROUGHFARE
+  city:              { from: city, type: string, nullable: true }             # A.ZLOCALITY
+  state:             { from: state, type: string, nullable: true }            # A.ZADMINISTRATIVEAREA
+  postal_code:       { from: postal_code, type: string, nullable: true }      # A.ZPOSTALCODE
+  country:           { from: country, type: string, nullable: true }          # A.ZCOUNTRY
+  device_class:      { from: device_class, type: string, nullable: true }     # D.ZDEVICECLASS
+  device_model:      { from: device_model, type: string, nullable: true }     # D.ZDEVICEMODEL
+views:
+  map: { lat: latitude, lon: longitude, time: created, label: name }
+  timeline: [created, expires]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cloud-V2.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Cloud-V2.sqlite
+ground_truth:
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/deviceHealthServices_AppUsage.py (MIT), artifact get_Turbo_AppUsage.
+schema: 1
+id: android/com.google.android.apps.turbo/app_usage_stats
+version: 1
+title: Device Health Services app usage times
+description: >-
+  app_usage_stats set of Device Health Services' shared_prefs/app_usage_stats.xml: per string a
+  package name, '#', and a comma-separated list of Unix millisecond times (all inside the file's
+  start_time_millis/end_time_millis bounds on tested images). What event each time marks is not
+  established (module notes). One row per package: first and last time in the list and the whole
+  list in times (ALEAPP lists one row per time).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.turbo
+  name: Device Health Services
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: xml
+  # ALEAPP deviceHealthServices_AppUsage.py:17 ('*/com.google.android.apps.turbo/shared_prefs/app_usage_stats.xml').
+  path_glob: "**/com.google.android.apps.turbo/shared_prefs/app_usage_stats.xml"
+  # ALEAPP deviceHealthServices_AppUsage.py:71 (tree.iter('string')), split at '#' and ',' (:72-77).
+  path: "$.map.set[*].string[*]"
+  records: '$["#text"]'
+  pattern: '^(?P<app>[^#]*)#(?P<times>(?P<first>\d+)(?:,(?:.*,)?(?P<last>\d+))?)\s*$'
+fields:
+  app:   { from: item_app, type: string, key: true }                                        # :72 (text before '#', App Name)
+  last:  { from: item_last, type: datetime, format: unix_ms, tz: utc, nullable: true }      # :74-76 (last number of the list, ms)
+  first: { from: item_first, type: datetime, format: unix_ms, tz: utc }                     # :74-76 (first number of the list, ms)
+  times: { from: item_times, type: string }                                                 # :74 (all numbers, comma-separated)
+views:
+  timeline: [last, first]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.turbo/seed/data/data/com.google.android.apps.turbo/shared_prefs/app_usage_stats.xml
+ground_truth:
+  - truth/com.google.android.apps.turbo/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/deviceHealthServices_AppUsage.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

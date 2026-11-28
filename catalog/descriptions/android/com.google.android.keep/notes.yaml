@@ -1,0 +1,82 @@
+# Ported from ALEAPP scripts/artifacts/keepNotes.py (MIT); googleKeepNotes.py (MIT) consulted, see description.
+schema: 1
+id: android/com.google.android.keep/notes
+version: 2
+title: Google Keep notes
+description: >-
+  Notes of Google Keep (keep.db): title and full text from the FTS content table
+  text_search_note_content_content joined to tree_entity. keep.db generations without that FTS
+  table are not covered (keepNotes.py:54-70 falls back to list_item). Not taken over:
+  googleKeepNotes.py:88-94 joins tree_entity._id to list_item._id, mixing two id spaces;
+  its own description (:4) records that no tested image yielded a row.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.keep
+  name: Google Keep
+  versions: []
+platform: android
+category: notes
+source:
+  kind: sqlite
+  # ALEAPP keepNotes.py:11 ('*/data/com.google.android.keep/databases/keep.db*'), googleKeepNotes.py:11; file name at keepNotes.py:38.
+  path_glob: "**/com.google.android.keep/databases/keep.db"
+  # Query from ALEAPP keepNotes.py:43-53; timestamps kept raw (ALEAPP datetime(../1000)), tree_entity._id added as key.
+  variants:
+    - name: current
+      requires: {"text_search_note_content_content": ["docid", "c0text"]}
+      query: |
+        SELECT tree_entity._id AS note_id,
+               tree_entity.time_created,
+               tree_entity.time_last_updated,
+               tree_entity.user_edited_timestamp,
+               tree_entity.title,
+               text_search_note_content_content.c0text AS text,
+               tree_entity.last_modifier_email
+          FROM text_search_note_content_content
+          INNER JOIN tree_entity ON text_search_note_content_content.docid = tree_entity._id
+    - name: legacy                            # older keep.db without full-text table: text from list items
+      requires: {"tree_entity": ["time_created", "title"], "list_item": ["text", "list_parent_id", "order_in_parent"]}
+      query: |
+        SELECT tree_entity._id AS note_id,
+               tree_entity.time_created,
+               tree_entity.time_last_updated,
+               tree_entity.user_edited_timestamp,
+               tree_entity.title,
+               (SELECT group_concat(text, char(10)) FROM
+                  (SELECT li.text FROM list_item li
+                    WHERE li.list_parent_id = tree_entity._id AND li.is_deleted = 0
+                    ORDER BY li.order_in_parent DESC)) AS text,
+               tree_entity.last_modifier_email
+          FROM tree_entity
+fields:
+  id:            { from: note_id, type: integer, key: true }                                   # keepNotes.py:52 (docid = tree_entity._id)
+  created:       { from: time_created, type: datetime, format: unix_ms, tz: utc }               # ALEAPP keepNotes.py:45
+  last_updated:  { from: time_last_updated, type: datetime, format: unix_ms, tz: utc, nullable: true }   # ALEAPP keepNotes.py:46
+  user_edited:   { from: user_edited_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP keepNotes.py:47
+  title:         { from: title, type: string, nullable: true }                                  # ALEAPP keepNotes.py:48
+  text:          { from: text, type: string, nullable: true }                                   # ALEAPP keepNotes.py:49
+  last_modifier: { from: last_modifier_email, type: string, nullable: true }                    # ALEAPP keepNotes.py:50
+views:
+  timeline: [created, last_updated, user_edited]
+maps_to:
+  case: uco-observable:Note
+fixtures:
+  - fixtures/com.google.android.keep/seed/data/data/com.google.android.keep/databases/keep.db
+  - fixtures/com.google.android.keep/legacy/data/data/com.google.android.keep/databases/keep.db
+ground_truth:
+  - truth/com.google.android.keep/seed/truth.jsonl
+  - truth/com.google.android.keep/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/keepNotes.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleKeepNotes.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: paths only

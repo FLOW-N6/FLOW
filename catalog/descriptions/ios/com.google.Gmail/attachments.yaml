@@ -1,0 +1,59 @@
+# Gmail mail attachments known to the local store (item_message_attachments in sqlitedb).
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# Downloaded attachment files lie under Library/Caches/GBTNetworkFileCacheDirectory/GBTAttachmentCache.*/<uuid>/<file name>;
+# the engine resolves `media` by file name. The message itself (sender, subject, body, time) is in
+# ios/com.google.Gmail/offline_search, linked by message_id (msg-f:...).
+schema: 1
+id: ios/com.google.Gmail/attachments
+version: 2
+title: Gmail attachments
+status: tested
+app:
+  package: com.google.Gmail
+  name: Gmail
+  versions: ["18.0"]
+platform: ios
+category: email
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/data/*/sqlitedb"
+  optional_columns:   # absent in older app versions -> NULL
+    item_message_attachments: [message_synced_time_ms]
+  query: |
+    SELECT
+      a.row_id AS row_id,
+      a.attachment_file_name AS file_name,
+      a.attachment_file_name AS media,
+      a.attachment_url AS url,
+      a.attachment_cache_key AS cache_key,
+      a.attachment_hash AS attachment_hash,
+      a.is_synced AS is_synced,
+      a.message_synced_time_ms AS synced,
+      m.server_perm_id AS message_id,
+      i.server_perm_id AS thread_id
+    FROM item_message_attachments a
+    LEFT JOIN item_messages m ON m.row_id = a.item_messages_row_id
+    LEFT JOIN items i ON i.row_id = m.items_row_id
+    ORDER BY a.row_id
+fields:
+  id:              { from: row_id, type: string, key: true }                                  # item_message_attachments.row_id (PK)
+  synced:          { from: synced, type: datetime, format: unix_ms, tz: utc, nullable: true } # message_synced_time_ms, 1.765e12 -> ms
+  file_name:       { from: file_name, type: string, nullable: true }                          # attachment_file_name
+  media:           { from: media, type: media_ref, nullable: true }                           # attachment_file_name, file in GBTAttachmentCache
+  url:             { from: url, type: string, nullable: true }                                # attachment_url
+  cache_key:       { from: cache_key, type: string, nullable: true }                          # attachment_cache_key
+  attachment_hash: { from: attachment_hash, type: string, nullable: true }                    # attachment_hash
+  is_synced:       { from: is_synced, type: boolean, nullable: true }                         # is_synced 0/1
+  message_id:      { from: message_id, type: string, nullable: true }                         # item_messages.server_perm_id
+  thread_id:       { from: thread_id, type: string, nullable: true }                          # items.server_perm_id
+views:
+  timeline: [synced]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - "fixtures/com.google.Gmail/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000002/Library/Application Support/data/orvel.test@example.com/sqlitedb"
+  - "fixtures/com.google.Gmail/ios13/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000002/Library/Application Support/data/orvel.test@example.com/sqlitedb"
+ground_truth:
+  - truth/com.google.Gmail/18.0/truth.jsonl
+  - truth/com.google.Gmail/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

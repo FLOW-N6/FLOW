@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/googleDuo.py (MIT), artifact get_googleDuo.
+schema: 1
+id: android/com.google.android.apps.tachyon/call_history
+version: 3
+title: Google Duo / Meet call history
+description: >-
+  activity_history table of tachyon.db (Google Duo, later Google Meet calling) with the contact name
+  from duo_users. self_id/other_id are "<id>|<type>"; the part before the first '|' is the user.
+  activity_type, call_state and outgoing are stored integers with no sourced meaning, default 0
+  (googleDuo.py:10-16). ALEAPP records that no tested image held a row.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.tachyon
+  name: Google Duo
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP googleDuo.py:17 ('*/com.google.android.apps.tachyon/databases/tachyon.db*'), file name at :122.
+  path_glob: "**/com.google.android.apps.tachyon/databases/tachyon.db"
+  # Query from ALEAPP googleDuo.py:147-153. Change: substr(x, 0, instr(x,'|')) written as the equivalent
+  # substr(x, 1, instr(x,'|') - 1); activity_history.rowid added as key.
+  optional_columns:
+    activity_history: [self_id, call_state, activity_type, outgoing]
+  query: |
+    SELECT activity_history.rowid AS row_id,
+           timestamp_usec,
+           substr(self_id, 1, instr(self_id, '|') - 1) AS local_user,
+           substr(other_id, 1, instr(other_id, '|') - 1) AS remote_user,
+           duo_users.contact_display_name,
+           activity_type, call_state, outgoing
+      FROM activity_history
+      LEFT JOIN duo_users ON duo_users.user_id = substr(other_id, 1, instr(other_id, '|') - 1)
+fields:
+  id:            { from: row_id, type: integer, key: true }                               # rowid (row identity)
+  timestamp:     { from: timestamp_usec, type: datetime, format: unix_us, tz: utc }       # ALEAPP googleDuo.py:148,154 (notes :10)
+  local_user:    { from: local_user, type: string, nullable: true }                       # ALEAPP googleDuo.py:148
+  remote_user:   { from: remote_user, type: string, nullable: true }                      # ALEAPP googleDuo.py:149
+  contact_name:  { from: contact_display_name, type: string, nullable: true }             # ALEAPP googleDuo.py:149,152
+  activity_type: { from: activity_type, type: integer, nullable: true }                   # ALEAPP googleDuo.py:150 (as stored)
+  call_state:    { from: call_state, type: integer, nullable: true }                      # ALEAPP googleDuo.py:150 (as stored)
+  outgoing:      { from: outgoing, type: integer, nullable: true }                        # ALEAPP googleDuo.py:150 (as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.google.android.apps.tachyon/seed/data/data/com.google.android.apps.tachyon/databases/tachyon.db
+ground_truth:
+  - truth/com.google.android.apps.tachyon/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleDuo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

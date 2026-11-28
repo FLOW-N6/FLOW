@@ -1,0 +1,70 @@
+# Gmail offline search content (FTS shadow table offline_search_content, positional columns c0-c8).
+# Source: iLEAPP scripts/artifacts/gmail.py @ 41ecc6b8 (MIT), query lines 95-107, mapping 112-126, notes line 12.
+# Column meanings are inferred by iLEAPP from observed content, not sourced (gmail.py:12).
+# Not covered: account name (= parent directory name of the store, gmail.py:73) and the
+# split of the sender value "Name,email" (gmail.py:115-123); sender is exposed as stored.
+# v2: variant fts5_id for stores whose FTS5 content table has the key column `id` (not `docid`) and a
+# tenth column c9 = `has` (FTS5 declaration: score, itemServerPermId, messageServerPermId, from, to, cc,
+# bcc, subject, body, has); structure from flowN6 inspect of an iOS 18 test device.
+schema: 1
+id: ios/com.google.Gmail/offline_search
+version: 2
+title: Gmail offline search messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.Gmail
+  name: Gmail
+  versions: ["18.0"]
+platform: ios
+category: email
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/data/*/searchsqlitedb"   # gmail.py:13
+  variants:
+    - name: fts5_id                     # iOS 18 test device: offline_search_content(id, c0..c9)
+      requires: { offline_search_content: [id, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9] }
+      versions: ["18.0"]
+      query: |
+        SELECT id AS doc_id, c0 AS ts, c1 AS thread_id, c2 AS message_id, c3 AS sender, c4 AS receiver,
+          NULLIF(c5, '') AS cc, NULLIF(c6, '') AS bcc, c7 AS subject, c8 AS body, NULLIF(c9, '') AS has
+        FROM offline_search_content
+        ORDER BY id
+    - name: docid                       # gmail.py:95-107
+      requires: { offline_search_content: [docid, c0, c1, c2, c3, c4, c5, c6, c7, c8] }
+      query: |
+        SELECT docid AS doc_id, c0 AS ts, c1 AS thread_id, c2 AS message_id, c3 AS sender, c4 AS receiver,
+          c5 AS cc, c6 AS bcc, c7 AS subject, c8 AS body, NULL AS has
+        FROM offline_search_content
+        ORDER BY docid
+fields:
+  id:         { from: doc_id, type: integer, key: true }                    # gmail.py:106 FTS shadow table rowid
+  timestamp:  { from: ts, type: datetime, format: unix_ms, tz: utc }        # gmail.py:97 datetime(c0/1000,'unixepoch')
+  thread_id:  { from: thread_id, type: string, nullable: true }             # gmail.py:104 c1
+  message_id: { from: message_id, type: string, nullable: true }            # gmail.py:105 c2
+  sender:     { from: sender, type: string, nullable: true }                # gmail.py:98 c3 "Name,email"
+  receiver:   { from: receiver, type: string, nullable: true }              # gmail.py:99 c4
+  cc:         { from: cc, type: string, nullable: true }                    # gmail.py:100 c5
+  bcc:        { from: bcc, type: string, nullable: true }                   # gmail.py:101 c6
+  subject:    { from: subject, type: string, nullable: true }               # gmail.py:102 c7
+  body:       { from: body, type: string, nullable: true }                  # gmail.py:103 c8
+  has:        { from: has, type: string, nullable: true }                   # c9 FTS5 column `has` (variant fts5_id only)
+views:
+  chat: { thread: thread_id, sender: sender, body: body, time: timestamp, recipient: receiver }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - "fixtures/com.google.Gmail/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/data/kestrin@example.com/searchsqlitedb"
+  - "fixtures/com.google.Gmail/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000002/Library/Application Support/data/orvel.test@example.com/searchsqlitedb"
+ground_truth:
+  - truth/com.google.Gmail/seed/truth.jsonl
+  - truth/com.google.Gmail/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/gmail.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

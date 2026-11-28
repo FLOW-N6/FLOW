@@ -1,0 +1,102 @@
+# ChromeOS (ADR 0058): same Chrome profile files as on Windows; the signed-in user's profile is
+# the directory …/mount/user/ of the (decrypted) stateful volume.
+# Google Chrome (windows) cookies (metadata; values are usually only in the encrypted_value blob, not decoded).
+# Sources: Plaso plaso/parsers/sqlite_plugins/chrome_cookies.py @ ee5a0ab4 (Apache-2.0) lines 216-238
+# (Chrome 66+ query and schema), 64-80 and 113-122 (WebKit times); iLEAPP scripts/artifacts/chrome.py
+# @ 41ecc6b8 (MIT) lines 1888-1920; ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf line 588, 590
+# (path; Chrome 96+ keeps the file in <profile>/Network/Cookies, older versions in <profile>/Cookies).
+schema: 1
+id: chromeos/com.google.Chrome/cookies
+version: 1
+title: Google Chrome cookies
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: chromeos
+category: browser_cookies
+source:
+  kind: sqlite
+  path_glob: "mount/user/**/Cookies"   # webbrowser.yaml:588, 590 ('**' covers <profile>/Cookies and <profile>/Network/Cookies)
+  variants:
+    - name: is_secure                         # Chrome 2019+ (cookies schema 10+)
+      requires: { cookies: [is_secure, is_httponly, is_persistent] }
+      query: |
+        SELECT
+          cookies.rowid AS row_id,
+          cookies.creation_utc AS creation_utc,
+          NULLIF(cookies.last_access_utc, 0) AS last_access_utc,
+          NULLIF(cookies.expires_utc, 0) AS expires_utc,
+          cookies.host_key AS host_key,
+          cookies.name AS name,
+          NULLIF(cookies.value, '') AS value,
+          cookies.encrypted_value AS encrypted_value,
+          cookies.path AS path,
+          cookies.is_secure AS is_secure,
+          cookies.is_httponly AS is_httponly,
+          cookies.has_expires AS has_expires,
+          cookies.is_persistent AS is_persistent
+        FROM cookies
+    - name: secure                            # Chrome until 2018 (cookies schema 9)
+      requires: { cookies: [secure, httponly, persistent] }
+      query: |
+        SELECT
+          cookies.rowid AS row_id,
+          cookies.creation_utc AS creation_utc,
+          NULLIF(cookies.last_access_utc, 0) AS last_access_utc,
+          NULLIF(cookies.expires_utc, 0) AS expires_utc,
+          cookies.host_key AS host_key,
+          cookies.name AS name,
+          NULLIF(cookies.value, '') AS value,
+          cookies.encrypted_value AS encrypted_value,
+          cookies.path AS path,
+          cookies.secure AS is_secure,
+          cookies.httponly AS is_httponly,
+          cookies.has_expires AS has_expires,
+          cookies.persistent AS is_persistent
+        FROM cookies
+fields:
+  id:              { from: row_id, type: integer, key: true }    # SQLite rowid (cookies has no id column, chrome_cookies.py:231-238)
+  created:         { from: creation_utc, type: datetime, format: webkit_us, tz: utc }   # chrome_cookies.py:219, 117-118 (WebKitTime)
+  last_access:     { from: last_access_utc, type: datetime, format: webkit_us, tz: utc, nullable: true }  # chrome_cookies.py:220, 113-114
+  expires:         { from: expires_utc, type: datetime, format: webkit_us, tz: utc, nullable: true }      # chrome_cookies.py:219, 121-122
+  host:            { from: host_key, type: string }              # chrome_cookies.py:219, 96
+  name:            { from: name, type: string }                  # chrome_cookies.py:219, 93
+  value:           { from: value, type: string, nullable: true } # chrome_cookies.py:219, 94 (empty when encrypted)
+  encrypted_value: { from: encrypted_value, type: blob, nullable: true }   # chrome_cookies.py:237 (DPAPI/Keychain/libsecret; not decrypted)
+  path:            { from: path, type: string }                  # chrome_cookies.py:219, 101
+  secure:          { from: is_secure, type: boolean }            # chrome_cookies.py:220, 103
+  httponly:        { from: is_httponly, type: boolean }          # chrome_cookies.py:220, 100
+  has_expires:     { from: has_expires, type: boolean }          # chrome_cookies.py:221
+  persistent:      { from: is_persistent, type: boolean }        # chrome_cookies.py:221, 102
+views:
+  timeline: [created, last_access, expires]
+maps_to:
+  case: uco-observable:BrowserCookie
+fixtures:
+  - fixtures/com.google.Chrome/seed/home/.shadow/0a1b2c3d/mount/user/Network/Cookies
+  - "fixtures/com.google.Chrome/v2018/home/.shadow/0a1b2c3d/mount/user/Cookies"
+ground_truth:
+  - truth/com.google.Chrome/seed/truth.jsonl
+  - truth/com.google.Chrome/v2018/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_cookies.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

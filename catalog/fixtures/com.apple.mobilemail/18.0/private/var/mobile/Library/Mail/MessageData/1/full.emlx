@@ -1,0 +1,19 @@
+259
+From: Lumo Kiesel <lumo.kiesel@example.org>
+To: nora.quell@example.net
+Subject: Wanderung am Samstag
+Date: Sun, 26 Oct 2025 04:46:33 +0000
+Message-ID: <1@mail.example.org>
+Content-Type: text/plain; charset=utf-8
+
+Treffpunkt ist um neun am Glimmerweg.
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>date-received</key>
+	<integer>1761453993</integer>
+	<key>flags</key>
+	<integer>8590195713</integer>
+</dict>
+</plist>

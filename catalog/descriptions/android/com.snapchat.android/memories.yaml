@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/snapchat.py (MIT): get_snapchat_memories.
+schema: 1
+id: android/com.snapchat.android/memories
+version: 1
+title: Snapchat memories
+description: >-
+  memories_entry rows of memories.db. snap_ids and cached_servlet_media_formats are binary
+  records (ALEAPP reads a string at a fixed offset) and are kept as blobs.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: social
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/databases/memories.db"   # ALEAPP snapchat.py:371
+  # Query from ALEAPP snapchat.py:1232-1233.
+  query: |
+    SELECT _id, create_time, snap_ids,
+           CASE is_private WHEN 1 THEN 'YES' ELSE 'NO' END AS is_private,
+           cached_servlet_media_formats
+      FROM memories_entry
+fields:
+  id:            { from: _id, type: string, key: true }                             # snapchat.py:1232 ("Memory ID")
+  timestamp:     { from: create_time, type: datetime, format: unix_ms, tz: utc }    # snapchat.py:1235 (_ms_to_utc)
+  snap_ids:      { from: snap_ids, type: blob, nullable: true }                     # snapchat.py:1232, 1235 (string at 0x20)
+  is_private:    { from: is_private, type: string }                                 # snapchat.py:1232
+  media_formats: { from: cached_servlet_media_formats, type: blob, nullable: true } # snapchat.py:1233, 1236
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/databases/memories.db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

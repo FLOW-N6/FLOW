@@ -1,0 +1,41 @@
+# Windows Defender/Operational: scans (1000-1002), detections and actions (1006-1008, 1015, 1116-1119),
+# protection turned off (5001, 5010, 5012) and configuration changes (5007).
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/defender
+version: 1
+title: "Microsoft Defender detections and configuration"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Microsoft-Windows-Windows Defender%4Operational.evtx"
+  where:
+    event_id: "^(1000|1001|1002|1006|1007|1008|1015|1116|1117|1118|1119|5001|5004|5007|5010|5012)$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id: { from: event_id, type: integer }
+  threat: { from: "data.Threat Name", type: string, nullable: true }
+  path: { from: "data.Path", type: string, nullable: true }
+  action: { from: "data.Action Name", type: string, nullable: true }
+  user: { from: "data.Detection User", type: string, nullable: true }
+  old_value: { from: "data.Old Value", type: string, nullable: true }
+  new_value: { from: "data.New Value", type: string, nullable: true }
+  product_version: { from: "data.Product Version", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Microsoft-Windows-Windows Defender%4Operational.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

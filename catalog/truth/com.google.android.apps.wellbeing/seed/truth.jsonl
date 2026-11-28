@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.apps.wellbeing/app_usage_events", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "package": "string", "type_raw": "integer", "event_type": "string"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.wellbeing/component_events", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "package_id": "integer", "package": "string", "type_raw": "integer", "event_type": "string"}, "origin": "seed"}

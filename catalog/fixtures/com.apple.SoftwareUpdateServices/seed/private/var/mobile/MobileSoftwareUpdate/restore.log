@@ -1,0 +1,3 @@
+2026-10-15 06:00:00 restored: starting
+2026-10-15 06:01:10 restored: report data = {"events": [{"eventTime": 1792044060, "originalOSVersion": "22Z900", "currentOSVersion": "22Z999", "event": "kSUInstallSucceeded", "deviceClass": "iPhone", "deviceModel": "Z99AP", "batteryLevel": 0.8, "batteryIsCharging": 1}, {"eventTime": 1792044065, "event": "otherEvent"}]}
+2026-11-01 03:00:10 restored: report data = {"events": [{"eventTime": 1793502000, "originalOSVersion": "22Z999", "currentOSVersion": "23A001", "event": "kSUInstallFailed", "deviceClass": "iPhone", "deviceModel": "Z99AP", "batteryLevel": 0.45, "batteryIsCharging": 0}]}

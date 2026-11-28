@@ -1,0 +1,52 @@
+# Wi-Fi geotags of the WiFiNetworkStoreModel store (ZGEOTAG): position and BSSID with the linked network's SSID.
+# Source: iLEAPP scripts/artifacts/wifiNetworkStoreModel.py @ ecea871c (MIT), GEOTAGS_QUERY lines 147-162; ZDATE is Cocoa
+# seconds (notes 75-77). The store exists up to about iOS 14. 0/0 positions are treated as missing (K7).
+schema: 1
+id: ios/com.apple.wifi/network_store_geotags
+version: 1
+title: "Wi-Fi network store: geotags"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "Library/Application Support/**/WiFiNetworkStoreModel.sqlite"   # wifiNetworkStoreModel.py:108-110 (directly or under com.apple.wifianalyticsd)
+  query: |
+    SELECT g.Z_PK AS pk, g.ZDATE AS date, g.ZBSSID AS bssid,
+           CASE WHEN NOT (g.ZLATITUDE = 0 AND g.ZLONGITUDE = 0) THEN g.ZLATITUDE END AS latitude,
+           CASE WHEN NOT (g.ZLATITUDE = 0 AND g.ZLONGITUDE = 0) THEN g.ZLONGITUDE END AS longitude,
+           h.ZSSID AS higher_band_ssid, l.ZSSID AS lower_band_ssid
+    FROM ZGEOTAG g
+    LEFT JOIN ZNETWORK h ON h.Z_PK = g.ZHIGHERBANDNETWORK
+    LEFT JOIN ZNETWORK l ON l.Z_PK = g.ZLOWERBANDNETWORK
+    ORDER BY g.Z_PK
+fields:
+  id:               { from: pk, type: string, key: true }                                         # ZGEOTAG.Z_PK
+  timestamp:        { from: date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZDATE
+  latitude:         { from: latitude, type: float, nullable: true }                               # ZLATITUDE
+  longitude:        { from: longitude, type: float, nullable: true }                              # ZLONGITUDE
+  bssid:            { from: bssid, type: string, nullable: true }                                 # ZBSSID
+  higher_band_ssid: { from: higher_band_ssid, type: string, nullable: true }                      # ZNETWORK.ZSSID via ZHIGHERBANDNETWORK
+  lower_band_ssid:  { from: lower_band_ssid, type: string, nullable: true }                       # ZNETWORK.ZSSID via ZLOWERBANDNETWORK
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: bssid }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/root/Library/Application Support/WiFiNetworkStoreModel.sqlite
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/wifiNetworkStoreModel.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

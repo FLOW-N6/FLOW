@@ -1,0 +1,2 @@
+{"artifact": "ios/com.google.photos/image_fetcher_cache", "match": {"id": "https://lh3.example.com/p/AAAA0001=w256"}, "expect": {"cache": "ImageFetcherCache"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.photos/image_fetcher_cache", "match": {"id": "https://lh3.example.com/p/AAAA0002=w512"}, "expect": {"cache": "ImageFetcherCache_proxy"}, "origin": "synthesized"}

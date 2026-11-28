@@ -1,0 +1,40 @@
+# UserAssist (NTUSER.DAT): programs and shortcuts started via Explorer/Start menu. Names are ROT13;
+# data (Windows 7+, 72 bytes): run count at 4, focus count at 8, focus time (ms) at 12, last run (FILETIME) at 60.
+# GUID prefixes stand for known folders (e.g. {6D809377-…} = Program Files).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/userassist
+version: 1
+title: "UserAssist (programs started via the shell)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: registry
+  path_glob: "Users/*/NTUSER.DAT"
+  key: "Software/Microsoft/Windows/CurrentVersion/Explorer/UserAssist/*/Count"
+  decode: { name: rot13 }
+  where:
+    type: "^REG_BINARY$"
+fields:
+  id: { from: name, type: string, key: true }
+  timestamp: { from: "data_u64[15]", type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Last run" }
+  program: { from: name, type: string }
+  run_count: { from: "data_u32[1]", type: integer, nullable: true }
+  focus_count: { from: "data_u32[2]", type: integer, nullable: true }
+  focus_time_ms: { from: "data_u32[3]", type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Users/quorvin/NTUSER.DAT
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

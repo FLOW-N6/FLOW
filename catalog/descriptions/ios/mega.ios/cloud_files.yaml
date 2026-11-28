@@ -1,0 +1,79 @@
+# MEGA cloud drive nodes (files, folders, root/vault/rubbish) from the SDK node cache
+# megaclient_statecache<version>_<user handle>.db, table nodes (present from cache version 13).
+# Source: iLEAPP scripts/artifacts/megaCloud.py @ ecea871c (MIT): paths line 86, node types lines 263-266
+# (nodetype_t), share bits lines 271-272, flag bits lines 279-281 (bit 0 version, 1 in rubbish, 2 sensitive),
+# column drift lines 393-404 (size, mtime, label, description, tags, share, fav, flags, counter, ctime may be
+# missing), ctime/mtime Unix seconds (notes lines 38-44). name is the decrypted display name; root, vault and
+# rubbish nodes carry the literal CRYPTO_ERROR (notes lines 20-24).
+# Glob: the user handle is 11 base64 characters, which keeps the status_/transfers_ caches out (megaCloud.py:283-284).
+# Not covered: the folder path (parent walk) and the size of nodes whose cache has no size column
+# (counter blob, little-endian); nodehandle is kept as the stored integer, not the base64 form.
+schema: 1
+id: ios/mega.ios/cloud_files
+version: 1
+title: MEGA cloud files
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: mega.ios
+  name: MEGA
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/**/megaclient_statecache1[3-9]_???????????.db"   # megaCloud.py:86 '*/megaclient_statecache*.db*'
+  optional_columns:
+    nodes: [size, ctime, mtime, share, fav, flags, label, description, tags]
+  query: |
+    SELECT
+      CAST(n.nodehandle AS TEXT) AS handle,
+      CASE WHEN n.parenthandle IS NULL OR n.parenthandle = -1 THEN NULL ELSE CAST(n.parenthandle AS TEXT) END AS parent,
+      n.name AS name,
+      CASE n.type WHEN 0 THEN 'file' WHEN 1 THEN 'folder' WHEN 2 THEN 'root' WHEN 3 THEN 'vault'
+                  WHEN 4 THEN 'rubbish' ELSE CAST(n.type AS TEXT) END AS node_type,
+      n.size AS size,
+      n.ctime AS ctime,
+      n.mtime AS mtime,
+      n.share AS share,
+      n.fav AS fav,
+      CASE WHEN n.flags IS NULL THEN NULL ELSE (n.flags >> 1) & 1 END AS in_rubbish,
+      CASE WHEN n.flags IS NULL THEN NULL ELSE n.flags & 1 END AS is_version,
+      CASE WHEN n.flags IS NULL THEN NULL ELSE (n.flags >> 2) & 1 END AS sensitive,
+      n.label AS label,
+      n.description AS description,
+      n.tags AS tags
+    FROM nodes n
+    ORDER BY n.nodehandle
+fields:
+  id:            { from: handle, type: string, key: true }                                  # nodes.nodehandle
+  parent_handle: { from: parent, type: string, nullable: true }                             # nodes.parenthandle (-1 = none)
+  name:          { from: name, type: string, nullable: true }                               # nodes.name (decrypted display name)
+  node_type:     { from: node_type, type: string, nullable: true }                          # nodes.type, nodetype_t (megaCloud.py:263-266)
+  size:          { from: size, type: integer, nullable: true }                              # nodes.size (missing in some caches)
+  created:       { from: ctime, type: datetime, format: unix_s, tz: utc, nullable: true }   # nodes.ctime: node created in MEGA
+  modified:      { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }   # nodes.mtime: modification time of the uploaded file
+  share_type:    { from: share, type: integer, nullable: true }                             # nodes.share bits: 1 in-share, 2 out-share, 4 pending, 8 link
+  favourite:     { from: fav, type: boolean, nullable: true }                               # nodes.fav as stored
+  in_rubbish:    { from: in_rubbish, type: boolean, nullable: true }                        # nodes.flags bit 1
+  is_version:    { from: is_version, type: boolean, nullable: true }                        # nodes.flags bit 0
+  marked_sensitive: { from: sensitive, type: boolean, nullable: true }                      # nodes.flags bit 2
+  label:         { from: label, type: integer, nullable: true }                             # nodes.label (nodelabel_t, 1 red ... 7 grey)
+  description:   { from: description, type: string, nullable: true }                        # nodes.description
+  tags:          { from: tags, type: string, nullable: true }                               # nodes.tags
+views:
+  timeline: [created, modified]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/mega.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000051/Library/Application Support/megaclient_statecache13_AbCdEfGhIjK.db
+ground_truth:
+  - truth/mega.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/megaCloud.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "ios/com.miketigas.OnionBrowser/bookmarks", "match": {"title": "Example Search"}, "expect": {"url": "http://exampleonionsearchxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.onion/", "position": 0}, "origin": "synthesized"}
+{"artifact": "ios/com.miketigas.OnionBrowser/bookmarks", "match": {"title": "News Example"}, "expect": {"url": "https://news.example.com/", "icon": null}, "origin": "synthesized"}

@@ -1,0 +1,53 @@
+# Ported from ALEAPP scripts/artifacts/appIdleStats.py (MIT).
+schema: 1
+id: android/android/app_standby_buckets
+version: 1
+title: App standby buckets (app_idle_stats.xml)
+description: >-
+  One row per package element of data/system/users/<user>/app_idle_stats.xml (App Standby): the
+  standby bucket the system had the app in (ACTIVE … RARE order recent to old use, RESTRICTED,
+  NEVER = never used, EXEMPTED = exempt), the bucket reason as stored (hex, main reason in the high
+  byte) and the next estimated launch time (Unix ms, a forecast, not a launch). The *_elapsed
+  values are NOT wall-clock times: they are offsets on a device-on time accumulator (ms) and only
+  order packages by recency within one extraction; -2147483648 means never. The Android user id is
+  the folder name in the file path. ABX is read too.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (App Standby / UsageStatsService)
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: xml
+  # ALEAPP appIdleStats.py paths ('*/system/users/*/app_idle_stats.xml').
+  path_glob: "**/system/users/*/app_idle_stats.xml"
+  # ALEAPP appIdleStats.py:311 (root.iter('package')); root element <packages>.
+  path: "$.packages.package[*]"
+fields:
+  package:        { from: "@name", type: string, key: true }                                             # appIdleStats.py:314
+  standby_bucket: { from: "@appLimitBucket", type: string, nullable: true,                               # appIdleStats.py:312,316 (STANDBY_BUCKETS line 130)
+                    values: { "5": EXEMPTED, "10": ACTIVE, "20": WORKING_SET, "30": FREQUENT, "40": RARE, "45": RESTRICTED, "50": NEVER } }
+  bucket_reason:  { from: "@bucketReason", type: string, nullable: true }                                # appIdleStats.py:318 (hex as stored)
+  next_estimated_launch: { from: "@nextEstimatedAppLaunchTime", type: datetime, format: unix_ms, tz: utc, nullable: true }  # appIdleStats.py:319 (only wall-clock value)
+  elapsed_idle:   { from: "@elapsedIdleTime", type: integer, nullable: true }                            # appIdleStats.py:320 (device-on ms, not a date)
+  last_used_by_user_elapsed: { from: "@lastUsedByUserElapsedTime", type: integer, nullable: true }       # appIdleStats.py:321 (device-on ms, not a date)
+  screen_idle:    { from: "@screenIdleTime", type: integer, nullable: true }                             # appIdleStats.py:322 (screen-on ms, not a date)
+  last_job_run_elapsed: { from: "@lastJobRunTime", type: integer, nullable: true }                       # appIdleStats.py:324
+  bucket_expiry:  { from: "expiryTimes[0].item", type: json, nullable: true }                            # appIdleStats.py:262-264 (version 1 expiryTimes items)
+  file_path:      { from: $file.path, type: string }                                                     # user id = folder name (appIdleStats.py:301)
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system/users/0/app_idle_stats.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/appIdleStats.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

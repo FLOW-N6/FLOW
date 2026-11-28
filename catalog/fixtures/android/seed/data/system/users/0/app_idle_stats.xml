@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<packages version="1">
+<package name="com.example.notes" lastUsedByUserElapsedTime="34400000" elapsedIdleTime="34487884" screenIdleTime="21000000" lastPredictedTime="0" appLimitBucket="10" bucketReason="b00" lastJobRunTime="-9223372036854775808" nextEstimatedAppLaunchTime="1772536400000">
+<expiryTimes>
+<item bucket="10" expiry="34500000" />
+</expiryTimes>
+</package>
+<package name="com.example.debugtool" lastUsedByUserElapsedTime="-2147483648" elapsedIdleTime="1200000" screenIdleTime="900000" lastPredictedTime="0" appLimitBucket="40" bucketReason="1302" lastJobRunTime="-9223372036854775808" />
+<package name="com.android.example.system" elapsedIdleTime="5000" screenIdleTime="5000" lastPredictedTime="0" appLimitBucket="5" bucketReason="100" />
+</packages>

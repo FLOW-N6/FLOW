@@ -1,0 +1,60 @@
+# Cached Core Location fixes kept by routined (ZRTCLLOCATIONMO in Cache.sqlite).
+# Source: iLEAPP scripts/artifacts/iOSCacheLocations.py @ 41ecc6b8 (MIT), query lines 78-95; ZTIMESTAMP + 978307200 (105-106).
+# Rows recovered from free space (deleted: true) can lack time and coordinates; these fields are nullable so such
+# rows are kept without conversion errors.
+schema: 1
+requires: 5
+id: ios/com.apple.routined/cache_locations
+version: 4
+title: "Routined: Cached locations"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cache.sqlite"   # iOSCacheLocations.py:40 '*/Library/Caches/com.apple.routined/Cache.sqlite*'
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    ZRTCLLOCATIONMO: [ZCOURSEACCURACY, ZSPEEDACCURACY]
+  query: |
+    SELECT Z_PK AS pk, ZTIMESTAMP AS ts, ZLATITUDE AS latitude, ZLONGITUDE AS longitude,
+           ZHORIZONTALACCURACY AS horizontal_accuracy, NULLIF(ZSPEED, -1.0) AS speed, ZCOURSE AS course,
+           ZCOURSEACCURACY AS course_accuracy, ZALTITUDE AS altitude, ZVERTICALACCURACY AS vertical_accuracy,
+           ZSPEEDACCURACY AS speed_accuracy
+    FROM ZRTCLLOCATIONMO
+fields:
+  id:                  { from: pk, type: integer, key: true }                       # ZRTCLLOCATIONMO Core Data key (iOSCacheLocations.py:95)
+  timestamp:           { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # iOSCacheLocations.py:80, 105-106
+  latitude:            { from: latitude, type: float, nullable: true }                     # iOSCacheLocations.py:82
+  longitude:           { from: longitude, type: float, nullable: true }                     # iOSCacheLocations.py:83
+  horizontal_accuracy: { from: horizontal_accuracy, type: float, nullable: true }  # iOSCacheLocations.py:84 (metres)
+  speed_mps:           { from: speed, type: float, nullable: true }                # iOSCacheLocations.py:85-89 (-1 = invalid -> NULL; m/s, iLEAPP converts *2.23694 to mph)
+  course:              { from: course, type: float, nullable: true }               # iOSCacheLocations.py:90
+  course_accuracy:     { from: course_accuracy, type: float, nullable: true }      # iOSCacheLocations.py:91
+  altitude:            { from: altitude, type: float, nullable: true }             # iOSCacheLocations.py:92
+  vertical_accuracy:   { from: vertical_accuracy, type: float, nullable: true }    # iOSCacheLocations.py:93
+  speed_accuracy:      { from: speed_accuracy, type: float, nullable: true }       # iOSCacheLocations.py:94
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, subject: device }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/seed/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+ground_truth:
+  - truth/com.apple.routined/seed/truth.jsonl
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/iOSCacheLocations.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

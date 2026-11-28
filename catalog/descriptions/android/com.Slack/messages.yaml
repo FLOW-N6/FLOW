@@ -1,0 +1,80 @@
+# Ported from ALEAPP scripts/artifacts/slack.py (MIT): slack_messages (messages table).
+schema: 1
+id: android/com.Slack/messages
+version: 2
+title: Slack messages
+description: >-
+  messages table of a workspace store databases/org_<team id>. ts is Unix seconds with a fraction,
+  stored as text. Text/edited/reactions come from message_json. Sender and conversation names are
+  resolved through users / conversation (for DMs name_or_user holds the partner's user id).
+  Thread replies in message_threads and cached attachment files are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.Slack
+  name: Slack
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP slack.py:41 (*/com.Slack/databases/org_*); confirmed by tables messages, conversation, users (slack.py:187, 200);
+  # -wal/-shm/-journal excluded (slack.py:198) by requiring the upper-case team id to end the name.
+  path_glob: "**/com.Slack/databases/org_*[0-9A-Z]"
+  # Newer app versions keep users in a separate team database (<team id>, without "org_"): names then stay empty.
+  optional_columns:
+    users: [id, name, profile_real_name]
+  # Query from ALEAPP slack.py:360-361; JSON keys and lookups slack.py:271-290, 326-350.
+  query: |
+    SELECT m.rowid AS row_id,
+           CAST(m.ts AS REAL) AS ts,
+           CAST(NULLIF(m.thread_ts, '') AS REAL) AS thread_ts,
+           COALESCE(NULLIF(u.profile_real_name, ''), NULLIF(u.name, ''), m.user_id) AS sender,
+           CASE WHEN json_valid(m.message_json) THEN json_extract(m.message_json, '$.text') END AS text,
+           COALESCE(
+             (SELECT COALESCE(NULLIF(du.profile_real_name, ''), NULLIF(du.name, ''), c.name_or_user)
+                FROM conversation AS c LEFT JOIN users AS du ON du.id = c.name_or_user
+               WHERE c.conversation_id = m.channel_id),
+             m.channel_id) AS conversation,
+           (SELECT c.type FROM conversation AS c WHERE c.conversation_id = m.channel_id) AS conversation_kind,
+           COALESCE(m.subtype, CASE WHEN json_valid(m.message_json) THEN json_extract(m.message_json, '$.subtype') END) AS subtype,
+           CASE WHEN json_valid(m.message_json) AND json_extract(m.message_json, '$.edited') IS NOT NULL
+                THEN 'Yes' ELSE 'No' END AS edited,
+           CASE WHEN json_valid(m.message_json)
+                THEN COALESCE(json_array_length(m.message_json, '$.reactions'), 0) ELSE 0 END AS reaction_count,
+           m.user_id AS user_id,
+           m.channel_id AS channel_id,
+           m.ts AS raw_ts
+      FROM messages AS m
+      LEFT JOIN users AS u ON u.id = m.user_id
+     ORDER BY m.ts
+fields:
+  id:                { from: row_id, type: integer, key: true }                                 # messages rowid
+  timestamp:         { from: ts, type: datetime, format: unix_s, tz: utc }                      # slack.py:251-258 (_slack_ts, epoch seconds with fraction), 343
+  thread_parent:     { from: thread_ts, type: datetime, format: unix_s, tz: utc, nullable: true } # slack.py:344
+  sender:            { from: sender, type: string, nullable: true }                             # slack.py:329, 345 (real name, name, user id)
+  body:              { from: text, type: string, nullable: true }                               # slack.py:346 (message_json.text)
+  conversation:      { from: conversation, type: string }                                       # slack.py:281-290, 348
+  conversation_kind: { from: conversation_kind, type: string, nullable: true }                  # slack.py:290, 350
+  subtype:           { from: subtype, type: string, nullable: true }                            # slack.py:351 (as stored)
+  edited:            { from: edited, type: string }                                             # slack.py:352
+  reaction_count:    { from: reaction_count, type: integer }                                    # slack.py:341, 353
+  user_id:           { from: user_id, type: string, nullable: true }                            # slack.py:360
+  channel_id:        { from: channel_id, type: string }                                         # slack.py:360
+  raw_ts:            { from: raw_ts, type: string }                                             # slack.py:360 (as stored)
+views:
+  chat: { thread: conversation, sender: sender, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.Slack/seed/data/data/com.Slack/databases/org_T0000TEST1
+ground_truth:
+  - truth/com.Slack/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/slack.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

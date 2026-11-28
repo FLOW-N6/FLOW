@@ -1,0 +1,4 @@
+{"artifact": "ios/net.whatsapp.WhatsApp/group_members", "match": {"id": "1"}, "expect": {"member_jid": "99955501004@s.whatsapp.test", "name": "Orsolya Brightwater", "first_name": null, "admin": true, "active": true, "chat": "120363000000000077@g.us.test", "chat_name": "Lantern Club"}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/group_members", "match": {"id": "2"}, "expect": {"member_jid": "99955501005@s.whatsapp.test", "name": null, "first_name": "Kestrin", "admin": false, "active": false}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/push_names", "match": {"jid": "99955501004@s.whatsapp.test"}, "expect": {"push_name": "Orsolya B."}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/push_names", "match": {"jid": "99955501005@s.whatsapp.test"}, "expect": {"push_name": "Kes"}, "origin": "synthesized"}

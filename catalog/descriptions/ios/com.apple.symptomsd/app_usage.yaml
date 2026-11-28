@@ -1,0 +1,61 @@
+# Per-process network usage from netusage.sqlite (ZLIVEUSAGE joined to ZPROCESS).
+# Sources: iLEAPP scripts/artifacts/netusage.py @ 41ecc6b8 (MIT), function netusage_appdata, query lines 116-132;
+#          Plaso plaso/parsers/sqlite_plugins/ios_netusage.py @ ee5a0ab4 (Apache-2.0), lines 107-116.
+schema: 1
+id: ios/com.apple.symptomsd/app_usage
+version: 1
+title: "Network usage per process"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.symptomsd
+  name: symptomsd
+  versions: []
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "netusage.sqlite"   # netusage.py:14 '*/netusage.sqlite*'
+  query: |
+    SELECT ZLIVEUSAGE.Z_PK AS pk, ZLIVEUSAGE.ZTIMESTAMP AS usage_ts, ZPROCESS.ZFIRSTTIMESTAMP AS process_first_ts,
+           ZPROCESS.ZTIMESTAMP AS process_ts, ZPROCESS.ZBUNDLENAME AS bundle_name, ZPROCESS.ZPROCNAME AS process_name,
+           ZLIVEUSAGE.ZKIND AS kind, ZLIVEUSAGE.ZWIFIIN AS wifi_in, ZLIVEUSAGE.ZWIFIOUT AS wifi_out,
+           ZLIVEUSAGE.ZWWANIN AS wwan_in, ZLIVEUSAGE.ZWWANOUT AS wwan_out,
+           ZLIVEUSAGE.ZWIREDIN AS wired_in, ZLIVEUSAGE.ZWIREDOUT AS wired_out
+    FROM ZLIVEUSAGE
+    LEFT JOIN ZPROCESS ON ZPROCESS.Z_PK = ZLIVEUSAGE.ZHASPROCESS
+fields:
+  id:            { from: pk, type: integer, key: true }                                    # ZLIVEUSAGE Core Data key (netusage.py:130)
+  timestamp:     { from: usage_ts, type: datetime, format: apple_cocoa_s, tz: utc }        # netusage.py:118
+  process_first: { from: process_first_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # netusage.py:119
+  process_last:  { from: process_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # netusage.py:120
+  bundle_name:   { from: bundle_name, type: string, nullable: true }   # netusage.py:121
+  process_name:  { from: process_name, type: string, nullable: true }  # netusage.py:122
+  kind:          { from: kind, type: integer, nullable: true }         # netusage.py:123 (as stored)
+  wifi_in:       { from: wifi_in, type: float, nullable: true }        # netusage.py:124 (bytes)
+  wifi_out:      { from: wifi_out, type: float, nullable: true }       # netusage.py:125
+  wwan_in:       { from: wwan_in, type: float, nullable: true }        # netusage.py:126
+  wwan_out:      { from: wwan_out, type: float, nullable: true }       # netusage.py:127
+  wired_in:      { from: wired_in, type: float, nullable: true }       # netusage.py:128
+  wired_out:     { from: wired_out, type: float, nullable: true }      # netusage.py:129
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.symptomsd/seed/private/var/networkd/db/netusage.sqlite
+ground_truth:
+  - truth/com.apple.symptomsd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/netusage.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/ios_netusage.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

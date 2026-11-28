@@ -1,0 +1,3 @@
+segb-core 0.2.0 — https://crates.io/crates/segb-core/0.2.0 (Repository https://github.com/SecurityRonin/segb-forensic)
+License: Apache-2.0 (field `license` in the package's Cargo.toml; full text under "License texts" or licenses/spdx/Apache-2.0.txt).
+Used as format knowledge (offsets) for SEGB (crates/flown6-engine/src/extract/segb.rs, ADR 0010); no code taken over, no dependency.

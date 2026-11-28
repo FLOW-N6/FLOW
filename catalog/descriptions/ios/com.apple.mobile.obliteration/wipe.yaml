@@ -1,0 +1,30 @@
+# Device erase ("Erase All Content and Settings" / restore): mobile_obliterator leaves the empty marker
+# file private/var/root/.obliterated on the freshly created data volume. Its modification time is the
+# time of the last erase; data on the device is younger than that.
+schema: 1
+id: ios/com.apple.mobile.obliteration/wipe
+version: 1
+title: "Device erase (last wipe)"
+status: tested
+app:
+  package: com.apple.mobile.obliteration
+  name: Erase (mobile_obliterator)
+  versions: ["18.0"]
+platform: ios
+category: device_info
+source:
+  kind: file
+  path_glob: "private/var/root/.obliterated"
+fields:
+  path:      { from: path, type: string, key: true }
+  timestamp: { from: mtime, type: datetime, format: unix_s, tz: utc }
+  created:   { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobile.obliteration/18.0/private/var/root/.obliterated
+ground_truth:
+  - truth/com.apple.mobile.obliteration/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

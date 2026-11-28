@@ -1,0 +1,378 @@
+/* FLOW Explore design "Workbench" (formerly "A1": graphite › light grey › white, plus dark).
+   "Tab" principle: the active rail item has the color of the filter panel and flows into it seamlessly;
+   the active (deepest) entry in the category tree has the color of the main area and runs up to
+   the panel edge. Inward-rounded corners (radial-gradient in ::before/::after) connect them.
+   Viewer design "Workbench": Shell sets `data-design="workbench"` on <html>. Loaded after app.css.
+   Menu structure unchanged, visuals only. */
+
+/* ---------- Colors ---------- */
+
+:root[data-design="workbench"]:not([data-theme="dark"]) {
+  --a1-rail: #16181d;
+  --a1-rail-fg: #a9b0be;
+  --a1-rail-hover: #252932;
+  --a1-rail-hover-fg: #ffffff;
+  --a1-panel: #eef0f4;
+  --a1-panel-hover: #e3e6ec;
+  --a1-panel-line: #dde1e7;
+  --a1-main: #ffffff;
+  --a1-tab-ink: #1a3fa0;
+
+  background: var(--a1-main);
+  --bg: var(--a1-main);
+  --surface: #ffffff;
+  --surface-container: #f6f7f9;
+  --surface-container-high: #eef0f4;
+  --surface-container-highest: #e3e6eb;
+  --outline: #d5d9e0;
+  --outline-variant: #e3e6eb;
+  --on-surface: #16181d;
+  --on-surface-variant: #5b6270;
+  --primary: #2457d6;
+  --on-primary: #ffffff;
+  --primary-container: #d6e2fb;
+  --on-primary-container: #1a3fa0;
+  --secondary-container: #e6edfc;
+  --on-secondary-container: #1a3fa0;
+  --table-header-bg: var(--a1-main);
+  --nav-active-bg: var(--a1-panel);
+  --shadow-1: none;
+}
+
+:root[data-design="workbench"][data-theme="dark"] {
+  --a1-rail: #0d0f13;
+  --a1-rail-fg: #8e97a8;
+  --a1-rail-hover: #1a1e25;
+  --a1-rail-hover-fg: #ffffff;
+  --a1-panel: #171a20;
+  --a1-panel-hover: #21252d;
+  --a1-panel-line: #262b34;
+  --a1-main: #1f232a;
+  --a1-tab-ink: #a9c1ff;
+
+  background: var(--a1-main);
+  --bg: var(--a1-main);
+  --surface: var(--a1-main);
+  --surface-dim: #181b21;
+  --surface-container: #252a32;
+  --surface-container-high: #2a2f38;
+  --surface-container-highest: #343a45;
+  --surface-variant: #343a45;
+  --outline: #363c47;
+  --outline-variant: #2e333c;
+  --on-surface: #e6e9ee;
+  --on-surface-variant: #9aa3b2;
+  --primary: #8fb0ff;
+  --on-primary: #10141c;
+  --primary-container: #26324a;
+  --on-primary-container: #d6e2ff;
+  --secondary-container: #26324a;
+  --on-secondary-container: #a9c1ff;
+  --table-header-bg: var(--a1-main);
+  --nav-active-bg: var(--a1-panel);
+  --shadow-1: none;
+}
+
+/* ---------- Rail ---------- */
+
+:root[data-design="workbench"] .reader-shell .rail {
+  --rail-hover: var(--a1-rail-hover);
+  background: var(--a1-rail);
+  color: var(--a1-rail-fg);
+  border-right: 0;
+  padding-right: 0;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__logo {
+  /* The rail has no right padding here: shift back by half the left padding so the logo sits in the middle of the rail. */
+  translate: -4px 0;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__nav {
+  margin-right: 0;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__nav-item {
+  position: relative;
+  color: var(--a1-rail-fg);
+  border-radius: 10px 0 0 10px;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__nav-item:hover,
+:root[data-design="workbench"] .reader-shell .rail__nav-item:focus-visible {
+  background: var(--a1-rail-hover);
+  color: var(--a1-rail-hover-fg);
+}
+
+/* Active rail item = tab into the filter panel (or, without panel, into the main area). */
+:root[data-design="workbench"] .reader-shell .rail__nav-item--active,
+:root[data-design="workbench"] .reader-shell .rail__nav-item--active:hover {
+  --a1-tab: var(--a1-panel);
+  background: var(--a1-tab);
+  color: var(--a1-tab-ink);
+  box-shadow: none;
+}
+
+:root[data-design="workbench"] .reader-shell:not(.reader-shell--with-filter) .rail__nav-item--active,
+:root[data-design="workbench"] .reader-shell:not(.reader-shell--with-filter) .rail__nav-item--active:hover {
+  --a1-tab: var(--a1-main);
+  background: var(--a1-tab);
+  box-shadow: none;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__footer {
+  padding-right: 4px;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__user {
+  color: var(--a1-rail-fg);
+}
+
+:root[data-design="workbench"] .reader-shell .rail__user:hover,
+:root[data-design="workbench"] .reader-shell .rail__user.rail__artifact-button--active {
+  background: var(--a1-rail-hover);
+  color: var(--a1-rail-hover-fg);
+}
+
+/* The settings menu sits in the rail DOM but should look like a normal menu. */
+:root[data-design="workbench"] .reader-shell .rail__user-menu {
+  color: var(--on-surface);
+}
+
+/* ---------- Filter panel ---------- */
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel {
+  background: var(--a1-panel);
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel-header {
+  min-height: 52px;
+  padding: 10px 12px 10px 16px;
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel-pin:hover,
+:root[data-design="workbench"] .reader-shell .search-filter-panel-close:hover {
+  background: var(--a1-panel-hover);
+  color: var(--on-surface);
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel-body {
+  padding-top: 0;
+}
+
+/* Sections flat, with a divider instead of a card. */
+:root[data-design="workbench"] .reader-shell .filter-section,
+:root[data-design="workbench"] .reader-shell .filter-section--open {
+  margin: 0;
+  padding-bottom: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: 1px solid var(--a1-panel-line);
+  --page-hover: var(--a1-panel-hover);
+  --surface-container-high: var(--a1-panel-hover);
+  --rail-hover: var(--a1-panel-hover);
+}
+
+:root[data-design="workbench"] .reader-shell .filter-section--open {
+  padding-bottom: 10px;
+}
+
+:root[data-design="workbench"] .reader-shell .filter-section-header {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 0;
+}
+
+:root[data-design="workbench"] .reader-shell .filter-section-header:hover {
+  background: var(--a1-panel-hover);
+}
+
+:root[data-design="workbench"] .reader-shell .filter-section-title,
+:root[data-design="workbench"] .reader-shell .filter-section--open > .filter-section-header .filter-section-title,
+:root[data-design="workbench"] .reader-shell .filter-section--open > .filter-section-header .filter-section-chevron {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+}
+
+:root[data-design="workbench"] .reader-shell .filter-section--open > .filter-section-header {
+  color: var(--on-surface-variant);
+}
+
+/* ---------- Category tree ---------- */
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-nav {
+  padding-right: 0;
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel :is(.rail__artifact-button, .rail__artifact-subgroup-title, .rail__artifact-item) {
+  position: relative;
+  width: auto;
+  margin-right: 10px;
+  border-radius: 6px;
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel :is(.rail__artifact-button, .rail__artifact-subgroup-title, .rail__artifact-item):hover {
+  background: var(--a1-panel-hover);
+}
+
+/* Ancestors of the selected entry: only text in accent color, no fill. */
+:root[data-design="workbench"] .reader-shell .search-filter-panel :is(.rail__artifact-button--active, .rail__artifact-subgroup-title--active) {
+  background: transparent;
+  color: var(--a1-tab-ink);
+  font-weight: 600;
+}
+
+:root[data-design="workbench"] .reader-shell .search-filter-panel :is(.rail__artifact-button--active, .rail__artifact-subgroup-title--active) :is(strong, .rail__artifact-count, .rail__artifact-subgroup-count) {
+  color: var(--a1-tab-ink);
+}
+
+/* The deepest active entry is the tab into the main area. */
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-item--active,
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-subgroup:not(:has(.rail__artifact-item--active)) > .rail__artifact-subgroup-title--active,
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-group:not(:has(.rail__artifact-subgroup-title--active, .rail__artifact-item--active)) .rail__artifact-button--active {
+  --a1-tab: var(--a1-main);
+  margin-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: var(--a1-tab);
+  color: var(--a1-tab-ink);
+  font-weight: 600;
+}
+
+/* The previous marker (line on the left) is dropped – the tab replaces it. */
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-items .rail__artifact-item--active::before,
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-subgroup:not(:has(.rail__artifact-item--active)) > .rail__artifact-subgroup-title--active::before {
+  display: none;
+}
+
+/* ---------- Inward-rounded corners of the tabs ----------
+   An ::after strip right of the tab, extending 10px above and below it; at top and bottom a
+   quarter-circle cutout in the tab color (--a1-tab), transparent in between. */
+
+:root[data-design="workbench"] .reader-shell :is(
+    .rail__nav-item--active,
+    .search-filter-panel .rail__artifact-item--active,
+    .search-filter-panel .rail__artifact-subgroup:not(:has(.rail__artifact-item--active)) > .rail__artifact-subgroup-title--active,
+    .search-filter-panel .rail__artifact-group:not(:has(.rail__artifact-subgroup-title--active, .rail__artifact-item--active)) .rail__artifact-button--active
+  )::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -10px;
+  bottom: -10px;
+  width: 10px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0 0, transparent 9.5px, var(--a1-tab) 10px) top / 10px 10px no-repeat,
+    radial-gradient(circle at 0 100%, transparent 9.5px, var(--a1-tab) 10px) bottom / 10px 10px no-repeat;
+}
+
+/* ---------- Main area ---------- */
+
+:root[data-design="workbench"] .reader-shell {
+  background: var(--a1-main);
+}
+
+/* Edge strip on the left: lines and cards start only after it, the tab flows into a calm surface. */
+:root[data-design="workbench"] .reader-shell .workspace {
+  padding-left: 16px;
+  background: var(--a1-main);
+}
+
+:root[data-design="workbench"] .reader-shell :is(.workspace-surface, .workspace-surface--viewer, .workspace-table, .media-gallery) {
+  background: var(--a1-main);
+  border-color: var(--outline-variant);
+  box-shadow: none;
+}
+
+:root[data-design="workbench"][data-theme="dark"] .reader-shell :is(.panel__header, .workspace-toolbar, .media-view-switch, .data-table th, .table-filter-row th, .workspace-sparkline, .messages-view-switch) {
+  background: var(--a1-main);
+}
+
+:root[data-design="workbench"][data-theme="dark"] .reader-shell .data-table tbody tr.is-selected,
+:root[data-design="workbench"][data-theme="dark"] .reader-shell .data-table tbody tr.is-selected td {
+  background: var(--secondary-container);
+  color: var(--on-surface);
+}
+
+:root[data-design="workbench"] .reader-shell .data-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+/* Counter in the tree tab in tab color. */
+:root[data-design="workbench"] .reader-shell .search-filter-panel .rail__artifact-item--active strong {
+  color: var(--a1-tab-ink);
+}
+
+/* Search field: recognizable as a field on the white main area. */
+:root[data-design="workbench"] .reader-shell .topbar__search-row {
+  background: var(--surface-container);
+  border-color: var(--outline-variant);
+}
+
+:root[data-design="workbench"] .reader-shell .topbar__search-row:focus-within {
+  background: var(--surface);
+  border-color: var(--outline);
+}
+
+/* Incoming chat bubbles stand out from the viewer background (--surface-container):
+   white in light mode, one step lighter in dark mode. */
+:root[data-design="workbench"] .reader-shell .message-viewer__bubble--incoming {
+  background: var(--surface);
+  border: 1px solid var(--outline);
+}
+
+:root[data-design="workbench"][data-theme="dark"] .reader-shell .message-viewer__bubble--incoming {
+  background: var(--surface-container-highest);
+  border-color: var(--outline-variant);
+}
+
+/* ---------- Polish ----------
+   More angular surfaces (search field, cards), table timestamps in monospace, calmer
+   value column in the detail panel and full labels in the rail. Tabs and layout
+   stay unchanged. */
+
+:root[data-design="workbench"] {
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+:root[data-design="workbench"] .reader-shell .topbar__search-row {
+  border-radius: 8px;
+}
+
+:root[data-design="workbench"] .reader-shell .topbar__search-submit {
+  border-radius: 6px;
+}
+
+:root[data-design="workbench"] .reader-shell :is(.workspace-surface, .workspace-surface--viewer, .workspace-table, .media-gallery) {
+  border-radius: 8px;
+}
+
+:root[data-design="workbench"] .reader-shell .data-table td.table-cell--timestamp {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-design="workbench"] .reader-shell .key-value-list__row strong {
+  font-weight: 500;
+}
+
+/* Rail: show labels in full (e.g. "List matching") instead of with ellipsis. */
+:root[data-design="workbench"] .reader-shell .rail__nav-item {
+  padding-left: 2px;
+  padding-right: 8px;
+}
+
+:root[data-design="workbench"] .reader-shell .rail__nav-label {
+  letter-spacing: 0;
+  overflow: visible;
+  text-overflow: clip;
+}

@@ -1,0 +1,33 @@
+# Program Compatibility Assistant launch dictionary (Windows 11 22H2+,
+# Windows/appcompat/pca/PcaAppLaunchDic.txt): one line per executable with the time of its last
+# launch (UTC) as seen by the PCA service. It names programs started from Downloads, removable media or
+# user folders – often programs that are gone and missing in Prefetch. One row per line.
+# Format knowledge: published research on the Windows 11 PCA logs (pipe-separated, UTC).
+schema: 1
+id: windows/Microsoft.Windows.PCA/app_launch
+version: 1
+title: "Program Compatibility Assistant: program launches"
+status: tested
+app:
+  package: Microsoft.Windows.PCA
+  name: Program Compatibility Assistant
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: text
+  path_glob: "**/Windows/appcompat/pca/PcaAppLaunchDic.txt"
+  pattern: '^(?P<path>[^|]+)\|(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\s*$'
+fields:
+  line:      { from: line, type: integer, key: true }
+  path:      { from: path, type: string, label: "Program" }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc, label: "Last launch" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.PCA/seed/Windows/appcompat/pca/PcaAppLaunchDic.txt
+ground_truth:
+  - truth/Microsoft.Windows.PCA/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

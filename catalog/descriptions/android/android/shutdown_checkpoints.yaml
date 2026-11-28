@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/shutdown_checkpoints.py (MIT).
+schema: 1
+requires: 4
+id: android/android/shutdown_checkpoints
+version: 1
+title: Shutdown/reboot requests (shutdown-checkpoints)
+description: >-
+  Origins of calls to the system shutdown and reboot methods (ShutdownCheckPoints), from
+  data/system/shutdown-checkpoints/checkpoints-<time>: one row per 'Shutdown request from' line
+  with the requestor (SYSTEM, BINDER, SHELL, INTENT …), the request time (epoch=, Unix ms) and the
+  whole line. Following detail lines (calling method, process) are not joined.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (ShutdownCheckPoints)
+  versions: []
+platform: android
+category: power
+source:
+  kind: text
+  # ALEAPP shutdown_checkpoints.py:11 ('*/system/shutdown-checkpoints/checkpoints-*').
+  path_glob: "**/system/shutdown-checkpoints/checkpoints-*"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  # ALEAPP shutdown_checkpoints.py:28-38 ('Shutdown request from ' lines, requestor = 4th word, 'epoch=' ms).
+  pattern: '^(?P<entry>Shutdown request from (?P<requestor>\S+).*?\(epoch=(?P<epoch>\d+)\).*)$'
+fields:
+  line:      { from: line, type: integer, key: true }                                  # line in the checkpoints file
+  timestamp: { from: epoch, type: datetime, format: unix_ms, tz: utc }                 # shutdown_checkpoints.py:37-38 (epoch=, ms)
+  requestor: { from: requestor, type: string }                                         # shutdown_checkpoints.py:34 (entry[3])
+  entry:     { from: entry, type: string }                                             # shutdown_checkpoints.py:40 (full line)
+  checkpoints_file: { from: $file.name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/system/shutdown-checkpoints/checkpoints-1772450000123
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/shutdown_checkpoints.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

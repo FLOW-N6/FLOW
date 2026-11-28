@@ -1,0 +1,74 @@
+# TikTok direct messages from Library/Application Support/ChatFiles/<account uid>/db.sqlite (table TIMMessageORM).
+# Source: iLEAPP scripts/artifacts/tikTok.py @ ecea871c (MIT): paths lines 57-61, message query lines 592-619,
+# notes lines 12-27 (ChatFiles folder name = account uid); tikTokReplied.py lines 18-21 (TIMMessageORM.deleted).
+# The folder name is delivered as `account`; direction is not derived here (tikTok.py compares sender to
+# that folder name only when TIMParticipantORM lists it, lines 578-591, 626-628).
+# localcreatedat: tikTok.py converts it with the unit-guessing helper (lines 405-411); read here as Unix
+# seconds - not confirmed against a real device. servercreatedat is kept as the stored integer.
+# Not covered: nicknames from the AwemeContacts* tables of AwemeIM.db (table names vary, tikTok.py:450-465).
+schema: 1
+id: ios/com.zhiliaoapp.musically/messages
+version: 1
+title: TikTok messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/ChatFiles/*/db.sqlite"   # tikTok.py:58
+  optional_columns:
+    TIMMessageORM: [servercreatedat, deleted]
+  query: |
+    SELECT
+      m.rowid AS row_id,
+      m.localcreatedat AS local_created,
+      m.servercreatedat AS server_created,
+      CAST(m.sender AS TEXT) AS sender_id,
+      CASE WHEN json_valid(m.content) THEN json_extract(m.content, '$.text') END AS body,
+      CASE WHEN json_valid(m.content) THEN json_extract(m.content, '$.tips') END AS local_response,
+      CASE WHEN json_valid(m.content) THEN json_extract(m.content, '$.display_name') END AS content_display_name,
+      CASE WHEN json_valid(m.content) THEN json_extract(m.content, '$.url.url_list[0]') END AS content_url,
+      m.belongingConversationIdentifier AS conversation_id,
+      m.deleted AS deleted
+    FROM TIMMessageORM m
+    ORDER BY m.localcreatedat, m.rowid
+fields:
+  id:                   { from: row_id, type: string, key: true }                                         # TIMMessageORM rowid (no message id column documented)
+  timestamp:            { from: local_created, type: datetime, format: unix_s, tz: utc, nullable: true }  # localcreatedat (tikTok.py:595, 631)
+  server_created:       { from: server_created, type: float, nullable: true }                             # servercreatedat as stored (tikTok.py:611)
+  sender_id:            { from: sender_id, type: string, nullable: true }                                 # sender uid (tikTok.py:596)
+  body:                 { from: body, type: string, nullable: true }                                      # content $.text (tikTok.py:599-601)
+  local_response:       { from: local_response, type: string, nullable: true }                            # content $.tips (tikTok.py:602-604)
+  content_display_name: { from: content_display_name, type: string, nullable: true }                      # content $.display_name (tikTok.py:605-607)
+  content_url:          { from: content_url, type: string, nullable: true }                               # content $.url.url_list[0] (tikTok.py:608-610)
+  chat:                 { from: conversation_id, type: string, nullable: true }                           # belongingConversationIdentifier (tikTok.py:615)
+  deleted:              { from: deleted, type: boolean, nullable: true }                                  # TIMMessageORM.deleted (tikTokReplied.py:19-20, meaning not established)
+  account:              { from: $file.dir, type: string }                                                 # ChatFiles/<folder> = account uid (tikTok.py notes 15-16)
+views:
+  chat: { thread: chat, sender: sender_id, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000051/Library/Application Support/ChatFiles/6990000000000000001/db.sqlite
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tikTok.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tikTokReplied.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

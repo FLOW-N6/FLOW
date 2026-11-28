@@ -1,0 +1,65 @@
+# Ported from ALEAPP scripts/artifacts/downloads.py (MIT), cross-checked with
+# Plaso plaso/parsers/sqlite_plugins/android_native_downloads.py (Apache-2.0).
+schema: 1
+id: android/com.android.providers.downloads/downloads
+version: 1
+title: Native downloads (DownloadManager)
+description: >-
+  Downloads handled by the Android DownloadManager (downloads.db). lastmod is Unix milliseconds
+  (DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP); status is kept as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.downloads
+  name: Download Manager
+  versions: []
+platform: android
+category: browser_downloads
+source:
+  kind: sqlite
+  # ALEAPP downloads.py:11 (*/data/com.android.providers.downloads/databases/downloads.db*), file name check line 40.
+  path_glob: "**/com.android.providers.downloads/databases/downloads.db"
+  # Query from ALEAPP downloads.py:45-68, lastmod kept raw (line 47 converts /1000), _id added as key (Plaso line 114).
+  query: |
+    SELECT _id, lastmod, title, description, uri, _data, mimetype, notificationpackage,
+           current_bytes, total_bytes, status, errorMsg, etag,
+           CASE is_visible_in_downloads_ui WHEN 0 THEN 'No' WHEN 1 THEN 'Yes' END AS visible_in_ui,
+           deleted
+      FROM downloads
+fields:
+  id:            { from: _id, type: integer, key: true }                              # Plaso android_native_downloads.py:114
+  timestamp:     { from: lastmod, type: datetime, format: unix_ms, tz: utc }          # ALEAPP downloads.py:47 (lastmod/1000), notes line 10
+  title:         { from: title, type: string, nullable: true }                        # ALEAPP downloads.py:48
+  description:   { from: description, type: string, nullable: true }                  # ALEAPP downloads.py:49
+  uri:           { from: uri, type: string, nullable: true }                          # ALEAPP downloads.py:50 ('Provider URI')
+  local_path:    { from: _data, type: media_ref, nullable: true }                     # ALEAPP downloads.py:51 ('Save Location')
+  mime_type:     { from: mimetype, type: string, nullable: true }                     # ALEAPP downloads.py:52
+  package:       { from: notificationpackage, type: string, nullable: true }          # ALEAPP downloads.py:53 ('App Provider Package')
+  current_bytes: { from: current_bytes, type: integer, nullable: true }               # ALEAPP downloads.py:54
+  total_bytes:   { from: total_bytes, type: integer, nullable: true }                 # ALEAPP downloads.py:55
+  status:        { from: status, type: integer, nullable: true }                      # ALEAPP downloads.py:56
+  error_message: { from: errorMsg, type: string, nullable: true }                     # ALEAPP downloads.py:57
+  etag:          { from: etag, type: string, nullable: true }                         # ALEAPP downloads.py:58
+  visible_in_ui: { from: visible_in_ui, type: string, nullable: true }                # ALEAPP downloads.py:59-62
+  deleted:       { from: deleted, type: boolean, nullable: true }                     # ALEAPP downloads.py:63-66
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.android.providers.downloads/seed/data/data/com.android.providers.downloads/databases/downloads.db
+ground_truth:
+  - truth/com.android.providers.downloads/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/downloads.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/android_native_downloads.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

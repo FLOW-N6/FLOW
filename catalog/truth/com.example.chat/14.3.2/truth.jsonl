@@ -1,0 +1,3 @@
+{"artifact": "android/com.example.chat/messages", "match": {"body": "hallo"}, "expect": {"timestamp": "2026-10-20T14:03:12Z", "sender": "zorbak@chat.example.org", "chat": "Bergtour Planung"}, "origin": "synthesized"}
+{"artifact": "android/com.example.chat/messages", "match": {"id": "103"}, "expect": {"timestamp": "2026-10-20T14:05:12Z", "media": "Media/IMG-0001.png"}, "origin": "synthesized"}
+{"artifact": "android/com.example.chat/messages", "match": {"id": "105"}, "expect": {"sender": "+999 5550 1234", "body": null}, "origin": "synthesized"}

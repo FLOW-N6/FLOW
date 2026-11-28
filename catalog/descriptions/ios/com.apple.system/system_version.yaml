@@ -1,0 +1,37 @@
+# Operating-system version from System/Library/CoreServices/SystemVersion.plist (one row: the plist root).
+# Source: iLEAPP scripts/artifacts/systemVersionPlist.py @ 41ecc6b8 (MIT), keys lines 59-65, 95, 115-121.
+schema: 1
+id: ios/com.apple.system/system_version
+version: 1
+title: "System version"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "System/Library/CoreServices/SystemVersion.plist"   # systemVersionPlist.py:29
+  path: "$"                                                      # systemVersionPlist.py:115 pl.items() of the root dictionary
+fields:
+  product_version:       { from: ProductVersion, type: string, key: true }          # systemVersionPlist.py:61, 95
+  product_build_version: { from: ProductBuildVersion, type: string, nullable: true } # systemVersionPlist.py:60
+  product_name:          { from: ProductName, type: string, nullable: true }        # systemVersionPlist.py:62
+  build_id:              { from: BuildID, type: string, nullable: true }            # systemVersionPlist.py:63
+  system_image_id:       { from: SystemImageID, type: string, nullable: true }      # systemVersionPlist.py:64
+maps_to:
+  case: uco-observable:OperatingSystem
+fixtures:
+  - fixtures/com.apple.system/seed/System/Library/CoreServices/SystemVersion.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/systemVersionPlist.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

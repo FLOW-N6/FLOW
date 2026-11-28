@@ -1,0 +1,35 @@
+# GPX track points (*.gpx, GPS Exchange Format): the recorded positions of a GPS track (device,
+# navigation or fitness app), each with time and usually elevation. Together they show where a device
+# moved and when. One row per <trkpt> of every track segment.
+# Format knowledge: GPX 1.0/1.1 schema (TopoGrafix).
+schema: 1
+id: windows/com.topografix.GPX/track_points
+version: 1
+title: "GPX track points"
+status: tested
+app:
+  package: com.topografix.GPX
+  name: GPS Exchange Format (GPX)
+  versions: []
+platform: windows
+category: location
+source:
+  kind: xml
+  path_glob: "**/*.{gpx,GPX}"
+  path: "$.gpx.trk[*].trkseg[*].trkpt[*]"
+fields:
+  id:        { from: $index, type: integer, key: true }
+  latitude:  { from: "@lat", type: float }
+  longitude: { from: "@lon", type: float }
+  timestamp: { from: "time[0].#text", type: datetime, format: iso8601, tz: utc, nullable: true }
+  elevation: { from: "ele[0].#text", type: float, nullable: true }
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.topografix.GPX/seed/Users/quorvin/Downloads/GCQRV01.gpx
+ground_truth:
+  - truth/com.topografix.GPX/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

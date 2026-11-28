@@ -1,0 +1,43 @@
+# Microsoft Edge: most visited sites as shown on the new-tab page ("Top Sites", table top_sites) with rank
+# (0 = most visited), title and redirect chain.
+# Format knowledge: Chromium profile databases (table and column names as in the Chromium source).
+schema: 1
+id: linux/com.microsoft.edge/top_sites
+version: 2
+title: "Microsoft Edge: top sites"
+status: tested
+app:
+  package: com.microsoft.edge
+  name: Microsoft Edge
+  versions: []
+platform: linux
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "home/*/.config/microsoft-edge/*/Top Sites"
+  variants:
+    - name: redirects                         # until about 2023
+      requires: { top_sites: [redirects] }
+      query: "SELECT url, url_rank, title, redirects FROM top_sites ORDER BY url_rank"
+    - name: no_redirects                      # newer Chrome: top_sites(url, url_rank, title)
+      requires: { top_sites: [url, url_rank] }
+      query: "SELECT url, url_rank, title, NULL AS redirects FROM top_sites ORDER BY url_rank"
+    - name: thumbnails                        # before ~2019: table thumbnails (same columns)
+      requires: { thumbnails: [url, url_rank] }
+      query: "SELECT url, url_rank, title, redirects FROM thumbnails ORDER BY url_rank"
+fields:
+  url:       { from: url, type: string }
+  rank:      { from: url_rank, type: integer, key: true, label: "Rank (0 = most visited)" }
+  title:     { from: title, type: string, nullable: true }
+  redirects: { from: redirects, type: string, nullable: true }
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.microsoft.edge/v2021/home/quorvin/.config/microsoft-edge/Default/Top Sites"
+  - "fixtures/com.microsoft.edge/v2025/home/quorvin/.config/microsoft-edge/Default/Top Sites"
+  - "fixtures/com.microsoft.edge/v2018ts/home/quorvin/.config/microsoft-edge/Default/Top Sites"
+ground_truth:
+  - truth/com.microsoft.edge/v2021/truth.jsonl
+  - truth/com.microsoft.edge/v2025/truth.jsonl
+  - truth/com.microsoft.edge/v2018ts/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

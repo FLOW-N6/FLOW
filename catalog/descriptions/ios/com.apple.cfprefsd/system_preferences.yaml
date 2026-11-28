@@ -1,0 +1,42 @@
+# System preference domains of iOS: mobile/Library/Preferences (com.apple.*.plist, .GlobalPreferences.plist),
+# root/Library/Preferences and wireless/Library/Preferences (CommCenter); preferences/ (SystemConfiguration,
+# network extensions, removed Wi-Fi networks) is in ios/com.apple.cfprefsd/system_configuration.
+# One row per top-level key with its value as text: device name, locale/language, last boot, account ids (DSID),
+# backup/restore dates, setup state, message retention, location services and more. Specific system plists
+# with interpreted fields have their own descriptions; this one makes every key searchable.
+# Values are not interpreted; dates come as ISO 8601 inside the JSON.
+# Source: iLEAPP scripts/artifacts/userDefaults.py @ ecea871c (MIT) for the key/value approach (lines 111-118);
+# the folders are Apple's preference locations.
+schema: 1
+id: ios/com.apple.cfprefsd/system_preferences
+version: 1
+title: System preferences
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.cfprefsd
+  name: Preferences (user defaults)
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "{mobile,root,wireless}/Library/Preferences/*.plist"
+  path: "$.*"                                                                                         # every top-level key
+fields:
+  key:    { from: $key, type: string, key: true }        # preference key
+  value:  { from: ".", type: string, binary_as_hex: true, nullable: true }   # value as text: arrays/dictionaries as JSON, dates ISO 8601, data as hex
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/com.apple.cfprefsd/seed/private/var/mobile/Library/Preferences/com.apple.example.settings.plist
+ground_truth:
+  - truth/com.apple.cfprefsd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/userDefaults.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: one row per top-level key of a preference plist
+generated_by: "claude-code/claude-opus-5-5"

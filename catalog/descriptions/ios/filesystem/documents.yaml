@@ -1,0 +1,48 @@
+# Documents (PDF, Office/OpenDocument, plain text) anywhere in the image, one row per file.
+# Engine-native (no third-party parser): the file source detects the type from the content
+# (flown6_case::filetype, magic bytes; extension only for ZIP/OLE office files and plain text).
+# The run generates the thumbnail for `content` (images, EXIF/Office previews, HEIC and video via ffmpeg).
+schema: 1
+id: ios/filesystem/documents
+version: 2
+title: Documents (ios)
+status: seed
+seeded_at: "2026-10-29"
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: ios
+category: documents
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image; `types` keeps only these kinds
+  types: [pdf, office, text]
+fields:
+  path:         { from: path, type: string, key: true }
+  name:         { from: name, type: string }
+  extension:    { from: extension, type: string, nullable: true }
+  size:         { from: size, type: integer }
+  mime:         { from: mime, type: string }
+  preview_kind: { from: preview_kind, type: string }   # image | video | audio | pdf | office | text
+  mtime:        { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  ctime:        { from: ctime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:        { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:       { from: sha256, type: string }
+  content:      { from: content, type: media_ref }     # the file itself: media row with thumbnail
+views:
+  gallery: { media: content, time: mtime }
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/private/var/mobile/Documents/memo.txt
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/filestat.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

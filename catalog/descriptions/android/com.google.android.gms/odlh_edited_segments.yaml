@@ -1,0 +1,52 @@
+# Ported from ALEAPP scripts/artifacts/googleOdlh.py (MIT), artifact gmsOdlhEditedSegments.
+schema: 1
+id: android/com.google.android.gms/odlh_edited_segments
+version: 1
+title: On-device location history edited segments (Timeline)
+description: >-
+  edited_segment_table of Google Play services' odlh-storage.db: Timeline segments the user edited,
+  with segment and block time ranges, segment type and is_edit_uploaded as stored.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP googleOdlh.py:78 ('*/com.google.android.gms/databases/odlh-storage.db*').
+  path_glob: "**/com.google.android.gms/databases/odlh-storage.db"
+  # ALEAPP googleOdlh.py:464-470.
+  query: |
+    SELECT rowid AS row_id, start_timestamp_seconds, end_timestamp_seconds, block_start_timestamp_seconds,
+           block_end_timestamp_seconds, segment_type, is_edit_uploaded, segment_id, obfuscated_gaia_id
+      FROM edited_segment_table
+     ORDER BY start_timestamp_seconds, rowid
+fields:
+  id:                 { from: row_id, type: integer, key: true }                                                  # rowid
+  start:              { from: start_timestamp_seconds, type: datetime, format: unix_s, tz: utc, nullable: true }  # googleOdlh.py:465, 476
+  end:                { from: end_timestamp_seconds, type: datetime, format: unix_s, tz: utc, nullable: true }    # googleOdlh.py:465, 477
+  block_start:        { from: block_start_timestamp_seconds, type: datetime, format: unix_s, tz: utc, nullable: true }  # googleOdlh.py:466, 478
+  block_end:          { from: block_end_timestamp_seconds, type: datetime, format: unix_s, tz: utc, nullable: true }    # googleOdlh.py:466, 479
+  segment_type:       { from: segment_type, type: integer, nullable: true }        # googleOdlh.py:467
+  is_edit_uploaded:   { from: is_edit_uploaded, type: boolean, nullable: true }    # googleOdlh.py:467
+  segment_id:         { from: segment_id, type: string, nullable: true }           # googleOdlh.py:467
+  obfuscated_gaia_id: { from: obfuscated_gaia_id, type: string, nullable: true }   # googleOdlh.py:467
+views:
+  timeline: [start, end, block_start, block_end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/odlh-storage.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleOdlh.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,33 @@
+# BitLocker recovery key files: the "BitLocker Recovery Key {GUID}.TXT" that Windows offers to save
+# when a volume is encrypted. One row per file with the key protector's identifier (GUID) and the
+# 48-digit recovery key (eight groups of six digits). This key unlocks the matching BitLocker volume;
+# FLOW can take it on `run --unlock recovery:<key>`.
+# Format knowledge: the fixed text Windows writes for a recovery key.
+schema: 1
+id: windows/Crypto/bitlocker_recovery_keys
+version: 1
+title: "BitLocker recovery keys"
+status: tested
+app:
+  package: Crypto
+  name: Cryptography
+  versions: []
+platform: windows
+category: credentials
+source:
+  kind: crypto
+  path_glob: "**/BitLocker*.{TXT,txt}"
+  where:
+    format: "^bitlocker_recovery_key$"
+fields:
+  id:           { from: item_id, type: string, key: true }
+  identifier:   { from: identifier, type: string, nullable: true, label: "Key identifier (GUID)" }
+  recovery_key: { from: recovery_key, type: string, nullable: true }
+  summary:      { from: summary, type: string, nullable: true }
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - "fixtures/Crypto/seed/Users/quorvin/Documents/BitLocker Recovery Key A1B2C3D4-E5F6-4789-8A0B-1C2D3E4F5061.TXT"
+ground_truth:
+  - truth/Crypto/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

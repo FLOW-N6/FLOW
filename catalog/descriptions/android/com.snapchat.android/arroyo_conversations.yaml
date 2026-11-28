@@ -1,0 +1,76 @@
+# Ported from ALEAPP scripts/artifacts/snapchat.py (MIT): get_snapchat_arroyo_conversations.
+schema: 1
+id: android/com.snapchat.android/arroyo_conversations
+version: 2
+title: Snapchat conversations (arroyo.db)
+description: >-
+  conversation rows of arroyo.db with their feed_entry (title, streak, last update) and the stored
+  message count. Participants are inside the conversation_metadata protobuf and not reported.
+  ALEAPP also lists feed entries without a conversation row (union); this description starts from
+  the conversation table.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/databases/arroyo.db"   # ALEAPP snapchat.py:308
+  # Queries from ALEAPP snapchat.py:1075-1088 joined on client_conversation_id.
+  optional_columns:
+    conversation: [tombstoned_at_timestamp]
+    feed_entry: [streak_expiration_timestamp_ms, streak_count, last_updated_timestamp, display_timestamp, conversation_title, conversation_type, feedItemCreator, last_chat_sender, tombstoned]
+  query: |
+    SELECT c.client_conversation_id AS conversation_id,
+           c.creation_timestamp AS created,
+           NULLIF(f.last_updated_timestamp, 0) AS updated,
+           NULLIF(f.display_timestamp, 0) AS displayed,
+           NULLIF(c.tombstoned_at_timestamp, 0) AS tombstoned_at,
+           NULLIF(f.streak_expiration_timestamp_ms, 0) AS streak_expiry,
+           f.conversation_title AS title,
+           (SELECT COUNT(*) FROM conversation_message AS m
+             WHERE m.client_conversation_id = c.client_conversation_id) AS message_count,
+           f.streak_count AS streak_count,
+           f.conversation_type AS conversation_type,
+           c.send_state_type AS send_state_type,
+           f.feedItemCreator AS feed_item_creator,
+           f.last_chat_sender AS last_chat_sender,
+           f.tombstoned AS tombstoned
+      FROM conversation AS c
+      LEFT JOIN feed_entry AS f ON f.client_conversation_id = c.client_conversation_id
+     ORDER BY c.client_conversation_id
+fields:
+  id:                { from: conversation_id, type: string, key: true }                               # snapchat.py:1076
+  created:           { from: created, type: datetime, format: unix_ms, tz: utc, nullable: true }      # snapchat.py:1101 (_ms_to_utc)
+  last_updated:      { from: updated, type: datetime, format: unix_ms, tz: utc, nullable: true }      # snapchat.py:1080, 1101
+  displayed:         { from: displayed, type: datetime, format: unix_ms, tz: utc, nullable: true }    # snapchat.py:1080, 1101
+  tombstoned_at:     { from: tombstoned_at, type: datetime, format: unix_ms, tz: utc, nullable: true }  # snapchat.py:1076, 1102
+  streak_expiry:     { from: streak_expiry, type: datetime, format: unix_ms, tz: utc, nullable: true }  # snapchat.py:1081, 1102
+  title:             { from: title, type: string, nullable: true }                                    # snapchat.py:1081
+  message_count:     { from: message_count, type: integer }                                           # snapchat.py:1086-1088
+  streak_count:      { from: streak_count, type: integer, nullable: true }                            # snapchat.py:1081
+  conversation_type: { from: conversation_type, type: integer, nullable: true }                       # snapchat.py:1081 (as stored)
+  send_state_type:   { from: send_state_type, type: string, nullable: true }                          # snapchat.py:1076
+  feed_item_creator: { from: feed_item_creator, type: string, nullable: true }                        # snapchat.py:1082
+  last_chat_sender:  { from: last_chat_sender, type: string, nullable: true }                         # snapchat.py:1082
+  tombstoned:        { from: tombstoned, type: integer, nullable: true }                              # snapchat.py:1082
+views:
+  timeline: [created, last_updated]
+maps_to:
+  case: uco-observable:MessageThread
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/databases/arroyo.db
+  - fixtures/com.snapchat.android/legacy/data/data/com.snapchat.android/databases/arroyo.db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+  - truth/com.snapchat.android/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

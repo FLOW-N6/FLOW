@@ -1,0 +1,42 @@
+# Linux authentication log (auth.log on Debian/Ubuntu, secure on Red Hat; also rotated, gzipped):
+# one row per line with time, host, process and message – sudo commands (who ran what as root),
+# SSH logins accepted/failed with user and source address, su, login sessions, user and group changes.
+# Classic syslog time has no year: it is completed with the year of the file's modification time
+# (month after that month → previous year) and read as UTC; year_assumed marks such rows.
+# Format knowledge: syslog line formats (RFC 3164, ISO 8601); messages as written by sudo, sshd, su,
+# login and PAM.
+schema: 1
+requires: 5
+id: linux/Linux.System/auth_log
+version: 3
+title: "Linux authentication log"
+status: tested
+app:
+  package: Linux.System
+  name: Linux
+  versions: []
+platform: linux
+category: logs
+source:
+  kind: text
+  path_glob: "var/log/{auth.log,secure}*"
+  pattern: '^(?:<\d{1,3}>)?(?:(?P<iso>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d))|(?P<syslog_time>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d)) (?P<host>\S+) (?P<process>[^\[:\s]+)(?:\[(?P<pid>\d+)\])?:(?: +(?P<message>\S.*))? *$'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: time_utc, type: datetime, format: iso8601, tz: local, nullable: true }
+  time_text: { from: syslog_time, type: string, nullable: true, label: "Time as logged (no year)" }
+  year_assumed: { from: time_year_assumed, type: boolean, nullable: true, label: "Year from file date" }
+  host:      { from: host, type: string }
+  process:   { from: process, type: string }
+  pid:       { from: pid, type: integer, nullable: true }
+  message:   { from: message, type: string, nullable: true }   # NULL: the line has no message after the colon
+  log_file:  { from: $file.name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Linux.System/seed/var/log/auth.log
+ground_truth:
+  - truth/Linux.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

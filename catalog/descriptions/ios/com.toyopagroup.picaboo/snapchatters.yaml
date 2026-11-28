@@ -1,0 +1,69 @@
+# Snapchat user records (snapchatter table) from primary.docobjects, with the usernames held in the
+# store's own index_snapchatter* tables (joined on rowid). The table is not a friends list: it also holds
+# the account's own row and system accounts (snapchat.py notes lines 232-240).
+# Source: iLEAPP scripts/artifacts/snapchat.py @ ecea871c (MIT): path line 290, query builder lines 875-896.
+# Not covered: the display name inside the FlatBuffers document in column p (snapchat.py notes 266-273;
+# no published schema, exposed as blob), friends-list membership from the app group plist.
+# Older stores have only index_snapchatterusername (variant username_only); iOS 12/13 era stores have no
+# snapchatter table and are reported as uncovered.
+schema: 1
+id: ios/com.toyopagroup.picaboo/snapchatters
+version: 1
+title: Snapchat user records
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/user_scoped/*/DocObjects/primary.docobjects"   # snapchat.py:290
+  variants:
+    - name: three_indexes
+      requires:
+        snapchatter: [userId, p]
+        index_snapchatterusername: [username]
+        index_snapchattermutableUsername: [mutableUsername]
+        index_snapchatterlegacyUsername: [legacyUsername]
+      query: |
+        SELECT s.userId AS user_id, s.p AS document, u.username AS username,
+               m.mutableUsername AS mutable_username, l.legacyUsername AS legacy_username
+        FROM snapchatter s
+        LEFT JOIN index_snapchatterusername u ON u.rowid = s.rowid
+        LEFT JOIN index_snapchattermutableUsername m ON m.rowid = s.rowid
+        LEFT JOIN index_snapchatterlegacyUsername l ON l.rowid = s.rowid
+        ORDER BY s.rowid
+    - name: username_only
+      requires:
+        snapchatter: [userId, p]
+        index_snapchatterusername: [username]
+      query: |
+        SELECT s.userId AS user_id, s.p AS document, u.username AS username,
+               NULL AS mutable_username, NULL AS legacy_username
+        FROM snapchatter s
+        LEFT JOIN index_snapchatterusername u ON u.rowid = s.rowid
+        ORDER BY s.rowid
+fields:
+  user_id:          { from: user_id, type: string, key: true }            # snapchatter.userId (snapchat.py:886)
+  username:         { from: username, type: string, nullable: true }      # index_snapchatterusername.username (snapchat.py:889, 892)
+  mutable_username: { from: mutable_username, type: string, nullable: true }  # index_snapchattermutableUsername (snapchat.py:890)
+  legacy_username:  { from: legacy_username, type: string, nullable: true }   # index_snapchatterlegacyUsername (snapchat.py:891)
+  document:         { from: document, type: blob, nullable: true }        # snapchatter.p, FlatBuffers document (not decoded)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/user_scoped/0000000000000000000000000000000000000000000000000000000000000001/DocObjects/primary.docobjects
+  - fixtures/com.toyopagroup.picaboo/legacy/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/user_scoped/0000000000000000000000000000000000000000000000000000000000000001/DocObjects/primary.docobjects
+ground_truth:
+  - truth/com.toyopagroup.picaboo/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

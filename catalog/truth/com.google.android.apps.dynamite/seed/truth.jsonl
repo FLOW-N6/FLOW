@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.apps.dynamite/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime", "group_id": "string"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.dynamite/users", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}

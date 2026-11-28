@@ -1,0 +1,48 @@
+# TikTok contact list of the IM module from Documents/AwemeIM.db, table AwemeContactsV6: accounts the user follows
+# or chats with, including the alias the user gave and a matched address-book name (contactName).
+# latestChatTimestamp is Unix seconds (~1.79e9; 0 = no chat -> NULL). Structure from `flowN6 inspect` of an
+# iOS 26.3 device. Complements im_contacts (per-account AwemeIM-<uid>.db).
+schema: 1
+id: ios/com.zhiliaoapp.musically/contacts
+version: 1
+title: "TikTok: Contacts (AwemeContacts)"
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: ["26.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/AwemeIM.db"
+  query: |
+    SELECT c.uid AS uid, c.nickname AS nickname, c.customID AS custom_id, c.alias AS alias, c.contactName AS contact_name,
+           c.secUserID AS sec_user_id, c.shortID AS short_id, NULLIF(c.signature, '') AS signature, c.followStatus AS follow_status,
+           c.latestChatTimestamp AS latest_chat, c.recType AS rec_type, c.accountType AS account_type,
+           c.verificationType AS verification_type
+    FROM AwemeContactsV6 c
+    ORDER BY c.uid
+fields:
+  id:                { from: uid, type: string, key: true }                                               # uid (PK, TikTok user id)
+  nickname:          { from: nickname, type: string, nullable: true }                                     # nickname
+  username:          { from: custom_id, type: string, nullable: true }                                    # customID (@handle)
+  alias:             { from: alias, type: string, nullable: true }                                        # alias (name set by the user)
+  contact_name:      { from: contact_name, type: string, nullable: true }                                 # contactName (address-book match)
+  sec_user_id:       { from: sec_user_id, type: string, nullable: true }                                  # secUserID
+  short_id:          { from: short_id, type: string, nullable: true }                                     # shortID
+  signature:         { from: signature, type: string, nullable: true }                                    # signature ('' -> NULL)
+  follow_status:     { from: follow_status, type: integer, nullable: true }                               # followStatus (code as stored)
+  latest_chat:       { from: latest_chat, type: datetime, format: unix_s, tz: utc, nullable: true }       # latestChatTimestamp, 10 digits -> s; 0 = none
+  rec_type:          { from: rec_type, type: integer, nullable: true }                                    # recType
+  account_type:      { from: account_type, type: integer, nullable: true }                                # accountType
+  verification_type: { from: verification_type, type: integer, nullable: true }                           # verificationType
+views:
+  timeline: [latest_chat]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/AwemeIM.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

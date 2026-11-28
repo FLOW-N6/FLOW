@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.keyboard/transient_usage_stats", "match": {"id": "3001"}, "expect": {"name": "kbd.example.wordsTyped", "input_mode": "zz_ZZ", "value": 42, "secondary_value": 0, "last_update": "2026-01-29T04:01:33Z", "layout_name": "Example-QWERTY", "input_language": "zz"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/transient_usage_stats", "match": {"id": "3002"}, "expect": {"name": "kbd.example.autocorrections", "value": 3, "secondary_value": 1, "layout_name": null, "last_update": "2026-01-29T04:06:33Z"}, "origin": "synthesized"}

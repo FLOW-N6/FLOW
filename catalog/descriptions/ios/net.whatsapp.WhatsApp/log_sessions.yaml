@@ -1,0 +1,48 @@
+# WhatsApp log file headers and time-zone lines (whatsapp-<date>-<time>-<process>-<n>[-launch].log in the app
+# group's Logs/<process>_2/ folders and, on older iOS, the app's Library/Logs). One row per header line
+# "Device: | System: | WhatsApp version: | Hash: | JID: | launchID:" and per "Time zone: Local Time Zone (<zone>
+# offset <seconds>)" line. The log name carries the local start time of the log (kept in log_file).
+# JID is stored partly masked by WhatsApp in some logs; a blank/masked value does not mean no account.
+# Source: iLEAPP scripts/artifacts/whatsAppLogSessions.py @ ecea871c (MIT): paths line 35, notes lines 12-34,
+# name/zone/header patterns lines 69-82.
+schema: 1
+requires: 4
+id: ios/net.whatsapp.WhatsApp/log_sessions
+version: 1
+title: WhatsApp log sessions
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp
+  versions: []
+platform: ios
+category: logs
+source:
+  kind: text
+  path_glob: "mobile/Containers/**/Logs/**/*whatsapp-*.log"   # whatsAppLogSessions.py:35 '*/Logs/*whatsapp-*.log'
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '(?:^Device: ?(?P<device>[^|]*?) ?\| System: ?(?P<system>[^|]*?) ?\| WhatsApp version: ?(?P<app_version>[^|]*?)(?: ?\| Hash: ?(?P<hash>[^|]*?))?(?: ?\| JID: ?(?P<jid>[^|]*?))?(?: ?\| launchID: ?(?P<launch_id>[^|]*?))? *$)|(?:Time zone: Local Time Zone \((?P<tz>.+?) offset (?P<offset>-?\d+)(?: \(\w+\))?\))'
+fields:
+  line:         { from: line, type: integer, key: true }                  # line number in the log
+  device:       { from: device, type: string, nullable: true }            # header Device: (whatsAppLogSessions.py:75-82)
+  system:       { from: system, type: string, nullable: true }            # header System: (iOS version)
+  app_version:  { from: app_version, type: string, nullable: true }       # header WhatsApp version:
+  build_hash:   { from: hash, type: string, nullable: true }              # header Hash:
+  jid:          { from: jid, type: string, nullable: true }               # header JID:, as stored (may be masked)
+  launch_id:    { from: launch_id, type: string, nullable: true }         # header launchID:
+  time_zone:    { from: tz, type: string, nullable: true }                # Time zone line, IANA zone + abbreviation (line 71)
+  utc_offset_s: { from: offset, type: integer, nullable: true }           # offset in seconds (notes 20-23)
+  log_file:     { from: $file.name, type: string }                        # name holds local start date/time, process, launch marker (line 69)
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/Logs/WhatsApp_2/whatsapp-2026-01-01-10-00-00-123-WhatsApp-1-launch.log
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/whatsAppLogSessions.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

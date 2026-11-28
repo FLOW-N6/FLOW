@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="start_time_millis" value="1772359200000" />
+    <set name="app_usage_stats">
+        <string>com.example.chat#1772445600000,1772446200000,1772446800000</string>
+        <string>com.android.chrome#1772449200000</string>
+    </set>
+    <long name="end_time_millis" value="1772532000000" />
+</map>

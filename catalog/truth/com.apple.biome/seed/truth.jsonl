@@ -1,0 +1,5 @@
+{"artifact": "ios/com.apple.biome/intelligence_entities", "match": {"id": "1"}, "expect": {"subject": "5001", "predicate": 12, "object": "Alma Sampleton", "relationship_id": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/intelligence_entities", "match": {"id": "2"}, "expect": {"relationship_id": "9001", "relationship_predicate": 3, "object": "+9995550123"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/sync_devices", "match": {"device_id": "00000000-0000-4000-8000-0000000000A1"}, "expect": {"timestamp": null, "platform": "iPhone", "os_build": "22A000", "model_storage_type": "text", "local_device": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/sync_devices", "match": {"device_id": "00000000-0000-4000-8000-0000000000A2"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "platform": "MacPortable", "local_device": false}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/sync_devices", "match": {"device_id": "00000000-0000-4000-8000-0000000000A3"}, "expect": {"platform": "Watch", "os_build": "2300000", "model_storage_type": "integer"}, "origin": "synthesized"}

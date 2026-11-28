@@ -1,0 +1,40 @@
+# Microsoft Teams users known to the account (ZUSER) from the Skype*.sqlite store.
+# Source: iLEAPP scripts/artifacts/teams.py @ 41ecc6b8 (MIT), query lines 381-387.
+schema: 1
+id: ios/com.microsoft.skype.teams/users
+version: 1
+title: Teams users
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.microsoft.skype.teams
+  name: Microsoft Teams
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/SkypeSpacesDogfood/*/Skype*.sqlite"   # teams.py:12
+  query: |
+    SELECT Z_PK AS pk, NULLIF(ZTS_LASTSYNCEDAT, 0) AS last_synced, ZDISPLAYNAME AS display_name, ZTELEPHONENUMBER AS phone
+    FROM ZUSER
+fields:
+  id:           { from: pk, type: integer, key: true }                      # teams.py:386 ZUSER
+  last_synced:  { from: last_synced, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # teams.py:383 '2001-01-01' + seconds
+  display_name: { from: display_name, type: string, nullable: true }        # teams.py:384
+  phone:        { from: phone, type: string, nullable: true }               # teams.py:385
+views:
+  timeline: [last_synced]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.microsoft.skype.teams/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/SkypeSpacesDogfood/00000000-0000-4000-8000-000000000002/Skype.sqlite
+ground_truth:
+  - truth/com.microsoft.skype.teams/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/teams.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,53 @@
+# Search terms of the App Store app, recovered from its URL cache (App Store data container
+# Library/Caches/com.apple.AppStore/Cache.db, table cfurl_cache_response): requests to the search and
+# search-suggestion endpoints with the term in the query parameter term or q, one row per request,
+# decoded. Suggestion requests are often per keystroke; a cached request does not prove the term was
+# submitted. time_stamp is text in UTC ("YYYY-MM-DD HH:MM:SS").
+# Source: iLEAPP scripts/artifacts/appStoreSearches.py @ ecea871c (MIT), description lines 5-8, path line 16,
+# endpoints lines 48-54, query lines 84-89, time line 104.
+schema: 1
+id: ios/com.apple.AppStore/searches
+version: 1
+title: "App Store searches"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.AppStore
+  name: App Store
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.apple.AppStore/Cache.db"   # appStoreSearches.py:16
+  query: |
+    SELECT entry_ID, request_key, time_stamp,
+           CASE WHEN request_key LIKE '%/search/suggestions%' THEN 'suggestions' ELSE 'search' END AS request_kind
+    FROM cfurl_cache_response
+    WHERE request_key LIKE '%/search%'
+    ORDER BY entry_ID
+  records: "$.request_key"
+  pattern: '[?&](?:term|q)=(?P<term>[^&#]*)'                                                     # appStoreSearches.py:54
+  decode: { item_term: url }
+fields:
+  id:           { from: entry_ID, type: string, key: true }                                   # cfurl_cache_response.entry_ID
+  term:         { from: item_term, type: string }                                             # appStoreSearches.py:96
+  timestamp:    { from: time_stamp, type: datetime, format: iso8601, tz: utc, nullable: true } # appStoreSearches.py:104
+  request_kind: { from: request_kind, type: string }                                          # appStoreSearches.py:48-51
+  url:          { from: request_key, type: string }                                           # request URL
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.AppStore/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000063/Library/Caches/com.apple.AppStore/Cache.db
+ground_truth:
+  - truth/com.apple.AppStore/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appStoreSearches.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

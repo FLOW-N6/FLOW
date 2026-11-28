@@ -1,0 +1,40 @@
+# Program Compatibility Assistant event log (Windows 11 22H2+,
+# Windows/appcompat/pca/PcaGeneralDb0.txt and PcaGeneralDb1.txt, UTF-16LE): one line per PCA event
+# with time (UTC), run status, executable path, file description, vendor, version, program ID and an
+# exit/resolve note (e.g. "Abnormal process exit with code 0xc0000005"). Shows that a program ran and
+# how it ended, including crashed or blocked tools. One row per line.
+# Format knowledge: published research on the Windows 11 PCA logs (pipe-separated, UTC).
+schema: 1
+id: windows/Microsoft.Windows.PCA/general_db
+version: 1
+title: "Program Compatibility Assistant: events"
+status: tested
+app:
+  package: Microsoft.Windows.PCA
+  name: Program Compatibility Assistant
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: text
+  path_glob: "**/Windows/appcompat/pca/PcaGeneralDb{0,1}.txt"
+  pattern: '^(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\|(?P<status>\d+)\|(?P<path>[^|]*)\|(?P<description>[^|]*)\|(?P<vendor>[^|]*)\|(?P<version>[^|]*)\|(?P<program_id>[^|]*)\|(?P<exit>.*?)\s*$'
+fields:
+  line:        { from: line, type: integer, key: true }
+  timestamp:   { from: time, type: datetime, format: iso8601, tz: utc }
+  status:      { from: status, type: string, label: "Run status" }
+  path:        { from: path, type: string, label: "Program" }
+  description: { from: description, type: string, nullable: true }
+  vendor:      { from: vendor, type: string, nullable: true }
+  version:     { from: version, type: string, nullable: true }
+  program_id:  { from: program_id, type: string, nullable: true }
+  exit:        { from: exit, type: string, nullable: true, label: "Exit / resolve note" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.PCA/seed/Windows/appcompat/pca/PcaGeneralDb0.txt
+ground_truth:
+  - truth/Microsoft.Windows.PCA/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

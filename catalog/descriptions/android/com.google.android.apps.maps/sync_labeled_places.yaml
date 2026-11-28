@@ -1,0 +1,62 @@
+# Ported from ALEAPP scripts/artifacts/googleMapsSync.py (MIT), artifact googleMapsSyncPlaces (corpus 11).
+schema: 1
+id: android/com.google.android.apps.maps/sync_labeled_places
+version: 1
+title: Google Maps synced labeled places
+description: >-
+  sync_item_data rows of corpus 11 in Google Maps' gmm_sync.db: places the user labeled, with the
+  row's timestamp (Unix ms) and coordinates (E6 integers), and from item_proto the label text
+  (field 3), the address (5.3) and a label code (1.1, as stored). What the corpus number denotes is
+  not established (googleMapsSync.py notes); a label does not prove the place is a residence or
+  workplace. Saved places of corpus 14 are in sync_saved_places.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP googleMapsSync.py paths ('*/com.google.android.apps.maps/databases/gmm_sync.db*').
+  path_glob: "**/com.google.android.apps.maps/databases/gmm_sync.db"
+  # Query from ALEAPP googleMapsSync.py _rows (SELECT corpus, client_id, timestamp, latitude_e6, longitude_e6,
+  # item_proto FROM sync_item_data WHERE corpus IN (11, 14)), restricted to corpus 11 (_PLACE_CORPORA, branch corpus == 11).
+  query: |
+    SELECT rowid AS row_id, corpus, client_id, timestamp,
+           CASE WHEN latitude_e6 IS NULL OR longitude_e6 IS NULL OR (latitude_e6 = 0 AND longitude_e6 = 0) THEN NULL
+                ELSE latitude_e6 / 1e6 END AS latitude,
+           CASE WHEN latitude_e6 IS NULL OR longitude_e6 IS NULL OR (latitude_e6 = 0 AND longitude_e6 = 0) THEN NULL
+                ELSE longitude_e6 / 1e6 END AS longitude,
+           item_proto
+      FROM sync_item_data
+     WHERE corpus = 11
+     ORDER BY rowid
+  decode: { item_proto: protobuf }
+fields:
+  id:         { from: row_id, type: integer, key: true }                                    # rowid (row identity)
+  timestamp:  { from: timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # googleMapsSync.py _ms_to_utc(timestamp)
+  label:      { from: "item_proto.3", type: string, nullable: true }                        # googleMapsSync.py corpus 11: text(_get(message, '3'))
+  location:   { from: "item_proto.5.3", type: string, nullable: true }                      # googleMapsSync.py corpus 11: address 5.3
+  label_code: { from: "item_proto.1.1", type: integer, nullable: true }                     # googleMapsSync.py corpus 11: code 1.1 (as stored)
+  latitude:   { from: latitude, type: float, nullable: true }                               # googleMapsSync.py lat_e6 / 1e6
+  longitude:  { from: longitude, type: float, nullable: true }                              # googleMapsSync.py lon_e6 / 1e6
+  client_id:  { from: client_id, type: string, nullable: true }                             # googleMapsSync.py client_id
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: label }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/databases/gmm_sync.db
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleMapsSync.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

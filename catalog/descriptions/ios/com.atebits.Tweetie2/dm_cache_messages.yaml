@@ -1,0 +1,55 @@
+# Direct messages from the X app's direct-message cache (Library/Caches/com.atebits.tweetie.direct-message.cache/<file>),
+# an NSKeyedArchiver archive of the inbox: inbox.<timeline>.conversations[].entries[]. Complements
+# direct_messages (dmv2.db), which newer app versions use.
+# Source: iLEAPP scripts/artifacts/twitterX.py @ ecea871c (MIT): path line 19, timelines lines 165-169,
+# parser lines 280-327. Not covered: From Me (needs the inbox context user id, twitterX.py:281, 313) and the
+# timeline label; the archive's inbox.context.userID can be compared with sender_id by hand.
+schema: 1
+id: ios/com.atebits.Tweetie2/dm_cache_messages
+version: 1
+title: X direct messages (inbox cache)
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.atebits.tweetie.direct-message.cache/*"   # twitterX.py:19
+  path: "$.inbox.*.conversations[*]"          # trusted/untrusted/low_quality timelines (twitterX.py:165-169, 284-286)
+  records: "$.entries[*]"                     # twitterX.py:300
+fields:
+  id:              { from: item.identifier.canonicalID, type: string, key: true }                    # entry identifier (twitterX.py:325)
+  timestamp:       { from: item.time, type: datetime, format: iso8601, tz: utc, nullable: true }      # entry time, NSDate (twitterX.py:312)
+  sender_id:       { from: item.sender.userID, type: string, nullable: true }                         # twitterX.py:303-304
+  sender_username: { from: item.sender.username, type: string, nullable: true }                       # twitterX.py:213
+  sender:          { from: item.sender.fullName, type: string, nullable: true }                       # twitterX.py:214
+  body:            { from: item.displayText, type: string, nullable: true }                           # displayText, else originalText (twitterX.py:316)
+  original_text:   { from: item.originalText, type: string, nullable: true }
+  attachment_url:  { from: item.attachment.entityMedia.mediaURL, type: string, nullable: true }       # twitterX.py:239-245
+  attachment_display_url: { from: item.attachment.entityMedia.displayURL, type: string, nullable: true }
+  reply_to_id:     { from: item.inReplyToMessageEntry.identifier.canonicalID, type: string, nullable: true } # twitterX.py:306-309
+  marked_as_spam:  { from: item.marked_as_spam, type: boolean, nullable: true }
+  marked_as_abuse: { from: item.marked_as_abuse, type: boolean, nullable: true }
+  chat:            { from: identifier.canonicalID, type: string, nullable: true }                     # conversation id (twitterX.py:290-291)
+  chat_name:       { from: conversationName, type: string, nullable: true }                           # group name (twitterX.py:297)
+views:
+  chat: { thread: chat, sender: sender_id, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.atebits.Tweetie2/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000004/Library/Caches/com.atebits.tweetie.direct-message.cache/1990000000000000001-1000
+ground_truth:
+  - truth/com.atebits.Tweetie2/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/twitterX.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

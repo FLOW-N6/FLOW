@@ -1,0 +1,1 @@
+{"artifact": "windows/Microsoft.Windows.Timeline/activities", "match": {}, "expect_types": {"id": "string", "activity_type": "integer", "start_time": "datetime"}, "origin": "seed"}

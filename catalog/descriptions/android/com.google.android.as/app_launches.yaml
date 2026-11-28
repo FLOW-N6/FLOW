@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/SimpleStorage_applaunch.py (MIT).
+schema: 1
+id: android/com.google.android.as/app_launches
+version: 1
+title: App launches (Android System Intelligence)
+description: >-
+  EchoAppLaunchMetricsEvents table of Android System Intelligence's SimpleStorage database: one row
+  per app launch with time (Unix ms), package and launch location. The launch location names
+  (1 home screen, 2 suggested apps on home screen, 4 app drawer, 7 suggested apps in app drawer,
+  8 search, 12 recent apps, 1000 notification) are credited research per the source and unverified;
+  other values stay as stored.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.as
+  name: Android System Intelligence
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP SimpleStorage_applaunch.py:18 ('*/com.google.android.as/databases/SimpleStorage*').
+  path_glob: "**/com.google.android.as/databases/SimpleStorage"
+  # ALEAPP SimpleStorage_applaunch.py:40-57.
+  query: |
+    SELECT rowid AS row_id, timestampMillis, packageName, launchLocationId
+      FROM EchoAppLaunchMetricsEvents
+     ORDER BY timestampMillis, rowid
+fields:
+  id:                 { from: row_id, type: integer, key: true }                                    # rowid
+  timestamp:          { from: timestampMillis, type: datetime, format: unix_ms, tz: utc }           # SimpleStorage_applaunch.py:42-43
+  package:            { from: packageName, type: string, nullable: true }                           # SimpleStorage_applaunch.py:44
+  launch_location_id: { from: launchLocationId, type: integer, nullable: true }                     # SimpleStorage_applaunch.py:45 (as stored)
+  launched_from:      { from: launchLocationId, type: string, nullable: true, values: {1: Home Screen, 2: Suggested Apps (Home Screen), 4: App Drawer, 7: Suggested Apps (App Drawer), 8: Search (Top of App Drawer/GSB), 12: Recent Apps/Multi-Tasking Menu, 1000: Notification} }  # SimpleStorage_applaunch.py:46-55
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.as/seed/data/data/com.google.android.as/databases/SimpleStorage
+ground_truth:
+  - truth/com.google.android.as/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/SimpleStorage_applaunch.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

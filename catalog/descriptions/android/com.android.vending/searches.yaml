@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/googlePlaySearches.py (MIT).
+schema: 1
+id: android/com.android.vending/searches
+version: 1
+title: Google Play searches
+description: >-
+  suggestions table of the Play Store's suggestions.db: search suggestions/queries with time.
+  display1 is declared UNIQUE ON CONFLICT REPLACE, so one text has at most one row
+  (googlePlaySearches.py:19-21). What causes the app to write a row is not established.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.vending
+  name: Google Play Store
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP googlePlaySearches.py:22 ('*/com.android.vending/databases/suggestions.db*').
+  path_glob: "**/com.android.vending/databases/suggestions.db"
+  # Query from ALEAPP googlePlaySearches.py:64-70; _id added as key.
+  query: |
+    SELECT _id, date, display1, query
+      FROM suggestions
+fields:
+  id:        { from: _id, type: integer, key: true }                            # suggestions._id
+  timestamp: { from: date, type: datetime, format: unix_ms, tz: utc }           # ALEAPP googlePlaySearches.py:66 (notes :16-18, _ms_to_utc :49-56)
+  display:   { from: display1, type: string, nullable: true }                   # ALEAPP googlePlaySearches.py:67
+  query:     { from: query, type: string, nullable: true }                      # ALEAPP googlePlaySearches.py:68
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.android.vending/seed/data/data/com.android.vending/databases/suggestions.db
+ground_truth:
+  - truth/com.android.vending/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlePlaySearches.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

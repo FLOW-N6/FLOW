@@ -1,0 +1,43 @@
+# Written from the schema of databases/galleryvault.db observed on real devices (no ALEAPP module reads Gallery Vault).
+schema: 1
+id: android/com.thinkyeah.galleryvault/folders
+version: 1
+title: Gallery Vault folders
+description: >-
+  Folders of the Gallery Vault (folder_v1 of databases/galleryvault.db) with profile, file count,
+  parent folder and creation time (unix ms). password_hash is set when a folder has its own lock
+  (kept as stored). Built-in folders are created at setup, so their creation time is the first use
+  of the vault in that profile.
+status: tested
+app:
+  package: com.thinkyeah.galleryvault
+  name: Gallery Vault
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "**/com.thinkyeah.galleryvault/databases/galleryvault.db"
+  query: |
+    SELECT _id AS row_id, uuid, profile_id, name, child_file_count, folder_type, parent_folder_id,
+           CASE WHEN create_time_utc > 0 THEN create_time_utc END AS created, password_hash
+      FROM folder_v1
+     ORDER BY _id
+fields:
+  id:               { from: row_id, type: integer, key: true }                                # folder_v1._id
+  uuid:             { from: uuid, type: string }                                              # folder_v1.uuid
+  profile_id:       { from: profile_id, type: integer, nullable: true }                       # folder_v1.profile_id
+  name:             { from: name, type: string, nullable: true }                              # folder_v1.name
+  file_count:       { from: child_file_count, type: integer, nullable: true }                 # folder_v1.child_file_count
+  folder_type:      { from: folder_type, type: integer, nullable: true }                      # folder_v1.folder_type (raw)
+  parent_folder_id: { from: parent_folder_id, type: integer, nullable: true }                 # folder_v1.parent_folder_id
+  created:          { from: created, type: datetime, format: unix_ms, tz: utc, nullable: true } # folder_v1.create_time_utc
+  password_hash:    { from: password_hash, type: string, nullable: true }                     # folder_v1.password_hash
+views:
+  timeline: [created]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.thinkyeah.galleryvault/seed/data/data/com.thinkyeah.galleryvault/databases/galleryvault.db
+ground_truth:
+  - truth/com.thinkyeah.galleryvault/seed/truth.jsonl

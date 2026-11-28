@@ -1,0 +1,38 @@
+# Device model and names from SystemConfiguration/preferences.plist.
+# Source: iLEAPP scripts/artifacts/preferencesPlist.py @ ecea871c (MIT), lines 47-60.
+schema: 1
+id: ios/com.apple.system/device_names
+version: 1
+title: "Device model and names"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "preferences/SystemConfiguration/preferences.plist"   # preferencesPlist.py:13
+  path: "$"
+fields:
+  source_file:     { from: $file.path, type: string, key: true }                          # one record per plist
+  model:           { from: Model, type: string, nullable: true }                           # preferencesPlist.py:47
+  local_host_name: { from: System.Network.HostNames.LocalHostName, type: string, nullable: true } # preferencesPlist.py:52
+  computer_name:   { from: System.System.ComputerName, type: string, nullable: true }      # preferencesPlist.py:56 (device name)
+  host_name:       { from: System.System.HostName, type: string, nullable: true }          # preferencesPlist.py:60
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/preferences/SystemConfiguration/preferences.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/preferencesPlist.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

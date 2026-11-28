@@ -1,0 +1,31 @@
+# Google Takeout Chrome history (ADR 0085): Chrome/History.json (older exports
+# BrowserHistory.json), the synchronised browsing history of the account across devices.
+# Format knowledge: Takeout Chrome export as exported (synthetic export).
+schema: 1
+id: windows/Export.GoogleTakeout/chrome_history
+version: 1
+title: "Google Takeout: Chrome history"
+status: tested
+app:
+  package: Export.GoogleTakeout
+  name: Google Takeout
+  versions: []
+platform: windows
+category: browser_history
+source:
+  kind: json
+  path_glob: "**/Chrome/{History,BrowserHistory}.json"
+  path: '$["Browser History"][*]'
+fields:
+  timestamp:    { from: time_usec, type: datetime, format: unix_us, tz: utc, nullable: true }
+  url:          { from: url, type: string, nullable: true }
+  title:        { from: title, type: string, nullable: true }
+  transition:   { from: page_transition, type: string, nullable: true }
+  client_id:    { from: client_id, type: string, nullable: true, label: "Synchronising client" }
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/Export.GoogleTakeout/seed/Users/quorvin/Downloads/takeout-20261025T080000Z-001/Takeout/Chrome/History.json
+ground_truth:
+  - truth/Export.GoogleTakeout/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

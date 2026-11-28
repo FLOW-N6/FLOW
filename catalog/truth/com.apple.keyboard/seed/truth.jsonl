@@ -1,0 +1,10 @@
+{"artifact": "ios/com.apple.keyboard/usage_stats", "match": {"name": "kbusage.words.typed"}, "expect": {"value": "1520", "created": "2026-10-23T10:00:00Z", "last_update": "2026-10-24T10:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/usage_stats", "match": {"name": "kbusage.words.autocorrected"}, "expect": {"value": "37", "last_update": "2026-10-24T10:01:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/vulgar_word_usage", "match": {"word": "darn"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "bundle_id": "com.example.chat", "recipient_id": "+9995550133", "usage_count": 3}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/vulgar_word_usage", "match": {"word": "heck"}, "expect": {"timestamp": null, "bundle_id": "com.example.mail", "recipient_id": null, "usage_count": 1}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/autocorrection_rejections", "match": {"typed": "teh"}, "expect": {"correction": "the", "timestamp": "2026-10-24T10:00:00Z", "last_soft": null, "hard_rejections": 1, "performed_count": 0}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/autocorrection_rejections", "match": {"typed": "examplee"}, "expect": {"correction": "example", "timestamp": "2026-10-24T10:02:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/inline_completion_rejections", "match": {"typed": "see you tom"}, "expect": {"correction": "see you tomorrow", "timestamp": "2026-10-24T10:04:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/dynamic_lexicon", "match": {"word": "examplewordone"}, "expect": {"language": "en-dynamic.lm"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/dynamic_lexicon", "match": {"word": "bergtour"}, "expect": {"language": "en-dynamic.lm"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.keyboard/dynamic_lexicon", "match": {"word": "sampletext"}, "expect": {"language": "en-dynamic.lm"}, "origin": "synthesized"}

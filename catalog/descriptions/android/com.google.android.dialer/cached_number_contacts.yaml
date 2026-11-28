@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/googleDialer.py (MIT), artifact googleDialerCachedNumberContacts.
+schema: 1
+id: android/com.google.android.dialer/cached_number_contacts
+version: 1
+title: Google Phone cached number contacts
+description: >-
+  cached_number_contacts table of the Google Phone app's dialer.db: names and labels the app looked
+  up for numbers (e.g. caller ID / business lookups), with the time of the last update.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.dialer
+  name: Google Phone
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP googleDialer.py:85 ('*/com.google.android.dialer/databases/dialer.db*'); .db only at :122-124.
+  path_glob: "**/com.google.android.dialer/databases/dialer.db"
+  # Query from ALEAPP googleDialer.py:292-297; rowid added as key.
+  query: |
+    SELECT rowid AS row_id, time_last_updated, number, normalized_number, display_name,
+           phone_label, source_name, photo_uri, lookup_key
+      FROM cached_number_contacts
+     ORDER BY time_last_updated DESC
+fields:
+  id:                { from: row_id, type: integer, key: true }                                         # rowid (row identity)
+  last_updated:      { from: time_last_updated, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googleDialer.py:293,302
+  number:            { from: number, type: string }                                                     # ALEAPP googleDialer.py:293
+  normalized_number: { from: normalized_number, type: string, nullable: true }                          # ALEAPP googleDialer.py:293
+  display_name:      { from: display_name, type: string, nullable: true }                               # ALEAPP googleDialer.py:293
+  phone_label:       { from: phone_label, type: string, nullable: true }                                # ALEAPP googleDialer.py:294
+  source_name:       { from: source_name, type: string, nullable: true }                                # ALEAPP googleDialer.py:294
+  photo_uri:         { from: photo_uri, type: string, nullable: true }                                  # ALEAPP googleDialer.py:294
+  lookup_key:        { from: lookup_key, type: string, nullable: true }                                 # ALEAPP googleDialer.py:294
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.android.dialer/seed/data/data/com.google.android.dialer/databases/dialer.db
+ground_truth:
+  - truth/com.google.android.dialer/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleDialer.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

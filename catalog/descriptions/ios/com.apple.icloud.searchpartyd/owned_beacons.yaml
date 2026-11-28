@@ -1,0 +1,43 @@
+# Find My (searchpartyd) records: every *.record file is a plist list [nonce, tag, ciphertext], AES-256-GCM with a
+# 16-byte nonce; the key is the keychain item service "BeaconStore", account "BeaconStoreKey" (32 bytes, raw).
+# The plaintext is a plist; the engine decrypts it (cipher aes_gcm_record) with the keychain from the image root
+# (*keychain.plist) or --keychain. Without the keychain the files cannot be read.
+# OwnedBeacons: items and devices of the account located via the Find My network (AirTag, AirPods, own
+# devices), with model, firmware, pairing date and battery state. The private keys and shared secrets in the
+# record are not extracted.
+schema: 1
+id: ios/com.apple.icloud.searchpartyd/owned_beacons
+version: 1
+title: "Find My: Owned items and devices"
+status: tested
+app:
+  package: com.apple.icloud.searchpartyd
+  name: Find My (searchpartyd)
+  versions: ["18.0"]
+platform: ios
+category: bluetooth
+source:
+  kind: plist
+  path_glob: "Library/com.apple.icloud.searchpartyd/OwnedBeacons/*.record"
+  path: "$"
+  cipher: { kind: aes_gcm_record, key: { keychain: { service: BeaconStore, account: BeaconStoreKey }, format: raw } }
+fields:
+  identifier:     { from: identifier, type: string, key: true }
+  model:          { from: model, type: string, nullable: true }          # e.g. AirTag1,1
+  system_version: { from: systemVersion, type: string, nullable: true }  # firmware / OS version
+  paired:         { from: pairingDate, type: datetime, format: iso8601, tz: utc, nullable: true }
+  battery_level:  { from: batteryLevel, type: integer, nullable: true }
+  product_id:     { from: productId, type: integer, nullable: true }
+  vendor_id:      { from: vendorId, type: integer, nullable: true }       # 76 = Apple
+  is_zeus:        { from: isZeus, type: boolean, nullable: true }         # own Apple device rather than accessory
+  stable_identifier: { from: stableIdentifier, type: json, nullable: true }
+views:
+  timeline: [paired]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.icloud.searchpartyd/18.0/private/var/mobile/Library/com.apple.icloud.searchpartyd/OwnedBeacons/0B0B0B0B-0000-4000-8000-0000000000B1.record
+  - fixtures/com.apple.icloud.searchpartyd/18.0/private/var/mobile/Library/com.apple.icloud.searchpartyd/OwnedBeacons/0B0B0B0B-0000-4000-8000-0000000000B2.record
+ground_truth:
+  - truth/com.apple.icloud.searchpartyd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

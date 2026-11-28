@@ -1,0 +1,5 @@
+{"artifact": "ios/com.mewe/messages", "match": {"message_id": "msg0001"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "direction": "incoming", "sender": "Mirelle Vantor", "sender_id": "u000peer", "body": "Hi from MeWe", "thread_id": "thr0001", "attachment_type": "photo", "attachment_name": "IMG_0001.jpg", "latitude": null}, "origin": "synthesized"}
+{"artifact": "ios/com.mewe/messages", "match": {"message_id": "msg0002"}, "expect": {"direction": "outgoing", "sender": "Zorblax Quill", "edited": "2026-01-01T01:01:00Z", "latitude": 0.51234, "longitude": 0.61234, "reply_to_message_id": "msg0001"}, "origin": "synthesized"}
+{"artifact": "ios/com.mewe/messages", "match": {"message_id": "msg0003"}, "expect": {"deleted_by_sender": true, "call_duration_s": 64, "call_has_video": true, "event_type": "call"}, "origin": "synthesized"}
+{"artifact": "ios/com.mewe/users", "match": {"user_id": "u000peer"}, "expect": {"name": "Mirelle Vantor", "handle": "mirelle.v", "verified": true, "current_user": false}, "origin": "synthesized"}
+{"artifact": "ios/com.mewe/users", "match": {"user_id": "u000self"}, "expect": {"current_user": true}, "origin": "synthesized"}

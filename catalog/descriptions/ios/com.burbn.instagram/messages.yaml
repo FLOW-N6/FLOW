@@ -1,0 +1,103 @@
+# Instagram direct messages from the msys mailbox messagingMailbox/ig-msys-<own user id>.db in the
+# Instagram app group container. Same Meta msys table layout as Messenger (see
+# ios/com.facebook.Messenger/messages); iOS 18 path and structure from flowN6 inspect/sample of a
+# test device (no third-party source).
+# The own account id is _user_info.facebook_user_id (single row); messages.sender_id equals it for
+# own messages. Timestamps are Unix milliseconds (range 1.65e12-1.77e12).
+# Attachments: one row per message with the first attachment (attachment_index 0, the only index
+# observed) and the number of attachments. Shared posts/reels are xma attachments with action_url;
+# media are referenced by remote URL only, there is no local file.
+schema: 1
+id: ios/com.burbn.instagram/messages
+version: 2
+title: Instagram direct messages
+description: >-
+  One row per message in messages. Direction from the sender compared with the own account id
+  (_user_info). Conversation title from threads.thread_name, for one-to-one threads from the
+  cached participant name. Unsent (retracted) messages stay in the table with is_unsent = 1.
+status: tested
+app:
+  package: com.burbn.instagram
+  name: Instagram
+  versions: ["18.0"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/messagingMailbox/ig-msys-*.db"
+  optional_columns:
+    messages: [edit_count, device_received_timestamp_ms]
+  query: |
+    SELECT
+      m.message_id AS message_id,
+      m.timestamp_ms AS timestamp_ms,
+      CAST(m.thread_key AS TEXT) AS thread_key,
+      COALESCE(t.thread_name, cp.thread_name) AS chat_title,
+      t.thread_type AS thread_type,
+      CAST(m.sender_id AS TEXT) AS sender_id,
+      c.name AS sender_name,
+      c.username AS sender_username,
+      CASE WHEN u.facebook_user_id IS NULL OR m.sender_id IS NULL THEN NULL
+           WHEN m.sender_id = u.facebook_user_id THEN 'outgoing' ELSE 'incoming' END AS direction,
+      m.text AS text,
+      m.is_unsent AS is_unsent,
+      m.unsent_timestamp_ms AS unsent_timestamp_ms,
+      m.reply_source_id AS reply_source_id,
+      m.is_forwarded AS is_forwarded,
+      m.edit_count AS edit_count,
+      m.device_received_timestamp_ms AS received_ms,
+      (SELECT COUNT(*) FROM attachments ac WHERE ac.message_id = m.message_id) AS attachment_count,
+      a.attachment_type AS attachment_type,
+      a.filename AS attachment_name,
+      a.filesize AS attachment_size,
+      COALESCE(a.playable_url_mime_type, a.preview_url_mime_type, a.image_url_mime_type) AS mime_type,
+      a.title_text AS attachment_title,
+      a.subtitle_text AS attachment_subtitle,
+      a.action_url AS attachment_url,
+      a.playable_duration_ms AS attachment_duration_ms,
+      CAST(u.facebook_user_id AS TEXT) AS account
+    FROM messages m
+    LEFT JOIN threads t ON t.thread_key = m.thread_key
+    LEFT JOIN _cached_participant_thread_info cp ON cp.thread_key = m.thread_key
+    LEFT JOIN contacts c ON c.id = m.sender_id
+    LEFT JOIN attachments a ON a.message_id = m.message_id
+         AND a.attachment_index = (SELECT MIN(a2.attachment_index) FROM attachments a2 WHERE a2.message_id = m.message_id)
+    LEFT JOIN _user_info u ON u.id = (SELECT MIN(id) FROM _user_info)
+    ORDER BY m.timestamp_ms, m.message_id
+fields:
+  id:                     { from: message_id, type: string, key: true }                                 # messages.message_id (app message id, PK)
+  timestamp:              { from: timestamp_ms, type: datetime, format: unix_ms, tz: utc }              # messages.timestamp_ms, 1.65e12-1.77e12 -> ms
+  chat:                   { from: thread_key, type: string }                                            # messages.thread_key
+  chat_title:             { from: chat_title, type: string, nullable: true }                            # threads.thread_name, else _cached_participant_thread_info.thread_name
+  thread_type:            { from: thread_type, type: integer, nullable: true }                          # threads.thread_type as stored (1 one-to-one, 2 group observed)
+  sender_id:              { from: sender_id, type: string, nullable: true }                             # messages.sender_id
+  sender:                 { from: sender_name, type: string, nullable: true }                           # contacts.name
+  sender_username:        { from: sender_username, type: string, nullable: true }                       # contacts.username
+  direction:              { from: direction, type: string, nullable: true }                             # sender_id = _user_info.facebook_user_id
+  body:                   { from: text, type: string, nullable: true }                                  # messages.text
+  unsent:                 { from: is_unsent, type: boolean, nullable: true }                            # messages.is_unsent
+  unsent_at:              { from: unsent_timestamp_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # messages.unsent_timestamp_ms
+  reply_to:               { from: reply_source_id, type: string, nullable: true }                       # messages.reply_source_id (message id)
+  forwarded:              { from: is_forwarded, type: boolean, nullable: true }                         # messages.is_forwarded
+  edit_count:             { from: edit_count, type: integer, nullable: true }                           # messages.edit_count
+  received_at:            { from: received_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # messages.device_received_timestamp_ms
+  attachment_count:       { from: attachment_count, type: integer }                                     # COUNT(attachments)
+  attachment_type:        { from: attachment_type, type: integer, nullable: true }                      # attachments.attachment_type as stored
+  attachment_name:        { from: attachment_name, type: string, nullable: true }                       # attachments.filename
+  attachment_size:        { from: attachment_size, type: integer, nullable: true }                      # attachments.filesize (bytes)
+  mime_type:              { from: mime_type, type: string, nullable: true }                             # attachments.*_mime_type
+  attachment_title:       { from: attachment_title, type: string, nullable: true }                      # attachments.title_text (shared post)
+  attachment_subtitle:    { from: attachment_subtitle, type: string, nullable: true }                   # attachments.subtitle_text
+  url:                    { from: attachment_url, type: string, nullable: true }                        # attachments.action_url (shared post/reel link)
+  attachment_duration_ms: { from: attachment_duration_ms, type: integer, nullable: true }               # attachments.playable_duration_ms
+  account:                { from: account, type: string, nullable: true }                               # _user_info.facebook_user_id
+views:
+  chat:     { thread: chat, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.burbn.instagram/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000002/messagingMailbox/ig-msys-9990000000000001.db
+ground_truth:
+  - truth/com.burbn.instagram/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

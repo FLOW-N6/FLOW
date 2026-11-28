@@ -1,0 +1,22 @@
+[package]
+name = "flown6-query"
+description = "Query layer of FLOW Explore: filters and sort of the viewer's API as SQL over the case file, case catalog, derived structures (schema 5+), carving and folder filter"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flown6-case.workspace = true
+flown6-catalog.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

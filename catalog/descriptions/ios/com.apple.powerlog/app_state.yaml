@@ -1,0 +1,66 @@
+# PowerLog table PLApplicationAgent_EventForward_Application from CurrentPowerlog.PLSQL.
+# Source: iLEAPP scripts/artifacts/powerlog.py @ 41ecc6b8 (MIT), function powerlogAppState 1560-1572; table helper _parse_powerlog_table 1452-1493.
+# Time: 'timestamp' is Unix seconds on the log's internal clock; iLEAPP adds the 'system' offset of the
+# PLStorageOperator_EventForward_TimeOffset entry at or before it, else the oldest entry (_corrected_utc 1434-1449,
+# _load_time_offsets 1412-1431). The query ports that rule; raw value and offset are kept as fields.
+# Rotated *.PLSQL.gz archives are read (unpacked in the temporary copy); sysdiagnose copies under logs/powerlogs/ too. Not covered: tables whose name carries a
+# retention suffix (_resolve_table 1392-1409) - the exact table name is used.
+schema: 1
+id: ios/com.apple.powerlog/app_state
+version: 4
+title: "PowerLog: Application state"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.powerlog
+  name: PowerLog
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "{BatteryLife,powerlogs}/**/*.{PLSQL,PLSQL.gz}"   # powerlog.py:36-40 '*/BatteryLife/*.PLSQL*'; archived days under Archives/ are gzip-compressed (unpacked in the temporary copy)
+  query: |
+    SELECT
+      t.rowid AS row_id,
+      t.timestamp AS raw_timestamp,
+      COALESCE(
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+          ORDER BY o.timestamp DESC LIMIT 1),
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+          ORDER BY o.timestamp LIMIT 1)) AS time_offset,
+      t.timestamp + COALESCE(
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+          ORDER BY o.timestamp DESC LIMIT 1),
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+          ORDER BY o.timestamp LIMIT 1), 0) AS corrected_timestamp,
+      t.Identifier AS identifier, t.pid AS pid, t.State AS state, t.Reason AS reason
+    FROM "PLApplicationAgent_EventForward_Application" t
+fields:
+  id:            { from: row_id, type: integer, key: true }            # powerlog.py:1484 ORDER BY timestamp, rowid
+  timestamp:     { from: corrected_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }  # powerlog.py:1434-1449 corrected time
+  raw_timestamp: { from: raw_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }        # powerlog.py:1486 raw 'timestamp'
+  time_offset_s: { from: time_offset, type: float, nullable: true }    # powerlog.py:1446-1449 applied offset (seconds)
+  identifier: { from: identifier, type: string, nullable: true }                 # powerlog.py:1568 Identifier (bundle id)
+  pid:        { from: pid, type: integer, nullable: true }        # powerlog.py:1568 pid
+  state:      { from: state, type: integer, nullable: true }      # powerlog.py:1568 State (as stored)
+  reason:     { from: reason, type: integer, nullable: true }     # powerlog.py:1568 Reason (as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.powerlog/seed/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000001/Library/BatteryLife/CurrentPowerlog.PLSQL
+ground_truth:
+  - truth/com.apple.powerlog/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/powerlog.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

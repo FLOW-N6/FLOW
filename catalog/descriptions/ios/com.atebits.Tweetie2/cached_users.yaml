@@ -1,0 +1,51 @@
+# User profiles cached by the X app (model type TwitterMasterUser) in modelCache.sqlite3.
+# Source: iLEAPP scripts/artifacts/twitterX.py @ ecea871c (MIT): query lines 431-435, field reads 543-558;
+# bio and counters are {projectedValue, defaultValue} wrappers (lines 482-486), read via projectedValue.
+schema: 1
+id: ios/com.atebits.Tweetie2/cached_users
+version: 1
+title: X cached users
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/TFSModelCache.*/*/database/modelCache.sqlite3"   # twitterX.py:80 (one cache folder per account)
+  decode: { object: [gzip, json] }   # Items.archivedObjectData = gzip-compressed JSON (twitterX.py:66, 444)
+  query: |
+    SELECT k.itemKey AS item_key, substr(k.itemKey, 1, instr(k.itemKey, '|') - 1) AS model_id, i.archivedObjectData AS object
+    FROM ItemKeys k
+    LEFT JOIN Items i ON i.id = k.itemId
+    WHERE k.itemKey LIKE '%|TwitterMasterUser|%'
+    ORDER BY k.itemKey
+fields:
+  id:            { from: item_key, type: string, key: true }                                                          # ItemKeys.itemKey
+  user_id:       { from: model_id, type: string, nullable: true }                                                     # key part before '|' (twitterX.py:550)
+  username:      { from: object.cacheableModel.username, type: string, nullable: true }                               # twitterX.py:549
+  bio:           { from: object.cacheableModel.bio.projectedValue, type: string, nullable: true }                     # twitterX.py:551
+  followers:     { from: object.cacheableModel.numberOfFollowers.projectedValue, type: integer, nullable: true }      # twitterX.py:552
+  following:     { from: object.cacheableModel.numberOfFollowing.projectedValue, type: integer, nullable: true }      # twitterX.py:553
+  favourites:    { from: object.cacheableModel.favoritesCount.projectedValue, type: integer, nullable: true }         # twitterX.py:554
+  blue_verified: { from: object.cacheableModel.isBlueVerified, type: boolean, nullable: true }
+  protected:     { from: object.cacheableModel.protectedUser, type: boolean, nullable: true }
+  profile_image_url: { from: object.cacheableModel.profileImageMediaEntity.mediaURL, type: string, nullable: true }  # twitterX.py:557
+  cache_updated: { from: object.cacheableModel.updatedTimestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # twitterX.py:544 (year-one placeholder -> empty)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.atebits.Tweetie2/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/TFSModelCache.1/zorblax_q-1000/database/modelCache.sqlite3
+ground_truth:
+  - truth/com.atebits.Tweetie2/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/twitterX.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

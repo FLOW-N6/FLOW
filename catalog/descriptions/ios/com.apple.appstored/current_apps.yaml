@@ -1,0 +1,55 @@
+# Apps known to appstored as installed (mobile/Library/Caches/com.apple.appstored/storeUser.db, table
+# current_apps), one row per row; the table can hold a row for each version of an app. timestamp is the
+# install time in Cocoa seconds; deletion_date is kept as stored (epoch/unit not established by the source).
+# is_system_app is missing on older schemas.
+# Source: iLEAPP scripts/artifacts/storeUser.py @ ecea871c (MIT), notes lines 10-16, path line 17, queries
+# lines 85-112.
+schema: 1
+id: ios/com.apple.appstored/current_apps
+version: 1
+title: "Installed apps (storeUser.db)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.appstored
+  name: App Store daemon (appstored)
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/com.apple.appstored/[sS]toreUser.db"   # storeUser.py:17
+  optional_columns:
+    current_apps: [is_system_app, deletion_date]                          # storeUser.py:119-128
+  query: |
+    SELECT current_apps.rowid AS row_id, timestamp, bundle_id, item_name, vendor_name, short_version, bundle_version,
+           item_id, is_system_app, deletion_date
+    FROM current_apps
+    ORDER BY current_apps.rowid
+fields:
+  id:             { from: row_id, type: string, key: true }                                               # rowid
+  timestamp:      { from: timestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # storeUser.py:87 (+978307200)
+  bundle_id:      { from: bundle_id, type: string, nullable: true }                                      # storeUser.py:88
+  name:           { from: item_name, type: string, nullable: true }                                      # storeUser.py:89
+  developer:      { from: vendor_name, type: string, nullable: true }                                    # storeUser.py:90
+  version:        { from: short_version, type: string, nullable: true }                                  # storeUser.py:91
+  bundle_version: { from: bundle_version, type: string, nullable: true }                                 # storeUser.py:92
+  item_id:        { from: item_id, type: string, nullable: true }                                        # storeUser.py:93
+  system_app:     { from: is_system_app, type: boolean, nullable: true }                                 # storeUser.py:94-97
+  deletion_date_raw: { from: deletion_date, type: string, nullable: true }                               # storeUser.py:98, as stored
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - fixtures/com.apple.appstored/seed/private/var/mobile/Library/Caches/com.apple.appstored/storeUser.db
+ground_truth:
+  - truth/com.apple.appstored/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/storeUser.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,35 @@
+# Paths typed into the Explorer address bar (NTUSER.DAT TypedPaths, url1 = newest).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/typed_paths
+version: 1
+title: "Paths typed into the Explorer address bar"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: registry
+  path_glob: "Users/*/NTUSER.DAT"
+  key: "Software/Microsoft/Windows/CurrentVersion/Explorer/TypedPaths"
+  where:
+    name: "^url[0-9]+$"
+fields:
+  id: { from: name, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  path: { from: data, type: string }
+  slot: { from: name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Users/quorvin/NTUSER.DAT
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

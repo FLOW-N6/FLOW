@@ -1,0 +1,46 @@
+# Safari tabs synced from other devices (iCloud Tabs) in CloudTabs.db.
+# Source: iLEAPP scripts/artifacts/safariTabs.py @ 41ecc6b8 (MIT), function safariTabsiCloud, query lines 175-180.
+# Not covered: record created/modified times inside the system_fields plist blob (181-195).
+schema: 1
+id: ios/com.apple.mobilesafari/cloud_tabs
+version: 1
+title: Safari iCloud tabs
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "**/Safari/CloudTabs.db"   # safariTabs.py:32 '**/Safari/CloudTabs.db*'
+  query: |
+    SELECT
+      cloud_tabs.tab_uuid AS tab_uuid,
+      cloud_tabs.title AS title,
+      cloud_tabs.url AS url,
+      cloud_tab_devices.device_name AS device_name,
+      cloud_tabs.device_uuid AS device_uuid
+    FROM cloud_tabs
+    LEFT JOIN cloud_tab_devices ON cloud_tab_devices.device_uuid = cloud_tabs.device_uuid
+fields:
+  id:          { from: tab_uuid, type: string, key: true }          # safariTabs.py:177 cloud_tabs.tab_uuid
+  title:       { from: title, type: string, nullable: true }        # safariTabs.py:176
+  url:         { from: url, type: string, nullable: true }          # safariTabs.py:176
+  device_name: { from: device_name, type: string, nullable: true }  # safariTabs.py:177, 179
+  device_uuid: { from: device_uuid, type: string, nullable: true }  # safariTabs.py:177
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Safari/CloudTabs.db
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariTabs.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/playDataUsage.py (MIT).
+schema: 1
+id: android/com.android.vending/data_usage
+version: 1
+title: Google Play Store app data usage
+description: >-
+  app_data_usage table of the Play Store's data_usage.db: bytes used per package and local calendar
+  date (text YYYY-MM-DD, not a moment in time) for each combination of connection type, foreground,
+  metered and roaming state and usage type (IN_APP from network stats, INSTALL/UPDATE from Play Store
+  installs). Bytes is field 8 of the row's data protobuf. Enum names are from one decompiled Play
+  Store build per the source and may differ between builds.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.android.vending
+  name: Google Play Store
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP playDataUsage.py:45 ('*/com.android.vending/databases/data_usage.db*').
+  path_glob: "**/com.android.vending/databases/data_usage.db"
+  # ALEAPP playDataUsage.py:124-127.
+  query: |
+    SELECT pk, date, package_name, data, data_usage_type, connection_type, foreground_state, metered_state, roaming_state
+      FROM app_data_usage
+     ORDER BY date, package_name, pk
+  # ALEAPP playDataUsage.py:96-111 (data blob protobuf; field 8 = byte count).
+  decode: { data: protobuf }
+fields:
+  id:               { from: pk, type: integer, key: true }                  # playDataUsage.py:127 (pk)
+  date:             { from: date, type: string, nullable: true }            # playDataUsage.py:124, notes (local date as text)
+  package:          { from: package_name, type: string, nullable: true }    # playDataUsage.py:124
+  bytes:            { from: data.8, type: integer, nullable: true }         # playDataUsage.py:109
+  data_usage_type:  { from: data_usage_type, type: string, nullable: true, values: {0: UNKNOWN, 1: IN_APP, 2: INSTALL, 3: AUTO_UPDATE, 4: MANUAL_UPDATE, 5: UPDATE_UNKNOWN, 6: SPLIT_UPDATE, 7: USER_LANGUAGE_CHANGE_UPDATE} }  # playDataUsage.py:84-85
+  connection_type:  { from: connection_type, type: string, nullable: true, values: {0: UNKNOWN, 1: NONE, 2: WIRED, 3: WIFI, 4: TWO_G, 5: THREE_G, 6: FOUR_G, 7: CELLULAR_UNKNOWN, 8: BLUETOOTH, 9: FIVE_G} }  # playDataUsage.py:79-80
+  foreground_state: { from: foreground_state, type: string, nullable: true, values: {0: FOREGROUND_STATE_UNKNOWN, 1: FOREGROUND, 2: BACKGROUND} }  # playDataUsage.py:81
+  metered_state:    { from: metered_state, type: string, nullable: true, values: {0: NETWORK_UNKNOWN, 1: METERED, 2: UNMETERED} }  # playDataUsage.py:82
+  roaming_state:    { from: roaming_state, type: string, nullable: true, values: {0: ROAMING_STATE_UNKNOWN, 1: ROAMING, 2: NOT_ROAMING} }  # playDataUsage.py:83
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.android.vending/seed/data/data/com.android.vending/databases/data_usage.db
+ground_truth:
+  - truth/com.android.vending/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/playDataUsage.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

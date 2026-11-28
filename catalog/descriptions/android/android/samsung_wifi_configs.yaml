@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/samsungWifiDatabases.py (MIT), artifact samsungWifiConfigStoreDb.
+schema: 1
+id: android/android/samsung_wifi_configs
+version: 1
+title: Samsung saved Wi-Fi networks (WifiConfigStore.db)
+description: >-
+  Saved Wi-Fi networks in Samsung's WifiConfigStore.db (table configs). CONFIG_KEY is the quoted SSID
+  plus security type. CREATION_TIME and NETWORK_DISABLE_REASON are missing in older One UI schemas
+  (ALEAPP samsungWifiDatabases.py:88-93), so they are not read here.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (Samsung Wi-Fi service)
+  versions: []
+platform: android
+category: network
+source:
+  kind: sqlite
+  # ALEAPP samsungWifiDatabases.py:15 (*/system/WifiConfigStore.db*).
+  path_glob: "**/system/WifiConfigStore.db"
+  # Query from ALEAPP samsungWifiDatabases.py:94-99 without the schema-dependent columns; _ID added as key.
+  query: |
+    SELECT _ID, CONFIG_KEY, NETWORK_SCORE, CAPTIVE_PORTAL, LOCK_DOWN, NO_INTERNET_ACCESS_EXPECTED
+      FROM configs
+     ORDER BY _ID
+fields:
+  id:                    { from: _ID, type: integer, key: true }                              # ALEAPP samsungWifiDatabases.py:98 (ORDER BY _ID)
+  config_key:            { from: CONFIG_KEY, type: string }                                   # ALEAPP samsungWifiDatabases.py:95, header line 115
+  network_score:         { from: NETWORK_SCORE, type: integer, nullable: true }               # ALEAPP samsungWifiDatabases.py:95
+  captive_portal:        { from: CAPTIVE_PORTAL, type: integer, nullable: true }              # ALEAPP samsungWifiDatabases.py:95
+  lock_down:             { from: LOCK_DOWN, type: integer, nullable: true }                   # ALEAPP samsungWifiDatabases.py:95
+  no_internet_expected:  { from: NO_INTERNET_ACCESS_EXPECTED, type: integer, nullable: true } # ALEAPP samsungWifiDatabases.py:96
+maps_to:
+  case: uco-observable:WirelessNetworkConnection
+fixtures:
+  - fixtures/android/seed/data/system/WifiConfigStore.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungWifiDatabases.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

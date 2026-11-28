@@ -1,0 +1,85 @@
+# MEGA chat messages from the karere chat store (karere-<user handle>.db, table history), with the sender
+# resolved to an e-mail address (contacts.email, own address from vars my_email) and the coordinates of
+# location messages, whose body holds a short binary header followed by a JSON object.
+# Source: iLEAPP scripts/artifacts/mega.py @ ecea871c (MIT): paths line 36, own handle lines 143-148,
+# contacts lines 151-156, history query lines 219-223, body rules lines 239-259 (type 1 = text; other types
+# with a JSON object: textMessage and extra[0].la/lng/img), direction by own handle (lines 225-230).
+# The app, its app group and its extensions can each hold a copy of the store (mega.py notes 13-18).
+# Encrypted rows (is_encrypted <> 0) keep body NULL and set encrypted; what each non-zero value means is not
+# documented in the source. msgid is unique per chat (schema UNIQUE(chatid,msgid)), so the key is chatid:msgid.
+schema: 1
+id: ios/mega.ios/chat_messages
+version: 1
+title: MEGA chat messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: mega.ios
+  name: MEGA
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/**/Library/Application Support/karere-*.db"   # mega.py:36 '*/karere-*.db*'
+  query: |
+    SELECT
+      CAST(h.chatid AS TEXT) || ':' || CAST(h.msgid AS TEXT) AS message_key,
+      h.ts AS ts,
+      CAST(h.chatid AS TEXT) AS chat_id,
+      CAST(h.userid AS TEXT) AS sender_handle,
+      CASE
+        WHEN h.userid IS NULL OR (SELECT value FROM vars WHERE name = 'my_handle') IS NULL THEN NULL
+        WHEN CAST(h.userid AS TEXT) = CAST((SELECT value FROM vars WHERE name = 'my_handle') AS TEXT) THEN 'outgoing'
+        ELSE 'incoming' END AS direction,
+      CASE
+        WHEN CAST(h.userid AS TEXT) = CAST((SELECT value FROM vars WHERE name = 'my_handle') AS TEXT)
+          THEN (SELECT value FROM vars WHERE name = 'my_email')
+        ELSE (SELECT email FROM contacts c WHERE c.userid = h.userid) END AS sender_email,
+      h.type AS msg_type,
+      h.is_encrypted AS is_encrypted,
+      CASE
+        WHEN coalesce(h.is_encrypted, 0) <> 0 THEN NULL
+        WHEN h.type = 1 THEN CAST(h.data AS TEXT)
+        WHEN json_valid(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT)) AND instr(h.data, X'7B') > 0
+          THEN json_extract(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT), '$.textMessage') END AS body,
+      CASE WHEN coalesce(h.is_encrypted, 0) = 0 AND h.type <> 1 AND instr(h.data, X'7B') > 0
+                AND json_valid(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT))
+          THEN json_extract(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT), '$.extra[0].la') END AS lat,
+      CASE WHEN coalesce(h.is_encrypted, 0) = 0 AND h.type <> 1 AND instr(h.data, X'7B') > 0
+                AND json_valid(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT))
+          THEN json_extract(CAST(substr(h.data, instr(h.data, X'7B')) AS TEXT), '$.extra[0].lng') END AS lon,
+      h.updated AS updated
+    FROM history h
+    ORDER BY h.ts, h.chatid, h.msgid
+fields:
+  id:            { from: message_key, type: string, key: true }                          # history chatid:msgid (UNIQUE pair)
+  timestamp:     { from: ts, type: datetime, format: unix_s, tz: utc, nullable: true }    # history.ts, Unix seconds (mega.py:252)
+  chat:          { from: chat_id, type: string }                                         # history.chatid (mega.py:262)
+  sender_id:     { from: sender_handle, type: string, nullable: true }                   # history.userid (user handle)
+  sender:        { from: sender_email, type: string, nullable: true }                    # contacts.email / vars my_email (mega.py:226-230)
+  direction:     { from: direction, type: string, nullable: true }                       # userid = vars my_handle -> outgoing (mega.py:225-226)
+  body:          { from: body, type: string, nullable: true }                            # history.data (mega.py:239-259)
+  message_type:  { from: msg_type, type: integer, nullable: true }                       # history.type as stored (1 = text, 104 = location in tests)
+  encrypted:     { from: is_encrypted, type: boolean, nullable: true }                   # history.is_encrypted <> 0 (mega.py:239-240)
+  latitude:      { from: lat, type: float, nullable: true }                              # JSON extra[0].la (mega.py:248-249)
+  longitude:     { from: lon, type: float, nullable: true }                              # JSON extra[0].lng
+  updated:       { from: updated, type: integer, nullable: true }                        # history.updated as stored (edit marker, meaning not documented)
+views:
+  chat: { thread: chat, sender: sender, body: body, time: timestamp, direction: direction }
+  map: { lat: latitude, lon: longitude, time: timestamp, label: body }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/mega.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000051/Library/Application Support/karere-AbCdEfGhIjK.db
+ground_truth:
+  - truth/mega.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mega.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

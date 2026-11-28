@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.tccd/access", "match": {"service": "kTCCServiceCamera"}, "expect": {"client": "com.example.chat", "access": "allowed", "last_modified": "2026-08-02T10:15:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.tccd/access", "match": {"service": "kTCCServicePhotos"}, "expect": {"client": "com.example.notes", "access": "limited"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.tccd/access", "match": {"service": "kTCCServiceAddressBook"}, "expect": {"access": "not_allowed"}, "origin": "synthesized"}

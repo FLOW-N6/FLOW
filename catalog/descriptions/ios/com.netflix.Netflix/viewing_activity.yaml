@@ -1,0 +1,80 @@
+# Netflix watch positions (what was watched, how far, when) from the app's GraphQL normalized cache
+# Library/gqlData/<profile guid>-<app version>-gql1.3.db, table records(key, record JSON).
+# A record "UnifiedEntity:Video:<id>.bookmark" (__typename VideoBookmark) is the bookmark of that video: position in
+# seconds and lastModified (ISO 8601 UTC, time the position was last saved). The video record itself
+# ("UnifiedEntity:Video:<id>", Episode or Movie) gives title, episode number, runtime and parentSeason; the show is
+# the record whose seasons(first:50).edges.<n>.node points to that season. Only titles the app has cached with a
+# bookmark appear - this is not the complete viewing history of the account. The profile is the file's
+# QUERY_ROOT.currentProfile. Structure from `flowN6 inspect` of an iOS 26.5 container (app 18.39-18.48); no third-party source.
+schema: 1
+id: ios/com.netflix.Netflix/viewing_activity
+version: 1
+title: Netflix watch positions
+description: >-
+  One row per cached video bookmark: episode or movie title, show and season, saved position and runtime,
+  time the position was saved, and the profile the cache file belongs to.
+status: tested
+app:
+  package: com.netflix.Netflix
+  name: Netflix
+  versions: ["18.39.0", "18.44.0", "18.48.1"]
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/gqlData/*-gql*.db"
+  query: |
+    SELECT CAST(COALESCE(json_extract(v.record, '$.videoId'), substr(b.key, 21, length(b.key) - 29)) AS TEXT) AS video_id,
+           json_extract(b.record, '$.lastModified') AS last_modified,
+           json_extract(b.record, '$.position') AS position_s,
+           json_extract(b.record, '$.interactivePlaybackProgressPercentage') AS progress_pct,
+           json_extract(v.record, '$.__typename') AS kind,
+           json_extract(v.record, '$.title') AS title,
+           json_extract(v.record, '$.number') AS episode,
+           json_extract(v.record, '$.runtimeSec') AS runtime_s,
+           json_extract(v.record, '$.hasWatchedToEnd') AS watched_to_end,
+           json_extract(se.record, '$.number') AS season,
+           json_extract(sh.record, '$.title') AS show,
+           CAST(json_extract(sh.record, '$.videoId') AS TEXT) AS show_id,
+           (SELECT json_extract(c.record, '$.guid') FROM records c WHERE c.key = 'QUERY_ROOT.currentProfile') AS profile_guid,
+           (SELECT json_extract(p.record, '$.name') FROM records p
+             WHERE p.key GLOB 'QUERY_ROOT.account.profiles.[0-9]*' AND p.key NOT GLOB 'QUERY_ROOT.account.profiles.*.*'
+               AND json_extract(p.record, '$.guid') =
+                   (SELECT json_extract(c.record, '$.guid') FROM records c WHERE c.key = 'QUERY_ROOT.currentProfile')
+             LIMIT 1) AS profile,
+           b.key AS cache_key
+    FROM records b
+    LEFT JOIN records v ON v.key = substr(b.key, 1, length(b.key) - 9)
+    LEFT JOIN records se ON se.key = json_extract(v.record, '$.parentSeason."$reference"')
+    LEFT JOIN records sh ON sh.key =
+         (SELECT substr(e.key, 1, instr(e.key, '.seasons(') - 1) FROM records e
+           WHERE e.key GLOB 'UnifiedEntity:*.seasons(*).edges.*'
+             AND json_extract(e.record, '$.node."$reference"') = json_extract(v.record, '$.parentSeason."$reference"')
+           LIMIT 1)
+    WHERE b.key GLOB 'UnifiedEntity:Video:*.bookmark'
+    ORDER BY json_extract(b.record, '$.lastModified'), b.key
+fields:
+  id:             { from: video_id, type: string, key: true }                                  # video record videoId (key UnifiedEntity:Video:<id>)
+  last_watched:   { from: last_modified, type: datetime, format: iso8601, tz: utc, nullable: true }   # VideoBookmark.lastModified (ISO 8601 UTC)
+  position_s:     { from: position_s, type: integer, nullable: true }                         # VideoBookmark.position, seconds into the video
+  progress_pct:   { from: progress_pct, type: integer, nullable: true }                       # VideoBookmark.interactivePlaybackProgressPercentage (interactive titles)
+  kind:           { from: kind, type: string, nullable: true }                                # video __typename (Episode, Movie)
+  title:          { from: title, type: string, nullable: true }                               # Episode/Movie.title
+  episode:        { from: episode, type: integer, nullable: true }                            # Episode.number
+  season:         { from: season, type: integer, nullable: true }                             # parentSeason -> Season.number
+  show:           { from: show, type: string, nullable: true }                                # Show.title (via seasons edges)
+  show_id:        { from: show_id, type: string, nullable: true }                             # Show.videoId
+  runtime_s:      { from: runtime_s, type: integer, nullable: true }                          # Episode/Movie.runtimeSec
+  watched_to_end: { from: watched_to_end, type: boolean, nullable: true }                     # Episode.hasWatchedToEnd
+  profile_guid:   { from: profile_guid, type: string, nullable: true }                        # QUERY_ROOT.currentProfile.guid (also the file name prefix)
+  profile:        { from: profile, type: string, nullable: true }                             # name of that profile
+  cache_key:      { from: cache_key, type: string }                                           # records.key of the bookmark
+views:
+  timeline: [last_watched]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.netflix.Netflix/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000b1/Library/gqlData/QQQQTESTPROFILE0000000000A-18.48.1-gql1.3.db
+ground_truth:
+  - truth/com.netflix.Netflix/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

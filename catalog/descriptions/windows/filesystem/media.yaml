@@ -1,0 +1,71 @@
+# Pictures, videos and audio files anywhere in the image, one row per file, shown as a gallery.
+# Engine-native (no third-party parser): the file source detects the type from the content
+# (flown6_case::filetype, magic bytes; extension only for ZIP/OLE office files and plain text).
+# The run generates the thumbnail for `content` (images, EXIF/Office previews, HEIC and video via ffmpeg).
+schema: 1
+requires: 5
+id: windows/filesystem/media
+version: 4
+title: Pictures, videos and audio (windows)
+status: seed
+seeded_at: "2026-10-29"
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: windows
+category: media
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image; `types` keeps only these kinds
+  types: [image, video, audio]
+fields:
+  path:         { from: path, type: string, key: true }
+  name:         { from: name, type: string }
+  extension:    { from: extension, type: string, nullable: true }
+  size:         { from: size, type: integer }
+  mime:         { from: mime, type: string }
+  preview_kind: { from: preview_kind, type: string }   # image | video | audio | pdf | office | text
+  mtime:        { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  ctime:        { from: ctime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:        { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:       { from: sha256, type: string }
+  content:      { from: content, type: media_ref }     # the file itself: media row with thumbnail
+  # Where the file comes from, read from its folder: camera | screenshot | received | download (null elsewhere).
+  origin:       { from: origin, type: string, nullable: true }
+  # Capture data of pictures (EXIF), exactly as the file states it.
+  taken:        { from: exif_taken_time, type: datetime, format: iso8601, tz: local, nullable: true }   # with the stated UTC offset; without one the camera's local time, zone unknown (marked)
+  taken_local:  { from: exif_taken_local, type: string, nullable: true }                         # local time of the camera, as written
+  taken_offset: { from: exif_offset, type: string, nullable: true }
+  camera_make:  { from: camera_make, type: string, nullable: true }
+  camera_model: { from: camera_model, type: string, nullable: true }
+  lens:         { from: lens, type: string, nullable: true }
+  software:     { from: software, type: string, nullable: true }
+  exposure:     { from: exposure, type: string, nullable: true }
+  f_number:     { from: f_number, type: float, nullable: true }
+  iso:          { from: iso, type: integer, nullable: true }
+  focal_length_mm: { from: focal_length_mm, type: float, nullable: true }
+  flash:        { from: flash, type: boolean, nullable: true }
+  width:        { from: width, type: integer, nullable: true }
+  height:       { from: height, type: integer, nullable: true }
+  latitude:     { from: latitude, type: float, nullable: true }
+  longitude:    { from: longitude, type: float, nullable: true }
+  altitude_m:   { from: altitude_m, type: float, nullable: true }
+  gps_accuracy_m: { from: gps_accuracy_m, type: float, nullable: true }
+views:
+  gallery: { media: content, time: mtime }
+  timeline: [mtime, btime, taken]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/Users/quorvin/Pictures/kite.png
+  - fixtures/filesystem/seed/Users/quorvin/Videos/waves.mp4
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/filestat.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

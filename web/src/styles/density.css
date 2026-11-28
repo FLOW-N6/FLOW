@@ -1,0 +1,480 @@
+/* Density rules
+ *
+ * Component rules for the densities compact and dense; the values are
+ * tokens in styles/tokens-density.css. comfortable has no rules.
+ *
+ * This file is loaded LAST: at equal specificity the selected density
+ * wins over the spacing of a palette (e.g. Obsidian with
+ * dense). `:root:is([data-density="compact"], [data-density="dense"])` has
+ * the same specificity as `:root[data-design="…"]` (0,2,0).
+ */
+
+:root:is([data-density="compact"], [data-density="dense"]) body {
+  font-size: var(--density-body-font);
+  line-height: var(--density-body-line);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace {
+  padding: var(--density-workspace-pad);
+  gap: var(--density-workspace-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace-scroll-shell--dashboard {
+  gap: var(--density-dashboard-shell-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .topbar__search-row {
+  min-height: var(--density-search-row-min-h);
+  padding: var(--density-search-row-pad);
+  gap: var(--density-search-row-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .topbar__search {
+  font-size: var(--density-search-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .topbar__search-scope {
+  width: var(--density-search-scope-w);
+  min-width: var(--density-search-scope-min-w);
+  height: var(--density-search-scope-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .topbar__search-scope svg {
+  width: var(--density-search-scope-icon-w);
+  height: var(--density-search-scope-icon-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .panel__header {
+  padding: var(--density-panel-header-pad);
+  font-size: var(--density-panel-header-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .panel__body {
+  padding: var(--density-panel-body-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .hero {
+  padding: var(--density-hero-pad);
+  gap: var(--density-hero-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .hero h1 {
+  font-size: var(--density-hero-title-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .hero p {
+  font-size: var(--density-hero-text-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .stat-card {
+  min-width: var(--density-stat-card-min-w);
+  padding: var(--density-stat-card-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .stat-card strong {
+  font-size: var(--density-stat-value-font);
+  margin-top: var(--density-stat-value-mt);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .dashboard-grid {
+  gap: var(--density-dashboard-grid-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .dashboard-grid__column {
+  gap: var(--density-dashboard-column-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .mini-table th,
+:root:is([data-density="compact"], [data-density="dense"]) .mini-table td,
+:root:is([data-density="compact"], [data-density="dense"]) .data-table th,
+:root:is([data-density="compact"], [data-density="dense"]) .data-table td {
+  padding: var(--density-table-cell-pad);
+  font-size: var(--density-table-cell-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .mini-table th,
+:root:is([data-density="compact"], [data-density="dense"]) .data-table th {
+  font-size: var(--density-table-head-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .table-filter-row th {
+  top: var(--density-filter-row-top);
+  padding: var(--density-filter-row-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .table-filter-input {
+  min-height: var(--density-filter-input-min-h);
+  padding: var(--density-filter-input-pad);
+  font-size: var(--density-filter-input-font);
+  border-radius: var(--density-filter-input-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .table-column-resizer {
+  margin: var(--density-column-resizer-margin);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .source-chip,
+:root:is([data-density="compact"], [data-density="dense"]) .filter-chip {
+  padding: var(--density-chip-pad);
+  font-size: var(--density-chip-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .topbar__select {
+  padding: var(--density-topbar-select-pad);
+  font-size: var(--density-topbar-select-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .settings-view {
+  gap: var(--density-settings-gap);
+  padding: var(--density-settings-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .settings-section {
+  padding: var(--density-settings-section-pad);
+  gap: var(--density-settings-section-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .settings-section__header h2 {
+  font-size: var(--density-settings-heading-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .settings-view__tab {
+  padding: var(--density-settings-tab-pad);
+  font-size: var(--density-settings-tab-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail {
+  padding: var(--density-rail-pad);
+  gap: var(--density-rail-gap);
+}
+
+/* Toolbar of the views: only the height follows the density —
+   padding-block leaves the side padding of the bar (and of the
+   horizontal bar below 980 px) untouched. */
+:root:is([data-density="compact"], [data-density="dense"]) .rail__nav {
+  gap: var(--density-rail-nav-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__nav-item {
+  min-height: var(--density-rail-nav-item-min-h);
+  padding-block: var(--density-rail-nav-item-pad-block);
+  gap: var(--density-rail-nav-item-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__nav-icon {
+  width: var(--density-rail-nav-icon);
+  height: var(--density-rail-nav-icon);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__nav-icon svg {
+  width: var(--density-rail-nav-icon-svg);
+  height: var(--density-rail-nav-icon-svg);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__top,
+:root:is([data-density="compact"], [data-density="dense"]) .rail__footer {
+  gap: var(--density-rail-block-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-button,
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-item {
+  min-height: var(--density-rail-item-min-h);
+  padding: var(--density-rail-item-pad);
+  font-size: var(--density-rail-item-font);
+  gap: var(--density-rail-item-gap);
+  border-radius: var(--density-rail-item-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-glyph {
+  width: var(--density-rail-glyph-w);
+  height: var(--density-rail-glyph-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-glyph svg,
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-caret svg,
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-subgroup-caret svg {
+  width: var(--density-rail-glyph-icon-w);
+  height: var(--density-rail-glyph-icon-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-copy strong {
+  font-size: var(--density-rail-label-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-items {
+  --rail-tree-pad: var(--density-rail-tree-pad);
+  --rail-tree-line-x: var(--density-rail-tree-line-x);
+  --rail-tree-subsub-pad: var(--density-rail-tree-subsub-pad);
+  gap: var(--density-rail-subitems-gap);
+  padding: var(--density-rail-subitems-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-subgroup-title {
+  min-height: var(--density-rail-subgroup-min-h);
+  padding: var(--density-rail-subgroup-pad);
+  font-size: var(--density-rail-subgroup-font);
+  border-radius: var(--density-rail-subgroup-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-item {
+  min-height: var(--density-rail-subitem-min-h);
+  padding: var(--density-rail-subitem-pad);
+  font-size: var(--density-rail-subitem-font);
+}
+
+/* Third level: the rule above reset the padding of the collections,
+   so that in compact/dense they sat flush below their subgroup. */
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-subgroup-title ~ .rail__artifact-item {
+  padding-left: var(--rail-tree-subsub-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-subgroup-caret,
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-caret {
+  width: var(--density-rail-caret-w);
+  height: var(--density-rail-caret-h);
+}
+
+/* Mode "Multiple": the category gives 4 px of its padding to the
+   checkbox (see styles.css, .rail__artifact-nav--multi), the arrow
+   button follows the row height. */
+:root:is([data-density="compact"], [data-density="dense"]) .rail__artifact-nav--multi {
+  --rail-multi-cat-pad: var(--density-rail-multi-cat-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .rail__tree-expander {
+  width: var(--density-rail-tree-expander);
+  height: var(--density-rail-tree-expander);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace-tabs {
+  gap: var(--density-workspace-tabs-gap);
+  padding: var(--density-workspace-tabs-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace-tab {
+  min-height: var(--density-workspace-tab-min-h);
+  padding: var(--density-workspace-tab-pad);
+  font-size: var(--density-workspace-tab-font);
+  border-radius: var(--density-workspace-tab-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace-sparkline {
+  gap: var(--density-sparkline-gap);
+  padding: var(--density-sparkline-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .source-processing {
+  gap: var(--density-processing-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .source-processing__row {
+  padding: var(--density-processing-row-pad);
+  gap: var(--density-processing-row-gap);
+  border-radius: var(--density-processing-row-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .source-processing__header strong {
+  font-size: var(--density-processing-title-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .source-processing__progress {
+  height: var(--density-processing-progress-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .processing-layout {
+  gap: var(--density-processing-layout-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-frame__header {
+  padding: var(--density-viewer-header-pad);
+  gap: var(--density-viewer-header-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-frame__header strong {
+  font-size: var(--density-viewer-title-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-frame__header span {
+  margin-top: var(--density-viewer-subtitle-mt);
+  font-size: var(--density-viewer-subtitle-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-frame__actions {
+  gap: var(--density-viewer-actions-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) :is(.viewer-frame__action-button, .viewer-window-button, .viewer-frame__actions .annotation-trigger, .message-viewer__header-actions .annotation-trigger, .message-viewer__icon-btn) {
+  width: var(--density-viewer-action-w);
+  height: var(--density-viewer-action-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) :is(.viewer-frame__action-button, .viewer-window-button) svg {
+  width: var(--density-viewer-action-icon-w);
+  height: var(--density-viewer-action-icon-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-tab-bar {
+  padding: var(--density-viewer-tabbar-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-tab {
+  min-height: var(--density-viewer-tab-min-h);
+  padding: var(--density-viewer-tab-pad);
+  font-size: var(--density-viewer-tab-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .viewer-tab--active::after {
+  left: var(--density-viewer-tab-indicator-left);
+  right: var(--density-viewer-tab-indicator-right);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .key-value-list,
+:root:is([data-density="compact"], [data-density="dense"]) .metric-bars,
+:root:is([data-density="compact"], [data-density="dense"]) .map-list {
+  gap: var(--density-list-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .key-value-list__row,
+:root:is([data-density="compact"], [data-density="dense"]) .metric-bars__row,
+:root:is([data-density="compact"], [data-density="dense"]) .map-list__row {
+  gap: var(--density-list-row-gap);
+  font-size: var(--density-list-row-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .metric-bars__track {
+  height: var(--density-metric-track-h);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .file-tree {
+  padding: var(--density-file-tree-pad);
+  gap: var(--density-file-tree-gap);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .workspace-surface {
+  border-radius: var(--density-surface-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .design-card,
+:root:is([data-density="compact"], [data-density="dense"]) .density-card {
+  padding: var(--density-design-card-pad);
+  gap: var(--density-design-card-gap);
+  border-radius: var(--density-design-card-radius);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .design-card__preview {
+  height: var(--density-design-preview-h);
+  padding: var(--density-design-preview-pad);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .design-card__meta strong {
+  font-size: var(--density-design-title-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .design-card__meta span {
+  font-size: var(--density-design-text-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .settings-theme-option {
+  padding: var(--density-option-pad);
+  min-width: var(--density-option-min-w);
+  font-size: var(--density-option-font);
+}
+
+:root:is([data-density="compact"], [data-density="dense"]) .panel,
+:root:is([data-density="compact"], [data-density="dense"]) .hero,
+:root:is([data-density="compact"], [data-density="dense"]) .topbar {
+  border-radius: var(--density-frame-radius);
+}
+
+/* ---- Properties set in only one density -------------------------------- */
+
+:root[data-density="dense"] .stat-card {
+  border-radius: var(--density-stat-card-radius);
+}
+
+:root[data-density="dense"] .mini-table th,
+:root[data-density="dense"] .data-table th {
+  letter-spacing: var(--density-table-head-tracking);
+}
+
+:root[data-density="dense"] .table-column-resizer {
+  width: var(--density-column-resizer-w);
+}
+
+:root[data-density="dense"] .viewer-tab--active::after {
+  height: var(--density-viewer-tab-indicator-h);
+}
+
+:root[data-density="dense"] .design-card__preview {
+  border-radius: var(--density-design-preview-radius);
+}
+
+:root[data-density="dense"] .source-chip {
+  padding: var(--density-source-chip-pad);
+  font-size: var(--density-source-chip-font);
+}
+
+:root[data-density="dense"] .design-card__badge {
+  font-size: var(--density-design-badge-font);
+  padding: var(--density-design-badge-pad);
+}
+
+/* ---- Density preview in the settings ------------------------- */
+/* The cards show the same mini table in three densities; how many rows
+   fit into the fixed height follows from row height and spacing. The
+   colors come from the active palette. Former preview of the designs
+   „Compact“/„Dense“ (.design-card__preview--compact/--dense). */
+
+.density-card__preview {
+  height: 92px;
+  border-radius: var(--box-radius-md);
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+
+.density-card__preview-topbar {
+  flex: 0 0 14px;
+  border-radius: 999px;
+  background: var(--surface-container-high);
+}
+
+.density-card__preview-row {
+  flex: 0 0 12px;
+  border-radius: 2px;
+  background: var(--surface-container-high);
+}
+
+.density-card__preview-row:nth-child(3) {
+  background: var(--secondary-container);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.density-card__preview--compact {
+  gap: 3px;
+}
+
+.density-card__preview--compact .density-card__preview-topbar {
+  flex-basis: 11px;
+}
+
+.density-card__preview--compact .density-card__preview-row {
+  flex-basis: 8px;
+}
+
+.density-card__preview--dense {
+  gap: 2px;
+}
+
+.density-card__preview--dense .density-card__preview-topbar {
+  flex-basis: 8px;
+  border-radius: 2px;
+}
+
+.density-card__preview--dense .density-card__preview-row {
+  flex-basis: 5px;
+}

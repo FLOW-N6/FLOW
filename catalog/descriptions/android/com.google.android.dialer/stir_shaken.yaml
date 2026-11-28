@@ -1,0 +1,40 @@
+# Google Phone (dialer) files/stir_shaken.db (Room), table StirShakenEntity. Layout checked on a real
+# Android 16 database: callCreationTimeMillis (Unix ms, PK) and stirShakenStatus text. Values seen on real
+# data: STIR_SHAKEN_VERIFIED, STIR_SHAKEN_FAILED, STIR_SHAKEN_UNKNOWN (shown as stored). On real data
+# every SpamCall id (android/com.google.android.dialer/spam_calls) had a row with the same time here, so
+# the time identifies the call; it matches the call's creation time, not necessarily the call log start.
+schema: 1
+id: android/com.google.android.dialer/stir_shaken
+version: 1
+title: Caller ID verification (STIR/SHAKEN) per call
+description: >-
+  STIR/SHAKEN caller ID verification result of incoming calls as recorded by the Google Phone app:
+  call creation time (Unix ms, UTC) and the result (verified, failed, unknown). A failed result can
+  point to a spoofed caller number. Phone numbers are not stored here; match the call by its time.
+status: tested
+app:
+  package: com.google.android.dialer
+  name: Phone by Google
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.dialer/files/stir_shaken.db"
+  query: |
+    SELECT callCreationTimeMillis, stirShakenStatus
+      FROM StirShakenEntity
+     ORDER BY callCreationTimeMillis
+fields:
+  id:        { from: callCreationTimeMillis, type: string, key: true }                    # StirShakenEntity.callCreationTimeMillis (PK)
+  timestamp: { from: callCreationTimeMillis, type: datetime, format: unix_ms, tz: utc }   # same value as time, 13 digits -> ms
+  status:    { from: stirShakenStatus, type: string }                                     # StirShakenEntity.stirShakenStatus as stored
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.dialer/seed/data/data/com.google.android.dialer/files/stir_shaken.db
+ground_truth:
+  - truth/com.google.android.dialer/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

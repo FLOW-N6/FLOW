@@ -1,0 +1,2 @@
+{"artifact": "android/kik.android/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "group_chat": "string"}, "origin": "seed"}
+{"artifact": "android/kik.android/users", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}

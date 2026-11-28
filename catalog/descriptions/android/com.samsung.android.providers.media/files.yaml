@@ -1,0 +1,73 @@
+# Ported from ALEAPP scripts/artifacts/samsungMediaProvider.py (MIT), artifact samsungMediaFiles.
+schema: 1
+id: android/com.samsung.android.providers.media/files
+version: 1
+title: Samsung media provider files
+description: >-
+  files table of the Samsung media provider's media.db: path and name, MIME type, size, date taken
+  (Unix ms) and date added/modified (Unix s, MediaStore conventions), coordinates (0/0 = none),
+  the packed address (parts separated by '|'), bucket, owner package, the URL and app a capture
+  (screenshot/download) came from, and the favorite / hidden / trashed / deleted values as stored.
+  A second media.db under a managed profile (e.g. Secure Folder, user 150) is read as well.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.android.providers.media
+  name: Samsung media provider
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP samsungMediaProvider.py:30 ('*/com.samsung.android.providers.media/databases/media.db*').
+  path_glob: "**/com.samsung.android.providers.media/databases/media.db"
+  # Query from ALEAPP samsungMediaProvider.py:125-130; 0/0 and NULL coordinates blanked as _coord_pair (:134).
+  optional_columns:
+    files: [addr, owner_package_name, captured_url, captured_app, is_favorite, is_hide, is_trashed, deleted]
+  query: |
+    SELECT _id, datetaken, date_added, date_modified, _display_name, _data, mime_type, _size,
+           CASE WHEN latitude IS NULL OR longitude IS NULL OR (latitude = 0 AND longitude = 0) THEN NULL ELSE latitude END AS latitude,
+           CASE WHEN latitude IS NULL OR longitude IS NULL OR (latitude = 0 AND longitude = 0) THEN NULL ELSE longitude END AS longitude,
+           addr, bucket_display_name, owner_package_name, captured_url, captured_app,
+           is_favorite, is_hide, is_trashed, deleted
+      FROM files
+     ORDER BY _id
+fields:
+  id:            { from: _id, type: string, key: true }                                                       # files._id
+  timestamp:     { from: datetaken, type: datetime, format: unix_ms, tz: utc, nullable: true }                # :125 datetaken (MediaStore: ms)
+  date_added:    { from: date_added, type: datetime, format: unix_s, tz: utc, nullable: true }                # :125 date_added (MediaStore: s)
+  date_modified: { from: date_modified, type: datetime, format: unix_s, tz: utc, nullable: true }             # :125 date_modified (MediaStore: s)
+  title:         { from: _display_name, type: string, nullable: true }                                        # :125 _display_name
+  path:          { from: _data, type: string, nullable: true }                                                # :125 _data
+  media:         { from: _data, type: media_ref, nullable: true }                                             # file itself, if in the image
+  mime_type:     { from: mime_type, type: string, nullable: true }                                            # :125 mime_type
+  size:          { from: _size, type: integer, nullable: true }                                               # :126 _size
+  latitude:      { from: latitude, type: float, nullable: true }                                              # :126 (blank for 0/0, :134)
+  longitude:     { from: longitude, type: float, nullable: true }                                             # :126
+  location:      { from: addr, type: string, nullable: true }                                                 # :126 addr (packed, '|')
+  bucket:        { from: bucket_display_name, type: string, nullable: true }                                  # :126
+  owner_package: { from: owner_package_name, type: string, nullable: true }                                   # :127
+  captured_url:  { from: captured_url, type: string, nullable: true }                                         # :127
+  captured_app:  { from: captured_app, type: string, nullable: true }                                         # :127
+  is_favorite:   { from: is_favorite, type: integer, nullable: true }                                         # :127 (as stored)
+  is_hide:       { from: is_hide, type: integer, nullable: true }                                             # :127 (as stored)
+  is_trashed:    { from: is_trashed, type: integer, nullable: true }                                          # :128 (as stored)
+  deleted_value: { from: deleted, type: integer, nullable: true }                                             # :128 (as stored; meaning not shown on tested images)
+views:
+  gallery:  { media: media, time: timestamp }
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp, date_added, date_modified]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.samsung.android.providers.media/seed/data/data/com.samsung.android.providers.media/databases/media.db
+ground_truth:
+  - truth/com.samsung.android.providers.media/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungMediaProvider.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

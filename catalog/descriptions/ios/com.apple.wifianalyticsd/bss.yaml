@@ -1,0 +1,64 @@
+# Wi-Fi access points (BSS) and their networks as tracked by wifianalyticsd (ZBSS joined to ZNETWORK in DeviceAnalyticsModel.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 DeviceAnalyticsModel.sqlite; ZLASTSEEN is Cocoa seconds (~7.87e8).
+schema: 1
+id: ios/com.apple.wifianalyticsd/bss
+version: 3
+title: "Wi-Fi analytics: Access points and networks"
+status: tested
+app:
+  package: com.apple.wifianalyticsd
+  name: wifianalyticsd
+  versions: ["18.0", "26.3"]
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite"
+  optional_columns:
+    ZNETWORK: [ZISLONGTERMNETWORK, ZUSAGETIME, ZUSAGERANK, ZNUMBSS, ZBSSCOUNT, ZISPUBLIC, ZLATESTCOMPLETEWEEKUSAGESECONDS]
+    ZBSS: [ZCHANNEL, ZMOSTRECENTCHANNEL, ZMOSTRECENTBAND]
+  # iOS 26: ZBSS.ZCHANNEL -> ZMOSTRECENTCHANNEL (+ ZMOSTRECENTBAND), ZNETWORK.ZNUMBSS -> ZBSSCOUNT, ZUSAGETIME/ZUSAGERANK
+  # dropped, ZISPUBLIC and ZLATESTCOMPLETEWEEKUSAGESECONDS added (`flowN6 inspect` of an iOS 26.3 database).
+  query: |
+    SELECT b.Z_PK AS pk, b.ZBSSID AS bssid, b.ZLASTSEEN AS last_seen_ts, COALESCE(b.ZCHANNEL, b.ZMOSTRECENTCHANNEL) AS channel,
+           b.ZMOSTRECENTBAND AS band,
+           b.ZISEDGEFORJOIN AS is_edge_for_join, b.ZISEDGEFORLEAVE AS is_edge_for_leave, b.ZAUTOLEAVERSSI AS auto_leave_rssi,
+           n.ZSSID AS ssid, n.ZISHOME AS is_home, n.ZISWORK AS is_work, n.ZISLONGTERMNETWORK AS is_long_term,
+           n.ZISMOVING AS is_moving, n.ZISOMNIPRESENT AS is_omnipresent, n.ZISPUBLIC AS is_public,
+           n.ZUSAGETIME AS usage_time, n.ZUSAGERANK AS usage_rank,
+           n.ZLATESTCOMPLETEWEEKUSAGESECONDS AS week_usage_s,
+           COALESCE(n.ZNUMBSS, n.ZBSSCOUNT) AS network_bss_count
+    FROM ZBSS b
+    LEFT JOIN ZNETWORK n ON n.Z_PK = b.ZNETWORK
+    ORDER BY b.Z_PK
+fields:
+  id:                { from: pk, type: string, key: true }                        # ZBSS.Z_PK
+  bssid:             { from: bssid, type: string, nullable: true }                # ZBSS.ZBSSID
+  last_seen:         { from: last_seen_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZBSS.ZLASTSEEN
+  channel:           { from: channel, type: integer, nullable: true }             # ZBSS.ZCHANNEL (iOS 26: ZMOSTRECENTCHANNEL)
+  band:              { from: band, type: integer, nullable: true }                # ZBSS.ZMOSTRECENTBAND (iOS 26), code as stored
+  is_edge_for_join:  { from: is_edge_for_join, type: boolean, nullable: true }    # ZBSS.ZISEDGEFORJOIN
+  is_edge_for_leave: { from: is_edge_for_leave, type: boolean, nullable: true }   # ZBSS.ZISEDGEFORLEAVE
+  auto_leave_rssi:   { from: auto_leave_rssi, type: integer, nullable: true }     # ZBSS.ZAUTOLEAVERSSI, dBm
+  ssid:              { from: ssid, type: string, nullable: true }                 # ZNETWORK.ZSSID
+  is_home:           { from: is_home, type: boolean, nullable: true }             # ZNETWORK.ZISHOME
+  is_work:           { from: is_work, type: boolean, nullable: true }             # ZNETWORK.ZISWORK
+  is_long_term:      { from: is_long_term, type: boolean, nullable: true }        # ZNETWORK.ZISLONGTERMNETWORK
+  is_moving:         { from: is_moving, type: boolean, nullable: true }           # ZNETWORK.ZISMOVING
+  is_omnipresent:    { from: is_omnipresent, type: boolean, nullable: true }      # ZNETWORK.ZISOMNIPRESENT
+  is_public:         { from: is_public, type: boolean, nullable: true }           # ZNETWORK.ZISPUBLIC (iOS 26)
+  usage_time_s:      { from: usage_time, type: integer, nullable: true }          # ZNETWORK.ZUSAGETIME (seconds, as stored)
+  usage_rank:        { from: usage_rank, type: integer, nullable: true }          # ZNETWORK.ZUSAGERANK
+  week_usage_s:      { from: week_usage_s, type: integer, nullable: true }        # ZNETWORK.ZLATESTCOMPLETEWEEKUSAGESECONDS (iOS 26, seconds as stored)
+  network_bss_count: { from: network_bss_count, type: integer, nullable: true }   # ZNETWORK.ZNUMBSS (iOS 26: ZBSSCOUNT)
+views:
+  timeline: [last_seen]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.wifianalyticsd/18.0/private/var/root/Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite
+  - fixtures/com.apple.wifianalyticsd/26.3/private/var/root/Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite
+ground_truth:
+  - truth/com.apple.wifianalyticsd/18.0/truth.jsonl
+  - truth/com.apple.wifianalyticsd/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

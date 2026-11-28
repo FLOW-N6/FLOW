@@ -1,0 +1,39 @@
+{
+ "timelineObjects": [
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 900,
+     "longitudeE7": 800,
+     "placeId": "synthetic-place-1",
+     "address": "Hafenstraße 1, Musterstadt",
+     "name": "Hafen"
+    },
+    "duration": {
+     "startTimestamp": "2026-10-19T08:00:00Z",
+     "endTimestamp": "2026-10-19T09:30:00Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 900,
+     "longitudeE7": 800
+    },
+    "endLocation": {
+     "latitudeE7": 910,
+     "longitudeE7": 810
+    },
+    "duration": {
+     "startTimestamp": "2026-10-19T09:30:00Z",
+     "endTimestamp": "2026-10-19T09:50:00Z"
+    },
+    "distance": 1500,
+    "activityType": "IN_PASSENGER_VEHICLE",
+    "confidence": "HIGH"
+   }
+  }
+ ]
+}

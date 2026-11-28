@@ -1,0 +1,59 @@
+# TikTok: download tasks of the app's downloader (databases/downloader.db, table downloader).
+# Described from the plain SQLite schema of the Android app. Besides app resources (effects, models,
+# ads) the table holds videos and images saved for sharing / saving (savePath …/files/share/…).
+# downloadStartTimeStamp / downloadFinishTimeStamp are Unix milliseconds (13 digits). The media link uses the
+# part of savePath from Android/data/… (shared storage) or after the package folder (/data/user/0/<package>/…),
+# because the engine does not map /storage/emulated/0 or /data/user/0 to the image paths.
+schema: 1
+id: android/com.zhiliaoapp.musically/downloads
+version: 1
+title: TikTok downloads
+description: >-
+  One row per download task: source URL, target folder and file name, MIME type, bytes downloaded /
+  total, status as stored (negative values; -3 was observed for finished tasks) and start / finish
+  time. Downloads of videos and images saved or shared by the user land under
+  Android/data/com.zhiliaoapp.musically/files/share/; the other rows are app resources. For image,
+  video and audio MIME types the saved file is linked as media.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/downloader.db"
+  query: |
+    SELECT _id, url, savePath, name, NULLIF(mimeType, '') AS mimeType, status, curBytes, totalBytes,
+           NULLIF(downloadStartTimeStamp, 0) AS start_ms, NULLIF(downloadFinishTimeStamp, 0) AS finish_ms,
+           CASE WHEN savePath <> '' AND name <> '' AND (mimeType LIKE 'video/%' OR mimeType LIKE 'image/%'
+                     OR mimeType LIKE 'audio/%')
+                THEN CASE WHEN instr(savePath, '/Android/data/') > 0
+                          THEN substr(rtrim(savePath, '/'), instr(savePath, '/Android/data/') + 1)
+                          WHEN instr(savePath, '/com.zhiliaoapp.musically/') > 0
+                          THEN substr(rtrim(savePath, '/'), instr(savePath, '/com.zhiliaoapp.musically/') + 26)
+                          ELSE rtrim(savePath, '/') END || '/' || name END AS media_path
+      FROM downloader
+     ORDER BY _id
+fields:
+  id:          { from: _id, type: string, key: true }                                         # downloader._id (hash, may be negative)
+  url:         { from: url, type: string, nullable: true }                                    # source URL
+  folder:      { from: savePath, type: string, nullable: true }                               # target folder on the device
+  title:       { from: name, type: string, nullable: true }                                   # file name
+  mime_type:   { from: mimeType, type: string, nullable: true }
+  status:      { from: status, type: integer, nullable: true }                                # as stored
+  bytes:       { from: curBytes, type: integer, nullable: true }
+  total_bytes: { from: totalBytes, type: integer, nullable: true }
+  start:       { from: start_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }   # downloadStartTimeStamp
+  end:         { from: finish_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # downloadFinishTimeStamp
+  media:       { from: media_path, type: media_ref, nullable: true }                          # savePath + name (image/video/audio), see note
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/downloader.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

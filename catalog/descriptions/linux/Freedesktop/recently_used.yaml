@@ -1,0 +1,39 @@
+# Recently used files of Linux desktops (GNOME/GTK: ~/.local/share/recently-used.xbel): one row per
+# file with its location, MIME type, when it was first added, last modified and last visited, and the
+# application that opened it with the number of uses. Shows which documents, pictures and downloads a
+# user opened – including files on removable media and since deleted.
+# Format knowledge: freedesktop.org Desktop Bookmark Specification (XBEL).
+schema: 1
+id: linux/Freedesktop/recently_used
+version: 1
+title: "Recently used files (GNOME/GTK)"
+status: tested
+app:
+  package: Freedesktop
+  name: Linux desktop (freedesktop.org)
+  versions: []
+platform: linux
+category: activity
+source:
+  kind: xml
+  path_glob: "home/*/.local/share/recently-used.xbel"
+  path: "$.xbel.bookmark[*]"
+fields:
+  file:        { from: "@href", type: string, label: "File" }
+  location:    { from: "@href", type: string, key: true }
+  timestamp:   { from: "@visited", type: datetime, format: iso8601, tz: utc, nullable: true, label: "Last visited" }
+  added:       { from: "@added", type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:    { from: "@modified", type: datetime, format: iso8601, tz: utc, nullable: true }
+  mime_type:   { from: "info[0].metadata[0].mime:mime-type[0].@type", type: string, nullable: true }
+  application: { from: "info[0].metadata[0].bookmark:applications[0].bookmark:application[0].@name", type: string, nullable: true }
+  app_command: { from: "info[0].metadata[0].bookmark:applications[0].bookmark:application[0].@exec", type: string, nullable: true }
+  app_count:   { from: "info[0].metadata[0].bookmark:applications[0].bookmark:application[0].@count", type: integer, nullable: true, label: "Times opened" }
+views:
+  timeline: [timestamp, added]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Freedesktop/seed/home/quorvin/.local/share/recently-used.xbel
+ground_truth:
+  - truth/Freedesktop/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

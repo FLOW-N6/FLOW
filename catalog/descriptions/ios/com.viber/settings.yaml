@@ -1,0 +1,66 @@
+# Viber account and device settings from the key/value table Data in com.viber/settings/Settings.data.
+# Source: iLEAPP scripts/artifacts/viber.py @ ecea871c (MIT): path line 22, key list and query lines 137-161,
+# labels lines 172-222. Only the account-related keys of that list are selected; values are reported as stored
+# (text, number, or hex for binary values). _registrationDate/_autoBackupLastRunTime are Unix time per
+# viber.py:190, 214-219 but are kept as stored here because their unit is guessed by the source.
+schema: 1
+id: ios/com.viber/settings
+version: 1
+title: Viber account settings
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.viber
+  name: Viber
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "**/com.viber/settings/Settings.data"   # viber.py:22 '*/com.viber/settings/Settings.data*'
+  query: |
+    SELECT key, value,
+      CASE key
+        WHEN '_appVersion' THEN 'Application Version'
+        WHEN '_myUserName' THEN 'User Name'
+        WHEN '_currentEmail' THEN 'Current Email'
+        WHEN '_birthdate' THEN 'Birth Date'
+        WHEN '_registrationDate' THEN 'Registration Date'
+        WHEN '_uid' THEN 'User ID'
+        WHEN '_myPhoneNumber' THEN 'Phone Number'
+        WHEN '_myCanonizedPhoneNumber' THEN 'Canonized Phone Number'
+        WHEN '_myFormattedPhoneNumber' THEN 'Formatted Phone Number'
+        WHEN '_myCountryPhoneCode' THEN 'Country Phone Code'
+        WHEN '_myCountryCode' THEN 'Country Code'
+        WHEN '_myLanguageCode' THEN 'Language Code'
+        WHEN '_wasabiLastKnownUserLocation' THEN 'Last Known User Location'
+        WHEN '_savedDeviceId' THEN 'Device ID'
+        WHEN '_myPhotoLocalID' THEN 'Profile Picture'
+        WHEN '_autoBackupLastRunTime' THEN 'Auto Backup Last Run Time'
+        WHEN '_hiddenChatsPINData' THEN 'Hidden Chats PIN Data'
+      END AS setting
+    FROM Data
+    WHERE key IN ('_myUserName', '_currentEmail', '_myPhoneNumber', '_myCanonizedPhoneNumber',
+      '_myFormattedPhoneNumber', '_myCountryPhoneCode', '_myCountryCode', '_myLanguageCode',
+      '_wasabiLastKnownUserLocation', '_uid', '_appVersion', '_savedDeviceId',
+      '_attemptsToDownloadBackupForRestore', '_backupAttemptsCount', '_hiddenChatsPINData',
+      '_myPhotoLocalID', '_registrationDate', '_autoBackupLastRunTime', '_lastBackupStartDate', '_birthdate')
+    ORDER BY key
+fields:
+  key:     { from: key, type: string, key: true }                               # Data.key (viber.py:139-161)
+  setting: { from: setting, type: string, nullable: true }                      # label (viber.py:172-222)
+  value:   { from: value, type: string, nullable: true, binary_as_hex: true }   # Data.value as stored; binary as 0x... (viber.py:211, 214)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.viber/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/com.viber/settings/Settings.data
+ground_truth:
+  - truth/com.viber/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/viber.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

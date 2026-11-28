@@ -1,0 +1,65 @@
+# Screen Time usage: seconds per app bundle id / web domain per usage block (ZUSAGETIMEDITEM).
+# Source: iLEAPP scripts/artifacts/screenTimeStore.py @ 41ecc6b8 (MIT), _USAGE_BASE lines 527-533 and the 'Timed item' kind 541-543;
+# Core Data dates (_date 359-361). Category totals (537-540) are folded in as the category identifier.
+schema: 1
+id: ios/com.apple.remotemanagementd/app_usage
+version: 3
+title: "Screen Time: App and web usage"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.remotemanagementd
+  name: Screen Time (remotemanagementd)
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-*.sqlite"   # screenTimeStore.py:212 paths
+  optional_columns:   # RMAdminStore-Cloud.sqlite has no usage tables: then empty
+    ZUSAGETIMEDITEM: [Z_PK, ZBUNDLEIDENTIFIER, ZCATEGORY, ZDOMAIN, ZTOTALTIMEINSECONDS, ZUSAGETRUSTED]
+    ZUSAGECATEGORY: [Z_PK, ZBLOCK, ZIDENTIFIER]
+    ZUSAGEBLOCK: [Z_PK, ZDURATIONINMINUTES, ZLASTEVENTDATE, ZSTARTDATE, ZUSAGE]
+  query: |
+    SELECT
+      t.Z_PK AS item_pk,
+      b.ZSTARTDATE AS block_start,
+      b.ZUSAGE AS usage_row,
+      b.Z_PK AS block_row,
+      b.ZDURATIONINMINUTES AS block_duration_min,
+      t.ZBUNDLEIDENTIFIER AS bundle_id,
+      t.ZDOMAIN AS web_domain,
+      c.ZIDENTIFIER AS category,
+      t.ZTOTALTIMEINSECONDS AS seconds,
+      t.ZUSAGETRUSTED AS usage_trusted,
+      b.ZLASTEVENTDATE AS last_event
+    FROM ZUSAGETIMEDITEM t
+    JOIN ZUSAGECATEGORY c ON c.Z_PK = t.ZCATEGORY
+    JOIN ZUSAGEBLOCK b ON b.Z_PK = c.ZBLOCK
+fields:
+  id:            { from: item_pk, type: integer, key: true }                          # screenTimeStore.py:533 t.Z_PK
+  block_start:   { from: block_start, type: datetime, format: apple_cocoa_s, tz: utc } # screenTimeStore.py:528 b.ZSTARTDATE
+  usage_row:     { from: usage_row, type: integer, nullable: true }                   # screenTimeStore.py:528 b.ZUSAGE
+  block_row:     { from: block_row, type: integer }                                   # screenTimeStore.py:528 b.Z_PK
+  block_duration_min: { from: block_duration_min, type: integer, nullable: true }     # screenTimeStore.py:528 ZDURATIONINMINUTES
+  bundle_id:     { from: bundle_id, type: string, nullable: true }                    # screenTimeStore.py:542 t.ZBUNDLEIDENTIFIER
+  web_domain:    { from: web_domain, type: string, nullable: true }                   # screenTimeStore.py:542 t.ZDOMAIN
+  category:      { from: category, type: string, nullable: true }                     # screenTimeStore.py:542 c.ZIDENTIFIER
+  seconds:       { from: seconds, type: float, nullable: true }                       # screenTimeStore.py:542 t.ZTOTALTIMEINSECONDS
+  usage_trusted: { from: usage_trusted, type: boolean, nullable: true }               # screenTimeStore.py:542 t.ZUSAGETRUSTED
+  last_event:    { from: last_event, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # screenTimeStore.py:530 b.ZLASTEVENTDATE
+views:
+  timeline: [block_start]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.remotemanagementd/seed/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite
+ground_truth:
+  - truth/com.apple.remotemanagementd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/screenTimeStore.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

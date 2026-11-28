@@ -1,0 +1,40 @@
+# System Resource Usage Monitor (SRUM): resource usage per application and user (CPU cycles in
+# foreground/background, time in the foreground, bytes read and written), from SRUDB.dat, table
+# {D10CA2FE-6FCF-4F6D-848E-B2E99266FA89}. Applications and users resolved through SruDbIdMapTable.
+schema: 1
+id: windows/Microsoft.Windows.SRUM/app_usage
+version: 1
+title: SRUM application resource usage
+status: tested
+app:
+  package: Microsoft.Windows.SRUM
+  name: System Resource Usage Monitor
+  versions: []
+platform: windows
+category: app_usage
+source:
+  kind: ese
+  path_glob: "Windows/System32/sru/SRUDB.dat"
+  table: "{D10CA2FE-6FCF-4F6D-848E-B2E99266FA89}"
+  lookup:
+    app:  { table: SruDbIdMapTable, key: AppId, match: IdIndex, column: IdBlob, text: utf16 }
+    user: { table: SruDbIdMapTable, key: UserId, match: IdIndex, column: IdBlob, text: sid }
+fields:
+  id:                       { from: _ref, type: string, key: true }
+  timestamp:                { from: TimeStamp, type: datetime, format: ole_date, tz: utc }
+  app:                      { from: app, type: string, nullable: true }
+  user:                     { from: user, type: string, nullable: true }
+  foreground_cycle_time:    { from: ForegroundCycleTime, type: integer, nullable: true }
+  background_cycle_time:    { from: BackgroundCycleTime, type: integer, nullable: true }
+  face_time:                { from: FaceTime, type: integer, nullable: true }            # time in the foreground (raw value)
+  foreground_bytes_read:    { from: ForegroundBytesRead, type: integer, nullable: true }
+  foreground_bytes_written: { from: ForegroundBytesWritten, type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.SRUM/seed/Windows/System32/sru/SRUDB.dat
+ground_truth:
+  - truth/Microsoft.Windows.SRUM/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "ios/de.tutao.tutanota/push_registration", "match": {"push_identifier": "PushId-0000000000000000000001"}, "expect": {"timestamp": "2026-01-01T08:30:00Z", "server_origin": "https://mail.example.com", "last_notification_id": "Ntf-0001"}, "origin": "synthesized"}
+{"artifact": "ios/de.tutao.tutanota/accounts", "match": {"user_id": "UsrA000000000001"}, "expect": {"login": "zorblax@example.com", "credential_type": "internal", "encryption_mode": "DEVICE_LOCK", "access_token_stored": true, "database_key_stored": true}, "origin": "synthesized"}

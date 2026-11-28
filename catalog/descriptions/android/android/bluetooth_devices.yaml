@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/bluetoothConnections.py (MIT); key order from AOSP btif_storage.
+schema: 1
+id: android/android/bluetooth_devices
+version: 1
+title: Bluetooth devices (bt_config.conf)
+description: >-
+  One row per remote-device section of the Bluetooth stack's bt_config.conf (sections named by a
+  MAC address): address, device name, Timestamp (Unix seconds, rewritten whenever the stack stores
+  the device, for example after a discovery result; not proof of a connection or pairing), link key
+  (present for bonded classic devices) and the whole section text as settings. Timestamp is read
+  only when it is the first key of the section (AOSP writes it before the device properties);
+  otherwise it stays empty, the raw line remains visible in settings. Adapter and info sections
+  are not reported.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (Bluetooth)
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: text
+  # ALEAPP bluetoothConnections.py:32 ('*/bt_config.conf'); device path data/misc/bluedroid/bt_config.conf.
+  path_glob: "**/bt_config.conf"
+  multiline: true
+  # ALEAPP bluetoothConnections.py:55 (section header = MAC address), :81-90 ('key = value', Name/Timestamp/LinkKey).
+  pattern: '^\[(?P<mac>[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\][ \t]*\n(?P<settings>(?:Timestamp = (?P<timestamp>\d+)[ \t]*\n)?(?:(?:[^\[\n][^\n]*\n)*?Name = (?P<name>[^\n]*?)[ \t]*(?:\n|\z))?(?:(?:[^\[\n][^\n]*\n)*?LinkKey = (?P<link_key>[0-9A-Fa-f]+)[ \t]*(?:\n|\z))?(?:[^\[\n][^\n]*(?:\n|\z))*)'
+fields:
+  mac_address: { from: mac, type: string, key: true }                                         # bluetoothConnections.py:79 (section name)
+  name:        { from: name, type: string, nullable: true }                                   # bluetoothConnections.py:84-85
+  timestamp:   { from: timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }   # bluetoothConnections.py:86-88 (Unix seconds, notes lines 17-22)
+  link_key:    { from: link_key, type: string, nullable: true }                               # bluetoothConnections.py:89-90
+  settings:    { from: settings, type: string, nullable: true }                               # all key = value lines of the section
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:BluetoothAddress
+fixtures:
+  - fixtures/android/seed/data/misc/bluedroid/bt_config.conf
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/bluetoothConnections.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

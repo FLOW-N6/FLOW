@@ -1,0 +1,11 @@
+{
+ "appleId": "owner@example.com",
+ "firstName": "Alma",
+ "lastName": "Sampleton",
+ "phoneNumber": [
+  "+9995550160"
+ ],
+ "identifier": "owner-id-1",
+ "isHSA": true,
+ "hasMembers": true
+}

@@ -1,0 +1,60 @@
+# Files opened from within Files by Google (file_open_info_table of files_master_database).
+# Not covered by ALEAPP (FilesByGoogle.py at ffd4b191810fcb4c41e8568ef16dc682f0a2d336 reads only
+# files_master_table and search_history_content); described from the plain SQLite table.
+# Schema checked against real files_master_database files (user_version 104 and 107):
+# file_open_info_table(file_id INTEGER NOT NULL, file_open_time_stamp_ms INTEGER NOT NULL), file_id =
+# files_master_table.id; times observed as Unix milliseconds. Older databases (real user_version 92)
+# have no file_open_info_table; the variant no_open_table matches them and yields no rows.
+schema: 1
+id: android/com.google.android.apps.nbu.files/file_opens
+version: 1
+title: Files by Google file opens
+description: >-
+  One row per file opened in Files by Google, with the open time and the file's path and name from
+  files_master_table (empty if the file is no longer indexed).
+status: tested
+app:
+  package: com.google.android.apps.nbu.files
+  name: Files by Google
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.nbu.files/databases/files_master_database"
+  variants:
+    - name: open_table
+      requires:
+        file_open_info_table: [file_id, file_open_time_stamp_ms]
+        files_master_table: [id, root_path, root_relative_file_path, file_name, mime_type]
+      query: |
+        SELECT o.rowid AS open_id, o.file_id, o.file_open_time_stamp_ms,
+               f.root_path, f.root_relative_file_path, f.file_name, f.mime_type
+          FROM file_open_info_table o
+          LEFT JOIN files_master_table f ON f.id = o.file_id
+    - name: no_open_table
+      requires:
+        files_master_table: [id]
+      query: |
+        SELECT NULL AS open_id, NULL AS file_id, NULL AS file_open_time_stamp_ms, NULL AS root_path,
+               NULL AS root_relative_file_path, NULL AS file_name, NULL AS mime_type
+          FROM files_master_table WHERE 0
+fields:
+  id:            { from: open_id, type: integer, key: true }                                   # file_open_info_table rowid
+  file_id:       { from: file_id, type: integer }                                              # file_open_info_table.file_id (= files_master_table.id)
+  opened:        { from: file_open_time_stamp_ms, type: datetime, format: unix_ms, tz: utc }   # file_open_info_table.file_open_time_stamp_ms
+  root_path:     { from: root_path, type: string, nullable: true }                             # files_master_table.root_path
+  relative_path: { from: root_relative_file_path, type: string, nullable: true }               # files_master_table.root_relative_file_path
+  file_name:     { from: file_name, type: string, nullable: true }                             # files_master_table.file_name
+  mime_type:     { from: mime_type, type: string, nullable: true }                             # files_master_table.mime_type
+views:
+  timeline: [opened]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.nbu.files/seed/data/data/com.google.android.apps.nbu.files/databases/files_master_database
+  - fixtures/com.google.android.apps.nbu.files/nometa/data/data/com.google.android.apps.nbu.files/databases/files_master_database
+ground_truth:
+  - truth/com.google.android.apps.nbu.files/seed/truth.jsonl
+  - truth/com.google.android.apps.nbu.files/nometa/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

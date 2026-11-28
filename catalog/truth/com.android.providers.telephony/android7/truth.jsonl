@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.providers.telephony/sim_info", "match": {"iccid": "8999000000000000017"}, "expect": {"number": "+99955550117", "display_name": "Kite SIM", "carrier_name": "Lantern Mobile", "imsi": null}, "origin": "synthesized"}

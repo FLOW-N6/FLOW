@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.providers.userdictionary/user_dictionary", "match": {}, "expect_types": {"id": "integer", "word": "string"}, "origin": "seed"}

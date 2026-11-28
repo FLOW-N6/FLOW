@@ -1,0 +1,61 @@
+# Ported from ALEAPP scripts/artifacts/androidauto.py (MIT), artifact extract_android_auto.
+schema: 1
+id: android/com.google.android.projection.gearhead/allowed_cars
+version: 1
+title: Android Auto allowed cars
+description: >-
+  Rows of the allowedcars table of Android Auto's carservicedata.db: car manufacturer, model and year,
+  Bluetooth address, Wi-Fi SSID/BSSID/password of the car's projection network, head unit make,
+  model and software, and connectiontime read as Unix milliseconds. Android Auto is closed source;
+  what places a car in this table and what event connectiontime marks is not established
+  (androidauto.py notes).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.projection.gearhead
+  name: Android Auto
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP androidauto.py paths ('*/com.google.android.projection.gearhead/databases/carservicedata.db*').
+  path_glob: "**/com.google.android.projection.gearhead/databases/carservicedata.db"
+  # Query from ALEAPP androidauto.py _CARS_QUERY (FROM allowedcars); columns missing on older versions are NULL there.
+  optional_columns:
+    allowedcars: [modelyear, wifissid, wifibssid, wifipassword, headUnitMake, headUnitModel, headUnitSoftwareVersion, vehicleidclient]
+  query: |
+    SELECT rowid AS row_id, connectiontime, manufacturer, model, modelyear, bluetoothaddress, wifissid,
+           wifibssid, wifipassword, headUnitMake, headUnitModel, headUnitSoftwareVersion, vehicleidclient
+      FROM allowedcars
+     ORDER BY rowid
+fields:
+  id:                 { from: row_id, type: integer, key: true }                                                   # rowid (row identity)
+  timestamp:          { from: connectiontime, type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # androidauto.py notes (13-digit, Unix ms)
+  manufacturer:       { from: manufacturer, type: string, nullable: true }                                          # androidauto.py _CARS_QUERY
+  model:              { from: model, type: string, nullable: true }                                                 # androidauto.py _CARS_QUERY
+  model_year:         { from: modelyear, type: string, nullable: true }                                             # androidauto.py _CARS_QUERY
+  bluetooth_address:  { from: bluetoothaddress, type: string, nullable: true }                                      # androidauto.py _CARS_QUERY
+  wifi_ssid:          { from: wifissid, type: string, nullable: true }                                              # androidauto.py _CARS_QUERY
+  wifi_bssid:         { from: wifibssid, type: string, nullable: true }                                             # androidauto.py _CARS_QUERY
+  wifi_password:      { from: wifipassword, type: string, nullable: true }                                          # androidauto.py _CARS_QUERY
+  head_unit_make:     { from: headUnitMake, type: string, nullable: true }                                          # androidauto.py _CARS_QUERY
+  head_unit_model:    { from: headUnitModel, type: string, nullable: true }                                         # androidauto.py _CARS_QUERY
+  head_unit_software: { from: headUnitSoftwareVersion, type: string, nullable: true }                               # androidauto.py _CARS_QUERY
+  vehicle_client_id:  { from: vehicleidclient, type: string, nullable: true }                                       # androidauto.py _CARS_QUERY
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.google.android.projection.gearhead/seed/data/data/com.google.android.projection.gearhead/databases/carservicedata.db
+ground_truth:
+  - truth/com.google.android.projection.gearhead/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/androidauto.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

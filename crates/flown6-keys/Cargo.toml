@@ -1,0 +1,22 @@
+[package]
+name = "flown6-keys"
+description = "Saved API keys (ADR 0077): key store of the operating system, with a file in the configuration folder as fallback"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Rationale (ADR 0077): Windows Credential Manager, macOS Keychain, Secret Service (D-Bus, pure Rust
+# via zbus). MIT/Apache-2.0. No network code: local system interfaces only.
+keyring = "4.2"
+flown6-guard.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

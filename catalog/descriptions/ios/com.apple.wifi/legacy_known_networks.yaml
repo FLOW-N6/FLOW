@@ -1,0 +1,46 @@
+# Known Wi-Fi networks, legacy format (up to iOS 13): 'List of known networks' array in com.apple.wifi.plist.
+# Source: iLEAPP scripts/artifacts/appleWifiPlist.py @ 41ecc6b8 (MIT), appleWifiKnownNetworks 172-192, appleWifiKnownNetworksTimes 233-242.
+schema: 1
+id: ios/com.apple.wifi/legacy_known_networks
+version: 1
+title: "Wi-Fi known networks (legacy)"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "com.apple.wifi.plist"                   # appleWifiPlist.py paths '*/com.apple.wifi.plist'
+  path: '$["List of known networks"][*]'             # appleWifiPlist.py:171-172
+fields:
+  index:          { from: $index, type: integer, key: true }                  # position in the array
+  ssid:           { from: SSID_STR, type: string, nullable: true }            # appleWifiPlist.py:173 (decoded if bytes)
+  bssid:          { from: BSSID, type: string, nullable: true }               # appleWifiPlist.py:174
+  network_usage:  { from: networkUsage, type: float, nullable: true }         # appleWifiPlist.py:175
+  country_code:   { from: 80211D_IE.IE_KEY_80211D_COUNTRY_CODE, type: string, nullable: true } # appleWifiPlist.py:176
+  enabled:        { from: enabled, type: boolean, nullable: true }            # appleWifiPlist.py:177
+  hidden:         { from: Hidden, type: boolean, nullable: true }             # appleWifiPlist.py:179
+  wps_device_name: { from: WPS_PROB_RESP_IE.IE_KEY_WPS_DEV_NAME, type: string, nullable: true }     # appleWifiPlist.py:181-182
+  wps_manufacturer: { from: WPS_PROB_RESP_IE.IE_KEY_WPS_MANUFACTURER, type: string, nullable: true } # appleWifiPlist.py:183
+  last_updated:   { from: lastUpdated, type: datetime, format: iso8601, tz: utc, nullable: true }     # appleWifiPlist.py:236
+  last_auto_joined: { from: lastAutoJoined, type: datetime, format: iso8601, tz: utc, nullable: true } # appleWifiPlist.py:237
+  last_joined:    { from: lastJoined, type: datetime, format: iso8601, tz: utc, nullable: true }      # appleWifiPlist.py:238
+views:
+  timeline: [last_joined, last_auto_joined, last_updated]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/preferences/SystemConfiguration/com.apple.wifi.plist
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleWifiPlist.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

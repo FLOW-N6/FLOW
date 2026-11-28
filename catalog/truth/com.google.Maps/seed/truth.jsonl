@@ -1,0 +1,1 @@
+{"artifact": "ios/com.google.Maps/semantic_segments", "match": {}, "expect_types": {"id": "integer", "start": "datetime"}, "origin": "seed"}

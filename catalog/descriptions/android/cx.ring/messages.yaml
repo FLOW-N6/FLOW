@@ -1,0 +1,66 @@
+# Jami keeps every conversation ("swarm") as a git repository below
+# files/<account>/conversations/<conversation id>/; each commit is one message, its commit
+# message the message as JSON (`type`, `body`, file transfers with `displayName`/`totalSize`/
+# `sha3sum`, `member` changes, `react-to`/`edit` references). The commit author is the sender's
+# display name, the author e-mail the sending device id.
+schema: 1
+id: android/cx.ring/messages
+version: 2
+title: Jami messages
+description: >-
+  Messages of Jami conversations: one row per commit of the conversation's git repository
+  (text, file transfers, member changes, reactions and edits). Commits no reference leads to any
+  more are reported with in_history = false. A commit only names the sending device; sender
+  (display name, else registered user name, else account id), direction and the conversation
+  title are derived from the account files next to the repository (device certificates,
+  config.yml, profiles, name cache). text is the body, or for everything that is not plain text
+  a bracketed note ("[file] name", "[member join] name", "[reaction to "…"] ❤"); body stays as
+  stored. The transferred file is attached where it is in the image.
+status: tested
+app:
+  package: cx.ring
+  name: Jami
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: git
+  layout: jami
+  path_glob: "**/cx.ring/files/*/conversations/*/.git/HEAD"
+  decode: { message: json }
+fields:
+  id:              { from: commit, type: string, key: true }
+  conversation:    { from: jami_conversation, type: string }                # other members + start of the conversation id
+  conversation_id: { from: repo, type: string }
+  timestamp:       { from: author_time, type: datetime, format: unix_s, tz: utc, nullable: true }
+  direction:       { from: jami_direction, type: string, nullable: true }   # author account = account of this device
+  sender:          { from: jami_author, type: string, nullable: true }
+  sender_uri:      { from: jami_author_uri, type: string, nullable: true }  # account id (issuer of the device certificate)
+  sender_device:   { from: author_email, type: string, nullable: true }
+  account_uri:     { from: jami_account_uri, type: string, nullable: true } # account of this device (config.yml)
+  text:            { from: jami_text, type: string, nullable: true }        # body, or a note for non-text commits
+  message_type:    { from: message.type, type: string, nullable: true }
+  body:            { from: message.body, type: string, nullable: true }
+  file:            { from: jami_file, type: media_ref, nullable: true }
+  file_name:       { from: message.displayName, type: string, nullable: true }
+  file_size:       { from: message.totalSize, type: integer, nullable: true }
+  file_sha3:       { from: message.sha3sum, type: string, nullable: true }
+  reaction_to:     { from: message.react-to, type: string, nullable: true }
+  edit_of:         { from: message.edit, type: string, nullable: true }
+  reply_to:        { from: message.reply-to, type: string, nullable: true }
+  member_uri:      { from: message.uri, type: string, nullable: true }
+  member_action:   { from: message.action, type: string, nullable: true }
+  parents:         { from: parents, type: string, nullable: true }
+  in_history:      { from: reachable, type: boolean }
+views:
+  chat: { thread: conversation, sender: sender, body: text, time: timestamp, direction: direction, media: file }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+# The fixture is itself a git repository and therefore not checked in (git cannot track a path
+# named `.git`); create it with: python3 tools/seedgen/android/cx.ring.py
+fixtures:
+  - fixtures/cx.ring/seed/data/data/cx.ring/files/0123456789abcdef/conversations/1111111111111111111111111111111111111111/.git/HEAD
+ground_truth:
+  - truth/cx.ring/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

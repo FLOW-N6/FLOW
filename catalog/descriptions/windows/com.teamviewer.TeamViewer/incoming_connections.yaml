@@ -1,0 +1,44 @@
+# TeamViewer incoming remote-control sessions (Program Files (x86)\TeamViewer\Connections_incoming.txt).
+# TeamViewer logs one tab-separated line per session where THIS machine was controlled from another:
+# the partner's TeamViewer ID and display name, the start and end time (local time, DD-MM-YYYY
+# HH:MM:SS), the local Windows account that was used, the session type and a GUID. This is direct
+# evidence of remote access: who connected in, when, for how long and as which user. The times are
+# local time without a zone in the file: `start_time`/`end_time` put them on the timeline as wall-clock
+# time marked "local time, zone unknown" (`tz: local`); `start`/`end` keep the text as written.
+# Format knowledge: the documented TeamViewer connection-log format.
+schema: 1
+requires: 5
+id: windows/com.teamviewer.TeamViewer/incoming_connections
+version: 2
+title: "TeamViewer incoming connections"
+status: tested
+app:
+  package: com.teamviewer.TeamViewer
+  name: TeamViewer
+  versions: []
+platform: windows
+category: network
+source:
+  kind: text
+  path_glob: "**/TeamViewer/Connections_incoming.txt"
+  pattern: '^(?P<partner_id>\d+)\t(?P<partner_name>[^\t]*)\t(?P<start>[\d.:-]+ [\d:]+)\t(?P<end>[\d.:-]+ [\d:]+)\t(?P<user>[^\t]*)\t(?P<type>[^\t]*)\t(?P<guid>\{[0-9A-Fa-f-]+\})'
+fields:
+  guid:         { from: guid, type: string, key: true }
+  partner_id:   { from: partner_id, type: string, label: "Partner TeamViewer ID" }
+  partner_name: { from: partner_name, type: string, nullable: true }
+  start:        { from: start, type: string, label: "Start (local time)" }
+  end:          { from: end, type: string, nullable: true, label: "End (local time)" }
+  start_time:   { from: start, type: datetime, format: pattern, pattern: "%d-%m-%Y %H:%M:%S", tz: local, label: "Start" }
+  end_time:     { from: end, type: datetime, format: pattern, pattern: "%d-%m-%Y %H:%M:%S", tz: local, nullable: true, label: "End" }
+  user:         { from: user, type: string, nullable: true, label: "Local account" }
+  type:         { from: type, type: string, nullable: true }
+  line:         { from: line, type: integer }
+views:
+  timeline: [start_time, end_time]
+maps_to:
+  case: uco-observable:NetworkConnection
+fixtures:
+  - "fixtures/com.teamviewer.TeamViewer/seed/Program Files (x86)/TeamViewer/Connections_incoming.txt"
+ground_truth:
+  - truth/com.teamviewer.TeamViewer/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

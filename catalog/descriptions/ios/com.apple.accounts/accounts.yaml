@@ -1,0 +1,53 @@
+# Accounts configured on the device (Accounts3.sqlite: ZACCOUNT joined to ZACCOUNTTYPE).
+# Sources: iLEAPP scripts/artifacts/accountData.py @ 41ecc6b8 (MIT), query lines 44-54, ZDATE Cocoa (68);
+#          Plaso plaso/parsers/sqlite_plugins/ios_accounts.py @ ee5a0ab4 (Apache-2.0), lines 41-53, 157.
+schema: 1
+id: ios/com.apple.accounts/accounts
+version: 1
+title: "Accounts"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.accounts
+  name: Accounts
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Accounts/Accounts3.sqlite"   # accountData.py paths '*/mobile/Library/Accounts/Accounts3.sqlite*'
+  query: |
+    SELECT zaccount.Z_PK AS pk, zaccount.zdate AS created, zaccounttype.zaccounttypedescription AS account_type,
+           zaccount.zusername AS username, zaccount.zaccountdescription AS description,
+           zaccount.zidentifier AS identifier, zaccount.zowningbundleid AS owning_bundle_id
+    FROM zaccount, zaccounttype
+    WHERE zaccounttype.z_pk = zaccount.zaccounttype
+fields:
+  id:               { from: pk, type: integer, key: true }                      # ZACCOUNT Core Data key (accountData.py:52)
+  created:          { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # accountData.py:46, 68; ios_accounts.py:157
+  account_type:     { from: account_type, type: string, nullable: true }       # accountData.py:47
+  username:         { from: username, type: string, nullable: true }           # accountData.py:48
+  description:      { from: description, type: string, nullable: true }        # accountData.py:49
+  identifier:       { from: identifier, type: string, nullable: true }         # accountData.py:50
+  owning_bundle_id: { from: owning_bundle_id, type: string, nullable: true }   # accountData.py:51
+views:
+  timeline: [created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.apple.accounts/seed/private/var/mobile/Library/Accounts/Accounts3.sqlite
+ground_truth:
+  - truth/com.apple.accounts/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/accountData.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/ios_accounts.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

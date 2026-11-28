@@ -1,0 +1,66 @@
+{"artifact": "android/android/accounts_ce", "match": {}, "expect_types": {"id": "integer", "account_type": "string", "account_name": "string"}, "origin": "seed"}
+{"artifact": "android/android/accounts_ce_authtokens", "match": {}, "expect_types": {"id": "integer", "account_type": "string", "account_name": "string"}, "origin": "seed"}
+{"artifact": "android/android/accounts_de", "match": {}, "expect_types": {"id": "integer", "action_type": "string", "debug_time": "string", "debug_account_id": "integer"}, "origin": "seed"}
+{"artifact": "android/android/packages", "match": {}, "expect_types": {"name": "string"}, "origin": "seed"}
+{"artifact": "android/android/users", "match": {}, "expect_types": {"user_id": "string"}, "origin": "seed"}
+{"artifact": "android/android/install_sessions", "match": {}, "expect_types": {"session_id": "string", "created": "datetime"}, "origin": "seed"}
+{"artifact": "android/android/adb_keys", "match": {}, "expect_types": {"key": "string", "last_connection": "datetime"}, "origin": "seed"}
+{"artifact": "android/android/samsung_wifi_configs", "match": {}, "expect_types": {"id": "integer", "config_key": "string"}, "origin": "seed"}
+{"artifact": "android/android/samsung_wifi_geofence", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/android/lock_settings", "match": {}, "expect_types": {"id": "integer", "name": "string"}, "origin": "seed"}
+{"artifact": "android/android/build_prop", "match": {"property": "ro.product.system.model"}, "expect": {"value": "Example Phone 1"}, "origin": "synthesized"}
+{"artifact": "android/android/build_prop", "match": {"property": "ro.build.version.security_patch"}, "expect": {"value": "2026-03-05", "line": 13}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_config_store", "match": {"setting": "PreSharedKey", "config_key": "\"ExampleHome\"WPA_PSK"}, "expect": {"value": "\"not-a-real-pass1\""}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_config_store", "match": {"setting": "SSID", "config_key": "\"Cafe Example\"NONE"}, "expect": {"value": "\"Cafe Example\""}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_config_store", "match": {"setting": "ConnectChoiceTimeStamp", "config_key": "\"ExampleHome\"WPA_PSK"}, "expect": {"value_attr": "1772446500123"}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_softap", "match": {"setting": "WifiSsid"}, "expect": {"value": "\"ExampleHotspot\""}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_softap", "match": {"setting": "Passphrase"}, "expect": {"value": "hotspot-pass-example"}, "origin": "synthesized"}
+{"artifact": "android/android/wifi_softap", "match": {"setting": "SecurityType"}, "expect": {"value_attr": "1"}, "origin": "synthesized"}
+{"artifact": "android/android/bluetooth_devices", "match": {"mac_address": "02:00:00:00:bb:01"}, "expect": {"name": "Example Headset", "timestamp": "2026-03-02T11:13:20Z", "link_key": "00112233445566778899aabbccddeeff"}, "origin": "synthesized"}
+{"artifact": "android/android/bluetooth_devices", "match": {"mac_address": "02:00:00:00:bb:02"}, "expect": {"name": null, "timestamp": "2026-03-03T11:13:20Z"}, "origin": "synthesized"}
+{"artifact": "android/android/bluetooth_devices", "match": {"mac_address": "02:00:00:00:bb:03"}, "expect": {"name": "Example Car Kit", "timestamp": null}, "origin": "synthesized"}
+{"artifact": "android/android/adb_hosts", "match": {"line": 1}, "expect": {"user": "analyst", "host": "lab-workstation", "comment": "analyst@lab-workstation"}, "origin": "synthesized"}
+{"artifact": "android/android/adb_hosts", "match": {"line": 2}, "expect": {"user": "builder", "host": "laptop.example"}, "origin": "synthesized"}
+{"artifact": "android/android/packages_list", "match": {"package": "com.example.notes"}, "expect": {"uid": 10123, "debuggable": false, "data_dir": "/data/user/0/com.example.notes", "extra": "0 4021 1 com.android.vending"}, "origin": "synthesized"}
+{"artifact": "android/android/packages_list", "match": {"package": "com.example.debugtool"}, "expect": {"debuggable": true, "gids": "none"}, "origin": "synthesized"}
+{"artifact": "android/android/sync_accounts", "match": {"id": "2"}, "expect": {"account": "alice.example@example.com", "authority": "com.android.calendar", "enabled": "false"}, "origin": "synthesized"}
+{"artifact": "android/android/sync_accounts", "match": {"id": "3"}, "expect": {"user": "10", "account_type": "com.example.account"}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops", "match": {"package": "com.example.notes", "op_code": "26"}, "expect": {"permission": "CAMERA", "access_time": "2026-03-02T11:13:20Z", "duration_ms": 15000, "uid": "10123"}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops", "match": {"package": "com.example.notes", "op_code": "27"}, "expect": {"permission": "RECORD_AUDIO", "mode": "4", "access_time": "2026-03-02T14:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops", "match": {"package": "com.example.debugtool"}, "expect": {"permission": "FINE_LOCATION", "proxy_package": "com.example.proxy", "proxy_uid": "10200"}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops", "match": {"package": "com.example.notes", "op_code": "0"}, "expect": {"mode": "1", "access_time": null}, "origin": "synthesized"}
+{"artifact": "android/android/app_standby_buckets", "match": {"package": "com.example.notes"}, "expect": {"standby_bucket": "ACTIVE", "bucket_reason": "b00", "next_estimated_launch": "2026-03-03T11:13:20Z", "last_used_by_user_elapsed": 34400000}, "origin": "synthesized"}
+{"artifact": "android/android/app_standby_buckets", "match": {"package": "com.example.debugtool"}, "expect": {"standby_bucket": "RARE", "next_estimated_launch": null}, "origin": "synthesized"}
+{"artifact": "android/android/persistent_properties", "match": {"property": "persist.sys.timezone"}, "expect": {"value": "Etc/UTC"}, "origin": "synthesized"}
+{"artifact": "android/android/persistent_properties", "match": {"property": "persist.sys.boot.reason.history"}, "expect": {"value": "reboot,userrequested,1772450000", "entry_time": "2026-03-02T11:13:20Z"}, "origin": "synthesized"}
+{"artifact": "android/android/persistent_properties", "match": {"history_entry": "reboot,factory_reset,1772000000"}, "expect": {"history_time": "2026-02-25T06:13:20Z"}, "origin": "synthesized"}
+{"artifact": "android/android/persistent_properties", "match": {"property": "persist.sys.usb.config"}, "expect": {"value": "mtp,adb", "entry_time": null}, "origin": "synthesized"}
+{"artifact": "android/android/bootstat", "match": {"record": "factory_reset"}, "expect_types": {"record_time": "datetime", "record_value": "integer"}, "origin": "synthesized"}
+{"artifact": "android/android/bootstat", "match": {"record": "last_boot_time_utc"}, "expect_types": {"record_time": "datetime"}, "origin": "synthesized"}
+{"artifact": "android/android/recovery_history", "match": {"tag": "WD02"}, "expect": {"header_time": "2026/02/25 06:10:02", "build": "EXAMPLEFW1AXX2", "wipe_option": "--wipe_data"}, "origin": "synthesized"}
+{"artifact": "android/android/recovery_history", "match": {"tag": "FA01"}, "expect": {"wipe_option": null, "record": "--update_package=/cache/ota/update.zip\n--locale=en_US\n-\n"}, "origin": "synthesized"}
+{"artifact": "android/android/recovery_history", "match": {"tag": "PW03"}, "expect": {"wipe_option": "--prompt_and_wipe_data"}, "origin": "synthesized"}
+{"artifact": "android/android/battery_daily_package_changes", "match": {"package": "com.example.notes"}, "expect": {"version_code": "4021", "start": "2026-03-01T00:00:00Z", "end": "2026-03-02T00:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/android/battery_daily_package_changes", "match": {"package": "com.example.removed"}, "expect": {"version_code": "0", "start": "2026-03-02T00:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/android/recent_tasks", "match": {"task_id": "101"}, "expect": {"real_activity": "com.example.notes/.MainActivity", "first_active_time": "2026-03-02T11:13:20Z", "last_active_time": "2026-03-02T12:13:20Z", "calling_package": "com.example.launcher", "intent_action": "android.intent.action.MAIN"}, "origin": "synthesized"}
+{"artifact": "android/android/recent_tasks", "match": {"task_id": "102"}, "expect": {"intent_data": "https://www.example.com/page", "effective_uid": "10130"}, "origin": "synthesized"}
+{"artifact": "android/android/shortcuts", "match": {"shortcut_id": "conv_1001"}, "expect": {"package": "com.example.chat", "title": "Zorvan Quill", "timestamp": "2026-03-02T11:16:40Z", "flags": "2049"}, "origin": "synthesized"}
+{"artifact": "android/android/shortcuts", "match": {"shortcut_id": "compose"}, "expect": {"title": "New message", "icon": null}, "origin": "synthesized"}
+{"artifact": "android/android/pkg_predictions", "match": {"id": 1}, "expect": {"timestamp": "2026-03-02T11:13:20Z", "package": "com.example.notes", "previous_1": "com.example.launcher", "day_of_week": "Monday"}, "origin": "synthesized"}
+{"artifact": "android/android/pkg_predictions", "match": {"id": 2}, "expect": {"package": "com.example.chat", "activity": "com.example.chat.ConversationActivity", "prediction": null}, "origin": "synthesized"}
+{"artifact": "android/android/snoozed_notifications", "match": {"key": "0|com.example.chat|1001|null|10140"}, "expect": {"reminder_time": "2026-03-02T14:00:00Z", "user_id": "0"}, "origin": "synthesized"}
+{"artifact": "android/android/snoozed_notifications", "match": {"key": "0|com.example.notes|7|null|10123"}, "expect": {"context_id": "reminder_ctx", "reminder_time": null}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops_discrete", "match": {"package": "com.example.notes", "op_code": "26"}, "expect": {"permission": "CAMERA", "first_access": "2026-03-02T11:13:20Z", "first_duration_ms": 15000}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops_discrete", "match": {"package": "com.example.notes", "op_code": "27"}, "expect": {"permission": "RECORD_AUDIO", "attribution_tag": "voice_note", "first_duration_ms": 62000}, "origin": "synthesized"}
+{"artifact": "android/android/app_ops_discrete", "match": {"package": "com.example.debugtool"}, "expect": {"permission": "FINE_LOCATION", "first_duration_ms": null}, "origin": "synthesized"}
+{"artifact": "android/android/shutdown_checkpoints", "match": {"line": 1}, "expect": {"requestor": "SYSTEM", "timestamp": "2026-03-02T11:13:20Z"}, "origin": "synthesized"}
+{"artifact": "android/android/shutdown_checkpoints", "match": {"line": 5}, "expect": {"requestor": "BINDER"}, "origin": "synthesized"}
+{"artifact": "android/android/power_events_errp", "match": {"code": "0x10"}, "expect": {"timestamp": "2026-03-02T12:00:05Z", "event": "OFF", "details": "user request reboot"}, "origin": "synthesized"}
+{"artifact": "android/android/power_events_errp", "match": {"details": "power key"}, "expect": {"timestamp": "2026-03-03T13:01:00Z", "utc_offset": "-0500"}, "origin": "synthesized"}
+{"artifact": "android/android/usagestats_version", "match": {"release": "15"}, "expect": {"codename": "REL", "incremental": "EX1A.260302.001", "line": 2}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "1", "interval": "app_op_history_long_interval.db"}, "expect": {"timestamp": "2026-03-02T09:01:00Z", "package": "com.example.chat", "uid": 10123, "op_code": 26, "op_name": "CAMERA", "uid_state": "top", "op_flags": "self", "duration_ms": 45000, "access_count": 1, "reject_count": 0}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "2", "interval": "app_op_history_long_interval.db"}, "expect": {"op_name": "RECORD_AUDIO", "attribution_tag": "voice_note", "timestamp": "2026-03-02T09:01:05Z"}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "3", "interval": "app_op_history_long_interval.db"}, "expect": {"package": "com.example.maps", "op_name": "FINE_LOCATION", "uid_state": "background", "op_flags": "trusted_proxied", "chain_id": 7, "attribution_flags": 4, "duration_ms": -1, "access_count": 3, "reject_count": 1}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "4", "interval": "app_op_history_long_interval.db"}, "expect": {"op_code": 166, "op_name": "READ_CELL_INFO", "uid_state": "foreground"}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "5", "interval": "app_op_history_long_interval.db"}, "expect": {"op_code": 999, "op_name": "999", "uid_state": "cached", "op_flags": "untrusted_proxied", "timestamp": "2026-03-03T06:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/android/app_op_history", "match": {"id": "1", "interval": "app_op_history_short_interval.db"}, "expect": {"timestamp": "2026-03-04T18:00:00Z", "op_name": "CAMERA", "duration_ms": 12000}, "origin": "synthesized"}

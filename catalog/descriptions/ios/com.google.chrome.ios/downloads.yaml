@@ -1,0 +1,49 @@
+# Chrome for iOS downloads (downloads table) from the History database.
+# Source: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT), query lines 1291-1368 (chromeDownloads).
+# Not covered: last_access_time (column exists only in newer versions, chrome.py:1303); state/danger/interrupt codes as stored.
+schema: 1
+id: ios/com.google.chrome.ios/downloads
+version: 1
+title: Chrome iOS downloads
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: []
+platform: ios
+category: browser_downloads
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/History"   # chrome.py:39 '*/Chrome/*/History*', notes 18-21, 33-35 (every profile folder)
+  query: |
+    SELECT id, NULLIF(start_time, 0) AS start_time, NULLIF(end_time, 0) AS end_time, tab_url, target_path, state,
+      danger_type, interrupt_reason, opened, received_bytes, total_bytes
+    FROM downloads
+fields:
+  id:               { from: id, type: integer, key: true }                  # chrome.py:1367 downloads
+  start_time:       { from: start_time, type: datetime, format: webkit_us, tz: utc, nullable: true }   # chrome.py:1293-1297
+  end_time:         { from: end_time, type: datetime, format: webkit_us, tz: utc, nullable: true }     # chrome.py:1298-1302
+  tab_url:          { from: tab_url, type: string, nullable: true }         # chrome.py:1304
+  target_path:      { from: target_path, type: string, nullable: true }     # chrome.py:1305
+  state:            { from: state, type: integer, nullable: true }          # chrome.py:1306-1312 (1 complete, 2 canceled, 3/4 interrupted)
+  danger_type:      { from: danger_type, type: integer, nullable: true }    # chrome.py:1313-1333
+  interrupt_reason: { from: interrupt_reason, type: integer, nullable: true }   # chrome.py:1334-1363
+  opened:           { from: opened, type: boolean, nullable: true }         # chrome.py:1364
+  received_bytes:   { from: received_bytes, type: integer, nullable: true } # chrome.py:1365
+  total_bytes:      { from: total_bytes, type: integer, nullable: true }    # chrome.py:1366
+views:
+  timeline: [start_time, end_time]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - "fixtures/com.google.chrome.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Google/Chrome/Default/History"
+ground_truth:
+  - truth/com.google.chrome.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

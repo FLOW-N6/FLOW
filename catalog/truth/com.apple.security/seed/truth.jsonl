@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.security/trusted_peers", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "title": "Example iPhone", "model": "iPhone", "model_version": "iPhone00,0", "serial_number": "EXAMPLESERIAL01", "passcode_length": 6}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.security/trusted_peers", "match": {"id": "2"}, "expect": {"timestamp": "2026-10-23T10:00:00Z", "title": "Example iPad", "device_color": null}, "origin": "synthesized"}

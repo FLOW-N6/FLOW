@@ -1,0 +1,38 @@
+# Time zone preference of timed (db/timed/Library/Preferences/com.apple.preferences.datetime.plist), one row.
+# timezoneset is reported as stored; what the value records is not established by the source. All keys
+# are kept in values.
+# Source: iLEAPP scripts/artifacts/timezoneSet.py @ ecea871c (MIT), path line 13, key line 60.
+schema: 1
+id: ios/com.apple.system/timezone_setting
+version: 1
+title: "Time zone setting (timed)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "db/timed/Library/Preferences/com.apple.preferences.datetime.plist"   # timezoneSet.py:13
+  path: "$"
+fields:
+  source_file:  { from: $file.path, type: string, key: true }        # single row per file
+  timezone_set: { from: timezoneset, type: string, nullable: true }  # timezoneSet.py:60, as stored
+  values:       { from: ".", type: json }                            # all keys as stored
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/db/timed/Library/Preferences/com.apple.preferences.datetime.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/timezoneSet.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

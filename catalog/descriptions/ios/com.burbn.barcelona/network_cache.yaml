@@ -1,0 +1,49 @@
+# Threads network response cache (Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/<hash>):
+# one plist per cached API response (NSKeyedArchiver: dateEntry, dateInvalid, cachedData = JSON bytes).
+# Structure from flowN6 inspect/sample of an iOS 18 test device. Responses of the activity feed carry
+# the in-app notifications in new_stories[*] (notif_name, story_type, args.timestamp in Unix seconds,
+# args.profile_name/profile_id, args.destination). One row per cached response: the first notification
+# is spread into fields (no `records` for plist), all notifications are in `notifications`, the whole
+# decoded JSON in the automatic field cacheddata_raw. Responses without notifications leave these fields
+# empty. A response that is not a single JSON document stays bytes and is flagged at the record.
+schema: 1
+id: ios/com.burbn.barcelona/network_cache
+version: 1
+title: Threads cached responses and notifications
+status: tested
+app:
+  package: com.burbn.barcelona
+  name: Threads
+  versions: ["18.0"]
+platform: ios
+category: notifications
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/*"
+  path: "$"
+  decode: { cachedData: json }                # cachedData is JSON text in bytes (iOS 18 test device)
+fields:
+  id:                { from: dateEntry, type: string, key: true }                                                       # dateEntry (time the response was cached; no own id)
+  cached_at:         { from: dateEntry, type: datetime, format: iso8601, tz: utc }                                      # dateEntry (NSDate)
+  invalid_at:        { from: dateInvalid, type: datetime, format: iso8601, tz: utc, nullable: true }                    # dateInvalid (NSDate)
+  status:            { from: cachedData.status, type: string, nullable: true }                                          # response status
+  timestamp:         { from: "cachedData.new_stories[0].args.timestamp", type: datetime, format: unix_s, tz: utc, nullable: true } # first notification, args.timestamp (10 digits)
+  notification_type: { from: "cachedData.new_stories[0].notif_name", type: string, nullable: true }                    # first notification, notif_name
+  story_type:        { from: "cachedData.new_stories[0].story_type", type: integer, nullable: true }                    # first notification, story_type as stored
+  notification_id:   { from: "cachedData.new_stories[0].pk", type: string, nullable: true }                             # first notification, pk
+  sender:            { from: "cachedData.new_stories[0].args.profile_name", type: string, nullable: true }              # first notification, args.profile_name
+  sender_id:         { from: "cachedData.new_stories[0].args.profile_id", type: string, nullable: true }                # first notification, args.profile_id
+  destination:       { from: "cachedData.new_stories[0].args.destination", type: string, nullable: true }               # first notification, args.destination (deep link)
+  body:              { from: "cachedData.new_stories[0].args.rich_text", type: string, nullable: true }                 # first notification, args.rich_text
+  notifications:     { from: cachedData.new_stories, type: json, nullable: true }                                       # all notifications of the response
+views:
+  timeline: [timestamp, cached_at]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000001
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000002
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000003
+ground_truth:
+  - truth/com.burbn.barcelona/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

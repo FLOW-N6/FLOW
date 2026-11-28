@@ -1,0 +1,36 @@
+# Devices known to iCloud Drive (CloudDocs server.db, table devices): names of devices that wrote items.
+# Source: iLEAPP scripts/artifacts/filesApp.py @ ecea871c (MIT), icloud_sync_device_names query lines 436-441.
+schema: 1
+id: ios/com.apple.CloudDocs/sync_devices
+version: 1
+title: "iCloud Drive: syncing devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CloudDocs
+  name: iCloud Drive
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/CloudDocs/session/db/server.db"   # filesApp.py:14
+  query: |
+    SELECT key, name FROM devices ORDER BY key
+fields:
+  id:    { from: key, type: string, key: true }        # devices.key (= version_device in items)
+  title: { from: name, type: string, nullable: true }  # devices.name
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.CloudDocs/seed/private/var/mobile/Library/Application Support/CloudDocs/session/db/server.db
+ground_truth:
+  - truth/com.apple.CloudDocs/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/filesApp.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

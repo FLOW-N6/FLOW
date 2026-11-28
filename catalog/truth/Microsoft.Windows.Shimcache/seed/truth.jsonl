@@ -1,0 +1,2 @@
+{"artifact": "windows/Microsoft.Windows.Shimcache/appcompatcache", "match": {"position": 0}, "expect": {"path": "\\??\\C:\\Users\\quorvin\\Downloads\\harvester.exe", "timestamp": "2026-10-18T07:01:14Z"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Shimcache/appcompatcache", "match": {"position": 2}, "expect": {"path": "\\??\\C:\\Windows\\System32\\cmd.exe"}, "origin": "synthesized"}

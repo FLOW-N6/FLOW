@@ -1,0 +1,81 @@
+# Written from the schema of databases/alltrails observed on a real device (no ALEAPP module reads AllTrails).
+schema: 1
+id: android/com.alltrails.alltrails/maps
+version: 2
+title: AllTrails maps and tracks
+description: >-
+  Entries of the maps table of databases/alltrails: type track = a recorded activity (by the account
+  or, for downloaded trails, by other users; user_id is the local users._id of the author), type map
+  = a route/custom map. Position is the start location (locations), trail_name the trail it belongs
+  to (trails.remote_id = maps.trail_id). created/updated are ISO 8601 texts, some with a zone name in
+  brackets ("…-05:00[America/New_York]"), which is removed before parsing. Distance (m), duration
+  (min), moving/total time (s) and elevation gain come from summary_stats_json. The geometry of a
+  track (polylines.points_data, encoded polyline) is not expanded; points recorded on this device
+  are in android/com.alltrails.alltrails/track_points.
+status: tested
+app:
+  package: com.alltrails.alltrails
+  name: AllTrails
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  path_glob: "**/com.alltrails.alltrails/databases/alltrails"
+  optional_columns:
+    maps: [is_private]
+  query: |
+    SELECT m._id AS row_id, m.remote_id, m.type, m.name, m.slug, m.description,
+           CASE WHEN instr(m.created_at, '[') > 0 THEN substr(m.created_at, 1, instr(m.created_at, '[') - 1) ELSE m.created_at END AS created,
+           CASE WHEN instr(m.updated_at, '[') > 0 THEN substr(m.updated_at, 1, instr(m.updated_at, '[') - 1) ELSE m.updated_at END AS updated_ts,
+           m.user_id, trim(ifnull(u.first_name, '') || ' ' || ifnull(u.last_name, '')) AS user_name,
+           m.trail_id, tr.name AS trail_name, m.activity_id, m.rating, m.is_private, m.privacy_level,
+           l.lat AS latitude, l.lng AS longitude,
+           json_extract(m.summary_stats_json, '$.distanceTotal') AS distance_m,
+           json_extract(m.summary_stats_json, '$.duration') AS duration_min,
+           json_extract(m.summary_stats_json, '$.timeMoving') AS time_moving_s,
+           json_extract(m.summary_stats_json, '$.timeTotal') AS time_total_s,
+           json_extract(m.summary_stats_json, '$.elevationGain') AS elevation_gain_m,
+           json_extract(m.summary_stats_json, '$.calories') AS calories,
+           m.data_uid, m.is_marked_for_deletion
+      FROM maps AS m
+      LEFT JOIN locations AS l ON l._id = m.location_id
+      LEFT JOIN trails AS tr ON tr.remote_id = m.trail_id
+      LEFT JOIN users AS u ON u._id = m.user_id
+     ORDER BY m._id
+fields:
+  id:               { from: row_id, type: integer, key: true }                              # maps._id
+  remote_id:        { from: remote_id, type: integer, nullable: true }                      # maps.remote_id (server id)
+  type:             { from: type, type: string, nullable: true }                            # maps.type (track, map)
+  name:             { from: name, type: string, nullable: true }                            # maps.name
+  slug:             { from: slug, type: string, nullable: true }                            # maps.slug
+  description:      { from: description, type: string, nullable: true }                     # maps.description
+  created:          { from: created, type: datetime, format: iso8601, tz: utc, nullable: true } # maps.created_at
+  updated:          { from: updated_ts, type: datetime, format: iso8601, tz: utc, nullable: true } # maps.updated_at
+  user_id:          { from: user_id, type: integer, nullable: true }                        # maps.user_id (users._id)
+  user_name:        { from: user_name, type: string, nullable: true }                       # users.first_name + last_name
+  trail_id:         { from: trail_id, type: integer, nullable: true }                       # maps.trail_id (trails.remote_id)
+  trail_name:       { from: trail_name, type: string, nullable: true }                      # trails.name
+  activity_id:      { from: activity_id, type: integer, nullable: true }                    # maps.activity_id
+  rating:           { from: rating, type: integer, nullable: true }                         # maps.rating
+  private:          { from: is_private, type: boolean, nullable: true }                     # maps.is_private
+  privacy_level:    { from: privacy_level, type: string, nullable: true }                   # maps.privacy_level
+  latitude:         { from: latitude, type: float, nullable: true }                         # locations.lat (start)
+  longitude:        { from: longitude, type: float, nullable: true }                        # locations.lng (start)
+  distance_m:       { from: distance_m, type: float, nullable: true }                       # summary_stats_json.distanceTotal
+  duration_min:     { from: duration_min, type: integer, nullable: true }                   # summary_stats_json.duration
+  time_moving_s:    { from: time_moving_s, type: integer, nullable: true }                  # summary_stats_json.timeMoving
+  time_total_s:     { from: time_total_s, type: integer, nullable: true }                   # summary_stats_json.timeTotal
+  elevation_gain_m: { from: elevation_gain_m, type: float, nullable: true }                 # summary_stats_json.elevationGain
+  calories:         { from: calories, type: float, nullable: true }                         # summary_stats_json.calories
+  data_uid:         { from: data_uid, type: string, nullable: true }                        # maps.data_uid
+  marked_deleted:   { from: is_marked_for_deletion, type: boolean, nullable: true }         # maps.is_marked_for_deletion
+views:
+  map: { lat: latitude, lon: longitude, time: created, label: name }
+  timeline: [created, updated]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.alltrails.alltrails/seed/data/data/com.alltrails.alltrails/databases/alltrails
+ground_truth:
+  - truth/com.alltrails.alltrails/seed/truth.jsonl

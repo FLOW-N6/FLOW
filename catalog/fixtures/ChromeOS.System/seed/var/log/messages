@@ -1,0 +1,7 @@
+2026-10-19T08:00:01.100000Z INFO kernel: [    1.234567] Linux version 6.6.0 (synthetic)
+2026-10-19T08:00:05.200000Z INFO session_manager[812]: [INFO:session_manager_service.cc(500)] Starting user session
+2026-10-19T08:05:10.300000Z INFO kernel: [  305.111111] usb 2-4: New USB device found, idVendor=abcd, idProduct=1234, bcdDevice= 1.10
+2026-10-19T08:05:10.300500Z INFO kernel: [  305.111222] usb 2-4: Product: Kite Flyer Drive
+2026-10-19T08:05:10.300600Z INFO kernel: [  305.111333] usb 2-4: Manufacturer: Kite Labs
+2026-10-19T08:05:10.300700Z INFO kernel: [  305.111444] usb 2-4: SerialNumber: KL0042XYZ
+2026-10-19T08:06:00.000000Z WARNING shill[901]: [WARNING:wifi.cc(10)] synthetic warning

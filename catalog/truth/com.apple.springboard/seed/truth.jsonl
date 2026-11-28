@@ -1,0 +1,1 @@
+{"artifact": "ios/com.apple.springboard/home_screen", "match": {}, "expect": {"dock": ["com.apple.mobilephone", "com.apple.mobilesafari", "com.apple.MobileSMS"]}, "origin": "synthesized"}

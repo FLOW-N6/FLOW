@@ -1,0 +1,42 @@
+# iOS version and build of the installed system as recorded by installd in
+# installd/Library/MobileInstallation/LastBuildInfo.plist (one row: the plist root). Same keys as
+# System/Library/CoreServices/SystemVersion.plist (see system_version), but on the data volume, so it is
+# also present in file-system extractions that lack the system volume.
+# Source: iLEAPP scripts/artifacts/lastBuild.py @ ecea871c (MIT), paths lines 15-17, keys lines 54-68.
+schema: 1
+id: ios/com.apple.system/last_build_info
+version: 1
+title: "Last build info (iOS version)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "installd/Library/MobileInstallation/LastBuildInfo.plist"   # lastBuild.py:15-17
+  path: "$"                                                               # lastBuild.py:54 pl.items() of the root
+fields:
+  product_version:       { from: ProductVersion, type: string, key: true }            # lastBuild.py:56 (iOS version)
+  product_build_version: { from: ProductBuildVersion, type: string, nullable: true }  # lastBuild.py:62
+  product_name:          { from: ProductName, type: string, nullable: true }          # lastBuild.py:65
+  build_id:              { from: BuildID, type: string, nullable: true }              # same key set as SystemVersion.plist
+  system_image_id:       { from: SystemImageID, type: string, nullable: true }        # same key set as SystemVersion.plist
+  values:                { from: ".", type: json }                                    # all keys as stored (lastBuild.py:55 lists every key)
+maps_to:
+  case: uco-observable:OperatingSystem
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/installd/Library/MobileInstallation/LastBuildInfo.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/lastBuild.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

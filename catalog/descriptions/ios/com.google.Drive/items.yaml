@@ -1,0 +1,71 @@
+# Google Drive files and folders cached by the DriveKit store cello.db
+# (Documents/drivekit/users/<account id>/cello/cello.db; Gmail and other Google apps keep the same store as
+# gdx-cello/cello.db). The cache is a partial view of the account's Drive.
+# Source: iLEAPP scripts/artifacts/googleDrive.py @ ecea871c (MIT): path line 84, items query lines 506-515,
+# timestamps Unix milliseconds with 0 = not set (notes lines 72-75, _when lines 353-359), offlineStatus from
+# item_properties (lines 511-512), column drift (trashed_date and others absent in some stores, notes lines 81-82).
+# Not covered: folder path (stable_parents walk), local file copies, the account e-mail (protobuf in properties).
+# The store is not proof that the Google Drive app itself was installed (googleDrive.py notes lines 59-70).
+schema: 1
+id: ios/com.google.Drive/items
+version: 1
+title: Google Drive cached items
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.Drive
+  name: Google Drive
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/**/Documents/drivekit/users/*/*cello/cello.db"   # googleDrive.py:84 '*/Documents/drivekit/users/*/*cello/cello.db*'
+  optional_columns:
+    items: [created_date, modified_date, modified_by_me_date, viewed_by_me_date, shared_with_me_date, trashed_date, is_folder,
+            mime_type, quota_bytes, starred, is_owner, trashed, explicitly_trashed, hidden]
+  query: |
+    SELECT
+      i.id AS item_id, i.stable_id AS stable_id, i.title AS title, i.mime_type AS mime_type, i.is_folder AS is_folder,
+      i.created_date AS created_date, i.modified_date AS modified_date, i.modified_by_me_date AS modified_by_me_date,
+      i.viewed_by_me_date AS viewed_by_me_date, i.shared_with_me_date AS shared_with_me_date, i.trashed_date AS trashed_date,
+      i.quota_bytes AS quota_bytes, i.starred AS starred, i.is_owner AS is_owner, i.trashed AS trashed,
+      i.explicitly_trashed AS explicitly_trashed, i.hidden AS hidden,
+      (SELECT ip.value FROM item_properties ip WHERE ip.key = 'offlineStatus' AND ip.item_stable_id = i.stable_id LIMIT 1) AS offline_status
+    FROM items i
+    ORDER BY i.stable_id
+fields:
+  id:                 { from: item_id, type: string, key: true }                                                 # items.id (Drive file id)
+  stable_id:          { from: stable_id, type: integer, nullable: true }                                         # items.stable_id
+  title:              { from: title, type: string, nullable: true }                                              # items.title
+  mime_type:          { from: mime_type, type: string, nullable: true }                                          # items.mime_type
+  is_folder:          { from: is_folder, type: boolean, nullable: true }                                         # items.is_folder
+  created:            { from: created_date, type: datetime, format: unix_ms, tz: utc, nullable: true }           # items.created_date
+  modified:           { from: modified_date, type: datetime, format: unix_ms, tz: utc, nullable: true }          # items.modified_date
+  modified_by_me:     { from: modified_by_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }    # items.modified_by_me_date
+  viewed_by_me:       { from: viewed_by_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }      # items.viewed_by_me_date
+  shared_with_me:     { from: shared_with_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }    # items.shared_with_me_date
+  trashed_date:       { from: trashed_date, type: datetime, format: unix_ms, tz: utc, nullable: true }           # items.trashed_date
+  size:               { from: quota_bytes, type: integer, nullable: true }                                       # items.quota_bytes
+  starred:            { from: starred, type: boolean, nullable: true }                                           # items.starred
+  is_owner:           { from: is_owner, type: boolean, nullable: true }                                          # items.is_owner
+  trashed:            { from: trashed, type: boolean, nullable: true }                                           # items.trashed
+  explicitly_trashed: { from: explicitly_trashed, type: boolean, nullable: true }                                # items.explicitly_trashed
+  hidden:             { from: hidden, type: boolean, nullable: true }                                            # items.hidden
+  offline_status:     { from: offline_status, type: string, nullable: true }                                     # item_properties offlineStatus as stored
+views:
+  timeline: [modified, created, modified_by_me, viewed_by_me, shared_with_me, trashed_date]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.Drive.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000076/Documents/drivekit/users/999000000000000000001/cello/cello.db
+ground_truth:
+  - truth/com.google.Drive.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleDrive.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,47 @@
+# PowerLog on macOS (private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL, archived days as *.PLSQL.gz):
+# table PLApplicationAgent_EventForward_FrontmostApp. Which application was in front (focus) and when – one row per change.
+# Time: 'timestamp' plus the 'system' offset of PLStorageOperator_EventForward_TimeOffset at or before it
+# (same rule as the iOS PowerLog descriptions); raw value kept. A raw value of 0 is empty.
+schema: 1
+id: macos/com.apple.powerlog/frontmost_app
+version: 1
+title: "PowerLog (macOS): frontmost application"
+status: tested
+app:
+  package: com.apple.powerlog
+  name: PowerLog
+  versions: []
+platform: macos
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "private/var/db/powerlog/Library/BatteryLife/**/*.{PLSQL,PLSQL.gz}"
+  query: |
+    SELECT
+      t.rowid AS row_id,
+      t.timestamp AS raw_timestamp,
+      CASE WHEN t.timestamp > 0 THEN t.timestamp + COALESCE(
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+              ORDER BY o.timestamp DESC LIMIT 1),
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+              ORDER BY o.timestamp LIMIT 1), 0) END AS corrected_timestamp,
+      t.BundleID AS bundle_id, t.ApplicationType AS app_type, t.ASN AS asn
+    FROM "PLApplicationAgent_EventForward_FrontmostApp" t
+fields:
+  id:            { from: row_id, type: integer, key: true }
+  timestamp:     { from: corrected_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }  # raw 0 = not set
+  raw_timestamp: { from: raw_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  bundle_id: { from: bundle_id, type: string, nullable: true }
+  app_type: { from: app_type, type: integer, nullable: true }   # as stored (1 = regular app, 3 = system UI seen)
+  asn: { from: asn, type: integer, nullable: true }        # application serial number (links to app_lifecycle)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.powerlog/macos/private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL
+ground_truth:
+  - truth/com.apple.powerlog/macos/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

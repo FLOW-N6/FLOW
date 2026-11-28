@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.symptomsd/app_usage", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.apple.symptomsd/network_connections", "match": {}, "expect_types": {"attachment_id": "integer"}, "origin": "seed"}

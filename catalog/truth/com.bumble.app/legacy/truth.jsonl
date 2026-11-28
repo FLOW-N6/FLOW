@@ -1,0 +1,3 @@
+{"artifact": "android/com.bumble.app/messages", "match": {"id": 21}, "expect": {"body": "Hi quorvin, nice lantern photo!", "direction": "Incoming", "sender": "Tide Watcher", "timestamp": "2026-09-02T18:00:00Z"}, "origin": "seed"}
+{"artifact": "android/com.bumble.app/messages", "match": {"id": 22}, "expect": {"body": "Thanks, it is from the harbour.", "direction": "Outgoing", "sender": "zAhMACjEwMDAwMDAwMDEAQuorvinTestUser0001"}, "origin": "seed"}
+{"artifact": "android/com.bumble.app/matches", "match": {"id": "1000000003"}, "expect": {"name": "Tide Watcher", "age": 29, "mode": "Bumble Date", "gender": 1}, "origin": "seed"}

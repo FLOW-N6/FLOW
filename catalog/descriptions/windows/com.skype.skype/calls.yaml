@@ -1,0 +1,48 @@
+# Skype (classic desktop) calls from main.db: one row per call participant (Calls joined with
+# CallMembers), with the call start, duration, direction and whether it was a conference.
+# Format knowledge: Skype classic main.db schema (Calls, CallMembers).
+schema: 1
+id: windows/com.skype.skype/calls
+version: 1
+title: "Skype (classic): calls"
+status: tested
+app:
+  package: com.skype.skype
+  name: Skype (classic desktop)
+  versions: []
+platform: windows
+category: calls
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Roaming/Skype/*/main.db"
+  query: |
+    SELECT c.id || '-' || COALESCE(cm.id, 0) AS row_key, c.id AS call_id,
+           NULLIF(c.begin_timestamp, 0) AS begin_timestamp, c.duration AS duration,
+           CASE c.is_incoming WHEN 1 THEN 'Incoming' WHEN 0 THEN 'Outgoing' END AS direction,
+           c.is_conference AS is_conference, c.host_identity AS host_identity, c.name AS name,
+           cm.identity AS identity, cm.dispname AS dispname, cm.call_duration AS call_duration,
+           NULLIF(cm.start_timestamp, 0) AS member_start
+      FROM Calls AS c LEFT JOIN CallMembers AS cm ON cm.call_db_id = c.id
+     ORDER BY c.begin_timestamp, c.id
+fields:
+  id:               { from: row_key, type: string, key: true }
+  call_id:          { from: call_id, type: integer }
+  timestamp:        { from: begin_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  duration_s:       { from: duration, type: integer, nullable: true }
+  direction:        { from: direction, type: string, nullable: true }
+  conference:       { from: is_conference, type: boolean, nullable: true }
+  host:             { from: host_identity, type: string, nullable: true }
+  name:             { from: name, type: string, nullable: true }
+  participant:      { from: identity, type: string, nullable: true }
+  participant_name: { from: dispname, type: string, nullable: true }
+  participant_duration_s: { from: call_duration, type: integer, nullable: true }
+  participant_start: { from: member_start, type: datetime, format: unix_s, tz: utc, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - "fixtures/com.skype.skype/seed/Users/quorvin/AppData/Roaming/Skype/live#3aquorvin/main.db"
+ground_truth:
+  - truth/com.skype.skype/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,37 @@
+# Shell command history (linux): bash (.bash_history, with "#<time>" lines when HISTTIMEFORMAT was set),
+# zsh (.zsh_history/.histfile, extended history with time and duration) and fish (fish_history). One
+# row per command with time where the shell recorded one. Shows what the user did in the terminal –
+# mounting drives, copying data, connecting to servers, wiping files.
+# Format knowledge: documented history file formats of bash, zsh and fish.
+schema: 1
+id: linux/Unix.Shell/history
+version: 1
+title: "Shell command history"
+status: tested
+app:
+  package: Unix.Shell
+  name: Unix shell (bash, zsh, fish)
+  versions: []
+platform: linux
+category: activity
+source:
+  kind: shell_history
+  path_glob: "**/{.bash_history,.zsh_history,.histfile,fish_history}"
+fields:
+  command:   { from: command, type: string }
+  timestamp: { from: time, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Executed" }
+  shell:     { from: shell, type: string }
+  duration:  { from: duration, type: integer, nullable: true, label: "Duration (s, zsh)" }
+  user_home: { from: $file.dir, type: string, label: "Folder (user)" }
+  line:      { from: line, type: integer, key: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Process
+fixtures:
+  - fixtures/Unix.Shell/seed/home/quorvin/.bash_history
+  - fixtures/Unix.Shell/seed/Users/quorvin/.zsh_history
+  - fixtures/Unix.Shell/seed/home/quorvin/.local/share/fish/fish_history
+ground_truth:
+  - truth/Unix.Shell/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,65 @@
+# Ported from ALEAPP scripts/artifacts/samsungBatteryStats.py (MIT), artifact sdhmsBatteryAppHistory.
+schema: 1
+id: android/com.sec.android.sdhms/battery_app_history
+version: 1
+title: SDHMS battery usage per app
+description: >-
+  APP_HISTORY table of the Samsung Device Health Manager Service sec_batterystats_history: per time
+  window (start/end, Unix ms) and uid the power drain, foreground/background, CPU, wakelock, GPS and
+  audio time (labelled milliseconds, unit not sourced), mobile/Wi-Fi packets, wakeup alarms. Only the
+  uid identifies the app; map it via packages.list/packages.xml.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.sdhms
+  name: Samsung Device Health Manager Service
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP samsungBatteryStats.py:17 ('*/com.sec.android.sdhms/databases/sec_batterystats_history*').
+  path_glob: "**/com.sec.android.sdhms/databases/sec_batterystats_history"
+  # Query from ALEAPP samsungBatteryStats.py (sdhmsBatteryAppHistory, FROM APP_HISTORY at :137); bluetooth_scan missing on older versions.
+  optional_columns:
+    APP_HISTORY: [bluetooth_scan]
+  query: |
+    SELECT rowid AS row_id, start_time, end_time, uid, power, screen_power, fg_time, bg_time,
+           cpu_time, wakelock_time, mobile_packet, wifi_packet, wakeup_alarm,
+           gps_time, audio_time, mobile_active, bluetooth_scan
+      FROM APP_HISTORY
+     ORDER BY start_time, rowid
+fields:
+  id:            { from: row_id, type: integer, key: true }                                      # rowid (row identity)
+  start:         { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # Window Start
+  end:           { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }    # Window End
+  uid:           { from: uid, type: integer, nullable: true }                                    # UID
+  power:         { from: power, type: float, nullable: true }                                    # Power
+  screen_power:  { from: screen_power, type: float, nullable: true }                             # Screen Power
+  fg_time_ms:    { from: fg_time, type: integer, nullable: true }                                # Foreground Time (ms)
+  bg_time_ms:    { from: bg_time, type: integer, nullable: true }                                # Background Time (ms)
+  cpu_time_ms:   { from: cpu_time, type: integer, nullable: true }                               # CPU Time (ms)
+  wakelock_time_ms: { from: wakelock_time, type: integer, nullable: true }                       # Wakelock Time (ms)
+  mobile_packets: { from: mobile_packet, type: integer, nullable: true }                         # Mobile Packets
+  wifi_packets:  { from: wifi_packet, type: integer, nullable: true }                            # Wi-Fi Packets
+  wakeup_alarms: { from: wakeup_alarm, type: integer, nullable: true }                           # Wakeup Alarms
+  gps_time_ms:   { from: gps_time, type: integer, nullable: true }                               # GPS Time (ms)
+  audio_time_ms: { from: audio_time, type: integer, nullable: true }                             # Audio Time (ms)
+  mobile_active: { from: mobile_active, type: integer, nullable: true }                          # Mobile Active
+  bluetooth_scan: { from: bluetooth_scan, type: integer, nullable: true }                        # Bluetooth Scan
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.sec.android.sdhms/seed/data/data/com.sec.android.sdhms/databases/sec_batterystats_history
+ground_truth:
+  - truth/com.sec.android.sdhms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungBatteryStats.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

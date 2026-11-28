@@ -1,0 +1,3 @@
+Oct 19 08:04:59 lantern sudo:  quorvin : TTY=pts/0 ; PWD=/home/quorvin ; USER=root ; COMMAND=/usr/bin/mount /dev/sdb1 /media/kite
+Oct 19 08:06:10 lantern sshd[2201]: Accepted password for harbour from 192.0.2.77 port 51022 ssh2
+Oct 19 08:07:00 lantern sshd[2210]: Failed password for invalid user admin from 198.51.100.9 port 40000 ssh2

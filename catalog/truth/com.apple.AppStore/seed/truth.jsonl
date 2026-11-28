@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.AppStore/searches", "match": {"id": "1"}, "expect": {"term": "chat app", "request_kind": "suggestions", "timestamp": "2026-10-14T18:55:01Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.AppStore/searches", "match": {"id": "2"}, "expect": {"term": "example chat", "request_kind": "search"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.AppStore/bootstrap", "match": {}, "expect": {"last_bootstrap": "2026-10-03T06:00:00Z", "last_bootstrap_tz": "Etc/GMT-2"}, "origin": "synthesized"}

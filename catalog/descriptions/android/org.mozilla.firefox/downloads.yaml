@@ -1,0 +1,64 @@
+# Ported from ALEAPP scripts/artifacts/firefoxDownloads.py (MIT).
+schema: 1
+id: android/org.mozilla.firefox/downloads
+version: 1
+title: Firefox downloads
+description: >-
+  Downloads of Firefox for Android (android-components mozac_downloads_database). status decodes
+  DownloadState.Status 3-6 (Paused, Canceled, Failed, Finished), other values as stored
+  (firefoxDownloads.py:8). The destination directory column has two names across versions
+  (destination_directory / directory_path, firefoxDownloads.py:41-42); a single query cannot pick
+  one, so it is not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Firefox
+  versions: []
+platform: android
+category: browser_downloads
+source:
+  kind: sqlite
+  # ALEAPP firefoxDownloads.py:11 (*/org.mozilla.firefox/databases/mozac_downloads_database*), name check at line 33.
+  path_glob: "**/org.mozilla.firefox/databases/mozac_downloads_database"
+  # Query from ALEAPP firefoxDownloads.py:44-60 without the destination column; created_at kept numeric, id added.
+  query: |
+    SELECT id,
+           created_at,
+           file_name,
+           url,
+           content_type,
+           content_length,
+           status AS status_raw,
+           CASE status
+             WHEN 3 THEN 'Paused'
+             WHEN 4 THEN 'Canceled'
+             WHEN 5 THEN 'Failed'
+             WHEN 6 THEN 'Finished'
+             ELSE CAST(status AS TEXT)
+           END AS status
+    FROM downloads
+fields:
+  id:             { from: id, type: string, key: true }                               # downloads.id (primary key of the mozac table)
+  created_at:     { from: created_at, type: datetime, format: unix_ms, tz: utc }      # ALEAPP firefoxDownloads.py:46 (/1000)
+  file_name:      { from: file_name, type: media_ref, nullable: true }                # ALEAPP firefoxDownloads.py:47
+  url:            { from: url, type: string }                                         # ALEAPP firefoxDownloads.py:48
+  mime_type:      { from: content_type, type: string, nullable: true }                # ALEAPP firefoxDownloads.py:49
+  size_bytes:     { from: content_length, type: integer, nullable: true }             # ALEAPP firefoxDownloads.py:50
+  status_raw:     { from: status_raw, type: integer }                                 # ALEAPP firefoxDownloads.py:51 (as stored)
+  status:         { from: status, type: string }                                      # ALEAPP firefoxDownloads.py:51-57
+views:
+  timeline: [created_at]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/data/data/org.mozilla.firefox/databases/mozac_downloads_database
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/firefoxDownloads.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

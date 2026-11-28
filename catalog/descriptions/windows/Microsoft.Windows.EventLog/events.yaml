@@ -1,0 +1,40 @@
+# Windows event logs: every event of every .evtx file under winevt/Logs, with the System fields and
+# all EventData/UserData values (column data, JSON).
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/events
+version: 1
+title: "Windows event logs (all events)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/*.evtx"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id: { from: event_id, type: integer }
+  provider: { from: provider, type: string, nullable: true }
+  channel: { from: channel, type: string, nullable: true }
+  computer: { from: computer, type: string, nullable: true }
+  level: { from: level, type: integer, nullable: true }
+  user_sid: { from: user_sid, type: string, nullable: true }
+  data: { from: data, type: json, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/System.evtx
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Microsoft-Windows-PowerShell%4Operational.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

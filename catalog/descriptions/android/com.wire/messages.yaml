@@ -1,0 +1,55 @@
+# Ported from ALEAPP scripts/artifacts/wireMessenger.py (MIT): get_wire_messages.
+schema: 1
+id: android/com.wire/messages
+version: 2
+title: Wire messages
+description: >-
+  Messages of the per-user database databases/<user uuid> (ALEAPP picks the file named after the
+  user id from com.wire.preferences.xml; here every uuid-named database matches). Content is the
+  first part of the JSON in Messages.content. Reactions (Likings, one row per reaction), asset
+  names and MsgDeletion rows are not covered; duration is reported as stored (ALEAPP assumes ms).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.wire
+  name: Wire
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP wireMessenger.py:109 (*/com.wire/**), database named after the user uuid (wireMessenger.py:214, 300-315).
+  path_glob: "**/com.wire/databases/????????-????-????-????-????????????"
+  # Query adapted from ALEAPP wireMessenger.py:217-230 (MESSAGES_SQL) without Likings and asset joins.
+  query: |
+    SELECT Messages._id AS message_id,
+           Messages.time AS time,
+           Users.name AS user_name,
+           Messages.msg_type AS msg_type,
+           CASE WHEN json_valid(Messages.content) THEN json_extract(Messages.content, '$[0].content') END AS content,
+           Messages.duration AS duration
+      FROM Messages
+      LEFT JOIN Users ON Users._id = Messages.user_id
+     ORDER BY Messages.time
+fields:
+  id:        { from: message_id, type: string, key: true }                  # wireMessenger.py:218 (Messages._id)
+  timestamp: { from: time, type: datetime, format: unix_ms, tz: utc, nullable: true }       # wireMessenger.py:218 (time/1000, unixepoch)
+  user_name: { from: user_name, type: string, nullable: true }              # wireMessenger.py:218, 226 (Users.name)
+  msg_type:  { from: msg_type, type: string, nullable: true }               # wireMessenger.py:218 (as stored)
+  body:      { from: content, type: string, nullable: true }                # wireMessenger.py:219 (content $[0].content)
+  duration:  { from: duration, type: integer, nullable: true }              # wireMessenger.py:223 (call duration, assumed ms)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.wire/seed/data/data/com.wire/databases/2b1f0c7e-0000-4000-8000-00000000c0de
+ground_truth:
+  - truth/com.wire/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wireMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

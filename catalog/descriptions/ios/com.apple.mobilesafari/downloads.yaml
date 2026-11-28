@@ -1,0 +1,43 @@
+# Safari downloads from the DownloadHistory array in Downloads.plist.
+# Source: iLEAPP scripts/artifacts/safariDownloads.py @ 41ecc6b8 (MIT), keys lines 31-43, loop 62-80.
+# Not covered: bookmark blobs (DownloadEntryBookmarkBlob, 46-47).
+schema: 1
+id: ios/com.apple.mobilesafari/downloads
+version: 1
+title: Safari downloads
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_downloads
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Safari/Downloads/Downloads.plist"   # safariDownloads.py paths
+  path: "$.DownloadHistory[*]"                                                                 # safariDownloads.py:65
+fields:
+  id:          { from: DownloadEntryIdentifier, type: string, key: true }                # safariDownloads.py:35
+  date_added:  { from: DownloadEntryDateAddedKey, type: datetime, format: iso8601, tz: utc, nullable: true }  # safariDownloads.py:41, 77
+  url:         { from: DownloadEntryURL, type: string }                                  # safariDownloads.py:31
+  path:        { from: DownloadEntryPath, type: string, nullable: true }                 # safariDownloads.py:32
+  bytes_so_far: { from: DownloadEntryProgressBytesSoFar, type: integer, nullable: true } # safariDownloads.py:33
+  total_bytes: { from: DownloadEntryProgressTotalToLoad, type: integer, nullable: true } # safariDownloads.py:34
+  sandbox_id:  { from: DownloadEntrySandboxIdentifier, type: string, nullable: true }    # safariDownloads.py:36
+  remove_when_done: { from: DownloadEntryRemoveWhenDoneKey, type: boolean, nullable: true } # safariDownloads.py:37
+views:
+  timeline: [date_added]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Safari/Downloads/Downloads.plist
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariDownloads.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

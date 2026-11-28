@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.spotlight/engaged_completions", "match": {"input": "wea"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "completion": "weather sample harbour", "transformed": "weather sample harbour", "score": 0.75}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.spotlight/engaged_completions", "match": {"input": "not"}, "expect": {"timestamp": "2026-10-24T11:00:00Z", "completion": "com.example.notes"}, "origin": "synthesized"}

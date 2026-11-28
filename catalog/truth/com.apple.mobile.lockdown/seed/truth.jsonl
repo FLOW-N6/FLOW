@@ -1,0 +1,7 @@
+{"artifact": "ios/com.apple.mobile.lockdown/data_ark", "match": {}, "expect": {"device_name": "Zorblat Testphone", "time_zone": "Etc/GMT-2"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/pair_records", "match": {"host_id": "00000000-0000-4000-8000-0000000000c1"}, "expect": {"folder": "pair_records", "created": "2026-09-15T14:30:00Z", "host_name": "WORKSTATION-TEST", "serial_number": "TESTHOST01", "system_buid": "00000000-0000-4000-8000-0000000000d1"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/pair_records", "match": {"host_id": "00000000-0000-4000-8000-0000000000c2"}, "expect": {"folder": "pair_records.movedaside", "created": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/pair_records", "match": {"host_id": "00000000-0000-4000-8000-0000000000c3"}, "expect": {"folder": "escrow_records"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/lockdownd_events", "match": {"line": 1}, "expect": {"event": "passcode_changed", "time_local": "10/14/26 19:35:47.154568", "pid": 84}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/lockdownd_events", "match": {"line": 5}, "expect": {"event": "upgrade_detected", "from_build": "(NULL)", "to_build": "22Z900"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.lockdown/lockdownd_events", "match": {"line": 2}, "expect": {"event": "lockdownd_startup"}, "origin": "synthesized"}

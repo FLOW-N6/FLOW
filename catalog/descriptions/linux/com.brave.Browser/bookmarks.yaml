@@ -1,0 +1,52 @@
+# Brave (linux) bookmarks from the JSON file 'Bookmarks'.
+# Sources: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT) lines 391-394 (only entries directly under
+# each root folder), 421 (file name 'Bookmarks' in the profile directory), 1806-1829 (keys url, name,
+# type, date_added as WebKit microseconds); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf
+# line 899 (profile directory of this browser).
+# Depth limit: the JSONPath subset has no recursive descent, so entries inside sub-folders are not
+# reported (same limit as iLEAPP). Folders appear as rows with type 'folder' and no url.
+# date_added is stored as a decimal string in the JSON; the engine converts it as webkit_us.
+schema: 1
+id: linux/com.brave.Browser/bookmarks
+version: 1
+title: Brave bookmarks
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.Browser
+  name: Brave
+  versions: []
+platform: linux
+category: browser_bookmarks
+source:
+  kind: json
+  path_glob: "home/*/.config/BraveSoftware/Brave-Browser/*/Bookmarks"   # chrome.py:421 '*/Chrome/*/Bookmarks*'; profile dir webbrowser.yaml:899
+  path: "$.roots.*.children[*]"     # chrome.py:1809-1817 roots -> each root folder -> children
+fields:
+  id:         { from: id, type: string, key: true }               # Bookmarks JSON node 'id' (format knowledge)
+  name:       { from: name, type: string }                        # chrome.py:1823
+  url:        { from: url, type: string, nullable: true }         # chrome.py:1818 (absent on folders)
+  type:       { from: type, type: string }                        # chrome.py:1824 ('url' or 'folder')
+  date_added: { from: date_added, type: datetime, format: webkit_us, tz: utc }   # chrome.py:1819-1821 (1601 epoch + microseconds)
+  guid:       { from: guid, type: string, nullable: true }        # Bookmarks JSON node 'guid' (format knowledge)
+views:
+  timeline: [date_added]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/com.brave.Browser/seed/home/quorvin/.config/BraveSoftware/Brave-Browser/Default/Bookmarks
+ground_truth:
+  - truth/com.brave.Browser/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

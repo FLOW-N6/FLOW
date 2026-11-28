@@ -1,0 +1,38 @@
+{
+ "participants": [
+  {
+   "name": "Ann Example"
+  },
+  {
+   "name": "Quorvin Testperson"
+  }
+ ],
+ "messages": [
+  {
+   "sender_name": "Ann Example",
+   "timestamp_ms": 1792397100000,
+   "content": "Sch\u00c3\u00b6ne Gr\u00c3\u00bc\u00c3\u009fe vom Hafen",
+   "photos": [
+    {
+     "uri": "your_facebook_activity/messages/inbox/annexample_10000000000000001/photos/1.png",
+     "creation_timestamp": 1792397100
+    }
+   ],
+   "reactions": [
+    {
+     "reaction": "\u00f0\u009f\u0091\u008d",
+     "actor": "Quorvin Testperson"
+    }
+   ]
+  },
+  {
+   "sender_name": "Quorvin Testperson",
+   "timestamp_ms": 1792396800000,
+   "content": "Wo bist du?",
+   "is_geoblocked_for_viewer": false
+  }
+ ],
+ "title": "Ann Example",
+ "is_still_participant": true,
+ "thread_path": "inbox/annexample_10000000000000001"
+}

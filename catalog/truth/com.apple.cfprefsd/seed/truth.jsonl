@@ -1,0 +1,7 @@
+{"artifact": "ios/com.apple.cfprefsd/app_preferences", "match": {"key": "lastLoginEmail"}, "expect": {"value": "alice@example.com"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/app_preferences", "match": {"key": "launchCount"}, "expect": {"value": "17"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/app_preferences", "match": {"key": "recentQueries"}, "expect": {"value": "[\"weather\",\"train times\"]"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/app_preferences", "match": {"key": "sharedUserId"}, "expect": {"value": "user-0001"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/system_preferences", "match": {"key": "ExampleEnabled"}, "expect": {"value": "true"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/system_configuration", "match": {"key": "AirplaneMode"}, "expect": {"value": "false"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.cfprefsd/network_preferences", "match": {"key": "ConfigurationCount"}, "expect": {"value": "2"}, "origin": "synthesized"}

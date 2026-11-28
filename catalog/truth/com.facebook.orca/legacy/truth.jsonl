@@ -1,0 +1,1 @@
+{"artifact": "android/com.facebook.orca/contacts", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

@@ -1,0 +1,53 @@
+# Walking + running distance samples (samples.data_type 8) from healthdb_secure.sqlite.
+# Source: iLEAPP scripts/artifacts/health.py @ 41ecc6b8 (MIT), function health_distance_walking_running, query lines 1287-1300.
+# Unit: quantity as stored (metres per iLEAPP notes, health.py:296-310).
+schema: 1
+id: ios/com.apple.Health/distance_walking_running
+version: 1
+title: "Health: Walking + running distance"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "Health/healthdb_secure.sqlite"   # health.py:29 '*Health/healthdb_secure.sqlite*'
+  query: |
+    SELECT
+      samples.data_id AS data_id,
+      samples.start_date AS start_date,
+      samples.end_date AS end_date,
+      quantity_samples.quantity AS distance,
+      samples.end_date - samples.start_date AS duration_s,
+      data_provenances.origin_product_type AS device
+    FROM samples
+    JOIN quantity_samples ON quantity_samples.data_id = samples.data_id
+    JOIN objects ON objects.data_id = samples.data_id
+    JOIN data_provenances ON data_provenances.ROWID = objects.provenance
+    WHERE samples.data_type = 8
+fields:
+  id:         { from: data_id, type: integer, key: true }                        # health.py:1299 samples.data_id
+  start:      { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc } # health.py:1289
+  end:        { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc }   # health.py:1290
+  distance:   { from: distance, type: float }                                    # health.py:1291 quantity_samples.quantity
+  duration_s: { from: duration_s, type: float }                                  # health.py:1292
+  device:     { from: device, type: string, nullable: true }                     # health.py:1293 origin_product_type
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.Health/seed/private/var/mobile/Library/Health/healthdb_secure.sqlite
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/health.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

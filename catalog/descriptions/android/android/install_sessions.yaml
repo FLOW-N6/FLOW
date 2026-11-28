@@ -1,0 +1,52 @@
+# Ported from ALEAPP scripts/artifacts/installSessions.py (MIT).
+schema: 1
+id: android/android/install_sessions
+version: 1
+title: Package install sessions
+description: >-
+  One row per <session> in data/system/install_sessions.xml (PackageInstallerService): which
+  installer created/committed an install of which package, with times in Unix ms. Modern Android
+  writes this file as ABX, which source kind xml does not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (PackageInstallerService)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: xml
+  # ALEAPP installSessions.py:41 (*/system/install_sessions.xml).
+  path_glob: "**/system/install_sessions.xml"
+  # ALEAPP installSessions.py:157 (root.iter('session')); root element <sessions> per AOSP PackageInstallerService (format knowledge).
+  path: "$.sessions.session[*]"
+fields:
+  session_id:          { from: "@sessionId", type: string, key: true }                                      # ALEAPP installSessions.py:170
+  created:             { from: "@createdMillis", type: datetime, format: unix_ms, tz: utc }                 # ALEAPP installSessions.py:159 (notes line 15)
+  updated:             { from: "@updatedMillis", type: datetime, format: unix_ms, tz: utc, nullable: true } # ALEAPP installSessions.py:160
+  committed:           { from: "@committedMillis", type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP installSessions.py:161
+  app_package:         { from: "@appPackageName", type: string, nullable: true }                            # ALEAPP installSessions.py:162
+  app_label:           { from: "@appLabel", type: string, nullable: true }                                  # ALEAPP installSessions.py:163
+  installer_package:   { from: "@installerPackageName", type: string, nullable: true }                      # ALEAPP installSessions.py:164
+  initiating_package:  { from: "@installInitiatingPackageName", type: string, nullable: true }              # ALEAPP installSessions.py:165
+  user_id:             { from: "@userId", type: string, nullable: true }                                    # ALEAPP installSessions.py:167
+  installer_uid:       { from: "@installerUid", type: string, nullable: true }                              # ALEAPP installSessions.py:169
+  mode:                { from: "@mode", type: string, nullable: true }                                      # ALEAPP installSessions.py:172 (not decoded, notes line 22)
+  size_bytes:          { from: "@sizeBytes", type: string, nullable: true }                                 # ALEAPP installSessions.py:173
+  stage_dir:           { from: "@sessionStageDir", type: string, nullable: true }                           # ALEAPP installSessions.py:174
+views:
+  timeline: [created, committed, updated]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/system/install_sessions.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/installSessions.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

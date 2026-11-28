@@ -1,0 +1,72 @@
+# Telegram peers (users, groups, channels) from the Postbox peer table t2 of
+# telegram-data/account-<id>/postbox/db/db_sqlite. Structure from flowN6 inspect of a test device (no
+# third-party source). Encryption and key as in ios/ph.telegra.Telegraph/messages (.tempkey).
+# t2: key = peer id (namespace in bits 32-34: 0 user, 1 group, 2 channel, 3 secret chat), value = Postbox
+# object. User keys: fn first name, ln last name, un username, p phone, fl flags. Group: t title,
+# d creation date (unix s), v version, m migration. Channel: t title, un username, d date,
+# i.t info type (0 broadcast, 1 group).
+# The table holds every peer the app has cached (chat partners, group members, channel authors), not only
+# saved contacts.
+schema: 1
+id: ios/ph.telegra.Telegraph/peers
+version: 1
+title: Telegram users, groups and channels
+description: >-
+  One row per cached peer: users with name, username and phone number (if shared), groups and channels
+  with title, username and creation date. The decoded peer object is kept as peer_raw.
+status: tested
+app:
+  package: ph.telegra.Telegraph
+  name: Telegram
+  versions: ["12.2.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/telegram-data/account-*/postbox/db/db_sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      file: .tempkey
+      format: raw_with_salt
+  variants:
+    - name: postbox_t2
+      requires:
+        t2: [key, value]
+      versions: ["12.2.3"]
+      query: |
+        SELECT
+          CAST(p.key AS TEXT) AS peer_key,
+          CAST(((p.key >> 35) << 32) | (p.key & 4294967295) AS TEXT) AS peer_id,
+          CASE (p.key >> 32) & 7
+            WHEN 0 THEN 'user' WHEN 1 THEN 'group'
+            WHEN 2 THEN CASE json_extract(postbox_json(p.value, 'object'), '$."i.t"') WHEN 1 THEN 'supergroup' ELSE 'channel' END
+            WHEN 3 THEN 'secret_chat' END AS peer_type,
+          COALESCE(json_extract(postbox_json(p.value, 'object'), '$.t'),
+                   NULLIF(TRIM(COALESCE(json_extract(postbox_json(p.value, 'object'), '$.fn'), '') || ' ' ||
+                               COALESCE(json_extract(postbox_json(p.value, 'object'), '$.ln'), '')), '')) AS name,
+          postbox_json(p.value, 'object') AS peer
+        FROM t2 p
+        WHERE postbox_json(p.value, 'object') IS NOT NULL
+        ORDER BY p.key
+  decode:
+    peer: json
+fields:
+  id:         { from: peer_key, type: string, key: true }                        # t2 key (peer id with namespace bits)
+  peer_id:    { from: peer_id, type: string }                                    # Telegram id
+  type:       { from: peer_type, type: string, nullable: true }                  # namespace bits; channel i.t
+  name:       { from: name, type: string, nullable: true }                       # t, else fn + ln
+  first_name: { from: peer.fn, type: string, nullable: true }                    # user: fn
+  last_name:  { from: peer.ln, type: string, nullable: true }                    # user: ln
+  title:      { from: peer.t, type: string, nullable: true }                     # group/channel: t
+  username:   { from: peer.un, type: string, nullable: true }                    # un
+  phone:      { from: peer.p, type: string, nullable: true }                     # user: p
+  created:    { from: peer.d, type: datetime, format: unix_s, tz: utc, nullable: true }  # group/channel: d
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/ph.telegra.Telegraph/12.2.3/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/telegram-data/account-9990000000000001/postbox/db/db_sqlite
+ground_truth:
+  - truth/ph.telegra.Telegraph/12.2.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

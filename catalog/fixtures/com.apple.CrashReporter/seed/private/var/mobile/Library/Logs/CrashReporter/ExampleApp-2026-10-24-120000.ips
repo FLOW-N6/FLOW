@@ -1,0 +1,9 @@
+{"app_name":"ExampleApp","timestamp":"2026-10-24 12:00:00.00 +0200","app_version":"1.2.0","slice_uuid":"00000000-0000-4000-8000-0000000000d1","build_version":"120","platform":2,"bundleID":"com.example.app","share_with_app_devs":0,"is_first_party":0,"bug_type":"309","os_version":"iPhone OS 18.0 (22A000)","roots_installed":0,"name":"ExampleApp","incident_id":"00000000-0000-4000-8000-0000000000d2"}
+{
+  "uptime": 1000,
+  "procName": "ExampleApp",
+  "exception": {
+    "type": "EXC_CRASH",
+    "signal": "SIGABRT"
+  }
+}

@@ -1,0 +1,38 @@
+# Windows edition, build and registered owner (SOFTWARE\Microsoft\Windows NT\CurrentVersion);
+# InstallDate in Unix seconds.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/windows_version
+version: 1
+title: "Windows version and installation"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: device_info
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SOFTWARE"
+  key: "Microsoft/Windows NT/CurrentVersion"
+  rows: keys
+fields:
+  id: { from: key, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  product: { from: values.ProductName, type: string, nullable: true }
+  display_version: { from: values.DisplayVersion, type: string, nullable: true }
+  build: { from: values.CurrentBuild, type: string, nullable: true }
+  owner: { from: values.RegisteredOwner, type: string, nullable: true }
+  install_date: { from: values.InstallDate, type: datetime, format: unix_s, tz: utc, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SOFTWARE
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

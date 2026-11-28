@@ -1,0 +1,46 @@
+# WinINet WebCache (Internet Explorer, Edge Legacy, Explorer): history entries from the ESE database
+# WebCacheV01.dat. Entries live in the tables Container_<n>; the table Containers names each container
+# (History, MSHist01<from><to> for daily/weekly history). Url has the form "Visited: <user>@<url>" or
+# ":<from><to>: <user>@<url>"; files opened through Explorer appear as file:/// URLs.
+# Format knowledge: ESE (libyal "Extensible Storage Engine (ESE) Database File (EDB) format"); table
+# and column names as stored in the database catalog. Entries marked deleted in the database (deletion
+# not yet cleaned up) are kept with deleted = true.
+schema: 1
+id: windows/Microsoft.Windows.WebCache/history
+version: 1
+title: WebCache history (Internet Explorer, Edge Legacy, Explorer)
+status: tested
+app:
+  package: Microsoft.Windows.WebCache
+  name: Windows WebCache (WinINet)
+  versions: []
+platform: windows
+category: browser_history
+source:
+  kind: ese
+  path_glob: "Users/*/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat"
+  table: "Container_*"
+  lookup:
+    container: { table: Containers, key: ContainerId, column: Name }
+    directory: { table: Containers, key: ContainerId, column: Directory }
+  where:
+    container: "^(History|MSHist)"
+fields:
+  id:           { from: _ref, type: string, key: true }                                  # <table>:<position>
+  timestamp:    { from: AccessedTime, type: datetime, format: filetime, tz: utc }        # last access (FILETIME)
+  modified:     { from: ModifiedTime, type: datetime, format: filetime, tz: utc, nullable: true }
+  expires:      { from: ExpiryTime, type: datetime, format: filetime, tz: utc, nullable: true }
+  url:          { from: Url, type: string }                                              # "Visited: user@url" / ":from to: user@url"
+  access_count: { from: AccessCount, type: integer, nullable: true }
+  container:    { from: container, type: string }                                        # Containers.Name
+  directory:    { from: directory, type: string, nullable: true }                        # Containers.Directory
+  deleted:      { from: _deleted, type: boolean }                                        # marked deleted, not yet cleaned up
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/Microsoft.Windows.WebCache/seed/Users/quorvin/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat
+ground_truth:
+  - truth/Microsoft.Windows.WebCache/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

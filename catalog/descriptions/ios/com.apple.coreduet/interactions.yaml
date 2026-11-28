@@ -1,0 +1,83 @@
+# CoreDuet People interactionC.db: one row per ZINTERACTIONS entry (message, mail, call … seen by CoreDuet).
+# Sender from ZCONTACTS via ZSENDER; recipients via Z_2INTERACTIONRECIPIENT (Z_3INTERACTIONRECIPIENT → interaction,
+# Z_2RECIPIENTS → contact). ZDIRECTION 0 incoming / 1 outgoing: checked against the ZCONTACTS counters
+# (senders of 0-rows carry ZINCOMINGSENDERCOUNT, recipients of 1-rows ZOUTGOINGRECIPIENTCOUNT). Cocoa seconds, UTC.
+schema: 1
+id: ios/com.apple.coreduet/interactions
+version: 3
+title: "InteractionC: Interactions"
+description: >-
+  Communication events logged by CoreDuet (messages, mails, calls): app, direction, sender,
+  recipients, account and group name. Contents are not in the source.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet People
+  versions: ["18.0"]
+platform: ios
+category: logs
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/People/interactionC.db"
+  optional_columns:
+    ZINTERACTIONS: [ZUPDATEDATE, ZDERIVEDINTENTIDENTIFIER, ZGROUPNAME]
+  query: |
+    SELECT ZINTERACTIONS.Z_PK AS pk, ZINTERACTIONS.ZSTARTDATE AS start_date, ZINTERACTIONS.ZENDDATE AS end_date,
+           ZINTERACTIONS.ZCREATIONDATE AS creation_date, ZINTERACTIONS.ZUPDATEDATE AS update_date,
+           ZINTERACTIONS.ZBUNDLEID AS bundle_id, ZINTERACTIONS.ZTARGETBUNDLEID AS target_bundle_id,
+           ZINTERACTIONS.ZACCOUNT AS account, ZINTERACTIONS.ZDOMAINIDENTIFIER AS domain_identifier,
+           ZINTERACTIONS.ZDERIVEDINTENTIDENTIFIER AS derived_intent_id, ZINTERACTIONS.ZGROUPNAME AS group_name,
+           ZINTERACTIONS.ZCONTENTURL AS content_url, ZINTERACTIONS.ZMECHANISM AS mechanism,
+           CASE ZINTERACTIONS.ZDIRECTION WHEN 0 THEN 'incoming' WHEN 1 THEN 'outgoing' ELSE 'unknown' END AS direction,
+           ZINTERACTIONS.ZISRESPONSE AS is_response, ZINTERACTIONS.ZRECIPIENTCOUNT AS recipient_count,
+           ZINTERACTIONS.ZUUID AS uuid,
+           S.ZDISPLAYNAME AS sender, S.ZIDENTIFIER AS sender_id,
+           (SELECT group_concat(n, ', ') FROM (SELECT C.ZDISPLAYNAME AS n FROM Z_2INTERACTIONRECIPIENT AS R
+              JOIN ZCONTACTS AS C ON C.Z_PK = R.Z_2RECIPIENTS
+             WHERE R.Z_3INTERACTIONRECIPIENT = ZINTERACTIONS.Z_PK ORDER BY C.Z_PK)) AS recipients,
+           (SELECT group_concat(n, ', ') FROM (SELECT C.ZIDENTIFIER AS n FROM Z_2INTERACTIONRECIPIENT AS R
+              JOIN ZCONTACTS AS C ON C.Z_PK = R.Z_2RECIPIENTS
+             WHERE R.Z_3INTERACTIONRECIPIENT = ZINTERACTIONS.Z_PK ORDER BY C.Z_PK)) AS recipient_ids
+    FROM ZINTERACTIONS
+    LEFT JOIN ZCONTACTS AS S ON ZINTERACTIONS.ZSENDER = S.Z_PK
+    ORDER BY ZINTERACTIONS.Z_PK
+fields:
+  id:              { from: pk, type: string, key: true }                                        # ZINTERACTIONS.Z_PK
+  start:           { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }         # ZSTARTDATE, 7.8e8 → Cocoa s
+  end:             { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZENDDATE
+  created:         { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZCREATIONDATE
+  updated:         { from: update_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # ZUPDATEDATE
+  bundle_id:       { from: bundle_id, type: string, nullable: true }                            # ZBUNDLEID (app)
+  target_bundle_id: { from: target_bundle_id, type: string, nullable: true }                    # ZTARGETBUNDLEID
+  account:         { from: account, type: string, nullable: true }                              # ZACCOUNT (own account/address)
+  domain_identifier: { from: domain_identifier, type: string, nullable: true }                  # ZDOMAINIDENTIFIER (app-side conversation id)
+  derived_intent_id: { from: derived_intent_id, type: string, nullable: true }                  # ZDERIVEDINTENTIDENTIFIER
+  chat:            { from: group_name, type: string, nullable: true }                           # ZGROUPNAME (group conversation title)
+  content_url:     { from: content_url, type: string, nullable: true }                          # ZCONTENTURL
+  mechanism:       { from: mechanism, type: integer, nullable: true }                           # ZMECHANISM (code as stored)
+  direction:       { from: direction, type: string, nullable: true }                            # ZDIRECTION 0 incoming, 1 outgoing
+  is_response:     { from: is_response, type: boolean, nullable: true }                         # ZISRESPONSE 0/1
+  recipient_count: { from: recipient_count, type: integer, nullable: true }                     # ZRECIPIENTCOUNT
+  uuid:            { from: uuid, type: string, nullable: true }                                 # ZUUID
+  sender:          { from: sender, type: string, nullable: true }                               # ZCONTACTS.ZDISPLAYNAME of ZSENDER
+  sender_id:       { from: sender_id, type: string, nullable: true }                            # ZCONTACTS.ZIDENTIFIER of ZSENDER (phone/e-mail)
+  recipient:       { from: recipients, type: string, nullable: true }                           # ZCONTACTS.ZDISPLAYNAME of all recipients, ", "
+  recipient_ids:   { from: recipient_ids, type: string, nullable: true }                        # ZCONTACTS.ZIDENTIFIER of all recipients, ", "
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/People/interactionC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/People/interactionC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/interactionCcontacts.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

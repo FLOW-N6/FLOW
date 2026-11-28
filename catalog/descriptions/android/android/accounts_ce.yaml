@@ -1,0 +1,42 @@
+# Ported from ALEAPP scripts/artifacts/accounts_ce.py (MIT).
+schema: 1
+id: android/android/accounts_ce
+version: 1
+title: Accounts (accounts_ce.db)
+description: >-
+  Accounts registered with the Android AccountManager, from the credential-encrypted accounts_ce.db
+  of each user (data/system_ce/<user>/). password is usually empty or a token, kept as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (AccountManagerService)
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: sqlite
+  # ALEAPP accounts_ce.py:11 (*/system_ce/*/accounts_ce.db*), file name and user dir check line 62.
+  path_glob: "**/system_ce/*/accounts_ce.db"
+  # Query from ALEAPP accounts_ce.py:66-73; _id added as key.
+  query: |
+    SELECT _id, type, name, password
+      FROM accounts
+fields:
+  id:           { from: _id, type: integer, key: true }           # accounts._id (row identity; joined on at accounts_ce.py:97)
+  account_type: { from: type, type: string }                      # ALEAPP accounts_ce.py:68, header 'Account Type' line 75
+  account_name: { from: name, type: string }                      # ALEAPP accounts_ce.py:69
+  password:     { from: password, type: string, nullable: true }  # ALEAPP accounts_ce.py:70
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/android/seed/data/system_ce/0/accounts_ce.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/accounts_ce.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

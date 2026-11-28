@@ -1,0 +1,39 @@
+# TikTok: frequent authors list of the Following feed (following_frequent_user_new in the Room database
+# databases/following_business.db). Described from the plain SQLite schema of the Android app;
+# update_time is Unix milliseconds.
+schema: 1
+id: android/com.zhiliaoapp.musically/following_frequent_authors
+version: 1
+title: TikTok Following feed – frequent authors
+description: >-
+  Authors (user ids) the app keeps as frequent authors for the Following feed, with the time the list
+  was updated and the status as stored. Names are not in this file.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: social
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/following_business.db"
+  query: |
+    SELECT id, author_id, status, NULLIF(update_time, 0) AS update_time, uid
+      FROM following_frequent_user_new
+     ORDER BY id
+fields:
+  id:        { from: id, type: string, key: true }                                              # PK
+  author_id: { from: author_id, type: string }                                                  # TikTok user id of the author
+  status:    { from: status, type: integer, nullable: true }                                    # as stored
+  updated:   { from: update_time, type: datetime, format: unix_ms, tz: utc, nullable: true }    # 13 digits → ms
+  account:   { from: uid, type: string, nullable: true }                                        # own account uid
+views:
+  timeline: [updated]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/following_business.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

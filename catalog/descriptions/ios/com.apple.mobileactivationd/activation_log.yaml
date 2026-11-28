@@ -1,0 +1,46 @@
+# Mobile activation daemon log (mobile/Library/Logs/mobileactivationd/mobileactivationd.log*): each
+# "Mobile Activation Startup" banner (daemon start, typically a device start) and each
+# "Upgrade from <build> to <build> detected." line (system update). The time is written without a zone
+# ("Wed Sep  2 10:00:01 2026"); it is kept as text (K4) and not put on the timeline.
+# Source: iLEAPP scripts/artifacts/mobileActivationLogs.py @ ecea871c (MIT), notes lines 10-15, paths line 17,
+# line format lines 44-48, events lines 84-90.
+schema: 1
+requires: 4
+id: ios/com.apple.mobileactivationd/activation_log
+version: 1
+title: "mobileactivationd: startups and upgrades"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobileactivationd
+  name: Mobile activation (mobileactivationd)
+  versions: []
+platform: ios
+category: logs
+source:
+  kind: text
+  path_glob: "mobile/Library/Logs/mobileactivationd/mobileactivationd.log*"   # mobileActivationLogs.py:17
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>[A-Za-z]+\s+[A-Za-z]+\s+\d+\s+\d+:\d+:\d+\s+\d{4})\s+\[(?P<pid>\d+)\]\s+<\w+>\s+\([^)]*\)\s+\w+:\s+(?P<message>.*?(?:(?P<startup>Mobile Activation Startup)|Upgrade\s+from\s+(?P<from_build>\w+)\s+to\s+(?P<to_build>\w+)\s+detected\.).*)$'   # mobileActivationLogs.py:44-48
+fields:
+  line:       { from: line, type: integer, key: true }
+  time_local: { from: time, type: string, label: "Time (as stored, no zone)" }   # mobileActivationLogs.py:80-82
+  startup:    { from: startup, type: string, nullable: true, values: {"Mobile Activation Startup": "yes"} }   # mobileActivationLogs.py:48, 89
+  from_build: { from: from_build, type: string, nullable: true }                 # mobileActivationLogs.py:47, 84-87
+  to_build:   { from: to_build, type: string, nullable: true }
+  pid:        { from: pid, type: integer }
+  message:    { from: message, type: string }
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobileactivationd/seed/private/var/mobile/Library/Logs/mobileactivationd/mobileactivationd.log.0
+ground_truth:
+  - truth/com.apple.mobileactivationd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mobileActivationLogs.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

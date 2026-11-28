@@ -1,0 +1,41 @@
+# Google Takeout "Semantic Location History" (ADR 0085): per month the visited places (with name
+# and address as Google resolved them) and the movements between them (activity type, distance).
+# Format knowledge: Takeout location history as exported (synthetic export).
+schema: 1
+requires: 5
+id: windows/Export.GoogleTakeout/location_semantic
+version: 1
+title: "Google Takeout: visited places and trips"
+status: tested
+app:
+  package: Export.GoogleTakeout
+  name: Google Takeout
+  versions: []
+platform: windows
+category: location
+source:
+  kind: export
+  layout: takeout_semantic
+  path_glob: "**/Semantic Location History/*/*.json"
+fields:
+  start:        { from: start, type: datetime, format: iso8601, tz: utc, nullable: true }
+  end:          { from: end, type: datetime, format: iso8601, tz: utc, nullable: true }
+  type:         { from: type, type: string }
+  latitude:     { from: latitude, type: float, nullable: true }
+  longitude:    { from: longitude, type: float, nullable: true }
+  place:        { from: place, type: string, nullable: true }
+  address:      { from: address, type: string, nullable: true }
+  place_id:     { from: place_id, type: string, nullable: true }
+  activity:     { from: activity, type: string, nullable: true }
+  distance:     { from: distance, type: integer, nullable: true, label: "Distance (m)" }
+  end_latitude: { from: end_latitude, type: float, nullable: true }
+  end_longitude: { from: end_longitude, type: float, nullable: true }
+  confidence:   { from: confidence, type: string, nullable: true }
+views:
+  map: { lat: latitude, lon: longitude, time: start, label: place, subject: device }
+  timeline: [start, end]
+fixtures:
+  - fixtures/Export.GoogleTakeout/seed/Users/quorvin/Downloads/takeout-20261025T080000Z-001/Takeout/Location History (Timeline)/Semantic Location History/2026/2026_OCTOBER.json
+ground_truth:
+  - truth/Export.GoogleTakeout/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

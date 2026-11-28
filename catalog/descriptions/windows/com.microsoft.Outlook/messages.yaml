@@ -1,0 +1,68 @@
+# Outlook mail stores and saved messages (ADR 0085): PST (archives, exports, "Outlook data files"),
+# OST (offline copy of an Exchange/Microsoft 365 mailbox, also the 4 KiB layout of Outlook 2013+)
+# and single .msg files – wherever they lie, also as attachment of another message. One row per
+# message of every folder from the root down (also "Recoverable Items" of an OST); contacts,
+# appointments, tasks and notes have descriptions of their own (same package). A message forwarded
+# as attachment is a row of its own (`embedded_in`). Attachments appear as files under
+# [mail]/<store>/<folder>/<message>/ and run through media, documents and the other file checks;
+# `attachment` links all of them to the message.
+# Format knowledge: MS-PST, MS-OXMSG, MS-OXCMSG, MS-OXPROPS, MS-OXRTFCP (Microsoft Open
+# Specifications); reader: outlook-pst (MIT, copy in third_party/outlook-pst).
+schema: 1
+requires: 2
+id: windows/com.microsoft.Outlook/messages
+version: 2
+title: "Outlook: e-mail and items (PST, OST, MSG)"
+status: tested
+app:
+  package: com.microsoft.Outlook
+  name: Microsoft Outlook
+  versions: []
+platform: windows
+category: email
+source:
+  kind: email
+  path_glob: "**/*.{pst,ost,msg}"
+  where: { item_kind: "^message$" }
+fields:
+  message_id:   { from: message_id, type: string, nullable: true }
+  timestamp:    { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }
+  received:     { from: received, type: datetime, format: iso8601, tz: utc, nullable: true }
+  from:         { from: from, type: string, nullable: true }
+  from_address: { from: from_address, type: string, nullable: true }
+  to:           { from: to, type: string, nullable: true }
+  cc:           { from: cc, type: string, nullable: true }
+  bcc:          { from: bcc, type: string, nullable: true }
+  reply_to:     { from: reply_to, type: string, nullable: true }
+  subject:      { from: subject, type: string, nullable: true }
+  body:         { from: body, type: string, nullable: true }
+  body_html:    { from: body_html, type: string, nullable: true }
+  attachment:   { from: attachment, type: media_ref, nullable: true, label: "Attachment files" }
+  attachments:  { from: attachments, type: json }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  in_reply_to:  { from: in_reply_to, type: string, nullable: true }
+  references:   { from: references, type: string, nullable: true }
+  folder:       { from: folder, type: string, label: "Folder in the mail store" }
+  message_class: { from: message_class, type: string, nullable: true, label: "Item type" }
+  read:         { from: read, type: boolean, nullable: true }
+  draft:        { from: draft, type: boolean, nullable: true, label: "Draft (not sent)" }
+  importance:   { from: importance, type: string, nullable: true, values: { 0: low, 1: normal, 2: high } }
+  embedded_in:  { from: embedded_in, type: string, nullable: true, label: "Attached to item" }
+  item_id:      { from: item_id, type: string, label: "Item in the store" }
+  sent_representing: { from: sent_representing, type: string, nullable: true, label: "Sent on behalf of" }
+  conversation_topic: { from: conversation_topic, type: string, nullable: true }
+  created:      { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:     { from: modified, type: datetime, format: iso8601, tz: utc, nullable: true }
+  store:        { from: "$file.path", type: string, label: "Mail store" }
+  size:         { from: size, type: integer, nullable: true }
+  headers:      { from: headers, type: json }
+views:
+  timeline: [timestamp, received]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - fixtures/com.microsoft.Outlook/seed/Users/quorvin/Documents/Outlook-Dateien/quorvin.pst
+  - fixtures/com.microsoft.Outlook/seed/Users/quorvin/Desktop/Quartalsbericht.msg
+ground_truth:
+  - truth/com.microsoft.Outlook/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

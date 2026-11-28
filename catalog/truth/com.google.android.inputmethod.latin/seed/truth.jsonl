@@ -1,0 +1,3 @@
+{"artifact": "android/com.google.android.inputmethod.latin/clipboard", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.google.android.inputmethod.latin/input_sessions", "match": {"app": "com.example.chat"}, "expect": {"timestamp": "2026-03-02T10:00:00Z", "session_timestamp": "2026-03-02T10:00:15Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.inputmethod.latin/input_sessions", "match": {"app": "com.android.chrome"}, "expect": {"timestamp": "2026-03-02T10:05:00Z"}, "origin": "synthesized"}

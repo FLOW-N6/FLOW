@@ -1,0 +1,2 @@
+{"artifact": "android/com.Slack/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "conversation": "string", "edited": "string", "reaction_count": "integer", "channel_id": "string", "raw_ts": "string"}, "origin": "seed"}
+{"artifact": "android/com.Slack/users", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}

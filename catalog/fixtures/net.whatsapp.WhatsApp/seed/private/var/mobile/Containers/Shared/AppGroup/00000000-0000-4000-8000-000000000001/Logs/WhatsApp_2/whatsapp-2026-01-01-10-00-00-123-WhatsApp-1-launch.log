@@ -1,0 +1,4 @@
+Device: iPhone12,1 | System: iOS 17.3 | WhatsApp version: 2.24.1.75 | Hash: 0123abcd | JID: 999555000****@s.whatsapp.net | launchID: 00000000-0000-4000-8000-0000000000c1
+10:00:00.123 [general] app launched
+10:00:00.200 Time zone: Local Time Zone (Europe/Exampleton (GMT+1) offset 3600)
+10:00:01.000 [net] connection established

@@ -1,0 +1,62 @@
+# Ported from ALEAPP scripts/artifacts/SamsungNotes.py (MIT).
+schema: 1
+id: android/com.samsung.android.app.notes/notes
+version: 1
+title: Samsung Notes
+description: >-
+  Notes from Samsung Notes sdoc.db (table sdoc). All time columns are Unix milliseconds; 0 means
+  "not set" (shown blank by ALEAPP). file_path names the SDocData folder that holds the note's media.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.samsung.android.app.notes
+  name: Samsung Notes
+  versions: []
+platform: android
+category: notes
+source:
+  kind: sqlite
+  # ALEAPP SamsungNotes.py:32 (*/com.samsung.android.app.notes/databases/sdoc.db*).
+  path_glob: "**/com.samsung.android.app.notes/databases/sdoc.db"
+  # Query from ALEAPP SamsungNotes.py:81-92; zero times mapped to NULL as done in Python (_ms_to_utc, line 53-57);
+  # sd.rowid added as key.
+  query: |
+    SELECT sd.rowid AS note_rowid,
+           NULLIF(sd.createdAt, 0) AS created_at,
+           NULLIF(sd.lastModifiedAt, 0) AS modified_at,
+           sd.title AS title,
+           sd.content AS content,
+           sd.isDeleted AS is_deleted,
+           NULLIF(sd.recycle_bin_time_moved, 0) AS recycle_bin_moved_at,
+           NULLIF(sd.firstOpendAt, 0) AS first_opened_at,
+           NULLIF(sd.secondOpenedAt, 0) AS second_opened_at,
+           NULLIF(sd.lastOpenedAt, 0) AS last_opened_at,
+           sd.filePath AS file_path
+      FROM sdoc sd
+fields:
+  id:                   { from: note_rowid, type: integer, key: true }                                         # sdoc row identity
+  created_at:           { from: created_at, type: datetime, format: unix_ms, tz: utc, nullable: true }         # ALEAPP SamsungNotes.py:82 (ms, notes line 16-19)
+  modified_at:          { from: modified_at, type: datetime, format: unix_ms, tz: utc, nullable: true }        # ALEAPP SamsungNotes.py:83
+  title:                { from: title, type: string, nullable: true }                                          # ALEAPP SamsungNotes.py:84
+  content:              { from: content, type: string, nullable: true }                                        # ALEAPP SamsungNotes.py:85 (may be bytes, decoded at line 112-113)
+  is_deleted:           { from: is_deleted, type: integer, nullable: true }                                    # ALEAPP SamsungNotes.py:86 (as stored)
+  recycle_bin_moved_at: { from: recycle_bin_moved_at, type: datetime, format: unix_ms, tz: utc, nullable: true } # ALEAPP SamsungNotes.py:87
+  first_opened_at:      { from: first_opened_at, type: datetime, format: unix_ms, tz: utc, nullable: true }    # ALEAPP SamsungNotes.py:88 (column spelled firstOpendAt)
+  second_opened_at:     { from: second_opened_at, type: datetime, format: unix_ms, tz: utc, nullable: true }   # ALEAPP SamsungNotes.py:89
+  last_opened_at:       { from: last_opened_at, type: datetime, format: unix_ms, tz: utc, nullable: true }     # ALEAPP SamsungNotes.py:90
+  file_path:            { from: file_path, type: string, nullable: true }                                      # ALEAPP SamsungNotes.py:91 (SDocData folder, notes line 23-28)
+views:
+  timeline: [created_at, modified_at, recycle_bin_moved_at, first_opened_at, last_opened_at]
+maps_to:
+  case: uco-observable:Note
+fixtures:
+  - fixtures/com.samsung.android.app.notes/seed/data/user/0/com.samsung.android.app.notes/databases/sdoc.db
+ground_truth:
+  - truth/com.samsung.android.app.notes/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/SamsungNotes.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

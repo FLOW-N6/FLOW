@@ -1,0 +1,16 @@
+# Example of an own importer (ADR 0089): working times from a CSV export of a time tracking
+# system, as Excel writes it on German systems (semicolon, Windows-1252, German dates).
+# Copy this file into an importer folder (`flowN6 importer list` shows where) and adapt it.
+title: "Zeiterfassung"
+category: activity
+source:
+  kind: table
+  path_glob: "**/zeiterfassung*.csv"
+fields:
+  timestamp: { from: Beginn, type: datetime, format: pattern, pattern: "%d.%m.%Y %H:%M", tz: utc, label: "Beginn" }
+  ende:      { from: Ende, type: datetime, format: pattern, pattern: "%d.%m.%Y %H:%M", tz: utc, nullable: true }
+  person:    { from: Mitarbeiter, type: string }
+  projekt:   { from: Projekt, type: string, nullable: true }
+  stunden:   { from: Stunden, type: string, nullable: true }
+views:
+  timeline: [timestamp, ende]

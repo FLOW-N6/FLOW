@@ -1,0 +1,42 @@
+# Applications registered with FrontBoard (applicationState.db): one row per application identifier, with the
+# compatibilityInfo value (a binary plist holding bundleIdentifier, bundlePath, sandboxPath).
+# Source: iLEAPP scripts/artifacts/applicationStateDB.py @ 41ecc6b8 (MIT), _query lines 160-167, get_installed_apps 190-215.
+# Not covered: decoding the compatibilityInfo plist (nested bplist in a blob, _parse_blob 365-...).
+schema: 1
+id: ios/com.apple.frontboard/application_state
+version: 1
+title: "Application state (installed apps)"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.frontboard
+  name: FrontBoard
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/FrontBoard/applicationState.db"   # applicationStateDB.py paths '*/mobile/Library/FrontBoard/applicationState.db*'
+  query: |
+    SELECT application_identifier_tab.id AS app_id,
+           application_identifier_tab.application_identifier AS bundle_id,
+           (SELECT kvs.value FROM kvs JOIN key_tab ON kvs.key = key_tab.id
+             WHERE kvs.application_identifier = application_identifier_tab.id AND key_tab.key = 'compatibilityInfo') AS compatibility_info
+    FROM application_identifier_tab
+fields:
+  id:                 { from: app_id, type: integer, key: true }          # applicationStateDB.py:163-164 application_identifier_tab.id
+  bundle_id:          { from: bundle_id, type: string }                   # applicationStateDB.py:160
+  compatibility_info: { from: compatibility_info, type: blob, nullable: true } # applicationStateDB.py:161-165, 206-214 key 'compatibilityInfo'
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.apple.frontboard/seed/private/var/mobile/Library/FrontBoard/applicationState.db
+ground_truth:
+  - truth/com.apple.frontboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/applicationStateDB.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

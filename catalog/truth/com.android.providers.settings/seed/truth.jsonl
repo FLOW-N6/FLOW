@@ -1,0 +1,3 @@
+{"artifact": "android/com.android.providers.settings/settings_secure", "match": {}, "expect_types": {"id": "string", "name": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.providers.settings/settings_global", "match": {}, "expect_types": {"id": "string", "name": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.providers.settings/settings_system", "match": {}, "expect_types": {"id": "string", "name": "string"}, "origin": "seed"}

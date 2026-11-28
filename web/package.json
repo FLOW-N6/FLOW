@@ -1,0 +1,37 @@
+{
+  "name": "flown6-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && vite build --mode export --logLevel error",
+    "typecheck": "tsc --noEmit",
+    "compare": "node scripts/compare.mjs",
+    "gui": "node scripts/gui-check.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "i18n": "node scripts/i18n-check.mjs",
+    "check": "node --experimental-strip-types --no-warnings scripts/adapter-check.ts && node --experimental-strip-types --no-warnings scripts/ui-check.ts && node scripts/export-freeze-check.mjs",
+    "iwork": "node --experimental-strip-types --no-warnings scripts/iwork-check.ts",
+    "sqlite": "node --experimental-transform-types --no-warnings scripts/sqlite-check.ts",
+    "mail": "node --experimental-strip-types --no-warnings scripts/mail-check.ts",
+    "plist": "node --experimental-strip-types --no-warnings scripts/plist-check.ts"
+  },
+  "dependencies": {
+    "@protomaps/basemaps": "5.7.2",
+    "docx-preview": "0.4.1",
+    "maplibre-gl": "6.19.0",
+    "preact": "11.2.0",
+    "sql.js": "1.17.0"
+  },
+  "devDependencies": {
+    "@types/sql.js": "1.16.0",
+    "all-the-cities": "3.1.0",
+    "playwright-core": "1.65.1",
+    "sane-topojson": "4.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "world-atlas": "2.0.2"
+  }
+}

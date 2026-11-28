@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>date</key>
+		<date>2026-03-01T07:00:00Z</date>
+		<key>displayName</key>
+		<string>macOS 26.1</string>
+		<key>displayVersion</key>
+		<string>26.1</string>
+		<key>packageIdentifiers</key>
+		<array/>
+		<key>processName</key>
+		<string>softwareupdated</string>
+	</dict>
+	<dict>
+		<key>date</key>
+		<date>2026-03-15T11:20:00Z</date>
+		<key>displayName</key>
+		<string>Lantern Toolkit</string>
+		<key>displayVersion</key>
+		<string>2.4.0</string>
+		<key>packageIdentifiers</key>
+		<array>
+			<string>org.example.lanterntoolkit.pkg</string>
+		</array>
+		<key>processName</key>
+		<string>Installer</string>
+	</dict>
+	<dict>
+		<key>date</key>
+		<date>2026-03-16T12:05:00Z</date>
+		<key>displayName</key>
+		<string>XProtectPlistConfigData</string>
+		<key>displayVersion</key>
+		<string>5300</string>
+		<key>packageIdentifiers</key>
+		<array>
+			<string>com.apple.pkg.XProtectPlistConfigData_10_15.16U4000</string>
+		</array>
+		<key>processName</key>
+		<string>softwareupdated</string>
+	</dict>
+</array>
+</plist>

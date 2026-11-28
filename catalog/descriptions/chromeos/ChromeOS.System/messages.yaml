@@ -1,0 +1,37 @@
+# ChromeOS system log (var/log/messages and rotations messages.1 …): one row per line with time
+# (UTC), level, process, PID and message – sessions, network, kernel, updates, crashes. The raw basis
+# for the timeline of a Chromebook; specific events are extracted in battery and usb_devices.
+# Format knowledge: ChromeOS syslog format (ISO 8601 time, level, tag[pid]: message) as written by
+# the system logger.
+schema: 1
+id: chromeos/ChromeOS.System/messages
+version: 1
+title: "ChromeOS system log"
+status: tested
+app:
+  package: ChromeOS.System
+  name: ChromeOS
+  versions: []
+platform: chromeos
+category: logs
+source:
+  kind: text
+  path_glob: "var/log/messages*"
+  pattern: '^(?P<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) (?P<level>[A-Z]+) (?P<process>[^\[:\s]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  level:     { from: level, type: string }
+  process:   { from: process, type: string }
+  pid:       { from: pid, type: integer, nullable: true }
+  message:   { from: message, type: string }
+  log_file:  { from: $file.name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/ChromeOS.System/seed/var/log/messages
+ground_truth:
+  - truth/ChromeOS.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

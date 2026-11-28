@@ -1,0 +1,68 @@
+# Location records of the Personalization Portrait (PPSQLDatabase.db: loc_records with the source app from sources).
+# Source: iLEAPP scripts/artifacts/personalizationPortrait.py @ ecea871c (MIT), query lines 62-77.
+# A record is not proof the device was at that place; sources.seconds_from_1970 is Unix seconds, what it marks is not
+# established (notes 13-22).
+schema: 1
+id: ios/com.apple.PersonalizationPortrait/locations
+version: 1
+title: "Personalization Portrait: locations"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.PersonalizationPortrait
+  name: Personalization Portrait
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/PersonalizationPortrait/PPSQLDatabase.db"   # personalizationPortrait.py:30
+  query: |
+    SELECT l.id AS loc_id, s.seconds_from_1970 AS source_time, s.bundle_id, s.group_id,
+           l.cll_latitude_degrees AS latitude, l.cll_longitude_degrees AS longitude,
+           l.clp_name AS name, l.clp_thoroughfare AS road, l.clp_subThoroughfare AS street_number,
+           l.clp_locality AS city, l.clp_subLocality AS sub_locality, l.clp_administrativeArea AS admin_area,
+           l.clp_subAdministrativeArea AS sub_admin_area, l.clp_postalCode AS postal_code,
+           l.clp_ISOcountryCode AS country_code, l.clp_country AS country, l.extraction_os_build AS os_build,
+           l.category, l.algorithm, l.initial_score, l.is_sync_eligible AS sync_eligible
+    FROM loc_records l LEFT JOIN sources s ON l.source_id = s.id
+    ORDER BY l.id
+fields:
+  id:             { from: loc_id, type: string, key: true }                                    # loc_records.id (personalizationPortrait.py:64)
+  timestamp:      { from: source_time, type: datetime, format: unix_s, tz: utc, nullable: true } # sources.seconds_from_1970 (63, 80)
+  bundle_id:      { from: bundle_id, type: string, nullable: true }                            # sources.bundle_id
+  group_id:       { from: group_id, type: string, nullable: true }                             # sources.group_id
+  latitude:       { from: latitude, type: float, nullable: true }                              # cll_latitude_degrees
+  longitude:      { from: longitude, type: float, nullable: true }                             # cll_longitude_degrees
+  title:          { from: name, type: string, nullable: true }                                 # clp_name
+  road:           { from: road, type: string, nullable: true }                                 # clp_thoroughfare
+  street_number:  { from: street_number, type: string, nullable: true }                        # clp_subThoroughfare
+  city:           { from: city, type: string, nullable: true }                                 # clp_locality
+  sub_locality:   { from: sub_locality, type: string, nullable: true }                         # clp_subLocality
+  admin_area:     { from: admin_area, type: string, nullable: true }                           # clp_administrativeArea
+  sub_admin_area: { from: sub_admin_area, type: string, nullable: true }                       # clp_subAdministrativeArea
+  postal_code:    { from: postal_code, type: string, nullable: true }                          # clp_postalCode
+  country_code:   { from: country_code, type: string, nullable: true }                         # clp_ISOcountryCode
+  country:        { from: country, type: string, nullable: true }                              # clp_country
+  os_build:       { from: os_build, type: string, nullable: true }                             # extraction_os_build
+  category_code:  { from: category, type: integer, nullable: true }                            # category (as stored)
+  algorithm:      { from: algorithm, type: integer, nullable: true }                           # algorithm (as stored)
+  initial_score:  { from: initial_score, type: float, nullable: true }                         # initial_score
+  sync_eligible:  { from: sync_eligible, type: boolean, nullable: true }                       # is_sync_eligible 1/0
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.PersonalizationPortrait/seed/private/var/mobile/Library/PersonalizationPortrait/PPSQLDatabase.db
+ground_truth:
+  - truth/com.apple.PersonalizationPortrait/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/personalizationPortrait.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

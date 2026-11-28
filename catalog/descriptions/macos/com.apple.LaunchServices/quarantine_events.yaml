@@ -1,0 +1,64 @@
+# macOS LaunchServices quarantine events (QuarantineEventsV2): files downloaded by quarantine-aware apps.
+# Sources: Plaso plaso/parsers/sqlite_plugins/ls_quarantine.py @ ee5a0ab4 (Apache-2.0) lines 57-80 (query,
+# schema), 93-98 (fields; LSQuarantineTimeStamp as Cocoa time); ForensicArtifacts artifacts/data/macos.yaml
+# @ f5344bbf line 729 (path).
+schema: 1
+id: macos/com.apple.LaunchServices/quarantine_events
+version: 1
+title: Quarantine events (downloads)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.LaunchServices
+  name: LaunchServices
+  versions: []
+platform: macos
+category: browser_downloads
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Preferences/com.apple.LaunchServices.QuarantineEventsV2"   # macos.yaml:729
+  query: |
+    SELECT
+      LSQuarantineEventIdentifier AS event_id,
+      LSQuarantineTimeStamp AS event_time,
+      LSQuarantineAgentBundleIdentifier AS agent_bundle_id,
+      LSQuarantineAgentName AS agent_name,
+      LSQuarantineDataURLString AS data_url,
+      LSQuarantineOriginURLString AS origin_url,
+      LSQuarantineOriginTitle AS origin_title,
+      LSQuarantineSenderName AS sender_name,
+      LSQuarantineSenderAddress AS sender_address,
+      LSQuarantineTypeNumber AS type_number
+    FROM LSQuarantineEvent
+fields:
+  id:              { from: event_id, type: string, key: true }   # ls_quarantine.py:71 LSQuarantineEventIdentifier (UUID)
+  timestamp:       { from: event_time, type: datetime, format: apple_cocoa_s, tz: utc }   # ls_quarantine.py:60, 96 (CocoaTime)
+  agent_bundle_id: { from: agent_bundle_id, type: string, nullable: true }   # ls_quarantine.py:73
+  agent:           { from: agent_name, type: string, nullable: true }        # ls_quarantine.py:60, 94
+  data_url:        { from: data_url, type: string, nullable: true }          # ls_quarantine.py:61, 95
+  origin_url:      { from: origin_url, type: string, nullable: true }        # ls_quarantine.py:61, 98
+  origin_title:    { from: origin_title, type: string, nullable: true }      # ls_quarantine.py:76
+  sender_name:     { from: sender_name, type: string, nullable: true }       # ls_quarantine.py:74
+  sender_address:  { from: sender_address, type: string, nullable: true }    # ls_quarantine.py:75
+  type_number:     { from: type_number, type: integer, nullable: true }      # ls_quarantine.py:75
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.LaunchServices/seed/Users/quorvin/Library/Preferences/com.apple.LaunchServices.QuarantineEventsV2
+ground_truth:
+  - truth/com.apple.LaunchServices/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/sqlite_plugins/ls_quarantine.py
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/macos.yaml

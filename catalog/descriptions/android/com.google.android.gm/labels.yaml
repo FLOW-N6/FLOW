@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/gmailEmails.py (MIT), artifact gmailLabels.
+schema: 1
+id: android/com.google.android.gm/labels
+version: 1
+title: Gmail label counts
+description: >-
+  label_counts table of each Gmail account store bigTopDataDB.<id>. The numeric suffix is the Java
+  String.hashCode of the account address (gmailEmails.py:192-224); the address itself is in
+  shared_prefs/Gmail.xml (see android/com.google.android.gm/preferences). The glob also matches
+  -wal/-shm sidecars of the store; only the database itself answers the query.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.gm
+  name: Gmail
+  versions: []
+platform: android
+category: email
+source:
+  kind: sqlite
+  # ALEAPP gmailEmails.py:87 ('*/com.google.android.gm/databases/bigTopDataDB.*'), store selection :226-239.
+  path_glob: "**/com.google.android.gm/databases/bigTopDataDB.*"
+  # Query from ALEAPP gmailEmails.py:407-415.
+  query: |
+    SELECT label_server_perm_id, unread_count, total_count, unseen_count
+      FROM label_counts
+     ORDER BY label_server_perm_id
+fields:
+  label:        { from: label_server_perm_id, type: string, key: true }  # ALEAPP gmailEmails.py:409
+  unread_count: { from: unread_count, type: integer, nullable: true }    # ALEAPP gmailEmails.py:410
+  total_count:  { from: total_count, type: integer, nullable: true }     # ALEAPP gmailEmails.py:411
+  unseen_count: { from: unseen_count, type: integer, nullable: true }    # ALEAPP gmailEmails.py:412
+maps_to:
+  case: uco-observable:EmailAccount
+fixtures:
+  - fixtures/com.google.android.gm/seed/data/data/com.google.android.gm/databases/bigTopDataDB.-233422202
+ground_truth:
+  - truth/com.google.android.gm/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gmailEmails.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,70 @@
+# App entities that apps donate to the system for App Shortcuts / Siri / Spotlight (Biome set
+# App.Shortcut.Entity, one Set.db per app under sourceIdentifier=<bundle id>): display name and identifier of
+# user objects such as note folders and titles, photo albums or app-specific items - user content of the app
+# at donation time. Structure from `flowN6 inspect` of iOS 26.3 Set.db files: provenance -> content
+# (protobuf: 1 name, 2 entity id, 3 entity type, 4 type identifier) and instance (modified = donation time,
+# Unix microseconds ~1.79e15, same for all items of one full-set donation). content_state 2 marks an item the
+# app removed (no content any more) -> deleted. The app is the sourceIdentifier=<bundle> folder in set_path.
+# iOS 26.5 (variant metacontent_provenance): the provenance and instance tables are gone; metacontent_provenance
+# holds one row per donated item (written_date = donation time, deleted_date = removal time, both Unix microseconds
+# ~1.79e15; content_hash -> content) plus run markers without hashes (skipped). The content of removed items is no
+# longer in content, so only the times remain. Structure from `flowN6 inspect` of iOS 26.5 Set.db files.
+# Not covered: App.Shortcut.Phrase (app-declared phrase templates, no user content).
+schema: 1
+id: ios/com.apple.biome/app_shortcut_entities
+version: 2
+title: "Biome: app entities (App Shortcuts)"
+status: tested
+app:
+  package: com.apple.biome
+  name: Biome
+  versions: ["26.3", "26.5"]
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Biome/sets/Default/App.Shortcut.Entity/*/Database/Set.db"
+  decode: { content: protobuf }
+  variants:
+    - name: metacontent_provenance
+      requires: { metacontent_provenance: [sequence_number, content_hash, written_date, deleted_date], content: [content_hash, content] }
+      versions: ["26.5"]
+      query: |
+        SELECT CAST(mp.sequence_number AS TEXT) AS row_id, NULL AS content_state, (mp.deleted_date IS NOT NULL) AS removed,
+               c.content AS content, mp.written_date AS modified, mp.deleted_date AS deleted_date
+        FROM metacontent_provenance mp
+        LEFT JOIN content c ON c.content_hash = mp.content_hash
+        WHERE mp.content_hash IS NOT NULL
+        ORDER BY mp.sequence_number
+    - name: provenance
+      requires: { provenance: [provenance_row_id, content_state, content_hash], instance: [provenance_row_id, modified] }
+      versions: ["26.3"]
+      query: |
+        SELECT p.provenance_row_id AS row_id, p.content_state AS content_state, (p.content_state = 2) AS removed, c.content AS content,
+               i.modified AS modified, NULL AS deleted_date
+        FROM provenance p
+        LEFT JOIN content c ON c.content_hash = p.content_hash
+        LEFT JOIN instance i ON i.provenance_row_id = p.provenance_row_id
+        ORDER BY p.provenance_row_id
+fields:
+  id:              { from: row_id, type: string, key: true }                                      # provenance.provenance_row_id / metacontent_provenance.sequence_number (unique per Set.db)
+  donated:         { from: modified, type: datetime, format: unix_us, tz: utc, nullable: true }   # instance.modified / metacontent_provenance.written_date, ~1.79e15 -> Unix us
+  deleted_at:      { from: deleted_date, type: datetime, format: unix_us, tz: utc, nullable: true } # metacontent_provenance.deleted_date (26.5 only)
+  name:            { from: content.1, type: string, nullable: true }                              # content protobuf 1: display name
+  entity_id:       { from: content.2, type: string, nullable: true }                              # content protobuf 2: entity identifier (UUID)
+  entity_type:     { from: content.3, type: string, nullable: true }                              # content protobuf 3: entity type name
+  type_identifier: { from: content.4, type: string, nullable: true }                              # content protobuf 4: AppIntents type identifier
+  content_state:   { from: content_state, type: integer, nullable: true }                         # provenance.content_state (1 present, 2 removed); not stored in 26.5
+  deleted:         { from: removed, type: boolean }                                               # content_state = 2 / deleted_date set (item removed by the app, K3)
+  set_path:        { from: $file.path, type: string }                                             # path of the Set.db (contains sourceIdentifier=<bundle id>)
+views:
+  timeline: [donated, deleted_at]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - "fixtures/com.apple.biome/26.3/private/var/mobile/Library/Biome/sets/Default/App.Shortcut.Entity/sourceIdentifier=com.apple.mobilenotes/Database/Set.db"
+  - "fixtures/com.apple.biome/26.5/private/var/mobile/Library/Biome/sets/Default/App.Shortcut.Entity/sourceIdentifier=com.apple.mobileslideshow/Database/Set.db"
+ground_truth:
+  - truth/com.apple.biome/26.3/truth.jsonl
+  - truth/com.apple.biome/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

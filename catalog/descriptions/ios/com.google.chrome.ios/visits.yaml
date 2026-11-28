@@ -1,0 +1,49 @@
+# Chrome for iOS web visits (visits joined to urls and the referring visit) from the History database.
+# Source: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT), query lines 1095-1133 (chromeWebVisits).
+# Transition is exposed as stored; core type = transition & 0xff, qualifiers in the high bits (chrome.py:1104-1128).
+schema: 1
+id: ios/com.google.chrome.ios/visits
+version: 1
+title: Chrome iOS web visits
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/History"   # chrome.py:39 '*/Chrome/*/History*', notes 18-21, 33-35 (every profile folder)
+  query: |
+    SELECT visits.id AS visit_id, visits.visit_time, urls.url, urls.title, NULLIF(visits.visit_duration, 0) AS visit_duration,
+      visits.transition, visits.transition & 255 AS core_transition, from_urls.url AS from_url
+    FROM visits
+    LEFT JOIN urls ON visits.url = urls.id
+    LEFT JOIN visits from_visits ON visits.from_visit = from_visits.id
+    LEFT JOIN urls from_urls ON from_visits.url = from_urls.id
+fields:
+  id:              { from: visit_id, type: integer, key: true }             # chrome.py:1130 visits
+  visit_time:      { from: visit_time, type: datetime, format: webkit_us, tz: utc }   # chrome.py:1097 (us since 1601)
+  url:             { from: url, type: string, nullable: true }              # chrome.py:1098
+  title:           { from: title, type: string, nullable: true }            # chrome.py:1099
+  duration_us:     { from: visit_duration, type: integer, nullable: true }  # chrome.py:1100-1103 microseconds
+  transition:      { from: transition, type: integer }                      # chrome.py:1104-1128 as stored
+  core_transition: { from: core_transition, type: integer }                 # chrome.py:1104-1117 (0 LINK, 1 TYPED, ... 10 KEYWORD_GENERATED)
+  from_url:        { from: from_url, type: string, nullable: true }         # chrome.py:1129, 1132 referring visit
+views:
+  timeline: [visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.google.chrome.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Google/Chrome/Default/History"
+ground_truth:
+  - truth/com.google.chrome.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

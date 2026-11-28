@@ -1,0 +1,47 @@
+# Ported from ALEAPP scripts/artifacts/syncAccounts.py (MIT).
+schema: 1
+id: android/android/sync_accounts
+version: 1
+title: Account sync authorities (sync/accounts.xml)
+description: >-
+  One row per authority element of data/system/sync/accounts.xml (SyncManager): which account
+  (name and type) of which Android user is registered for sync with which content authority
+  (contacts, calendar, app providers) and whether sync is enabled and the authority syncable, as
+  stored. Presence does not show that data was synced. Shows accounts that may no longer exist
+  in the account database. ABX is read too.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (SyncManager)
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: xml
+  # ALEAPP syncAccounts.py:16 ('*/system/sync/accounts.xml').
+  path_glob: "**/system/sync/accounts.xml"
+  # ALEAPP syncAccounts.py:57 (root.iter('authority')); root element <accounts>.
+  path: "$.accounts.authority[*]"
+fields:
+  id:           { from: "@id", type: string, key: true }              # syncAccounts.py:65 (ID)
+  user:         { from: "@user", type: string, nullable: true }       # syncAccounts.py:59 (User, Android user id)
+  account:      { from: "@account", type: string, nullable: true }    # syncAccounts.py:60 (Account)
+  account_type: { from: "@type", type: string, nullable: true }       # syncAccounts.py:61 (Account Type)
+  authority:    { from: "@authority", type: string, nullable: true }  # syncAccounts.py:62 (Authority)
+  enabled:      { from: "@enabled", type: string, nullable: true }    # syncAccounts.py:63 (as stored)
+  syncable:     { from: "@syncable", type: string, nullable: true }   # syncAccounts.py:64 (as stored)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/android/seed/data/system/sync/accounts.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/syncAccounts.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

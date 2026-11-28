@@ -1,0 +1,47 @@
+# Selected lines of the lockdownd log (logs/lockdownd.log, lockdownd.log.N): passcode changes
+# (password_changed_callback), upgrade detection (roll_keys: Detected upgrade from X to Y; "from (NULL)"
+# has been read as first setup after an erase, not tested) and lockdownd startups (main: Starting Up, the
+# daemon started – not by itself proof of a boot). The time is written without a zone (MM/DD/YY
+# HH:MM:SS.ffffff); the zone is not established, so it is kept as text (K4) and not put on the timeline.
+# Source: iLEAPP scripts/artifacts/lockdownEvents.py @ ecea871c (MIT), notes lines 10-22, paths line 24,
+# line format lines 43-46, event markers lines 49-54.
+schema: 1
+requires: 4
+id: ios/com.apple.mobile.lockdown/lockdownd_events
+version: 1
+title: "lockdownd: passcode change, upgrade, startup"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobile.lockdown
+  name: lockdownd
+  versions: []
+platform: ios
+category: logs
+source:
+  kind: text
+  path_glob: "logs/lockdownd.log*"   # lockdownEvents.py:24
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>\d{2}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\.\d+)\s+pid=(?P<pid>\d+)\s+(?P<message>.*?(?P<marker>password_changed_callback|roll_keys: Detected upgrade|main: Starting Up)(?: from (?P<from_build>\S+) to (?P<to_build>\S+))?.*)$'   # lockdownEvents.py:43-46, 49-54
+fields:
+  line:       { from: line, type: integer, key: true }
+  time_local: { from: time, type: string, label: "Time (as stored, no zone)" }                       # lockdownEvents.py:44, notes 11-12
+  event:      { from: marker, type: string, values: {password_changed_callback: passcode_changed, "roll_keys: Detected upgrade": upgrade_detected, "main: Starting Up": lockdownd_startup} } # lockdownEvents.py:50-53
+  from_build: { from: from_build, type: string, nullable: true }                                     # "(NULL)" = no previous build (lockdownEvents.py:51)
+  to_build:   { from: to_build, type: string, nullable: true }
+  pid:        { from: pid, type: integer }                                                           # lockdownEvents.py:45
+  message:    { from: message, type: string }                                                        # lockdownEvents.py:45
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobile.lockdown/seed/private/var/logs/lockdownd.log
+ground_truth:
+  - truth/com.apple.mobile.lockdown/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/lockdownEvents.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

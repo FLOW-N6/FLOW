@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<app-ops v="1">
+<pkg n="com.example.notes">
+<uid n="10123" p="false">
+<op n="0" m="1" />
+<op n="26">
+<st n="214748364801" t="1772450000123" d="15000" />
+<st n="429496729601" r="1772453600456" />
+</op>
+<op n="27" m="4">
+<st n="214748364801" t="1772460000789" d="62000" />
+</op>
+</uid>
+</pkg>
+<pkg n="com.example.debugtool">
+<uid n="10124" p="false">
+<op n="1">
+<st n="214748364801" t="1772470000000" pp="com.example.proxy" pu="10200" />
+</op>
+</uid>
+</pkg>
+</app-ops>

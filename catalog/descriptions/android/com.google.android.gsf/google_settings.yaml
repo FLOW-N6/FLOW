@@ -1,0 +1,43 @@
+# Ported from ALEAPP scripts/artifacts/pSettings.py (MIT).
+schema: 1
+id: android/com.google.android.gsf/google_settings
+version: 1
+title: Google services settings (googlesettings.db)
+description: >-
+  partner table of the Google Services Framework's googlesettings.db: name/value settings of Google
+  services (location use, network location opt-in, client ids and the like), as stored; 1 = true.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gsf
+  name: Google Services Framework
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: sqlite
+  # ALEAPP pSettings.py:11 ('*/com.google.android.gsf/databases/googlesettings.db*').
+  path_glob: "**/com.google.android.gsf/databases/googlesettings.db"
+  # ALEAPP pSettings.py:44-47 (select name, value from partner).
+  query: |
+    SELECT rowid AS row_id, name, value
+      FROM partner
+     ORDER BY rowid
+fields:
+  id:    { from: row_id, type: integer, key: true }          # rowid
+  name:  { from: name, type: string, nullable: true }        # pSettings.py:45 ('Name', line 54)
+  value: { from: value, type: string, nullable: true }       # pSettings.py:45 ('Value', line 54)
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.google.android.gsf/seed/data/data/com.google.android.gsf/databases/googlesettings.db
+ground_truth:
+  - truth/com.google.android.gsf/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/pSettings.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

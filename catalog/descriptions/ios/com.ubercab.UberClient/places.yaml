@@ -1,0 +1,69 @@
+# Uber cached places (pickup/destination suggestions, saved and recent places) from Documents/database.db,
+# table place, with the label type and address from the JSON column place_result.
+# Source: iLEAPP scripts/artifacts/uberClient.py @ ecea871c (MIT): path line 118, query lines 452-464
+# (latitude/longitude, else latitude_v2/longitude_v2); uberPlaces.py lines 50-66 (historical, title/subtitle).
+# place.timestamp_ms: the source keeps it unconverted because its unit and meaning are not established
+# (uberClient.py notes lines 104-108), so it is delivered as a raw number.
+schema: 1
+id: ios/com.ubercab.UberClient/places
+version: 1
+title: Uber places
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.ubercab.UberClient
+  name: Uber
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/database.db"   # uberClient.py:118
+  optional_columns:
+    place: [tag, uber_id, title_segment, subtitle_segment, latitude, longitude, latitude_v2, longitude_v2, historical, timestamp_ms, place_result]
+  query: |
+    SELECT
+      p._id AS pk, p.tag AS tag, p.uber_id AS uber_id, p.title_segment AS title, p.subtitle_segment AS subtitle,
+      CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN p.latitude
+           WHEN p.latitude_v2 IS NOT NULL AND p.longitude_v2 IS NOT NULL THEN p.latitude_v2 END AS lat,
+      CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN p.longitude
+           WHEN p.latitude_v2 IS NOT NULL AND p.longitude_v2 IS NOT NULL THEN p.longitude_v2 END AS lon,
+      p.historical AS historical, p.timestamp_ms AS timestamp_ms,
+      CASE WHEN json_valid(p.place_result) THEN json_extract(p.place_result, '$.payload.personalPayload.labelType') END AS label_type,
+      CASE WHEN json_valid(p.place_result) THEN json_extract(p.place_result, '$.location.fullAddress') END AS full_address,
+      CASE WHEN json_valid(p.place_result) THEN json_extract(p.place_result, '$.location.categories') END AS categories
+    FROM place AS p
+    ORDER BY p._id
+fields:
+  id:               { from: pk, type: string, key: true }                    # place._id
+  tag:              { from: tag, type: string, nullable: true }              # place.tag as stored
+  uber_id:          { from: uber_id, type: string, nullable: true }          # place.uber_id
+  title:            { from: title, type: string, nullable: true }            # place.title_segment
+  location:         { from: subtitle, type: string, nullable: true }         # place.subtitle_segment (address line)
+  address:          { from: full_address, type: string, nullable: true }     # place_result $.location.fullAddress (uberClient.py:459)
+  label_type:       { from: label_type, type: string, nullable: true }       # place_result $.payload.personalPayload.labelType (home/work/...)
+  categories:       { from: categories, type: string, nullable: true }       # place_result $.location.categories (JSON list text)
+  latitude:         { from: lat, type: float, nullable: true }               # place.latitude else latitude_v2
+  longitude:        { from: lon, type: float, nullable: true }               # place.longitude else longitude_v2
+  historical:       { from: historical, type: boolean, nullable: true }      # place.historical (uberPlaces.py:58)
+  timestamp_ms_raw: { from: timestamp_ms, type: integer, nullable: true }    # place.timestamp_ms, unit/meaning not established
+views:
+  map: { lat: latitude, lon: longitude, label: title }
+fixtures:
+  - fixtures/com.ubercab.UberClient/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000074/Documents/database.db
+ground_truth:
+  - truth/com.ubercab.UberClient/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/uberClient.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/uberPlaces.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

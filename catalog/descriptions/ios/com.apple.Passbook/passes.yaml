@@ -1,0 +1,81 @@
+# Wallet passes (tickets, boarding passes, loyalty and transit cards) from mobile/Library/Passes/passes23.sqlite.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# Dates are Cocoa seconds (integers for relevant/expiration/signing, floats for ingested/modified,
+# 7.6e8-7.87e8). The pass type identifier (pass.<issuer>…) comes from pass_type.
+# Secrets of the pass web service (authentication_token) are deliberately not taken over.
+schema: 1
+id: ios/com.apple.Passbook/passes
+version: 3
+title: Wallet passes
+description: >-
+  One row per pass: issuer (organization), pass type identifier, serial number, relevant and
+  expiration date, when it was signed, added (ingested) and last modified, and whether it is voided.
+status: tested
+app:
+  package: com.apple.Passbook
+  name: Wallet
+  versions: ["18.0"]
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Passes/passes*.sqlite"
+  optional_columns:
+    pass_annotations: [pass_pid, archived_timestamp]
+    pass: [signing_date]
+  query: |
+    SELECT
+      p.pid AS pid,
+      p.unique_id AS unique_id,
+      p.organization_name AS organization,
+      t.identifier AS pass_type,
+      t.team_identifier AS team_identifier,
+      p.serial_number AS serial_number,
+      p.relevant_date AS relevant_date,
+      p.expiration_date AS expiration_date,
+      p.signing_date AS signing_date,
+      p.ingested_date AS ingested_date,
+      p.modified_date AS modified_date,
+      p.voided AS voided,
+      p.revoked AS revoked,
+      p.template AS template,
+      p.pass_flavor AS pass_flavor,
+      p.card_type AS card_type,
+      p.primary_account_suffix AS account_suffix,
+      p.grouping_id AS grouping_id,
+      p.share_count AS share_count,
+      a.archived_timestamp AS archived
+    FROM pass p
+    LEFT JOIN pass_type t ON t.pid = p.pass_type_pid
+    LEFT JOIN pass_annotations a ON a.pass_pid = p.pid
+    ORDER BY p.ingested_date, p.pid
+fields:
+  id:              { from: pid, type: string, key: true }                                              # pass.pid
+  unique_id:       { from: unique_id, type: string, nullable: true }                                   # pass.unique_id (also the .pkpass folder name)
+  timestamp:       { from: ingested_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # pass.ingested_date (added to Wallet)
+  modified:        { from: modified_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # pass.modified_date
+  relevant_date:   { from: relevant_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # pass.relevant_date (event/departure)
+  expiration_date: { from: expiration_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # pass.expiration_date
+  signing_date:    { from: signing_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # pass.signing_date
+  title:           { from: organization, type: string, nullable: true }                                # pass.organization_name (issuer)
+  pass_type:       { from: pass_type, type: string, nullable: true }                                   # pass_type.identifier
+  team_identifier: { from: team_identifier, type: string, nullable: true }                             # pass_type.team_identifier
+  serial_number:   { from: serial_number, type: string, nullable: true }                               # pass.serial_number
+  voided:          { from: voided, type: boolean, nullable: true }                                     # pass.voided
+  revoked:         { from: revoked, type: boolean, nullable: true }                                    # pass.revoked
+  template:        { from: template, type: integer, nullable: true }                                   # pass.template as stored (pass style)
+  pass_flavor:     { from: pass_flavor, type: integer, nullable: true }                                # pass.pass_flavor as stored
+  card_type:       { from: card_type, type: integer, nullable: true }                                  # pass.card_type as stored
+  account_suffix:  { from: account_suffix, type: string, nullable: true }                              # pass.primary_account_suffix (payment cards)
+  grouping_id:     { from: grouping_id, type: string, nullable: true }                                 # pass.grouping_id
+  share_count:     { from: share_count, type: integer, nullable: true }                                # pass.share_count
+  archived:        { from: archived, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }        # pass_annotations.archived_timestamp
+views:
+  timeline: [timestamp, relevant_date, expiration_date, modified]
+fixtures:
+  - fixtures/com.apple.Passbook/18.0/private/var/mobile/Library/Passes/passes23.sqlite
+  - fixtures/com.apple.Passbook/legacy/private/var/mobile/Library/Passes/passes23.sqlite
+ground_truth:
+  - truth/com.apple.Passbook/18.0/truth.jsonl
+  - truth/com.apple.Passbook/legacy/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

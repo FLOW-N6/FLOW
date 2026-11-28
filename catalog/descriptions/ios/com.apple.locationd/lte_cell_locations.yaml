@@ -1,0 +1,55 @@
+# LTE cell towers with position cached by locationd (LteCellLocation in cache_encryptedB.db).
+# Structure from `flowN6 inspect` of an iOS 18 cache_encryptedB.db: PRIMARY KEY (MCC, MNC, TAC, CI, UARFCN, PID),
+# Timestamp is Cocoa seconds (~7.876e8). -1 marks unknown speed/course/accuracy; 0/0 marks no position.
+schema: 1
+id: ios/com.apple.locationd/lte_cell_locations
+version: 2
+title: "locationd: LTE cell tower locations"
+status: tested
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: ["18.0"]
+platform: ios
+category: cell
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/locationd/cache_encryptedB.db"
+  query: |
+    SELECT MCC || '-' || MNC || '-' || TAC || '-' || CI || '-' || UARFCN || '-' || PID AS row_key,
+           MCC AS mcc, MNC AS mnc, TAC AS tac, CI AS ci, UARFCN AS uarfcn, PID AS pid, Timestamp AS ts,
+           CASE WHEN NOT (Latitude = 0 AND Longitude = 0) THEN Latitude END AS latitude,
+           CASE WHEN NOT (Latitude = 0 AND Longitude = 0) THEN Longitude END AS longitude,
+           CASE WHEN HorizontalAccuracy >= 0 THEN HorizontalAccuracy END AS horizontal_accuracy,
+           Altitude AS altitude, CASE WHEN VerticalAccuracy >= 0 THEN VerticalAccuracy END AS vertical_accuracy,
+           CASE WHEN Speed >= 0 THEN Speed END AS speed, CASE WHEN Course >= 0 THEN Course END AS course,
+           Confidence AS confidence
+    FROM LteCellLocation
+    ORDER BY MCC, MNC, TAC, CI, UARFCN, PID
+fields:
+  id:                  { from: row_key, type: string, key: true }                    # MCC-MNC-TAC-CI-UARFCN-PID (table primary key)
+  timestamp:           { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # Timestamp, Cocoa s
+  mcc:                 { from: mcc, type: integer }                                  # MCC
+  mnc:                 { from: mnc, type: integer }                                  # MNC
+  tac:                 { from: tac, type: integer }                                  # TAC
+  ci:                  { from: ci, type: integer }                                   # CI (cell identity)
+  uarfcn:              { from: uarfcn, type: integer, nullable: true }                 # UARFCN (-1 = unknown)
+  pid:                 { from: pid, type: integer, nullable: true }                  # PID physical cell id (-1 = unknown)
+  latitude:            { from: latitude, type: float, nullable: true }               # Latitude (0/0 -> NULL)
+  longitude:           { from: longitude, type: float, nullable: true }              # Longitude (0/0 -> NULL)
+  horizontal_accuracy: { from: horizontal_accuracy, type: float, nullable: true }    # HorizontalAccuracy, metres (-1 -> NULL)
+  altitude:            { from: altitude, type: float, nullable: true }               # Altitude, as stored
+  vertical_accuracy:   { from: vertical_accuracy, type: float, nullable: true }      # VerticalAccuracy (-1 -> NULL)
+  speed:               { from: speed, type: float, nullable: true }                  # Speed m/s (-1 -> NULL)
+  course:              { from: course, type: float, nullable: true }                 # Course degrees (-1 -> NULL)
+  confidence:          { from: confidence, type: integer, nullable: true }           # Confidence (0..100)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.locationd/18.0/private/var/root/Library/Caches/locationd/cache_encryptedB.db
+ground_truth:
+  - truth/com.apple.locationd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

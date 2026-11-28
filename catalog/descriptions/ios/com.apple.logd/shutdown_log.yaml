@@ -1,0 +1,33 @@
+# Shutdown log (private/var/db/diagnostics/shutdown.log): at every orderly shutdown logd appends the processes
+# still running ("remaining client pid: …") and then "SIGTERM: [<unix seconds>] All buffers flushed".
+# One record per SIGTERM line = one shutdown. The client lines before it are not repeated here.
+schema: 1
+requires: 4
+id: ios/com.apple.logd/shutdown_log
+version: 1
+title: "Shutdown log: Shutdowns"
+status: tested
+app:
+  package: com.apple.logd
+  name: Unified logging (logd)
+  versions: ["18.0"]
+platform: ios
+category: power
+source:
+  kind: text
+  path_glob: "private/var/db/diagnostics/shutdown.log"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^SIGTERM: \[(?P<ts>\d+)\] ?(?P<message>.*)$'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: ts, type: datetime, format: unix_s, tz: utc }
+  message:   { from: message, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.logd/18.0/private/var/db/diagnostics/shutdown.log
+ground_truth:
+  - truth/com.apple.logd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

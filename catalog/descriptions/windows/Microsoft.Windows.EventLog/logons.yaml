@@ -1,0 +1,47 @@
+# Security log: successful (4624) and failed (4625) logons, logoffs (4634, 4647) and logons with
+# explicit credentials (4648). Logon types: 2 interactive, 3 network, 7 unlock, 10 remote desktop, 11 cached.
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/logons
+version: 1
+title: "Logons and logoffs (Security log)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Security.evtx"
+  where:
+    event_id: "^(4624|4625|4634|4647|4648)$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id: { from: event_id, type: integer }
+  user: { from: "data.TargetUserName", type: string, nullable: true }
+  domain: { from: "data.TargetDomainName", type: string, nullable: true }
+  user_sid: { from: "data.TargetUserSid", type: string, nullable: true }
+  logon_type: { from: "data.LogonType", type: integer, nullable: true }
+  ip_address: { from: "data.IpAddress", type: string, nullable: true }
+  workstation: { from: "data.WorkstationName", type: string, nullable: true }
+  logon_id: { from: "data.TargetLogonId", type: string, nullable: true }
+  process: { from: "data.ProcessName", type: string, nullable: true }
+  auth_package: { from: "data.AuthenticationPackageName", type: string, nullable: true }
+  status: { from: "data.Status", type: string, nullable: true }
+  sub_status: { from: "data.SubStatus", type: string, nullable: true }
+  target_server: { from: "data.TargetServerName", type: string, nullable: true }
+  subject_user: { from: "data.SubjectUserName", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

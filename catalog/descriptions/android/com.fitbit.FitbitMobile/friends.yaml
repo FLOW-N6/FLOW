@@ -1,0 +1,52 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/friends
+version: 1
+title: Fitbit friends
+description: >-
+  FRIEND of Fitbit's social_db: Fitbit users related to the account owner (OWNING_USER_ID) with
+  encoded user ID, display name and avatar URL; FRIEND marks a friend, CHILD a family child account.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/social_db*'), file name at :236.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/social_db"
+  # Query from ALEAPP fitbit.py:240-249. Changes: _id added as key.
+  query: |
+    SELECT _id AS friend_id,
+           OWNING_USER_ID AS owning_user_id,
+           ENCODED_ID AS encoded_id,
+           DISPLAY_NAME AS display_name,
+           AVATAR_URL AS avatar_url,
+           FRIEND AS friend,
+           CHILD AS child
+      FROM FRIEND
+     ORDER BY _id
+fields:
+  id:             { from: friend_id, type: integer, key: true }          # FRIEND._id
+  owning_user_id: { from: owning_user_id, type: string }                 # ALEAPP fitbit.py:242
+  encoded_id:     { from: encoded_id, type: string }                     # ALEAPP fitbit.py:243
+  display_name:   { from: display_name, type: string }                   # ALEAPP fitbit.py:244
+  avatar_url:     { from: avatar_url, type: string, nullable: true }     # ALEAPP fitbit.py:245
+  friend:         { from: friend, type: boolean }                        # ALEAPP fitbit.py:246
+  child:          { from: child, type: boolean }                         # ALEAPP fitbit.py:247
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/social_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

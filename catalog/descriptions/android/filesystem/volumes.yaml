@@ -1,0 +1,38 @@
+# Volumes (android), one row per mounted file system (ADR 0057): location in the image (p2,
+# [image]/…/p1), partition name and type, file system, size, offset, and the volume's own
+# identification – label (what Explorer/Finder shows, e.g. "Backup"), serial number (Windows
+# format XXXX-XXXX, as also stored in LNK files, prefetch and event logs) and UUID (ext/APFS). Lets an
+# investigator match removable media and disk images to traces elsewhere. Engine-native: FLOW writes
+# the overview as the generated file $FLOW/volumes.json per image (also for images inside images).
+schema: 1
+id: android/filesystem/volumes
+version: 1
+title: Volumes (android)
+status: tested
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: json
+  path_glob: "$FLOW/volumes.json"
+  path: "$.volumes[*]"
+fields:
+  location:       { from: location, type: string, key: true }
+  label:          { from: label, type: string, nullable: true, label: "Volume label" }
+  serial:         { from: serial, type: string, nullable: true, label: "Volume serial number" }
+  uuid:           { from: uuid, type: string, nullable: true }
+  filesystem:     { from: filesystem, type: string }
+  size:           { from: size, type: integer }
+  offset:         { from: offset, type: integer }
+  partition:      { from: description, type: string, nullable: true }
+  partition_name: { from: partition_name, type: string, nullable: true }
+  partition_type: { from: partition_type, type: string, nullable: true }
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/filesystem/seed/$FLOW/volumes.json
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl

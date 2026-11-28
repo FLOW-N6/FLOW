@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/siminfo.py (MIT).
+schema: 1
+id: android/com.android.providers.telephony/sim_info
+version: 1
+title: SIM cards
+description: >-
+  SIM card details from the telephony provider's telephony.db (table siminfo): number, IMSI,
+  ICCID, carrier. Uses the column set of current AOSP versions (PRIMARY_SQL); older schemas without
+  imsi/carrier_id are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.telephony
+  name: Phone and Messaging Storage
+  versions: []
+platform: android
+category: sim
+source:
+  kind: sqlite
+  # ALEAPP siminfo.py:11 (*/user_de/*/com.android.providers.telephony/databases/telephony.db*).
+  path_glob: "**/user_de/*/com.android.providers.telephony/databases/telephony.db"
+  # Query from ALEAPP siminfo.py:33-36 (PRIMARY_SQL); _id added as key.
+  variants:
+    - name: imsi                              # Android 9+ (siminfo with imsi, iso_country_code, carrier_id)
+      requires: { siminfo: [imsi, iso_country_code, carrier_id] }
+      query: |
+        SELECT _id, number, imsi, display_name, carrier_name, iso_country_code, carrier_id, icc_id
+          FROM siminfo
+    - name: android7                          # Android 7/8 (e.g. BlueStacks Nougat): without those columns
+      requires: { siminfo: [icc_id, number] }
+      query: |
+        SELECT _id, number, NULL AS imsi, display_name, carrier_name, NULL AS iso_country_code,
+               NULL AS carrier_id, icc_id
+          FROM siminfo
+fields:
+  id:           { from: _id, type: integer, key: true }                   # siminfo._id (row identity)
+  number:       { from: number, type: string, nullable: true }            # ALEAPP siminfo.py:34, header 'Number' line 92
+  imsi:         { from: imsi, type: string, nullable: true }              # ALEAPP siminfo.py:34
+  display_name: { from: display_name, type: string, nullable: true }      # ALEAPP siminfo.py:34
+  carrier_name: { from: carrier_name, type: string, nullable: true }      # ALEAPP siminfo.py:34
+  iso_country:  { from: iso_country_code, type: string, nullable: true }  # ALEAPP siminfo.py:34
+  carrier_id:   { from: carrier_id, type: integer, nullable: true }       # ALEAPP siminfo.py:34
+  iccid:        { from: icc_id, type: string }                            # ALEAPP siminfo.py:34, header 'ICC ID' line 93
+maps_to:
+  case: uco-observable:SIMCard
+fixtures:
+  - fixtures/com.android.providers.telephony/seed/data/user_de/0/com.android.providers.telephony/databases/telephony.db
+  - fixtures/com.android.providers.telephony/android7/data/user_de/0/com.android.providers.telephony/databases/telephony.db
+ground_truth:
+  - truth/com.android.providers.telephony/seed/truth.jsonl
+  - truth/com.android.providers.telephony/android7/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/siminfo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

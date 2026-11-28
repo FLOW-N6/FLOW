@@ -1,0 +1,2 @@
+{"artifact": "windows/Microsoft.Windows.PCA/app_launch", "match": {"line": 1}, "expect": {"path": "C:\\Users\\quorvin\\Downloads\\harvester.exe", "timestamp": "2026-10-18T07:01:14.512Z"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.PCA/general_db", "match": {"line": 1}, "expect": {"path": "%USERPROFILE%\\downloads\\harvester.exe", "status": "2", "description": "harvester", "vendor": "quorvin tools", "exit": "Abnormal process exit with code 0xc0000005", "timestamp": "2026-10-18T07:02:30.118Z"}, "origin": "synthesized"}

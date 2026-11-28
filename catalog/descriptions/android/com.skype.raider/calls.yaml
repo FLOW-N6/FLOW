@@ -1,0 +1,106 @@
+# Ported from ALEAPP scripts/artifacts/skype.py (MIT): get_skype_call_logs (variant chatitem).
+# Variants s4l and classic written from the schemas observed on real devices (ALEAPP reads neither).
+schema: 1
+id: android/com.skype.raider/calls
+version: 2
+title: Skype calls
+description: >-
+  Skype calls in three storage layouts. chatitem: rows with message_type 3 of databases/live*.db
+  (ALEAPP computes the end time as start + duration in seconds; here duration is reported; same join
+  simplification as android/com.skype.raider/messages). s4l: call events of databases/s4l-<account>.db,
+  messagesv12 documents with messagetype Event/Call; the content is a partlist whose type attribute
+  (started, ended, missed …) is call_state and whose first <duration> (seconds, decimals truncated) is
+  the duration; a call usually leaves a started and an ended event. classic: Calls of
+  files/<account>/main.db (same format as Skype for Windows 6/7) with the identities of CallMembers.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.skype.raider
+  name: Skype
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP skype.py:61 paths, journals excluded (skype.py:75); s4l-<account>.db and
+  # files/live#3a<account>/main.db observed on real devices.
+  path_glob: "**/com.skype.raider/**/{live*.db,s4l-*.db,main.db}"
+  variants:
+    - name: s4l
+      requires: { messagesv12: [nsp_pk, nsp_data] }
+      query: |
+        WITH c AS (
+          SELECT m.rowid AS row_id, m.nsp_data AS d, json_extract(m.nsp_data, '$.content') AS content
+            FROM messagesv12 AS m
+           WHERE json_valid(m.nsp_data) AND json_extract(m.nsp_data, '$.messagetype') = 'Event/Call'
+        )
+        SELECT row_id,
+               json_extract(d, '$.conversationId') AS conversation_id,
+               NULL AS participant_ids,
+               json_extract(d, '$.createdTime') AS time,
+               CASE WHEN instr(content, '<duration>') > 0
+                    THEN CAST(substr(content, instr(content, '<duration>') + 10) AS INTEGER) END AS duration,
+               CASE json_extract(d, '$._isMyMessage') WHEN 0 THEN 'Incoming' WHEN 1 THEN 'Outgoing' END AS direction,
+               json_extract(d, '$.creator') AS sender_id,
+               CASE WHEN substr(content, 1, 16) = '<partlist type="'
+                    THEN substr(content, 17, instr(substr(content, 17), '"') - 1) END AS call_state
+          FROM c
+         ORDER BY time, row_id
+    - name: classic
+      requires: { Calls: [id, begin_timestamp, duration, is_incoming, host_identity, conv_dbid], CallMembers: [identity, call_db_id], Conversations: [id, identity] }
+      query: |
+        SELECT c.id AS row_id,
+               COALESCE(v.identity, c.host_identity, CAST(c.id AS TEXT)) AS conversation_id,
+               (SELECT group_concat(cm.identity) FROM CallMembers AS cm WHERE cm.call_db_id = c.id) AS participant_ids,
+               c.begin_timestamp * 1000 AS time,
+               c.duration AS duration,
+               CASE c.is_incoming WHEN 1 THEN 'Incoming' WHEN 0 THEN 'Outgoing' END AS direction,
+               c.host_identity AS sender_id,
+               NULL AS call_state
+          FROM Calls AS c LEFT JOIN Conversations AS v ON v.id = c.conv_dbid
+         WHERE c.begin_timestamp > 0
+         ORDER BY c.begin_timestamp, c.id
+    - name: chatitem
+      # Columns from ALEAPP skype.py:90-108.
+      requires: { chatitem: [conversation_link, person_id, time, duration, is_sender_me, message_type] }
+      query: |
+        SELECT messages.rowid AS row_id,
+               messages.conversation_link AS conversation_id,
+               (SELECT group_concat(p.person_id) FROM particiapnt AS p
+                 WHERE p.conversation_id = messages.conversation_link) AS participant_ids,
+               messages.time AS time,
+               messages.duration AS duration,
+               CASE messages.is_sender_me WHEN 0 THEN 'Incoming' WHEN 1 THEN 'Outgoing' END AS direction,
+               messages.person_id AS sender_id,
+               NULL AS call_state
+          FROM chatitem AS messages
+         WHERE messages.message_type = 3
+         ORDER BY messages.time
+fields:
+  id:           { from: row_id, type: integer, key: true }                   # chatitem rowid / messagesv12 rowid / Calls.id
+  conversation: { from: conversation_id, type: string }                      # skype.py:91, 107; s4l conversationId; classic Conversations.identity
+  participants: { from: participant_ids, type: string, nullable: true }      # skype.py:92, 98-101; classic CallMembers.identity
+  timestamp:    { from: time, type: datetime, format: unix_ms, tz: utc }     # skype.py:93, 121 (time/1000); s4l createdTime; classic begin_timestamp * 1000
+  duration_s:   { from: duration, type: integer, nullable: true }            # skype.py:94 (added to seconds); s4l <duration>; classic Calls.duration
+  direction:    { from: direction, type: string, nullable: true }            # skype.py:95-96; s4l _isMyMessage; classic is_incoming
+  sender_id:    { from: sender_id, type: string, nullable: true }            # skype.py:97; s4l creator; classic host_identity
+  call_state:   { from: call_state, type: string, nullable: true }           # s4l partlist type (started, ended, missed …)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.skype.raider/seed/data/data/com.skype.raider/databases/live_orrin.db
+  - fixtures/com.skype.raider/s4l/data/data/com.skype.raider/databases/s4l-live_00000000000000aa.db
+  - fixtures/com.skype.raider/classic/data/data/com.skype.raider/files/live#3aquorvin/main.db
+ground_truth:
+  - truth/com.skype.raider/seed/truth.jsonl
+  - truth/com.skype.raider/s4l/truth.jsonl
+  - truth/com.skype.raider/classic/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/skype.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

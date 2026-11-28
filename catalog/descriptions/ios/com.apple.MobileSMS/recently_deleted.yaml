@@ -1,0 +1,79 @@
+# Messages in "Recently Deleted" of the Messages app (iOS 16+), from mobile/Library/SMS/sms.db.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# A deleted message is listed in chat_recoverable_message_join (chat, message, delete date) until it is
+# removed for good (30 days); its text is kept in recoverable_message_part.part_text as a typedstream
+# (archived NSAttributedString), one row per part. The message row itself may already be gone.
+# delete_date: Cocoa nanoseconds (7.88e17).
+schema: 1
+id: ios/com.apple.MobileSMS/recently_deleted
+version: 2
+title: Messages – recently deleted
+description: >-
+  One row per message in "Recently Deleted": chat, delete date, the text of the first message part
+  (decoded from the typedstream) and, while the message row still exists, its date, direction and sender.
+status: tested
+app:
+  package: com.apple.MobileSMS
+  name: Messages
+  versions: ["18.0"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/SMS/sms.db"
+  optional_columns:   # "Recently Deleted" tables do not exist before iOS 16 -> empty
+    chat_recoverable_message_join: [chat_id, message_id, delete_date]
+    recoverable_message_part: [chat_id, message_id, part_index, part_text]
+  query: |
+    SELECT
+      j.chat_id || ':' || j.message_id AS rid,
+      j.message_id AS message_id,
+      CAST(j.chat_id AS TEXT) AS chat_id,
+      j.delete_date AS delete_date,
+      p.part_text AS part_text,
+      (SELECT COUNT(*) FROM recoverable_message_part p2
+        WHERE p2.chat_id = j.chat_id AND p2.message_id = j.message_id) AS part_count,
+      m.guid AS guid,
+      NULLIF(m.date, 0) AS msg_date,
+      m.service AS service,
+      CASE m.is_from_me WHEN 1 THEN 'outgoing' WHEN 0 THEN 'incoming' END AS direction,
+      CASE WHEN m.is_from_me = 0 THEN h.id END AS sender,
+      c.chat_identifier AS chat_identifier,
+      c.display_name AS chat_name,
+      1 AS deleted
+    FROM chat_recoverable_message_join j
+    LEFT JOIN recoverable_message_part p ON p.chat_id = j.chat_id AND p.message_id = j.message_id
+         AND p.part_index = (SELECT MIN(p3.part_index) FROM recoverable_message_part p3
+                             WHERE p3.chat_id = j.chat_id AND p3.message_id = j.message_id)
+    LEFT JOIN message m ON m.ROWID = j.message_id
+    LEFT JOIN handle h ON h.ROWID = m.handle_id
+    LEFT JOIN chat c ON c.ROWID = j.chat_id
+    ORDER BY j.delete_date, j.chat_id, j.message_id
+  decode:
+    part_text: typedstream
+fields:
+  id:              { from: rid, type: string, key: true }                                          # chat_id:message_id (primary key of the join table)
+  timestamp:       { from: delete_date, type: datetime, format: apple_cocoa_ns, tz: utc }          # chat_recoverable_message_join.delete_date, 7.88e17 -> Cocoa ns
+  message_id:      { from: message_id, type: string }                                              # message.ROWID of the deleted message
+  chat:            { from: chat_id, type: string }                                                 # chat.ROWID
+  chat_identifier: { from: chat_identifier, type: string, nullable: true }                         # chat.chat_identifier (number, e-mail or group id)
+  chat_name:       { from: chat_name, type: string, nullable: true }                               # chat.display_name
+  body:            { from: part_text, type: string, nullable: true }                               # recoverable_message_part.part_text (typedstream -> text)
+  part_count:      { from: part_count, type: integer }                                             # parts of the message
+  sent:            { from: msg_date, type: datetime, format: apple_cocoa_ns, tz: utc, nullable: true }  # message.date while the row exists
+  guid:            { from: guid, type: string, nullable: true }                                    # message.guid
+  service:         { from: service, type: string, nullable: true }                                 # message.service
+  direction:       { from: direction, type: string, nullable: true }                               # message.is_from_me
+  sender:          { from: sender, type: string, nullable: true }                                  # handle.id of incoming messages
+  deleted:         { from: deleted, type: boolean }                                                # always true (in Recently Deleted)
+views:
+  chat:     { thread: chat, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp, sent]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.apple.MobileSMS/18.0/private/var/mobile/Library/SMS/sms.db
+  - fixtures/com.apple.MobileSMS/ios13/private/var/mobile/Library/SMS/sms.db
+ground_truth:
+  - truth/com.apple.MobileSMS/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

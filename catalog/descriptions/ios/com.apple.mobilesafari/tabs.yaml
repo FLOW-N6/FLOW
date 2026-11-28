@@ -1,0 +1,63 @@
+# Safari tabs from SafariTabs.db (iOS 15+): rows of the bookmarks table with a URL; deleted ones are delivered and marked (`deleted`).
+# Source: iLEAPP scripts/artifacts/safariTabs.py @ 41ecc6b8 (MIT), function safariTabsDatabase, query lines 226-266.
+# Not covered: private/normal browsing mode derived from ancestor titles (recursive CTE, 226-243) - parent title only.
+schema: 1
+requires: 5
+id: ios/com.apple.mobilesafari/tabs
+version: 4
+title: Safari open tabs (SafariTabs.db)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "**/Safari/SafariTabs.db"   # safariTabs.py:67 '**/Safari/SafariTabs.db*'
+  optional_columns:
+    bookmarks: [local_attributes]
+  decode: { local_attributes: plist }
+  query: |
+    SELECT
+      tab.id AS tab_id,
+      CASE WHEN tab.last_modified > 978307200 THEN tab.last_modified - 978307200
+           ELSE tab.last_modified END AS last_modified, tab.last_modified AS last_modified_raw,
+      CASE WHEN tab.date_closed > 978307200 THEN tab.date_closed - 978307200
+           ELSE tab.date_closed END AS date_closed, tab.date_closed AS date_closed_raw,
+      tab.title AS title,
+      tab.url AS url,
+      tab.parent AS parent_id,
+      parent.title AS parent_title,
+      tab.local_attributes AS local_attributes,
+      COALESCE(tab.deleted, 0) != 0 AS deleted
+    FROM bookmarks AS tab
+    LEFT JOIN bookmarks AS parent ON parent.id = tab.parent
+    WHERE tab.url IS NOT NULL AND trim(tab.url) != ''
+fields:
+  id:            { from: tab_id, type: integer, key: true }            # safariTabs.py:252 tab.id
+  last_modified: { from: last_modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true, raw: last_modified_raw, magnitude: "Safari stores Unix or Cocoa seconds in the same column depending on version and sync source, without a schema marker; values > 978307200 are Unix seconds (the Cocoa offset)" }  # safariTabs.py:244-247
+  date_closed:   { from: date_closed, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true, raw: date_closed_raw, magnitude: "Safari stores Unix or Cocoa seconds in the same column depending on version and sync source, without a schema marker; values > 978307200 are Unix seconds (the Cocoa offset)" }    # safariTabs.py:248-251
+  title:         { from: title, type: string, nullable: true }         # safariTabs.py:252
+  url:           { from: url, type: string }                           # safariTabs.py:252, 265
+  parent_id:     { from: parent_id, type: integer, nullable: true }    # safariTabs.py:252
+  last_viewed:   { from: local_attributes.LastVisitTime, type: datetime, format: iso8601, tz: utc, nullable: true }  # local_attributes plist (tab last shown)
+  parent_title:  { from: parent_title, type: string, nullable: true }
+  deleted:       { from: deleted, type: boolean }                      # marked deleted in the database (not yet purged)  # safariTabs.py:253, 263 (tab group / profile container)
+views:
+  timeline: [last_modified, date_closed, last_viewed]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Safari/SafariTabs.db
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariTabs.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

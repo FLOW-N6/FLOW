@@ -1,0 +1,144 @@
+# Mail messages from the Envelope Index (messages joined to mailboxes, first recipient from recipients), with
+# sender, recipient, subject and summary text resolved from the neighbouring "Protected Index" database (attach).
+# Structure from `flowN6 inspect` of an iOS 18 Envelope Index / Protected Index; date_sent/date_received are Unix seconds (~1.765e9).
+# v7 (iOS 26.3 structure): message_global_data (joined via messages.global_message_id) adds the Message-ID header, the
+# on-device mail category (model_category/model_subcategory, codes as stored - meaning not established), high-impact and
+# urgent flags, and the Apple Intelligence summary from Protected Index generated_summaries (NSKeyedArchiver plist,
+# $top "generatedSummary.topLine" / "generatedSummary.synopsis", each an NSAttributedString).
+schema: 1
+id: ios/com.apple.mobilemail/messages
+version: 7
+title: "Mail: Messages (Envelope Index)"
+status: tested
+app:
+  package: com.apple.mobilemail
+  name: Mail
+  versions: ["18.0", "26.3"]
+platform: ios
+category: email
+source:
+  kind: sqlite
+  path_glob: "Library/Mail/Envelope Index"
+  attach: { protected: "Protected Index" }
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    messages: [global_message_id, sender, subject, subject_prefix, summary]   # iOS 13: these live in Protected Index only
+    recipients: [message, address, type, position]   # absent in iOS 13 Envelope Index
+  decode: { gen_summary: plist }        # NSKeyedArchiver -> {"generatedSummary.topLine": {NSString, NSAttributes}, ...}
+  variants:
+    - name: generated_summary                 # iOS 26: message_global_data + Protected Index generated_summaries
+      requires: {"messages": ["ROWID", "mailbox", "global_message_id"], "message_global_data": ["ROWID", "generated_summary", "model_category", "message_id_header"]}
+      query: |
+        SELECT m.ROWID AS row_id, m.message_id AS message_id, m.global_message_id AS global_message_id, m.remote_id AS remote_id,
+               m.date_sent AS date_sent, m.date_received AS date_received,
+               m.sender AS sender_address_id, sa.address AS sender_address, NULLIF(sa.comment, '') AS sender_name,
+               m.subject_prefix AS subject_prefix, m.subject AS subject_id, sj.subject AS subject,
+               m.summary AS summary_id, su.summary AS summary,
+               (SELECT r.address FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_address_id,
+               (SELECT r.type FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_type,
+               (SELECT ra.address FROM recipients r JOIN protected.addresses ra ON ra.ROWID = r.address
+                 WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_address,
+               (SELECT NULLIF(ra.comment, '') FROM recipients r JOIN protected.addresses ra ON ra.ROWID = r.address
+                 WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_name,
+               g.message_id_header AS message_id_header, g.model_category AS model_category, g.model_subcategory AS model_subcategory,
+               g.model_high_impact AS high_impact, g.urgent AS urgent, gs.summary AS gen_summary,
+               mb.url AS mailbox, m.flags AS flags, m.read AS read, m.flagged AS flagged, m.deleted AS deleted, m.size AS size,
+               m.conversation_id AS conversation_id
+        FROM messages m
+        LEFT JOIN mailboxes mb ON mb.ROWID = m.mailbox
+        LEFT JOIN message_global_data g ON g.ROWID = m.global_message_id
+        LEFT JOIN protected.addresses sa ON sa.ROWID = m.sender
+        LEFT JOIN protected.subjects sj ON sj.ROWID = m.subject
+        LEFT JOIN protected.summaries su ON su.ROWID = m.summary
+        LEFT JOIN protected.generated_summaries gs ON gs.ROWID = g.generated_summary
+        ORDER BY m.ROWID
+    - name: with_protected
+      requires: {"messages": ["ROWID", "mailbox"]}
+      query: |
+        SELECT m.ROWID AS row_id, m.message_id AS message_id, m.global_message_id AS global_message_id, m.remote_id AS remote_id,
+               m.date_sent AS date_sent, m.date_received AS date_received,
+               m.sender AS sender_address_id, sa.address AS sender_address, NULLIF(sa.comment, '') AS sender_name,
+               m.subject_prefix AS subject_prefix, m.subject AS subject_id, sj.subject AS subject,
+               m.summary AS summary_id, su.summary AS summary,
+               (SELECT r.address FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_address_id,
+               (SELECT r.type FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_type,
+               (SELECT ra.address FROM recipients r JOIN protected.addresses ra ON ra.ROWID = r.address
+                 WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_address,
+               (SELECT NULLIF(ra.comment, '') FROM recipients r JOIN protected.addresses ra ON ra.ROWID = r.address
+                 WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_name,
+               NULL AS message_id_header, NULL AS model_category, NULL AS model_subcategory, NULL AS high_impact, NULL AS urgent, NULL AS gen_summary,
+               mb.url AS mailbox, m.flags AS flags, m.read AS read, m.flagged AS flagged, m.deleted AS deleted, m.size AS size,
+               m.conversation_id AS conversation_id
+        FROM messages m
+        LEFT JOIN mailboxes mb ON mb.ROWID = m.mailbox
+        LEFT JOIN protected.addresses sa ON sa.ROWID = m.sender
+        LEFT JOIN protected.subjects sj ON sj.ROWID = m.subject
+        LEFT JOIN protected.summaries su ON su.ROWID = m.summary
+        ORDER BY m.ROWID
+    - name: envelope_only                     # Protected Index missing or unreadable (data protection class A not decrypted)
+      requires: {"messages": ["ROWID", "mailbox"]}
+      query: |
+        SELECT m.ROWID AS row_id, m.message_id AS message_id, m.global_message_id AS global_message_id, m.remote_id AS remote_id,
+               m.date_sent AS date_sent, m.date_received AS date_received,
+               m.sender AS sender_address_id, NULL AS sender_address, NULL AS sender_name,
+               m.subject_prefix AS subject_prefix, m.subject AS subject_id, NULL AS subject,
+               m.summary AS summary_id, NULL AS summary,
+               (SELECT r.address FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_address_id,
+               (SELECT r.type FROM recipients r WHERE r.message = m.ROWID ORDER BY r.type, r.position LIMIT 1) AS recipient_type,
+               NULL AS recipient_address,
+               NULL AS recipient_name,
+               NULL AS message_id_header, NULL AS model_category, NULL AS model_subcategory, NULL AS high_impact, NULL AS urgent, NULL AS gen_summary,
+               -- the two quoted aliases only satisfy `flowN6 validate` (its column check cuts `from` at the first dot); always NULL
+               NULL AS "gen_summary[""generatedSummary.topLine""].NSString", NULL AS "gen_summary[""generatedSummary.synopsis""].NSString",
+               mb.url AS mailbox, m.flags AS flags, m.read AS read, m.flagged AS flagged, m.deleted AS deleted, m.size AS size,
+               m.conversation_id AS conversation_id
+        FROM messages m
+        LEFT JOIN mailboxes mb ON mb.ROWID = m.mailbox
+        ORDER BY m.ROWID
+fields:
+  id:                   { from: row_id, type: string, key: true }                    # messages.ROWID
+  date_sent:            { from: date_sent, type: datetime, format: unix_s, tz: utc, nullable: true }     # messages.date_sent, 10 digits -> unix s
+  date_received:        { from: date_received, type: datetime, format: unix_s, tz: utc, nullable: true } # messages.date_received
+  message_id:           { from: message_id, type: string, nullable: true }           # messages.message_id (hash of the Message-ID header)
+  global_message_id:    { from: global_message_id, type: string, nullable: true }    # messages.global_message_id
+  remote_id:            { from: remote_id, type: string, nullable: true }            # messages.remote_id (server UID)
+  sender_address_id:    { from: sender_address_id, type: string, nullable: true }    # messages.sender -> Protected Index addresses.ROWID
+  recipient_address_id: { from: recipient_address_id, type: string, nullable: true } # first recipients.address -> addresses.ROWID
+  recipient_type:       { from: recipient_type, type: integer, nullable: true }      # recipients.type of that row (code as stored)
+  sender_address:       { from: sender_address, type: string, nullable: true }       # protected.addresses.address (sender)
+  sender:               { from: sender_name, type: string, nullable: true }          # protected.addresses.comment (display name, empty -> NULL)
+  recipient_address:    { from: recipient_address, type: string, nullable: true }    # protected.addresses.address (first recipient)
+  recipient:            { from: recipient_name, type: string, nullable: true }       # protected.addresses.comment (first recipient)
+  title:                { from: subject, type: string, nullable: true }              # protected.subjects.subject
+  body:                 { from: summary, type: string, nullable: true }              # protected.summaries.summary (body preview)
+  subject_prefix:       { from: subject_prefix, type: string, nullable: true }       # messages.subject_prefix ("Re: ", ...)
+  subject_id:           { from: subject_id, type: string, nullable: true }           # messages.subject -> subjects.ROWID
+  summary_id:           { from: summary_id, type: string, nullable: true }           # messages.summary -> summaries.ROWID
+  message_id_header:    { from: message_id_header, type: string, nullable: true }    # message_global_data.message_id_header (RFC 5322 Message-ID, iOS 26)
+  model_category:       { from: model_category, type: integer, nullable: true }      # message_global_data.model_category (on-device category, code as stored)
+  model_subcategory:    { from: model_subcategory, type: integer, nullable: true }   # message_global_data.model_subcategory (code as stored)
+  high_impact:          { from: high_impact, type: boolean, nullable: true }         # message_global_data.model_high_impact
+  urgent:               { from: urgent, type: boolean, nullable: true }              # message_global_data.urgent
+  summary_top_line:     { from: 'gen_summary["generatedSummary.topLine"].NSString', type: string, nullable: true }   # generated_summaries.summary (Apple Intelligence, one line)
+  summary_synopsis:     { from: 'gen_summary["generatedSummary.synopsis"].NSString', type: string, nullable: true }  # generated_summaries.summary (Apple Intelligence, longer)
+  mailbox:              { from: mailbox, type: string, nullable: true }              # mailboxes.url
+  conversation_id:      { from: conversation_id, type: string, nullable: true }      # messages.conversation_id
+  flags:                { from: flags, type: integer, nullable: true }               # messages.flags (bit field, as stored)
+  read:                 { from: read, type: boolean, nullable: true }                # messages.read
+  flagged:              { from: flagged, type: boolean, nullable: true }             # messages.flagged
+  deleted:              { from: deleted, type: boolean, nullable: true }             # messages.deleted (K3)
+  size:                 { from: size, type: integer, nullable: true }                # messages.size, bytes
+views:
+  timeline: [date_received, date_sent]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - "fixtures/com.apple.mobilemail/26.3/private/var/mobile/Library/Mail/Envelope Index"
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/Envelope Index
+  - "fixtures/com.apple.mobilemail/ios13/private/var/mobile/Library/Mail/Envelope Index"
+  - "fixtures/com.apple.mobilemail/noprotected/private/var/mobile/Library/Mail/Envelope Index"
+ground_truth:
+  - truth/com.apple.mobilemail/26.3/truth.jsonl
+  - truth/com.apple.mobilemail/18.0/truth.jsonl
+  - truth/com.apple.mobilemail/ios13/truth.jsonl
+  - truth/com.apple.mobilemail/noprotected/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

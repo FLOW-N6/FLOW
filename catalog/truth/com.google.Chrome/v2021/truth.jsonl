@@ -1,0 +1,20 @@
+{"artifact": "windows/com.google.Chrome/login_data", "match": {"id": 1}, "expect": {"username": "quorvin@example.org", "origin_url": "https://mail.example.org/login", "times_used": 7, "timestamp": "2026-10-18T09:30:00Z", "never_save": false, "password_bytes": 3}, "origin": "synthesized"}
+{"artifact": "windows/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.org/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "windows/com.google.Chrome/maps_queries", "match": {"id": 1}, "expect": {"origin": "Lantern Bay", "destination": "Harbour Point Lighthouse, 1 Quay Rd", "latitude": 0.1234567, "longitude": 0.654321, "timestamp": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/com.google.Chrome/maps_queries", "match": {"id": 2}, "expect": {"query": "kite shop", "origin": null}, "origin": "synthesized"}
+{"artifact": "windows/com.google.Chrome/maps_queries", "match": {"id": 3}, "expect": {"place": "Harbour Point Lighthouse"}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/login_data", "match": {"id": 1}, "expect": {"username": "quorvin@example.org", "origin_url": "https://mail.example.org/login", "times_used": 7, "timestamp": "2026-10-18T09:30:00Z", "never_save": false, "password_bytes": 3}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.org/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/maps_queries", "match": {"id": 1}, "expect": {"origin": "Lantern Bay", "destination": "Harbour Point Lighthouse, 1 Quay Rd", "latitude": 0.1234567, "longitude": 0.654321, "timestamp": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/maps_queries", "match": {"id": 2}, "expect": {"query": "kite shop", "origin": null}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/maps_queries", "match": {"id": 3}, "expect": {"place": "Harbour Point Lighthouse"}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/login_data", "match": {"id": 1}, "expect": {"username": "quorvin@example.org", "origin_url": "https://mail.example.org/login", "times_used": 7, "timestamp": "2026-10-18T09:30:00Z", "never_save": false, "password_bytes": 3}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.org/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/maps_queries", "match": {"id": 1}, "expect": {"origin": "Lantern Bay", "destination": "Harbour Point Lighthouse, 1 Quay Rd", "latitude": 0.1234567, "longitude": 0.654321, "timestamp": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/maps_queries", "match": {"id": 2}, "expect": {"query": "kite shop", "origin": null}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/maps_queries", "match": {"id": 3}, "expect": {"place": "Harbour Point Lighthouse"}, "origin": "synthesized"}
+{"artifact": "chromeos/com.google.Chrome/login_data", "match": {"id": 1}, "expect": {"username": "quorvin@example.org", "origin_url": "https://mail.example.org/login", "times_used": 7, "timestamp": "2026-10-18T09:30:00Z", "never_save": false, "password_bytes": 3}, "origin": "synthesized"}
+{"artifact": "chromeos/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.org/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "chromeos/com.google.Chrome/maps_queries", "match": {"id": 1}, "expect": {"origin": "Lantern Bay", "destination": "Harbour Point Lighthouse, 1 Quay Rd", "latitude": 0.1234567, "longitude": 0.654321, "timestamp": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "chromeos/com.google.Chrome/maps_queries", "match": {"id": 2}, "expect": {"query": "kite shop", "origin": null}, "origin": "synthesized"}
+{"artifact": "chromeos/com.google.Chrome/maps_queries", "match": {"id": 3}, "expect": {"place": "Harbour Point Lighthouse"}, "origin": "synthesized"}

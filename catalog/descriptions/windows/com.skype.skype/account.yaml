@@ -1,0 +1,39 @@
+# Skype (classic desktop) local account from main.db (Accounts): the Skype name and profile of the
+# person who used this client – the owner of the conversations in windows/com.skype.skype/messages.
+# Format knowledge: Skype classic main.db schema (Accounts).
+schema: 1
+id: windows/com.skype.skype/account
+version: 1
+title: "Skype (classic): local account"
+status: tested
+app:
+  package: com.skype.skype
+  name: Skype (classic desktop)
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Roaming/Skype/*/main.db"
+  query: |
+    SELECT id, skypename, fullname, displayname, emails, phone_mobile, city, country, birthday, mood_text,
+           NULLIF(profile_timestamp, 0) AS profile_timestamp
+      FROM Accounts ORDER BY id
+fields:
+  skypename:    { from: skypename, type: string, key: true }
+  fullname:     { from: fullname, type: string, nullable: true }
+  displayname:  { from: displayname, type: string, nullable: true }
+  emails:       { from: emails, type: string, nullable: true }
+  phone_mobile: { from: phone_mobile, type: string, nullable: true }
+  city:         { from: city, type: string, nullable: true }
+  country:      { from: country, type: string, nullable: true }
+  birthday:     { from: birthday, type: integer, nullable: true }
+  mood:         { from: mood_text, type: string, nullable: true }
+  timestamp:    { from: profile_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Profile changed" }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - "fixtures/com.skype.skype/seed/Users/quorvin/AppData/Roaming/Skype/live#3aquorvin/main.db"
+ground_truth:
+  - truth/com.skype.skype/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,41 @@
+# X (Twitter) user profiles cached for direct messages: table dm_user of <account id>-dmv2.db. contents is CBOR
+# (indefinite-length maps) with the profile under `user` and DM capabilities beside it; decoded by the engine.
+# Contains the own account and every DM partner. Structure from flowN6 inspect/sample of an iOS 18 test device.
+schema: 1
+id: ios/com.atebits.Tweetie2/dm_users
+version: 1
+title: X DM contacts
+status: tested
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: ["18.0"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/com.atebits.tweetie.databases/v1/*/*-dmv2.db"
+  query: |
+    SELECT CAST(u.id AS TEXT) AS user_id, u.contents AS contents, u.fetched_at_timestamp AS fetched FROM dm_user u
+  decode: { contents: cbor }
+fields:
+  user_id:       { from: user_id, type: string, key: true }                          # dm_user.id
+  screen_name:   { from: contents.user.screenName, type: string, nullable: true }     # @handle
+  name:          { from: contents.user.name, type: string, nullable: true }           # display name
+  nickname:      { from: contents.nickname, type: string, nullable: true }            # own nickname for the contact
+  created:       { from: contents.user.createdAt, type: datetime, format: iso8601, tz: utc, nullable: true }  # account creation
+  profile_image: { from: contents.user.profileImageUrl, type: string, nullable: true }
+  description:   { from: contents.user.profileDescription, type: string, nullable: true }
+  protected:     { from: contents.user.isProtected, type: boolean, nullable: true }
+  verified_type: { from: contents.user.verifiedType, type: string, nullable: true }
+  can_dm:        { from: contents.user.friendship.canDM, type: boolean, nullable: true }
+  fetched:       { from: fetched, type: datetime, format: unix_ms, tz: utc }           # dm_user.fetched_at_timestamp
+views:
+  timeline: [fetched, created]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/com.atebits.tweetie.databases/v1/1990000000000000001/1990000000000000001-dmv2.db
+ground_truth:
+  - truth/com.atebits.Tweetie2/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

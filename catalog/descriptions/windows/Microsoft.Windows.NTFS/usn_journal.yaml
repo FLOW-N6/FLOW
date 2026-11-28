@@ -1,0 +1,38 @@
+# NTFS change journal ($Extend/$UsnJrnl:$J): one row per record – which file (name, MFT reference,
+# parent folder reference) changed how (create, write, rename old/new name, delete, close …) and when.
+# Covers days to weeks of activity, also for files that are gone; names without path (the parent is
+# given as MFT reference). USN_RECORD_V2 and V3; V4 carries no names and is skipped.
+# Format knowledge: Microsoft documentation of USN_RECORD_V2/V3 and the reason flags (USN_REASON_*).
+schema: 1
+id: windows/Microsoft.Windows.NTFS/usn_journal
+version: 1
+title: "NTFS change journal (USN)"
+status: tested
+app:
+  package: Microsoft.Windows.NTFS
+  name: NTFS
+  versions: []
+platform: windows
+category: filesystem
+source:
+  kind: usnjrnl
+  path_glob: "$Extend/$UsnJrnl*$J"
+fields:
+  id:              { from: usn, type: integer, key: true }
+  timestamp:       { from: time, type: datetime, format: filetime, tz: utc }
+  name:            { from: name, type: string }
+  reasons:         { from: reasons, type: string }
+  entry:           { from: entry, type: integer }
+  sequence:        { from: sequence, type: integer }
+  parent_entry:    { from: parent_entry, type: integer }
+  parent_sequence: { from: parent_sequence, type: integer }
+  attributes:      { from: attributes, type: integer }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.NTFS/seed/$Extend/$UsnJrnl_$J
+ground_truth:
+  - truth/Microsoft.Windows.NTFS/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

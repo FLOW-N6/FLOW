@@ -1,0 +1,39 @@
+# Gmail label counters per account store (label_counts in sqlitedb).
+# Source: iLEAPP scripts/artifacts/gmail.py @ 41ecc6b8 (MIT), query lines 150-158, notes line 36.
+# Not covered: account name (= parent directory name of the store, gmail.py:73).
+schema: 1
+id: ios/com.google.Gmail/labels
+version: 1
+title: Gmail label counts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.Gmail
+  name: Gmail
+  versions: []
+platform: ios
+category: email
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/data/*/sqlitedb"   # gmail.py:37
+  query: |
+    SELECT label_server_perm_id AS label, unread_count, total_count, unseen_count
+    FROM label_counts
+fields:
+  label:        { from: label, type: string, key: true }                    # gmail.py:152
+  unread_count: { from: unread_count, type: integer, nullable: true }       # gmail.py:153
+  total_count:  { from: total_count, type: integer, nullable: true }        # gmail.py:154
+  unseen_count: { from: unseen_count, type: integer, nullable: true }       # gmail.py:155
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - "fixtures/com.google.Gmail/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/data/kestrin@example.com/sqlitedb"
+ground_truth:
+  - truth/com.google.Gmail/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/gmail.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

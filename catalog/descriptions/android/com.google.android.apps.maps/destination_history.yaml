@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/googlemaplocation.py (MIT).
+schema: 1
+id: android/com.google.android.apps.maps/destination_history
+version: 1
+title: Google Maps destination history
+description: >-
+  destination_history table of Google Maps' da_destination_history database: destinations with
+  title, address and destination/source coordinates. ALEAPP reports the four coordinate columns
+  as stored because their scale is not sourced (googlemaplocation.py:5), so they are integers
+  here and no map view is declared.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP googlemaplocation.py:12 ('*/com.google.android.apps.maps/databases/da_destination_history*').
+  path_glob: "**/com.google.android.apps.maps/databases/da_destination_history"
+  # Query from ALEAPP googlemaplocation.py:38-40; time kept in ms (ALEAPP divides by 1000), rowid added as key.
+  query: |
+    SELECT rowid AS row_id, time, dest_lat, dest_lng, dest_title, dest_address, source_lat, source_lng
+      FROM destination_history
+fields:
+  id:            { from: row_id, type: integer, key: true }                  # rowid (row identity)
+  timestamp:     { from: time, type: datetime, format: unix_ms, tz: utc }    # ALEAPP googlemaplocation.py:39,49 (time/1000 -> UTC)
+  dest_lat_raw:  { from: dest_lat, type: integer, nullable: true }           # ALEAPP googlemaplocation.py:39,52 (as stored)
+  dest_lng_raw:  { from: dest_lng, type: integer, nullable: true }           # ALEAPP googlemaplocation.py:39,52 (as stored)
+  dest_title:    { from: dest_title, type: string, nullable: true }          # ALEAPP googlemaplocation.py:39
+  dest_address:  { from: dest_address, type: string, nullable: true }        # ALEAPP googlemaplocation.py:39
+  source_lat_raw: { from: source_lat, type: integer, nullable: true }        # ALEAPP googlemaplocation.py:40,52 (as stored)
+  source_lng_raw: { from: source_lng, type: integer, nullable: true }        # ALEAPP googlemaplocation.py:40,52 (as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/databases/da_destination_history
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlemaplocation.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

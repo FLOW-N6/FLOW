@@ -1,0 +1,47 @@
+# Ported from ALEAPP scripts/artifacts/browserlocation.py (MIT).
+schema: 1
+requires: 5
+id: android/com.android.browser/cached_geoposition
+version: 1
+title: AOSP Browser cached geoposition
+description: >-
+  Last position cached by the AOSP Browser's geolocation service (CachedGeoposition.db, table
+  CachedPosition): time in Unix ms, latitude, longitude, accuracy in metres.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.browser
+  name: AOSP Browser
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP browserlocation.py:12 (*/com.android.browser/app_geolocation/CachedGeoposition.db*).
+  path_glob: "**/com.android.browser/app_geolocation/CachedGeoposition.db"
+  # Query from ALEAPP browserlocation.py:40, timestamp kept in ms (the script divides by 1000); rowid added as key.
+  query: |
+    SELECT rowid AS row_id, timestamp, latitude, longitude, accuracy
+      FROM CachedPosition
+fields:
+  id:        { from: row_id, type: integer, key: true }                        # CachedPosition row identity
+  timestamp: { from: timestamp, type: datetime, format: unix_ms, tz: utc }     # ALEAPP browserlocation.py:40, 48 (description line 5: Unix ms)
+  latitude:  { from: latitude, type: float }                                   # ALEAPP browserlocation.py:40
+  longitude: { from: longitude, type: float }                                  # ALEAPP browserlocation.py:40
+  accuracy:  { from: accuracy, type: float, nullable: true }                   # ALEAPP browserlocation.py:40
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, subject: device }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.android.browser/seed/data/data/com.android.browser/app_geolocation/CachedGeoposition.db
+ground_truth:
+  - truth/com.android.browser/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/browserlocation.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

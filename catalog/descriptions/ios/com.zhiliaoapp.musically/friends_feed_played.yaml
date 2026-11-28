@@ -1,0 +1,52 @@
+# TikTok (iOS): videos played in the friends feed (Library/Caches/com.friends.feed.deduplicate/record.db).
+# One table per account (playedItemIds_<account uid>, table_union); times are Unix seconds (REAL).
+schema: 1
+id: ios/com.zhiliaoapp.musically/friends_feed_played
+version: 1
+title: TikTok played videos (friends feed)
+description: >-
+  Videos played in the friends feed with first and latest play time, the author's user id and
+  whether it was a story.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: ["26.3"]
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.friends.feed.deduplicate/record.db"
+  table_union: { played: "playedItemIds_*" }
+  variants:
+    - name: per_account_table
+      requires: { played: [awemeId, recordTimeStamp, latestPlayedTimeStamp] }
+      query: |
+        SELECT p.awemeId AS video_id,
+               NULLIF(p.recordTimeStamp, 0) AS first_played,
+               NULLIF(p.latestPlayedTimeStamp, 0) AS last_played,
+               p.userID AS author_id,
+               p.isStory AS is_story,
+               p.scene AS scene,
+               p.latestPlayedScene AS last_scene,
+               p.pageType AS page_type,
+               substr(p._table, length('playedItemIds_') + 1) AS account
+          FROM played AS p
+         ORDER BY p.latestPlayedTimeStamp, p.awemeId
+fields:
+  id:           { from: video_id, type: string, key: true }
+  first_played: { from: first_played, type: datetime, format: unix_s, tz: utc, nullable: true }
+  last_played:  { from: last_played, type: datetime, format: unix_s, tz: utc, nullable: true }
+  author_id:    { from: author_id, type: string, nullable: true }
+  is_story:     { from: is_story, type: boolean, nullable: true }
+  scene:        { from: scene, type: integer, nullable: true }        # as stored
+  last_scene:   { from: last_scene, type: integer, nullable: true }   # as stored
+  page_type:    { from: page_type, type: integer, nullable: true }    # as stored
+  account:      { from: account, type: string }
+views:
+  timeline: [first_played, last_played]
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Caches/com.friends.feed.deduplicate/record.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

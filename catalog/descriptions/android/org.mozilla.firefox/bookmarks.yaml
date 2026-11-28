@@ -1,0 +1,61 @@
+# Ported from ALEAPP scripts/artifacts/firefox.py (MIT), get_firefox_bookmarks.
+schema: 1
+id: android/org.mozilla.firefox/bookmarks
+version: 1
+title: Firefox bookmarks
+description: >-
+  Rows of moz_bookmarks of Firefox for Android (bookmarks, folders, separators) with the bookmarked
+  URL. bookmark_type decodes 1 URL, 2 Folder, 3 Separator (BookmarkType, firefox.py:89-93).
+  Times are milliseconds on Android (firefox.py:79-81).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Firefox
+  versions: []
+platform: android
+category: browser_bookmarks
+source:
+  kind: sqlite
+  # ALEAPP firefox.py:94 (*/files/places.sqlite*), anchored to the package; name check at line 156.
+  path_glob: "**/org.mozilla.firefox/files/places.sqlite"
+  # Query from ALEAPP firefox.py:248-256.
+  query: |
+    SELECT moz_bookmarks.id AS bookmark_id,
+           moz_bookmarks.dateAdded AS date_added,
+           moz_bookmarks.lastModified AS last_modified,
+           moz_bookmarks.title AS title,
+           moz_places.url AS url,
+           CASE moz_bookmarks.type WHEN 1 THEN 'URL' WHEN 2 THEN 'Folder' WHEN 3 THEN 'Separator'
+             ELSE CAST(moz_bookmarks.type AS TEXT) END AS bookmark_type,
+           moz_bookmarks.parent AS parent,
+           moz_bookmarks.position AS position,
+           moz_bookmarks.syncStatus AS sync_status
+    FROM moz_bookmarks
+    LEFT JOIN moz_places ON moz_bookmarks.fk = moz_places.id
+    ORDER BY moz_bookmarks.id ASC
+fields:
+  id:            { from: bookmark_id, type: integer, key: true }                           # ALEAPP firefox.py:252
+  date_added:    { from: date_added, type: datetime, format: unix_ms, tz: utc }            # ALEAPP firefox.py:249, 257 (milliseconds)
+  last_modified: { from: last_modified, type: datetime, format: unix_ms, tz: utc }         # ALEAPP firefox.py:249, 257 (milliseconds)
+  title:         { from: title, type: string, nullable: true }                             # ALEAPP firefox.py:249
+  url:           { from: url, type: string, nullable: true }                               # ALEAPP firefox.py:249, 254 (NULL for folders)
+  bookmark_type: { from: bookmark_type, type: string }                                     # ALEAPP firefox.py:250-251
+  parent:        { from: parent, type: integer, nullable: true }                           # ALEAPP firefox.py:252
+  position:      { from: position, type: integer }                                         # ALEAPP firefox.py:252
+  sync_status:   { from: sync_status, type: integer }                                      # ALEAPP firefox.py:252
+views:
+  timeline: [date_added, last_modified]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/data/data/org.mozilla.firefox/files/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/firefox.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

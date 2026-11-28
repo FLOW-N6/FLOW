@@ -1,0 +1,52 @@
+# iCloud backup snapshots cached on the device (mobile/Library/Caches/Backup/cloudkit_cache.db, table
+# Snapshots), one row per snapshot: device name/UUID and iOS version of the backup, backup type/reason,
+# snapshot creation/modification dates (from the NSKeyedArchiver plist in column snapshot) and the row's
+# created value (Unix seconds as read by the source).
+# Source: iLEAPP scripts/artifacts/cloudkit_cache.py @ ecea871c (MIT), path line 15, query lines 180-185,
+# plist keys lines 192-203.
+schema: 1
+id: ios/com.apple.MobileBackup/icloud_snapshots
+version: 1
+title: "iCloud backup snapshots"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileBackup
+  name: iCloud Backup
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/Backup/cloudkit_cache.db"   # cloudkit_cache.py:15
+  query: |
+    SELECT snapshotID, committed, created, snapshot FROM Snapshots ORDER BY Snapshots.rowid
+  decode: { snapshot: plist }                                    # cloudkit_cache.py:194
+fields:
+  snapshot_id:       { from: snapshotID, type: string, key: true }                                                     # :181
+  created:           { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }                       # :192
+  snapshot_created:  { from: snapshot.SnapshotCreated, type: datetime, format: iso8601, tz: utc, nullable: true }     # :202
+  snapshot_modified: { from: snapshot.SnapshotModificationDate, type: datetime, format: iso8601, tz: utc, nullable: true } # :196
+  committed:         { from: committed, type: boolean, nullable: true }                                               # :182
+  device_name:       { from: snapshot.DeviceName, type: string, nullable: true }                                      # :200
+  device_uuid:       { from: snapshot.DeviceUUID, type: string, nullable: true }                                      # :197
+  product_version:   { from: snapshot.ProductVersion, type: string, nullable: true }                                  # :198
+  backup_type:       { from: snapshot.BackupType, type: integer, nullable: true }                                     # :199, as stored
+  backup_reason:     { from: snapshot.BackupReason, type: integer, nullable: true }                                   # :201, as stored
+  allowed_on_cellular: { from: snapshot.IsBackupAllowedOnCellular, type: boolean, nullable: true }                    # :203
+views:
+  timeline: [created, snapshot_modified]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.MobileBackup/seed/private/var/mobile/Library/Caches/Backup/cloudkit_cache.db
+ground_truth:
+  - truth/com.apple.MobileBackup/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/cloudkit_cache.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

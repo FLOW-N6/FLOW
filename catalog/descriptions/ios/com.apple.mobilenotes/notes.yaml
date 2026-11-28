@@ -1,0 +1,78 @@
+# Apple Notes metadata from NoteStore.sqlite (ZICCLOUDSYNCINGOBJECT rows that have ZICNOTEDATA).
+# Sources: iLEAPP scripts/artifacts/notes.py @ 41ecc6b8 (MIT), _build_query lines 93-123;
+#          Plaso plaso/parsers/sqlite_plugins/ios_notes.py @ ee5a0ab4 (Apache-2.0), lines 36-46, 206-213 (ZCREATIONDATE3).
+# Note body: plain text from ZICNOTEDATA.ZDATA (gzip + protobuf, notes.py:163-224), without formatting/attachments.
+# Not covered: account (ZACCOUNT2/4/7 chosen per
+# store at runtime, notes.py:126-155); attachments (one row per attachment in iLEAPP, 110-115, 120-121).
+# The creation-date column also moved across iOS versions (notes.py:130-134); ZCREATIONDATE3 is the one Plaso reads.
+schema: 1
+id: ios/com.apple.mobilenotes/notes
+version: 3
+title: Notes
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilenotes
+  name: Notes
+  versions: []
+platform: ios
+category: notes
+source:
+  kind: sqlite
+  path_glob: "NoteStore.sqlite"   # notes.py:29 '*/NoteStore.sqlite*' (group.com.apple.notes AppGroup container)
+  optional_columns:
+    ZICCLOUDSYNCINGOBJECT: [ZCREATIONDATE3, ZCREATIONDATE1]
+  query: |
+    SELECT
+      TabA.Z_PK AS pk,
+      COALESCE(TabA.ZCREATIONDATE3, TabA.ZCREATIONDATE1) AS creation_date,
+      TabA.ZMODIFICATIONDATE1 AS modification_date,
+      TabA.ZTITLE1 AS title,
+      TabA.ZSNIPPET AS snippet,
+      TabB.ZTITLE2 AS folder,
+      TabA.ZISPASSWORDPROTECTED AS password_protected,
+      TabA.ZPASSWORDHINT AS password_hint,
+      TabA.ZMARKEDFORDELETION AS marked_for_deletion,
+      TabA.ZISPINNED AS pinned,
+      TabF.ZDATA AS note_data
+    FROM ZICCLOUDSYNCINGOBJECT TabA
+    LEFT JOIN ZICCLOUDSYNCINGOBJECT TabB ON TabA.ZFOLDER = TabB.Z_PK
+    INNER JOIN ZICNOTEDATA TabF ON TabF.ZNOTE = TabA.Z_PK
+  # ZDATA: gzip-compressed protobuf (notes.py:163-224); the plain note text is field 2 (document) -> 3 (note) -> 2.
+  # Password-protected notes are encrypted: their ZDATA does not unpack and body stays NULL.
+  decode: { note_data: [gzip, protobuf] }
+fields:
+  id:                 { from: pk, type: integer, key: true }                  # notes.py:117, 122 TabA.Z_PK
+  created:            { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # ios_notes.py:45, 207-209
+  modified:           { from: modification_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # notes.py:105
+  title:              { from: title, type: string, nullable: true }           # notes.py:101 TabA.ZTITLE1
+  snippet:            { from: snippet, type: string, nullable: true }         # notes.py:102 TabA.ZSNIPPET
+  folder:             { from: folder, type: string, nullable: true }          # notes.py:103, 118 TabB.ZTITLE2
+  password_protected: { from: password_protected, type: boolean, nullable: true } # notes.py:106
+  password_hint:      { from: password_hint, type: string, nullable: true }   # notes.py:107
+  marked_for_deletion: { from: marked_for_deletion, type: boolean, nullable: true } # notes.py:108
+  pinned:             { from: pinned, type: boolean, nullable: true }         # notes.py:109
+  body:               { from: note_data.2.3.2, type: string, nullable: true } # ZICNOTEDATA.ZDATA gzip protobuf, note text (notes.py:163-224)
+views:
+  timeline: [created, modified]
+maps_to:
+  case: uco-observable:Note
+fixtures:
+  - fixtures/com.apple.mobilenotes/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/NoteStore.sqlite
+  - fixtures/com.apple.mobilenotes/legacy/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/NoteStore.sqlite
+ground_truth:
+  - truth/com.apple.mobilenotes/seed/truth.jsonl
+  - truth/com.apple.mobilenotes/legacy/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/notes.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/ios_notes.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

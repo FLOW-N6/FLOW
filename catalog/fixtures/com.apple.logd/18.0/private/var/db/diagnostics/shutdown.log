@@ -1,0 +1,7 @@
+After 0.12s, these clients are still here:
+		remaining client pid: 0 (/kernel/00000000-0000-4000-8000-0000000000aa)
+		remaining client pid: 88 (/usr/libexec/routined/00000000-0000-4000-8000-0000000000bb)
+SIGTERM: [1768956243] All buffers flushed
+After 0.08s, these clients are still here:
+		remaining client pid: 0 (/kernel/00000000-0000-4000-8000-0000000000aa)
+SIGTERM: [1769032122] All buffers flushed

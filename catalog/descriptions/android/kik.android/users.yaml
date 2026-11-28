@@ -1,0 +1,65 @@
+# Ported from ALEAPP scripts/artifacts/kikMessenger.py (MIT): kik_users.
+schema: 1
+id: android/kik.android/users
+version: 3
+title: Kik users and groups
+description: >-
+  KIKcontactsTable of <core id>kikDatabase.db (contacts and groups). Flags are reported as
+  stored 0/1 (ALEAPP renders Yes/No). Older schemas lack some columns (e.g. user_type).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: kik.android
+  name: Kik
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP kikMessenger.py:54 (*/kik.android/databases/*kikDatabase.db*).
+  path_glob: "**/kik.android/databases/*kikDatabase.db"
+  # Query from ALEAPP kikMessenger.py:347-353.
+  optional_columns:
+    KIKcontactsTable: [user_type, group_size, group_hashtag, verified, user_permission_level, is_user_admin, is_user_removed, description]
+  query: |
+    SELECT jid, display_name, user_name, local_name, is_group, group_size, group_hashtag,
+           in_roster, is_blocked, is_ignored, is_stub, verified, user_type,
+           user_permission_level, is_user_admin, is_user_removed, description, photo_url,
+           NULLIF(photo_timestamp, 0) AS photo_timestamp
+      FROM KIKcontactsTable
+     ORDER BY display_name
+fields:
+  id:               { from: jid, type: string, key: true }                                         # kikMessenger.py:348
+  display_name:     { from: display_name, type: string, nullable: true }                           # kikMessenger.py:348
+  user_name:        { from: user_name, type: string, nullable: true }                              # kikMessenger.py:348
+  local_name:       { from: local_name, type: string, nullable: true }                             # kikMessenger.py:348
+  is_group:         { from: is_group, type: integer, nullable: true }                              # kikMessenger.py:348
+  group_size:       { from: group_size, type: integer, nullable: true }                            # kikMessenger.py:348
+  group_hashtag:    { from: group_hashtag, type: string, nullable: true }                          # kikMessenger.py:348
+  in_roster:        { from: in_roster, type: integer, nullable: true }                             # kikMessenger.py:349
+  is_blocked:       { from: is_blocked, type: integer, nullable: true }                            # kikMessenger.py:349
+  is_ignored:       { from: is_ignored, type: integer, nullable: true }                            # kikMessenger.py:349
+  is_stub:          { from: is_stub, type: integer, nullable: true }                               # kikMessenger.py:349
+  verified:         { from: verified, type: integer, nullable: true }                              # kikMessenger.py:349
+  user_type:        { from: user_type, type: string, nullable: true }                              # kikMessenger.py:349
+  permission_level: { from: user_permission_level, type: integer, nullable: true }                 # kikMessenger.py:350
+  is_admin:         { from: is_user_admin, type: integer, nullable: true }                         # kikMessenger.py:350
+  is_removed:       { from: is_user_removed, type: integer, nullable: true }                       # kikMessenger.py:350
+  description:      { from: description, type: string, nullable: true }                            # kikMessenger.py:350
+  photo_url:        { from: photo_url, type: string, nullable: true }                              # kikMessenger.py:350
+  photo_time:       { from: photo_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # kikMessenger.py:351, 365 (_ms)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/kik.android/seed/data/data/kik.android/databases/7f3a9c21kikDatabase.db
+  - fixtures/kik.android/legacy/data/data/kik.android/databases/7f3a9c21kikDatabase.db
+ground_truth:
+  - truth/kik.android/seed/truth.jsonl
+  - truth/kik.android/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/kikMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

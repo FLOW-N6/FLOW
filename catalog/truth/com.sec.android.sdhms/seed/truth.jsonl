@@ -1,0 +1,5 @@
+{"artifact": "android/com.sec.android.sdhms/config_history", "match": {"reason": "BOOT_COMPLETED"}, "expect": {"timestamp": "2026-03-02T09:00:00Z", "config_key": "anomaly_config", "config_version": "7"}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.sdhms/network_usage", "match": {"app": "com.android.chrome"}, "expect": {"start": "2026-03-02T10:00:00Z", "end": "2026-03-02T11:00:00Z", "net_usage": 1048576, "uid": 10241}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.sdhms/cpu_usage", "match": {"process_name": "com.example.chat"}, "expect": {"pid": 4321, "process_usage": 12.5, "end": "2026-03-02T10:10:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.sdhms/battery_app_history", "match": {"uid": 10240}, "expect": {"fg_time_ms": 900000, "audio_time_ms": 60000, "start": "2026-03-02T10:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.sdhms/battery_device_history", "match": {}, "expect": {"screen_on_time_ms": 1200000, "screen_on_count": 7, "end": "2026-03-02T11:00:00Z"}, "origin": "synthesized"}

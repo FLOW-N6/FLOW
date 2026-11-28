@@ -1,0 +1,40 @@
+# Program start redirections in SOFTWARE (persistence and logon-screen backdoors):
+# Image File Execution Options\<program>\Debugger runs another program instead of (or around) the
+# named one – "sethc.exe → cmd.exe" opens a command prompt at the logon screen with SYSTEM rights;
+# VerifierDlls loads a DLL into the program; SilentProcessExit\<program>\MonitorProcess starts a
+# program whenever the named one exits. Legitimate entries are rare (debuggers, some anti-cheat).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as documented by Microsoft (gflags / Image File Execution Options).
+schema: 1
+id: windows/Microsoft.Windows.Registry/ifeo_hijack
+version: 1
+title: "Program start redirections (Image File Execution Options)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SOFTWARE"
+  key: "{,Wow6432Node/}Microsoft/Windows NT/CurrentVersion/{Image File Execution Options,SilentProcessExit}/*"
+  where:
+    name: "^(?i)(Debugger|VerifierDlls|MonitorProcess)$"
+fields:
+  id:        { from: key, type: string, key: true }
+  program:   { from: key_name, type: string }
+  setting:   { from: name, type: string }
+  command:   { from: data, type: string }
+  mechanism: { from: parent, type: string }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Key last written" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SOFTWARE
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

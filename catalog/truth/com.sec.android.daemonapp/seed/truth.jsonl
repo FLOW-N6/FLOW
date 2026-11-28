@@ -1,0 +1,1 @@
+{"artifact": "android/com.sec.android.daemonapp/weather_locations", "match": {"location": "Exampleville"}, "expect": {"timestamp": "2026-03-02T10:00:00Z", "updated": "2026-03-02T10:01:00Z", "country": "Exampleland", "current_temp": 12.5, "daylight_saving": false}, "origin": "synthesized"}

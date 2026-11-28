@@ -1,0 +1,495 @@
+/* Agent search (ADR 0045): conversations | chat | evidence. AI answers carry the color for
+   enriched values (--enriched, canonical-data-layer §4.7). */
+
+.agent-view {
+  display: grid;
+  grid-template-columns: 260px minmax(360px, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
+.agent-convs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px;
+  border-right: 1px solid var(--outline-variant);
+  background: var(--surface-container-low, var(--surface-container));
+}
+.agent-convs__new {
+  align-self: stretch;
+}
+.agent-convs__filter {
+  font-size: 0.75rem;
+  color: var(--on-surface-variant);
+}
+.agent-convs__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.agent-convs__none {
+  padding: 8px 4px;
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+}
+.agent-conv {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--radius-sm, 6px);
+}
+.agent-conv:hover,
+.agent-conv--active {
+  background: var(--surface-container-high);
+}
+.agent-conv__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-conv__title {
+  overflow: hidden;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agent-conv__meta {
+  font-size: 0.72rem;
+  color: var(--on-surface-variant);
+}
+.agent-conv__delete {
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  opacity: 0;
+}
+.agent-conv:hover .agent-conv__delete,
+.agent-conv__delete:focus-visible {
+  opacity: 1;
+}
+
+.agent-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.agent-chat__scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.agent-intro {
+  max-width: 720px;
+  margin: 24px auto;
+  color: var(--on-surface-variant);
+}
+.agent-intro h3 {
+  margin: 0 0 8px;
+  color: var(--on-surface);
+}
+.agent-intro__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.agent-example {
+  padding: 6px 10px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.agent-example:hover {
+  background: var(--surface-container-high);
+}
+
+.agent-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 900px;
+  margin: 0 auto 18px;
+}
+.agent-bubble {
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 10px);
+}
+.agent-bubble--user {
+  align-self: flex-end;
+  max-width: 80%;
+  background: var(--secondary-container, var(--surface-container-high));
+  color: var(--on-secondary-container, var(--on-surface));
+  white-space: pre-wrap;
+}
+.agent-bubble__scope {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
+.agent-bubble--agent {
+  border: 1px solid var(--outline-variant);
+  border-left: 3px solid var(--enriched);
+  background: var(--surface);
+}
+.agent-bubble__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+.agent-badge {
+  padding: 1px 7px;
+  border: 1px dashed var(--enriched);
+  border-radius: 999px;
+  color: var(--enriched);
+  font-weight: 600;
+}
+.agent-bubble__model {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+}
+.agent-bubble__status--error {
+  color: var(--error);
+}
+.agent-steps__toggle {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--on-surface-variant);
+  font: inherit;
+  cursor: pointer;
+}
+
+.agent-steps {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-container-low, var(--surface-container));
+  font-size: 0.75rem;
+  list-style: none;
+}
+.agent-step {
+  display: grid;
+  grid-template-columns: 58px 18px 1fr;
+  gap: 4px;
+  padding: 1px 0;
+  color: var(--on-surface-variant);
+}
+.agent-step__ts {
+  font-family: var(--font-mono, monospace);
+}
+.agent-step__args {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, monospace);
+}
+
+.agent-md {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.agent-md p,
+.agent-md ul,
+.agent-md ol,
+.agent-md blockquote {
+  margin: 0 0 8px;
+}
+.agent-md h3,
+.agent-md h4,
+.agent-md h5,
+.agent-md h6 {
+  margin: 10px 0 6px;
+  font-size: 0.95rem;
+}
+.agent-md blockquote {
+  padding-left: 10px;
+  border-left: 3px solid var(--outline-variant);
+  color: var(--on-surface-variant);
+}
+.agent-md__code {
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-container);
+  font-size: 0.8rem;
+}
+.agent-cite {
+  display: inline;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px dashed var(--primary);
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+}
+.agent-cite sup {
+  margin-left: 1px;
+  font-size: 0.65em;
+}
+.agent-cite:hover {
+  background: var(--surface-container-high);
+}
+
+.agent-bubble__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--outline-variant);
+  font-size: 0.75rem;
+  color: var(--on-surface-variant);
+}
+.agent-tagform {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-tagform input {
+  width: 180px;
+}
+
+.agent-error {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--error);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.agent-notice {
+  margin: 0 20px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface-container-low, var(--surface-container));
+  font-size: 0.85rem;
+}
+.agent-notice p {
+  margin: 0 0 6px;
+}
+.agent-notice--warn {
+  border-color: var(--warning);
+}
+
+.agent-compose {
+  margin: 0 20px 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+}
+.agent-compose__input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-md, 10px) var(--radius-md, 10px) 0 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.agent-compose__input:focus {
+  outline: none;
+}
+.agent-compose:focus-within {
+  border-color: var(--primary);
+}
+.agent-compose__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--outline-variant);
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+.agent-compose__scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-compose__model {
+  flex: 1;
+  overflow: hidden;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* A button (opens the model settings) that reads like the text it was. */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.agent-compose__model:hover {
+  text-decoration: underline;
+}
+
+.agent-record {
+  width: min(560px, 42vw);
+  min-height: 0;
+  border-left: 1px solid var(--outline-variant);
+}
+.agent-empty {
+  padding: 20px;
+  color: var(--on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.agent-settings {
+  width: min(640px, calc(100vw - 32px));
+}
+.agent-settings__intro {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  color: var(--on-surface-variant);
+}
+.agent-settings__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.agent-settings__grid {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px 12px;
+  align-items: center;
+}
+.agent-settings__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-settings__row input:not([type="number"]) {
+  flex: 1;
+  min-width: 0;
+}
+.agent-settings__note {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--on-surface-variant);
+}
+.agent-settings__grid .agent-settings__note {
+  margin: 0;
+}
+.agent-settings__note--cloud {
+  color: var(--warning);
+}
+.agent-settings__msg {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: var(--success, var(--on-surface));
+}
+.agent-settings__msg--error {
+  color: var(--error);
+}
+.agent-settings__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+@media (max-width: 1100px) {
+  .agent-view {
+    grid-template-columns: 200px minmax(300px, 1fr) auto;
+  }
+  .agent-record {
+    width: min(420px, 45vw);
+  }
+}
+.agent-cite--missing {
+  border-bottom-color: var(--error);
+  color: var(--error);
+  text-decoration: line-through;
+}
+
+/* Setting up the model (ADR 0077): in the dialog and, on first opening, in place of the conversation. */
+.agent-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.agent-setup > * {
+  margin: 0;
+}
+.agent-setup__seg {
+  align-self: flex-start;
+  border-radius: 8px;
+}
+.agent-setup .agent-settings__grid {
+  grid-template-columns: 170px 1fr;
+}
+.agent-setup .agent-settings__grid label {
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+}
+.agent-setup__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--on-surface);
+}
+.agent-setup .agent-settings__row .agent-setup__check input {
+  flex: 0 0 auto;
+}
+.agent-setup__testing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+}
+.agent-setup .agent-settings__actions {
+  margin-top: 4px;
+}
+.agent-setup__reset {
+  margin-right: auto;
+}
+.agent-setup-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 16px;
+}
+.agent-setup-page__card {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.agent-setup-page__card h3 {
+  margin: 0 0 8px;
+}

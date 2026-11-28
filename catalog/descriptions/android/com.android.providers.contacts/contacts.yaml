@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/contacts.py (MIT).
+schema: 1
+id: android/com.android.providers.contacts/contacts
+version: 2
+title: Contacts (phone numbers and e-mail addresses)
+description: >-
+  One row per phone number or e-mail address of a contact in contacts2.db, with the display name
+  of the contact's name raw contact. Other data rows (postal address, notes, ...) are not reported.
+  Applies to schemas that have contacts.name_raw_contact_id (all current AOSP versions).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.contacts
+  name: Contacts Storage
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP contacts.py:12 (contact* in com.android.providers.contacts and com.samsung.android.providers.contacts),
+  # file name restricted to contacts2.db at contacts.py:47.
+  path_glob: "**/*.providers.contacts/databases/contacts2.db"
+  # Query from ALEAPP contacts.py:58-65 (branch for contacts.name_raw_contact_id, line 57);
+  # data._id added as key, ORDER BY reduced to the display name.
+  query: |
+    SELECT data._id AS data_id,
+           mimetypes.mimetype AS mimetype,
+           data.data1 AS value,
+           name_raw_contact.display_name AS display_name,
+           CASE WHEN mimetypes.mimetype = 'vnd.android.cursor.item/phone_v2' THEN data.data1 END AS phone_number,
+           CASE WHEN mimetypes.mimetype = 'vnd.android.cursor.item/email_v2' THEN data.data1 END AS email
+      FROM raw_contacts
+      JOIN contacts ON raw_contacts.contact_id = contacts._id
+      JOIN raw_contacts AS name_raw_contact ON contacts.name_raw_contact_id = name_raw_contact._id
+      LEFT OUTER JOIN data ON data.raw_contact_id = raw_contacts._id
+      LEFT OUTER JOIN mimetypes ON data.mimetype_id = mimetypes._id
+     WHERE mimetypes.mimetype = 'vnd.android.cursor.item/phone_v2'
+        OR mimetypes.mimetype = 'vnd.android.cursor.item/email_v2'
+     ORDER BY name_raw_contact.display_name ASC, data._id
+fields:
+  id:           { from: data_id, type: integer, key: true }          # data._id, row identity (contacts.py:65 orders by data.rowid)
+  mimetype:     { from: mimetype, type: string }                     # ALEAPP contacts.py:59
+  value:        { from: value, type: string, nullable: true }                        # ALEAPP contacts.py:59 (data1)
+  display_name: { from: display_name, type: string, nullable: true } # ALEAPP contacts.py:59
+  phone_number: { from: phone_number, type: string, nullable: true } # ALEAPP contacts.py:81-82
+  email:        { from: email, type: string, nullable: true }        # ALEAPP contacts.py:83-84
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.android.providers.contacts/seed/data/data/com.android.providers.contacts/databases/contacts2.db
+ground_truth:
+  - truth/com.android.providers.contacts/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/contacts.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

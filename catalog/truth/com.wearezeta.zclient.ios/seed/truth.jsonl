@@ -1,0 +1,6 @@
+{"artifact": "ios/com.wearezeta.zclient.ios/messages", "match": {"id": "1"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "direction": "incoming", "sender": "Mirelle Vantor", "sender_handle": "mirelle", "sender_id": "000000000000400080000000000000a2", "body": "hi zorblax", "conversation_id": "000000000000400080000000000000c1", "conversation_type": "one_on_one", "placement": "visible"}, "origin": "synthesized"}
+{"artifact": "ios/com.wearezeta.zclient.ios/messages", "match": {"id": "2"}, "expect": {"direction": "outgoing", "sender": "Zorblax Quill"}, "origin": "synthesized"}
+{"artifact": "ios/com.wearezeta.zclient.ios/messages", "match": {"id": "3"}, "expect": {"chat": "Hiking crew", "system_message_type": 18, "duration_s": 65.0, "category": 2048}, "origin": "synthesized"}
+{"artifact": "ios/com.wearezeta.zclient.ios/messages", "match": {"id": "4"}, "expect": {"placement": "hidden", "conversation_type": "group"}, "origin": "synthesized"}
+{"artifact": "ios/com.wearezeta.zclient.ios/users", "match": {"id": "2"}, "expect": {"name": "Mirelle Vantor", "handle": "mirelle", "phone": "+99955501234", "user_id": "000000000000400080000000000000a2", "is_self": false}, "origin": "synthesized"}
+{"artifact": "ios/com.wearezeta.zclient.ios/users", "match": {"id": "1"}, "expect": {"email": "zorblax@example.com", "is_self": true}, "origin": "synthesized"}

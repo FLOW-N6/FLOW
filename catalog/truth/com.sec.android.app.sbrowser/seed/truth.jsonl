@@ -1,0 +1,6 @@
+{"artifact": "android/com.sec.android.app.sbrowser/history", "match": {}, "expect_types": {"id": "integer", "last_visit_time": "datetime", "url": "string", "visit_count": "integer", "typed_count": "integer", "hidden": "integer"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.sbrowser/visits", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime", "visit_duration_us": "integer", "transition_raw": "integer"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.sbrowser/search_terms", "match": {}, "expect_types": {"url_id": "integer", "term": "string", "url": "string", "last_visit_time": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.sbrowser/downloads", "match": {}, "expect_types": {"id": "integer", "start_time": "datetime", "target_path": "media_ref", "state": "integer", "danger_type": "integer", "interrupt_reason": "integer", "opened": "integer", "received_bytes": "integer", "total_bytes": "integer"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.sbrowser/cookies", "match": {}, "expect_types": {"id": "integer", "host": "string", "name": "string", "path": "string"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.sbrowser/bookmarks", "match": {}, "expect_types": {"id": "string", "name": "string", "type": "string", "date_added": "datetime"}, "origin": "seed"}

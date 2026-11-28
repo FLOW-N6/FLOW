@@ -1,0 +1,1 @@
+{"artifact": "macos/com.apple.installer/install_history", "match": {}, "expect_types": {"index": "integer", "timestamp": "datetime", "name": "string"}, "origin": "seed"}

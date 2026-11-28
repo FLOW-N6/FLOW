@@ -1,0 +1,46 @@
+# Contact pictures from AddressBookImages.sqlitedb (table ABThumbnailImage, record_id = ABPerson.ROWID), with the contact's name from
+# AddressBook.sqlitedb in the same folder (attached).
+# Source: iLEAPP scripts/artifacts/addressBook.py @ ecea871c (MIT), lines 73 and 82-84 (subselects on ABThumbnailImage.record_id = ABPerson.ROWID).
+schema: 1
+id: ios/com.apple.MobileAddressBook/contact_thumbnails
+version: 1
+title: "Contacts: contact photo thumbnails"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileAddressBook
+  name: Contacts
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/AddressBook/AddressBookImages.sqlitedb"   # addressBook.py:73
+  attach: { ab: "AddressBook.sqlitedb" }
+  query: |
+    SELECT 'thumb:' || i.record_id || ':' || i.format AS image_key, i.record_id, i.format, i.data,
+           p.First AS first_name, p.Last AS last_name, p.Organization AS organization
+    FROM ABThumbnailImage i LEFT JOIN ab.ABPerson p ON p.ROWID = i.record_id
+    ORDER BY i.rowid
+fields:
+  id:           { from: image_key, type: string, key: true }              # ABThumbnailImage key
+  person_id:    { from: record_id, type: string }                         # record_id = ABPerson.ROWID
+  first_name:   { from: first_name, type: string, nullable: true }        # ABPerson.First
+  last_name:    { from: last_name, type: string, nullable: true }         # ABPerson.Last
+  organization: { from: organization, type: string, nullable: true }      # ABPerson.Organization
+  format:       { from: format, type: integer, nullable: true }             # thumbnail format (iLEAPP uses format 0)
+  image:        { from: data, type: blob, nullable: true }                # image data (JPEG/PNG)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.MobileAddressBook/seed/private/var/mobile/Library/AddressBook/AddressBookImages.sqlitedb
+ground_truth:
+  - truth/com.apple.MobileAddressBook/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/addressBook.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

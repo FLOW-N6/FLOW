@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<settings version="191">
+  <setting id="1" name="android_id" value="0f1e2d3c4b5a6978" package="android" />
+  <setting id="2" name="bluetooth_name" value="Testdevice" package="com.android.bluetooth" />
+  <setting id="3" name="default_input_method" value="com.example.keyboard/.KeyboardService" package="android" />
+  <setting id="4" name="location_mode" value="3" package="com.android.settings" defaultValue="3" defaultSysSet="true" />
+</settings>

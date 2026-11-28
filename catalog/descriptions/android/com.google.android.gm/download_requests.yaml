@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/gmailEmails.py (MIT), artifact gmailDownloadRequests.
+schema: 1
+id: android/com.google.android.gm/download_requests
+version: 1
+title: Gmail download requests
+description: >-
+  download_requests table of Gmail's downloader.db: attachment and other downloads the app
+  requested, with URL, target path and requesting account.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.gm
+  name: Gmail
+  versions: []
+platform: android
+category: email
+source:
+  kind: sqlite
+  # ALEAPP gmailEmails.py:117 path list ('*/com.google.android.gm/databases/downloader.db*'), file name at :431.
+  path_glob: "**/com.google.android.gm/databases/downloader.db"
+  # Query from ALEAPP gmailEmails.py:436-447; request_time_ms kept raw (ALEAPP converts with /1000 at :438).
+  query: |
+    SELECT rowid AS row_id, request_time_ms, account_name, type, caller_id, url,
+           target_file_path, target_file_size, priority
+      FROM download_requests
+fields:
+  id:               { from: row_id, type: integer, key: true }                          # rowid (row identity)
+  requested:        { from: request_time_ms, type: datetime, format: unix_ms, tz: utc }  # ALEAPP gmailEmails.py:438
+  account_name:     { from: account_name, type: string, nullable: true }                 # ALEAPP gmailEmails.py:439
+  download_type:    { from: type, type: string, nullable: true }                         # ALEAPP gmailEmails.py:440
+  caller_id:        { from: caller_id, type: string, nullable: true }                    # ALEAPP gmailEmails.py:441
+  url:              { from: url, type: string, nullable: true }                          # ALEAPP gmailEmails.py:442
+  target_file_path: { from: target_file_path, type: media_ref, nullable: true }          # ALEAPP gmailEmails.py:443
+  target_file_size: { from: target_file_size, type: integer, nullable: true }            # ALEAPP gmailEmails.py:444
+  priority:         { from: priority, type: integer, nullable: true }                    # ALEAPP gmailEmails.py:445
+views:
+  timeline: [requested]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.gm/seed/data/data/com.google.android.gm/databases/downloader.db
+ground_truth:
+  - truth/com.google.android.gm/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gmailEmails.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,49 @@
+# Ported from ALEAPP scripts/artifacts/packageInfo.py (MIT).
+schema: 1
+id: android/android/packages
+version: 1
+title: Installed packages (packages.xml)
+description: >-
+  One row per <package> element of the PackageManager state file data/system/packages.xml.
+  In text XML the ft (code path modified), it (install) and ut (update) attributes are Unix
+  milliseconds written as hexadecimal strings; schema v1 has no hex datetime format, so they are kept
+  as text. Android 12+ writes this file as ABX (Android Binary XML), which source kind xml does not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (PackageManagerService)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: xml
+  # ALEAPP packageInfo.py:33 (*/system/packages.xml).
+  path_glob: "**/system/packages.xml"
+  # ALEAPP packageInfo.py:118 (doc['packages']['package']).
+  path: "$.packages.package[*]"
+fields:
+  name:               { from: "@name", type: string, key: true }                 # ALEAPP packageInfo.py:120
+  ft_hex:             { from: "@ft", type: string, nullable: true }              # ALEAPP packageInfo.py:121 (hex ms, float.fromhex at line 81)
+  it_hex:             { from: "@it", type: string, nullable: true }              # ALEAPP packageInfo.py:122 (install time, absent on newer images, notes line 24-30)
+  ut_hex:             { from: "@ut", type: string, nullable: true }              # ALEAPP packageInfo.py:123 (update time)
+  install_originator: { from: "@installOriginator", type: string, nullable: true }  # ALEAPP packageInfo.py:124
+  installer:          { from: "@installer", type: string, nullable: true }       # ALEAPP packageInfo.py:125
+  code_path:          { from: "@codePath", type: string, nullable: true }        # ALEAPP packageInfo.py:126
+  version:            { from: "@version", type: string, nullable: true }         # versionCode attribute of the same element (format knowledge)
+  user_id:            { from: "@userId", type: string, nullable: true }          # app uid attribute of the same element (format knowledge)
+  public_flags:       { from: "@publicFlags", type: string, nullable: true }     # ALEAPP packageInfo.py:127
+  private_flags:      { from: "@privateFlags", type: string, nullable: true }    # ALEAPP packageInfo.py:128
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system/packages.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/packageInfo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

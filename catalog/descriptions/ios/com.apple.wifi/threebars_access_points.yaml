@@ -1,0 +1,53 @@
+# Access points in the wifid ThreeBars cache (ZACCESSPOINT) with BSSID and coordinates, joined to their network.
+# Same caveat as threebars_networks: not evidence of a connection (iLEAPP notes 40-45).
+# Source: iLEAPP scripts/artifacts/threeBars.py @ ecea871c (MIT), query lines 174-182; ZCREATED Cocoa seconds. 0/0 = no position.
+schema: 1
+id: ios/com.apple.wifi/threebars_access_points
+version: 2
+title: "Wi-Fi ThreeBars cache: access points"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "root/Library/Caches/com.apple.wifid/ThreeBars.sqlite"   # threeBars.py:47
+  query: |
+    SELECT a.Z_PK AS pk, a.ZCREATED AS created,
+           CASE WHEN NOT (a.ZLAT = 0 AND a.ZLNG = 0) THEN a.ZLAT END AS latitude,
+           CASE WHEN NOT (a.ZLAT = 0 AND a.ZLNG = 0) THEN a.ZLNG END AS longitude,
+           a.ZBSSID AS bssid, NULLIF(a.ZEDGE, '') AS edge, a.ZTCPGOOD AS tcp_good, a.ZQUALITYSCOREVALUE AS quality_score,
+           a.ZPOPULARITYSCOREVALUE AS popularity_score, n.ZNAME AS ssid, n.ZIDENTIFIER AS network_identifier
+    FROM ZACCESSPOINT a LEFT JOIN ZNETWORK n ON n.Z_PK = a.ZNETWORK
+    ORDER BY a.Z_PK
+fields:
+  id:                 { from: pk, type: string, key: true }                                            # ZACCESSPOINT.Z_PK
+  timestamp:          { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZCREATED
+  latitude:           { from: latitude, type: float, nullable: true }                                  # ZLAT
+  longitude:          { from: longitude, type: float, nullable: true }                                 # ZLNG
+  bssid:              { from: bssid, type: string, nullable: true }                                    # ZBSSID
+  ssid:               { from: ssid, type: string, nullable: true }                                     # ZNETWORK.ZNAME
+  network_identifier: { from: network_identifier, type: string, nullable: true }                       # ZNETWORK.ZIDENTIFIER
+  edge:               { from: edge, type: integer, nullable: true }                                    # ZEDGE as stored; '' (seen in a recovered row) -> NULL
+  tcp_good:           { from: tcp_good, type: boolean, nullable: true }                                # ZTCPGOOD
+  quality_score:      { from: quality_score, type: integer, nullable: true }                           # as stored
+  popularity_score:   { from: popularity_score, type: integer, nullable: true }                        # as stored
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: bssid }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/root/Library/Caches/com.apple.wifid/ThreeBars.sqlite
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/threeBars.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,44 @@
+# Hidden data (android), one row per file (ADR 0037): files with the Windows attribute "hidden"
+# (NTFS, FAT, exFAT), NTFS alternate data streams (`file:stream`, also on folders), the slack of
+# NTFS MFT records with readable text (`[deleted]/mft-slack/<path>.mft-slack`, remains of earlier
+# attributes such as a once-resident data stream) and, on file systems without Windows attributes,
+# names starting with a dot. `hidden_reason`: hidden_attribute | alternate_data_stream |
+# mft_slack | dot_name. `strings` lists the readable text of an MFT slack (ASCII and UTF-16LE).
+schema: 1
+id: android/filesystem/hidden_data
+version: 1
+title: Hidden data (android)
+status: tested
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: android
+category: hidden_data
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image; `types` keeps only hidden data
+  types: [hidden_data]
+fields:
+  path:          { from: path, type: string, key: true }
+  name:          { from: name, type: string }
+  hidden_reason: { from: hidden_reason, type: string }
+  stream:        { from: stream, type: string, nullable: true }       # name of the alternate data stream
+  attributes:    { from: attributes, type: string, nullable: true }   # e.g. "hidden, system, archive"
+  hidden:        { from: hidden, type: boolean, nullable: true }
+  system:        { from: system, type: boolean, nullable: true }
+  strings:       { from: strings, type: string, nullable: true }      # readable text, MFT slack only
+  detected_type: { from: detected_type, type: string, nullable: true }
+  size:          { from: size, type: integer }
+  mtime:         { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:         { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:        { from: sha256, type: string }
+  content:       { from: content, type: media_ref }
+views:
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/Users/quorvin/Documents/.draft-notes.txt
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl

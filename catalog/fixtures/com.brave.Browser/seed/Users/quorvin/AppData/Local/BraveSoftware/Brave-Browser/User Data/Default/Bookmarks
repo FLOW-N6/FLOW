@@ -1,0 +1,67 @@
+{
+  "checksum": "00000000000000000000000000000000",
+  "roots": {
+    "bookmark_bar": {
+      "children": [
+        {
+          "date_added": "13417092060000000",
+          "date_last_used": "0",
+          "guid": "00000000-0000-4000-8000-0000000b0004",
+          "id": "4",
+          "name": "Lanterns",
+          "type": "url",
+          "url": "https://www.example.org/lanterns"
+        },
+        {
+          "children": [
+            {
+              "date_added": "13417088460000000",
+              "date_last_used": "0",
+              "guid": "00000000-0000-4000-8000-0000000b0006",
+              "id": "6",
+              "name": "Nested item (not reported)",
+              "type": "url",
+              "url": "https://www.example.org/nested"
+            }
+          ],
+          "date_added": "13417088400000000",
+          "date_last_used": "0",
+          "date_modified": "13417088400000000",
+          "guid": "00000000-0000-4000-8000-0000000b0005",
+          "id": "5",
+          "name": "Workshop",
+          "type": "folder"
+        }
+      ],
+      "date_added": "13416825600000000",
+      "id": "1",
+      "name": "Bookmarks bar",
+      "type": "folder"
+    },
+    "other": {
+      "children": [
+        {
+          "date_added": "13417092360000000",
+          "date_last_used": "0",
+          "guid": "00000000-0000-4000-8000-0000000b0007",
+          "id": "7",
+          "name": "Shop item 42",
+          "type": "url",
+          "url": "https://shop.example.net/item/42"
+        }
+      ],
+      "date_added": "13416825600000000",
+      "id": "2",
+      "name": "Other bookmarks",
+      "type": "folder"
+    },
+    "synced": {
+      "children": [],
+      "date_added": "13416825600000000",
+      "id": "3",
+      "name": "Mobile bookmarks",
+      "type": "folder"
+    }
+  },
+  "version": 1
+}

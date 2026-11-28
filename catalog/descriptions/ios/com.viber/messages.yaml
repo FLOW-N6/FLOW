@@ -1,0 +1,77 @@
+# Viber messages from Contacts.data (ZVIBERMESSAGE with conversation, sender member, location, attachment).
+# Source: iLEAPP scripts/artifacts/viber.py @ 41ecc6b8 (MIT), query lines 330-462 (viber_chats), dates 802-804.
+# Simplified: one row per message; chat participant lists (group_concat, viber.py:384-425) and the
+# call join (447-458, see calls.yaml) are omitted; sender phone is the first ZPHONENUMBER of the member.
+schema: 1
+id: ios/com.viber/messages
+version: 1
+title: Viber messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber
+  name: Viber
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.viber/database/Contacts.data"   # viber.py:96
+  query: |
+    SELECT
+      ZVIBERMESSAGE.Z_PK AS pk,
+      ZVIBERMESSAGE.ZDATE AS msg_date,
+      NULLIF(ZVIBERMESSAGE.ZSTATEDATE, 0) AS state_date,
+      ZVIBERMESSAGE.ZSTATE AS state,
+      CASE WHEN ZVIBERMESSAGE.ZSTATE IN ('send', 'delivered') THEN 1 ELSE 0 END AS from_me,
+      ZVIBERMESSAGE.ZTEXT AS text,
+      ZVIBERMESSAGE.ZSYSTEMTYPE AS system_type,
+      ZVIBERMESSAGE.ZCONVERSATION AS conversation_id,
+      ZCONVERSATION.ZNAME AS chat_name,
+      ZMEMBER.ZDISPLAYFULLNAME AS sender_name,
+      (SELECT ZPHONENUMBER.ZPHONE FROM ZPHONENUMBER WHERE ZPHONENUMBER.ZMEMBER = ZMEMBER.Z_PK ORDER BY ZPHONENUMBER.Z_PK LIMIT 1) AS sender_phone,
+      ZATTACHMENT.ZNAME AS attachment_name,
+      ZATTACHMENT.ZTYPE AS attachment_type,
+      ZATTACHMENT.ZFILESIZE AS attachment_size,
+      ZVIBERLOCATION.ZLATITUDE AS latitude,
+      ZVIBERLOCATION.ZLONGITUDE AS longitude,
+      ZVIBERMESSAGE.ZBEINGDELETED AS being_deleted
+    FROM ZVIBERMESSAGE
+    LEFT JOIN ZCONVERSATION ON ZVIBERMESSAGE.ZCONVERSATION = ZCONVERSATION.Z_PK
+    LEFT JOIN ZMEMBER ON ZVIBERMESSAGE.ZPHONENUMINDEX = ZMEMBER.Z_PK
+    LEFT JOIN ZVIBERLOCATION ON ZVIBERMESSAGE.ZLOCATION = ZVIBERLOCATION.Z_PK
+    LEFT JOIN ZATTACHMENT ON ZVIBERMESSAGE.ZATTACHMENT = ZATTACHMENT.Z_PK
+fields:
+  id:              { from: pk, type: integer, key: true }                   # viber.py:461 ZVIBERMESSAGE.Z_PK
+  timestamp:       { from: msg_date, type: datetime, format: apple_cocoa_s, tz: utc }   # viber.py:338, 802
+  state_time:      { from: state_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # viber.py:339, 803
+  state:           { from: state, type: string, nullable: true }            # viber.py:350-354 (send/delivered/received)
+  from_me:         { from: from_me, type: boolean }                         # viber.py:351 send/delivered = Outgoing
+  body:            { from: text, type: string, nullable: true }             # viber.py:358
+  system_type:     { from: system_type, type: string, nullable: true }      # viber.py:356
+  conversation_id: { from: conversation_id, type: integer, nullable: true } # viber.py:386
+  chat_name:       { from: chat_name, type: string, nullable: true }        # viber.py:387
+  sender:          { from: sender_name, type: string, nullable: true }      # viber.py:332, 446 member via ZPHONENUMINDEX
+  sender_phone:    { from: sender_phone, type: string, nullable: true }     # viber.py:334, 432
+  attachment_name: { from: attachment_name, type: string, nullable: true }  # viber.py:359
+  attachment_type: { from: attachment_type, type: string, nullable: true }  # viber.py:360
+  attachment_size: { from: attachment_size, type: integer, nullable: true } # viber.py:361
+  lat:             { from: latitude, type: float, nullable: true }          # viber.py:362
+  lon:             { from: longitude, type: float, nullable: true }         # viber.py:363
+  being_deleted:   { from: being_deleted, type: boolean, nullable: true }   # viber.py:369-373
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp, direction: from_me }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.viber/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/com.viber/database/Contacts.data
+ground_truth:
+  - truth/com.viber/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/viber.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

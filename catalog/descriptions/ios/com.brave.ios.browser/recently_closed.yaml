@@ -1,0 +1,41 @@
+# Brave recently closed tabs (ZRECENTLYCLOSED) from Brave.sqlite.
+# Source: iLEAPP scripts/artifacts/brave.py @ 41ecc6b8 (MIT), lines 343-355.
+schema: 1
+id: ios/com.brave.ios.browser/recently_closed
+version: 1
+title: Brave recently closed tabs
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.ios.browser
+  name: Brave
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Brave.sqlite"   # brave.py:29
+  query: |
+    SELECT Z_PK AS pk, ZDATEADDED AS date_added, ZTITLE AS title, ZURL AS url, ZHISTORYINDEX AS history_index
+    FROM ZRECENTLYCLOSED
+fields:
+  id:            { from: pk, type: integer, key: true }                     # brave.py:350 ZRECENTLYCLOSED
+  date_added:    { from: date_added, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # brave.py:350-351
+  title:         { from: title, type: string, nullable: true }              # brave.py:350
+  url:           { from: url, type: string, nullable: true }                # brave.py:350
+  history_index: { from: history_index, type: integer, nullable: true }     # brave.py:350 as stored
+views:
+  timeline: [date_added]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.brave.ios.browser/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Brave.sqlite"
+ground_truth:
+  - truth/com.brave.ios.browser/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/brave.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

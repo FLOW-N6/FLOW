@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.biome/app_shortcut_entities", "match": {"id": "13"}, "expect": {"name": "Lighthouse Walk", "entity_id": "00000000-0000-4000-8000-00000000c101", "entity_type": "AlbumEntity", "type_identifier": "AppIntents.EntityTypeIdentifier<PhotosAlbumEntity>", "donated": "2026-09-24T12:46:33Z", "deleted": false, "deleted_at": null, "content_state": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/app_shortcut_entities", "match": {"id": "14"}, "expect": {"name": "Tide Pools"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.biome/app_shortcut_entities", "match": {"id": "12"}, "expect": {"name": null, "donated": "2026-09-22T04:16:33Z", "deleted": true, "deleted_at": "2026-09-24T12:46:33Z"}, "origin": "synthesized"}

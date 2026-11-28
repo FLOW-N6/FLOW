@@ -1,0 +1,1 @@
+{"artifact": "android/com.imo.android.imous/messages", "match": {}, "expect_types": {"id": "integer", "chat_partner": "string"}, "origin": "seed"}

@@ -1,0 +1,7 @@
+# Append to plaso/data/timeliner.yaml
+---
+data_type: 'flown6:artifact'
+attribute_mappings:
+- name: 'artifact_time'
+  description: 'FLOW Artifact Time'
+place_holder_event: true

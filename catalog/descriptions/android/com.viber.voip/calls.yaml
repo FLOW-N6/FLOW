@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/Viber.py (MIT): get_Viber.
+schema: 1
+id: android/com.viber.voip/calls
+version: 1
+title: Viber calls
+description: >-
+  Call log from the viber_data database. The end time is not stored (ALEAPP computes start + duration).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber.voip
+  name: Viber
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP Viber.py:74 paths, file picked by exact name viber_data (Viber.py:137-143).
+  path_glob: "**/com.viber.voip/databases/viber_data"
+  # Query from ALEAPP Viber.py:155-160; _id added as key.
+  query: |
+    SELECT _id AS call_id,
+           date,
+           canonized_number,
+           CASE type WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing' ELSE CAST(type AS TEXT) END AS direction,
+           duration,
+           viber_call_type
+      FROM calls
+fields:
+  id:              { from: call_id, type: integer, key: true }                 # calls._id
+  timestamp:       { from: date, type: datetime, format: unix_ms, tz: utc }    # Viber.py:156, 168 (_ms_to_utc)
+  number:          { from: canonized_number, type: string, nullable: true }    # Viber.py:156
+  direction:       { from: direction, type: string }                           # Viber.py:157
+  duration_s:      { from: duration, type: integer }                           # Viber.py:158, 169 (duration * 1000 added to ms start)
+  viber_call_type: { from: viber_call_type, type: integer, nullable: true }    # Viber.py:159 (as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.viber.voip/seed/data/data/com.viber.voip/databases/viber_data
+ground_truth:
+  - truth/com.viber.voip/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Viber.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

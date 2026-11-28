@@ -1,0 +1,35 @@
+# OpenPGP encrypted messages (RFC 4880/9580): ASCII-armored or binary OpenPGP data that begins with
+# a session-key packet. One row per recipient: for public-key encryption the recipient's long key id
+# (00..0 when the key id is withheld) and the public-key algorithm; for a passphrase-encrypted
+# message a single symmetric row. The recipient key ids tie a message to the keys in
+# windows/Crypto/openpgp_keys, so an examiner sees who a message was sealed for without decrypting it.
+# Format knowledge: RFC 4880 / RFC 9580 Public-Key / Symmetric-Key Encrypted Session Key packets.
+schema: 1
+id: windows/Crypto/openpgp_messages
+version: 1
+title: "OpenPGP encrypted messages"
+status: tested
+app:
+  package: Crypto
+  name: Cryptography
+  versions: []
+platform: windows
+category: credentials
+source:
+  kind: crypto
+  path_glob: "**/*.{asc,gpg,pgp,txt}"
+  where:
+    format: "^openpgp_message$"
+fields:
+  id:         { from: item_id, type: string, key: true }
+  recipient:  { from: key_id, type: string, nullable: true, label: "Recipient key ID" }
+  encryption: { from: encryption, type: string, nullable: true }
+  algorithm:  { from: algorithm, type: string, nullable: true }
+  summary:    { from: summary, type: string, nullable: true }
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/Crypto/seed/Users/quorvin/Downloads/secret_message.asc
+ground_truth:
+  - truth/Crypto/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

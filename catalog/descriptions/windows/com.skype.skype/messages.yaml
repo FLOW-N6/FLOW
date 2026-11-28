@@ -1,0 +1,54 @@
+# Skype (classic desktop client, versions up to 7.x) chat messages from main.db
+# (AppData/Roaming/Skype/<account>/main.db). One row per message with the conversation, the author,
+# the time and the text (body_xml, XML entities decoded). The direction follows from the author:
+# messages written by the local account (Accounts.skypename) are outgoing. Message types: 61 text,
+# 60 emote, 50/51 contact request/accepted, 30/39 call started/ended, 68 file transfer, 201 media,
+# 10/12/13 participants added/removed/left, 2 topic changed.
+# Format knowledge: the Skype classic main.db schema (Messages, Conversations, Accounts), as
+# documented publicly (e.g. Plaso's Skype parser) and checked against a real main.db.
+schema: 1
+id: windows/com.skype.skype/messages
+version: 1
+title: "Skype (classic): messages"
+status: tested
+app:
+  package: com.skype.skype
+  name: Skype (classic desktop)
+  versions: []
+platform: windows
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Roaming/Skype/*/main.db"
+  query: |
+    SELECT m.id AS id, m.convo_id AS convo_id, COALESCE(c.identity, m.chatname) AS conversation,
+           COALESCE(c.displayname, c.given_displayname) AS conversation_name,
+           m.author AS author, m.from_dispname AS from_dispname, m.dialog_partner AS dialog_partner,
+           m.timestamp AS timestamp, NULLIF(m.edited_timestamp, 0) AS edited_timestamp,
+           m.type AS type, m.body_xml AS body_xml,
+           CASE WHEN m.author = (SELECT skypename FROM Accounts ORDER BY id LIMIT 1)
+                THEN 'Outgoing' ELSE 'Incoming' END AS direction
+      FROM Messages AS m LEFT JOIN Conversations AS c ON c.id = m.convo_id
+     ORDER BY m.timestamp, m.id
+  decode: { body_xml: html }
+fields:
+  id:          { from: id, type: integer, key: true }
+  thread:      { from: conversation, type: string, nullable: true }
+  thread_name: { from: conversation_name, type: string, nullable: true }
+  sender:      { from: author, type: string, nullable: true }
+  sender_name: { from: from_dispname, type: string, nullable: true }
+  timestamp:   { from: timestamp, type: datetime, format: unix_s, tz: utc }
+  edited:      { from: edited_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  body:        { from: body_xml, type: string, nullable: true }
+  direction:   { from: direction, type: string }
+  type:        { from: type, type: string, nullable: true, values: { 2: topic_changed, 4: conference_call, 10: participants_added, 12: participant_removed, 13: participant_left, 30: call_started, 39: call_ended, 50: contact_request, 51: contact_accepted, 53: contact_blocked, 60: emote, 61: text, 63: contacts_sent, 64: sms, 68: file_transfer, 70: video_message, 110: birthday, 201: media } }
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - "fixtures/com.skype.skype/seed/Users/quorvin/AppData/Roaming/Skype/live#3aquorvin/main.db"
+ground_truth:
+  - truth/com.skype.skype/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

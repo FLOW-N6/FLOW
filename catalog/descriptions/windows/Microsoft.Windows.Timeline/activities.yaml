@@ -1,0 +1,75 @@
+# Windows 10/11 Timeline activities (ActivitiesCache.db, table Activity), one row per activity.
+# Sources: Plaso plaso/parsers/sqlite_plugins/windows_timeline.py @ ee5a0ab4 (Apache-2.0) lines 85-118 (queries,
+# Activity schema), 222-238 (StartTime as POSIX seconds), 253-321 (Payload and AppId are JSON; fields
+# appDisplayName/displayText, description, activeDurationSeconds, reportingApp, AppId platform/application);
+# ForensicArtifacts artifacts/data/windows.yaml @ f5344bbf line 68 (path).
+# Payload or AppId that is not valid JSON (seen on real systems) gives NULL instead of failing the query.
+# Deviation from Plaso: one query for both row kinds; the AppId application is taken from the first AppId
+# entry instead of Plaso's platform preference order (lines 268-286).
+schema: 1
+id: windows/Microsoft.Windows.Timeline/activities
+version: 2
+title: Windows Timeline activities
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: Microsoft.Windows.Timeline
+  name: Windows Timeline (Connected Devices Platform)
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/ConnectedDevicesPlatform/*/ActivitiesCache.db"   # windows.yaml:68 (L.<username> and account-id folders)
+  query: |
+    SELECT
+      hex(Activity.Id) AS activity_id,
+      Activity.ActivityType AS activity_type,
+      Activity.StartTime AS start_time,
+      NULLIF(Activity.EndTime, 0) AS end_time,
+      NULLIF(Activity.LastModifiedTime, 0) AS last_modified,
+      NULLIF(Activity.ExpirationTime, 0) AS expiration_time,
+      CASE WHEN json_valid(Activity.AppId) THEN json_extract(Activity.AppId, '$[0].application') END AS application,
+      CASE WHEN json_valid(Activity.AppId) THEN json_extract(Activity.AppId, '$[0].platform') END AS app_platform,
+      coalesce(CASE WHEN json_valid(CAST(Activity.Payload AS TEXT)) THEN json_extract(CAST(Activity.Payload AS TEXT), '$.appDisplayName') END,
+               CASE WHEN json_valid(CAST(Activity.Payload AS TEXT)) THEN json_extract(CAST(Activity.Payload AS TEXT), '$.displayText') END) AS display_name,
+      CASE WHEN json_valid(CAST(Activity.Payload AS TEXT)) THEN json_extract(CAST(Activity.Payload AS TEXT), '$.description') END AS description,
+      CASE WHEN json_valid(CAST(Activity.Payload AS TEXT)) THEN json_extract(CAST(Activity.Payload AS TEXT), '$.activeDurationSeconds') END AS active_duration_s,
+      CASE WHEN json_valid(CAST(Activity.Payload AS TEXT)) THEN json_extract(CAST(Activity.Payload AS TEXT), '$.reportingApp') END AS reporting_app,
+      Activity.PlatformDeviceId AS platform_device_id
+    FROM Activity
+fields:
+  id:                 { from: activity_id, type: string, key: true }    # windows_timeline.py:107 [Id] GUID (as hex)
+  activity_type:      { from: activity_type, type: integer }            # windows_timeline.py:109 [ActivityType]
+  start_time:         { from: start_time, type: datetime, format: unix_s, tz: utc }   # windows_timeline.py:88, 222-238, 290, 321 (PosixTime)
+  end_time:           { from: end_time, type: datetime, format: unix_s, tz: utc, nullable: true }        # windows_timeline.py:114 [EndTime]
+  last_modified:      { from: last_modified, type: datetime, format: unix_s, tz: utc, nullable: true }   # windows_timeline.py:111 [LastModifiedTime]
+  expiration_time:    { from: expiration_time, type: datetime, format: unix_s, tz: utc, nullable: true } # windows_timeline.py:111 [ExpirationTime]
+  application:        { from: application, type: string, nullable: true }   # windows_timeline.py:263-286 AppId JSON 'application'
+  app_platform:       { from: app_platform, type: string, nullable: true }  # windows_timeline.py:270-286 AppId JSON 'platform'
+  display_name:       { from: display_name, type: string, nullable: true }  # windows_timeline.py:257-261 appDisplayName / displayText
+  description:        { from: description, type: string, nullable: true }   # windows_timeline.py:288 payload 'description'
+  active_duration_s:  { from: active_duration_s, type: integer, nullable: true }   # windows_timeline.py:311-313 activeDurationSeconds
+  reporting_app:      { from: reporting_app, type: string, nullable: true } # windows_timeline.py:320 reportingApp
+  platform_device_id: { from: platform_device_id, type: string, nullable: true }   # windows_timeline.py:113 [PlatformDeviceId]
+views:
+  timeline: [start_time, end_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.Timeline/seed/Users/quorvin/AppData/Local/ConnectedDevicesPlatform/L.quorvin/ActivitiesCache.db
+ground_truth:
+  - truth/Microsoft.Windows.Timeline/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/windows_timeline.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/windows.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

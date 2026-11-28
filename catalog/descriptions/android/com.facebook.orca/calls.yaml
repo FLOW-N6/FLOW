@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/FacebookMessenger.py (MIT): get_fb_msys_calls.
+schema: 1
+id: android/com.facebook.orca/calls
+version: 1
+title: Messenger calls (msys_database)
+description: >-
+  call_log of the msys_database_<uid> store. party_name is the contacts name whose id equals the
+  call's thread_key (ALEAPP FacebookMessenger.py:459). has_been_seen is reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.orca
+  name: Facebook Messenger
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP FacebookMessenger.py:101 (*/msys_database*), files containing msys_database_ (line 443).
+  path_glob: "**/databases/msys_database_*[0-9]"
+  # Query from ALEAPP FacebookMessenger.py:450-459; rowid added as key.
+  query: |
+    SELECT
+      call_log.rowid AS call_rowid,
+      call_log.call_timestamp_ms AS call_timestamp_ms,
+      call_log.call_duration AS call_duration,
+      contacts.name AS party_name,
+      CASE call_log.call_direction WHEN 1 THEN 'Outgoing' WHEN 2 THEN 'Incoming' END AS direction,
+      CASE call_log.call_media_type WHEN 2 THEN 'Yes' ELSE 'No' END AS video_call,
+      call_log.has_been_seen AS has_been_seen,
+      call_log.thread_key AS thread_key
+    FROM call_log
+    LEFT JOIN contacts ON contacts.id = call_log.thread_key
+fields:
+  id:            { from: call_rowid, type: integer, key: true }                          # call_log rowid (row identity)
+  timestamp:     { from: call_timestamp_ms, type: datetime, format: unix_ms, tz: utc }   # FacebookMessenger.py:451
+  duration_s:    { from: call_duration, type: integer, nullable: true }                  # FacebookMessenger.py:452 (seconds, strftime unixepoch)
+  party_name:    { from: party_name, type: string, nullable: true }                      # FacebookMessenger.py:453
+  direction:     { from: direction, type: string, nullable: true }                       # FacebookMessenger.py:454
+  video_call:    { from: video_call, type: string }                                      # FacebookMessenger.py:455 (call_media_type 2)
+  has_been_seen: { from: has_been_seen, type: integer, nullable: true }                  # FacebookMessenger.py:456
+  thread_key:    { from: thread_key, type: integer, nullable: true }                     # FacebookMessenger.py:457
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.facebook.orca/seed/data/data/com.facebook.orca/databases/msys_database_100000000000001
+ground_truth:
+  - truth/com.facebook.orca/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FacebookMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

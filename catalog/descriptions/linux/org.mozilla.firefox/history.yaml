@@ -1,0 +1,67 @@
+# Firefox (linux) page visits from places.sqlite, one row per visit.
+# Sources: Plaso plaso/parsers/sqlite_plugins/firefox_history.py @ ee5a0ab4 (Apache-2.0) lines 163-171
+# (moz_places x moz_historyvisits query), 254-260 and 291-293 (schema), 480-499 (fields; visit_date as
+# POSIX microseconds); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf lines 1291-1298 (.mozilla, .config/mozilla and snap locations; '**' covers all three) (path).
+schema: 1
+id: linux/org.mozilla.firefox/history
+version: 1
+title: Firefox history visits
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Mozilla Firefox
+  versions: []
+platform: linux
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "home/*/**/firefox/*/places.sqlite"   # webbrowser.yaml:1291-1298 (.mozilla, .config/mozilla and snap locations; '**' covers all three)
+  query: |
+    SELECT
+      moz_historyvisits.id AS visit_id,
+      moz_historyvisits.visit_date AS visit_date,
+      moz_places.url AS url,
+      moz_places.title AS title,
+      moz_places.rev_host AS rev_host,
+      moz_places.visit_count AS visit_count,
+      moz_places.typed AS typed,
+      moz_places.hidden AS hidden,
+      moz_historyvisits.visit_type AS visit_type,
+      from_places.url AS from_url
+    FROM moz_historyvisits
+    JOIN moz_places ON moz_places.id = moz_historyvisits.place_id
+    LEFT JOIN moz_historyvisits AS from_visits ON from_visits.id = moz_historyvisits.from_visit
+    LEFT JOIN moz_places AS from_places ON from_places.id = from_visits.place_id
+fields:
+  id:          { from: visit_id, type: integer, key: true }        # firefox_history.py:165, 493 moz_historyvisits.id
+  timestamp:   { from: visit_date, type: datetime, format: unix_us, tz: utc }   # firefox_history.py:166, 490-491 (PosixTimeInMicroseconds)
+  url:         { from: url, type: string }                         # firefox_history.py:165, 497
+  title:       { from: title, type: string, nullable: true }       # firefox_history.py:165, 495
+  rev_host:    { from: rev_host, type: string, nullable: true }    # firefox_history.py:167, 484 (reversed host name with trailing '.')
+  visit_count: { from: visit_count, type: integer }                # firefox_history.py:166, 498
+  typed:       { from: typed, type: boolean }                      # firefox_history.py:168, 496
+  hidden:      { from: hidden, type: boolean }                     # firefox_history.py:168, 488
+  visit_type:  { from: visit_type, type: integer }                 # firefox_history.py:168, 499 (1 link, 2 typed, 3 bookmark, ...)
+  from_url:    { from: from_url, type: string, nullable: true }    # firefox_history.py:167, 480 (URL of moz_historyvisits.from_visit)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/home/quorvin/.mozilla/firefox/q1w2e3r4.default-release/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/firefox_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

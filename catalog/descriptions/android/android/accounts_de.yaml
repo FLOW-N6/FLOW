@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/accounts_de.py (MIT).
+schema: 1
+id: android/android/accounts_de
+version: 1
+title: Account manager debug log (accounts_de.db)
+description: >-
+  One row per debug_table row of the device-encrypted accounts_de.db (account added, renamed,
+  removed, password set, ...), with the account named by the row. debug_time is a wall-clock string
+  written without a time zone (AccountManagerService SimpleDateFormat), so it is kept as text.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (AccountManagerService)
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: sqlite
+  # ALEAPP accounts_de.py:29 (*/system_de/*/accounts_de.db*), file name and user dir check line 56.
+  path_glob: "**/system_de/*/accounts_de.db"
+  # Query from ALEAPP accounts_de.py:60-73; debug_table.rowid added as key.
+  query: |
+    SELECT debug_table.rowid AS debug_rowid,
+           accounts.last_password_entry_time_millis_epoch AS last_password_entry,
+           accounts.type AS account_type,
+           accounts.name AS account_name,
+           debug_table.action_type AS action_type,
+           debug_table.time AS debug_time,
+           debug_table._id AS debug_account_id,
+           debug_table.table_name AS table_name,
+           debug_table.caller_uid AS caller_uid
+      FROM debug_table
+      LEFT JOIN accounts ON accounts._id = debug_table._id AND debug_table.table_name = 'accounts'
+     ORDER BY debug_table.time, accounts.rowid, debug_table.rowid
+fields:
+  id:                  { from: debug_rowid, type: integer, key: true }                                         # debug_table row identity (ordered on at accounts_de.py:72)
+  last_password_entry: { from: last_password_entry, type: datetime, format: unix_ms, tz: utc, nullable: true } # ALEAPP accounts_de.py:62, converted line 84
+  account_type:        { from: account_type, type: string, nullable: true }                                    # ALEAPP accounts_de.py:63 (blank without accounts row, notes line 10-13)
+  account_name:        { from: account_name, type: string, nullable: true }                                    # ALEAPP accounts_de.py:64
+  action_type:         { from: action_type, type: string }                                                     # ALEAPP accounts_de.py:65 (AccountsDb.java values, notes line 27-28)
+  debug_time:          { from: debug_time, type: string }                                                      # ALEAPP accounts_de.py:66 (zone-less wall clock text, notes line 21-26)
+  debug_account_id:    { from: debug_account_id, type: integer }                                               # ALEAPP accounts_de.py:67
+  table_name:          { from: table_name, type: string, nullable: true }                                      # ALEAPP accounts_de.py:68
+  caller_uid:          { from: caller_uid, type: integer, nullable: true }                                     # ALEAPP accounts_de.py:69
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/system_de/0/accounts_de.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/accounts_de.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,54 @@
+# Walking bouts recorded by locationd (mobile/Library/locationd/ColdStorage/cold_encryptedB.db, MobilityBoutMetricsHistory):
+# start/end of each walk with step count and gait metrics (speed, step length, double support, asymmetry).
+# Structure from `flowN6 inspect` of an iOS 26.3 device; startTime/endTime ~8.1e8 -> Cocoa seconds. Shows when the
+# phone was carried while walking. Codes (workoutType, terminationReason, deviceSide, boundaryType) kept as stored.
+schema: 1
+id: ios/com.apple.locationd/mobility_bouts
+version: 1
+title: "locationd: walking bouts (mobility metrics)"
+status: tested
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: ["26.3"]
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/locationd/ColdStorage/cold_encryptedB.db"
+  query: |
+    SELECT id, startTime AS start_time, endTime AS end_time, stepCount AS step_count, walkingSpeed AS walking_speed,
+           stepLength AS step_length, doubleSupportPercentage AS double_support, asymmetryPercentage AS asymmetry,
+           cycleTimeMean AS cycle_time_mean, numGaitMetrics AS gait_metric_count, invalidGradePercentage AS invalid_grade,
+           workoutType AS workout_type, terminationReason AS termination_reason, deviceSide AS device_side,
+           boundaryType AS boundary_type, userHeight AS user_height, userWeight AS user_weight, recordID AS record_id
+    FROM MobilityBoutMetricsHistory
+    ORDER BY id
+fields:
+  id:                 { from: id, type: string, key: true }                                              # MobilityBoutMetricsHistory.id
+  start:              { from: start_time, type: datetime, format: apple_cocoa_s, tz: utc }                # startTime, Cocoa seconds
+  end:                { from: end_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # endTime, Cocoa seconds
+  step_count:         { from: step_count, type: integer, nullable: true }                                 # stepCount
+  walking_speed_mps:  { from: walking_speed, type: float, nullable: true }                                # walkingSpeed (m/s, 0 = not computed)
+  step_length_m:      { from: step_length, type: float, nullable: true }                                  # stepLength (m)
+  double_support_pct: { from: double_support, type: float, nullable: true }                               # doubleSupportPercentage
+  asymmetry_pct:      { from: asymmetry, type: float, nullable: true }                                    # asymmetryPercentage
+  cycle_time_mean_s:  { from: cycle_time_mean, type: float, nullable: true }                              # cycleTimeMean (s)
+  gait_metric_count:  { from: gait_metric_count, type: integer, nullable: true }                          # numGaitMetrics
+  invalid_grade_pct:  { from: invalid_grade, type: float, nullable: true }                                # invalidGradePercentage
+  workout_type:       { from: workout_type, type: integer, nullable: true }                               # workoutType (code)
+  termination_reason: { from: termination_reason, type: integer, nullable: true }                         # terminationReason (code)
+  device_side:        { from: device_side, type: integer, nullable: true }                                # deviceSide (code)
+  boundary_type:      { from: boundary_type, type: integer, nullable: true }                              # boundaryType (code)
+  user_height_m:      { from: user_height, type: float, nullable: true }                                  # userHeight (profile value used)
+  user_weight_kg:     { from: user_weight, type: float, nullable: true }                                  # userWeight (profile value used)
+  record_id:          { from: record_id, type: string, nullable: true }                                   # recordID (sync record UUID)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.locationd/26.3/private/var/mobile/Library/locationd/ColdStorage/cold_encryptedB.db
+ground_truth:
+  - truth/com.apple.locationd/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

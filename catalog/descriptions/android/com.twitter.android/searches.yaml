@@ -1,0 +1,68 @@
+# Ported from ALEAPP scripts/artifacts/Twitter.py (MIT): get_Twitter.
+schema: 1
+id: android/com.twitter.android/searches
+version: 5
+title: Twitter / X search queries
+description: >-
+  Rows of search_queries in <user id>-search.db. Whether a row is a search entered on the device
+  or a suggestion the app stored is not established (ALEAPP Twitter.py:4-6).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.twitter.android
+  name: X (Twitter)
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP Twitter.py:16 (*/com.twitter.android/databases/*-search.db*), name check Twitter.py:42.
+  # Account database <user id>-<n>.db added (search_queries observed there in schema 47, 58, 61).
+  path_glob: "**/com.twitter.android/databases/{*-search.db,*-[0-9][0-9].db}"
+  optional_columns:
+    # all columns: the broad glob also hits account databases without search_queries (then empty)
+    search_queries: [time, name, query, query_id, latitude, longitude, radius, location, priority, score, user_search_suggestion, topic_search_suggestion]
+  # Query from ALEAPP Twitter.py:85-87; rowid added as key.
+  query: |
+    SELECT rowid AS row_id, time, name, query, query_id,
+           CASE WHEN typeof(user_search_suggestion) = 'blob' THEN NULL ELSE user_search_suggestion END AS user_search_suggestion,
+           CASE WHEN typeof(user_search_suggestion) = 'blob' THEN hex(user_search_suggestion) END AS user_search_suggestion_hex,
+           CASE WHEN typeof(topic_search_suggestion) = 'blob' THEN NULL ELSE topic_search_suggestion END AS topic_search_suggestion,
+           CASE WHEN typeof(topic_search_suggestion) = 'blob' THEN hex(topic_search_suggestion) END AS topic_search_suggestion_hex,
+           latitude, longitude, radius, location, priority, score
+      FROM search_queries
+fields:
+  id:                { from: row_id, type: integer, key: true }                              # search_queries rowid
+  timestamp:         { from: time, type: datetime, format: unix_ms, tz: utc, nullable: true } # Twitter.py:96 (/1000, UTC)
+  name:              { from: name, type: string, nullable: true }                            # Twitter.py:85
+  query:             { from: query, type: string, nullable: true }                           # Twitter.py:85
+  query_id:          { from: query_id, type: integer, nullable: true }                       # Twitter.py:85
+  user_suggestion:   { from: user_search_suggestion, type: string, nullable: true }          # Twitter.py:85
+  user_suggestion_hex: { from: user_search_suggestion_hex, type: string, nullable: true }    # newer versions store a serialized object (hex, as stored)
+  topic_suggestion:  { from: topic_search_suggestion, type: string, nullable: true }         # Twitter.py:85
+  topic_suggestion_hex: { from: topic_search_suggestion_hex, type: string, nullable: true }  # serialized object in schema 61 (hex, as stored)
+  latitude:          { from: latitude, type: float, nullable: true }                         # Twitter.py:86
+  longitude:         { from: longitude, type: float, nullable: true }                        # Twitter.py:86
+  radius:            { from: radius, type: string, nullable: true }                          # Twitter.py:86
+  location:          { from: location, type: string, nullable: true }                        # Twitter.py:86
+  priority:          { from: priority, type: integer, nullable: true }                       # Twitter.py:86
+  score:             { from: score, type: float, nullable: true }                            # Twitter.py:86
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.twitter.android/seed/data/data/com.twitter.android/databases/1500000000000000001-search.db
+  - fixtures/com.twitter.android/legacy/data/data/com.twitter.android/databases/1500000000000000001-47.db
+  - fixtures/com.twitter.android/current/data/data/com.twitter.android/databases/1500000000000000011-61.db
+ground_truth:
+  - truth/com.twitter.android/seed/truth.jsonl
+  - truth/com.twitter.android/legacy/truth.jsonl
+  - truth/com.twitter.android/current/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Twitter.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

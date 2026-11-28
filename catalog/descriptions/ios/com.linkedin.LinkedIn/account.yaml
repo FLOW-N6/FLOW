@@ -1,0 +1,40 @@
+# Signed-in LinkedIn member from the app preferences plist (keys voy.authenticatedMemberId and
+# voy.authenticatedDashProfileModel).
+# Source: iLEAPP scripts/artifacts/LinkedIn.py @ ecea871c (MIT): path line 19, key reads lines 81-110.
+schema: 1
+id: ios/com.linkedin.LinkedIn/account
+version: 1
+title: LinkedIn account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.linkedin.LinkedIn
+  name: LinkedIn
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Preferences/com.linkedin.LinkedIn.plist"   # LinkedIn.py:19
+  path: "$"
+fields:
+  member_id:         { from: '["voy.authenticatedMemberId"]', type: string, key: true }                                         # LinkedIn.py:82
+  first_name:        { from: '["voy.authenticatedDashProfileModel"].firstName', type: string, nullable: true }                  # LinkedIn.py:86
+  last_name:         { from: '["voy.authenticatedDashProfileModel"].lastName', type: string, nullable: true }                   # LinkedIn.py:90
+  headline:          { from: '["voy.authenticatedDashProfileModel"].headline', type: string, nullable: true }                   # LinkedIn.py:94
+  location:          { from: '["voy.authenticatedDashProfileModel"].geoLocation.geo.defaultLocalizedName', type: string, nullable: true } # LinkedIn.py:98
+  public_identifier: { from: '["voy.authenticatedDashProfileModel"].publicIdentifier', type: string, nullable: true }           # LinkedIn.py:102 (profile URL slug)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.linkedin.LinkedIn/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000041/Library/Preferences/com.linkedin.LinkedIn.plist
+ground_truth:
+  - truth/com.linkedin.LinkedIn/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/LinkedIn.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

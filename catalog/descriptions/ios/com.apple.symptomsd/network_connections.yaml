@@ -1,0 +1,57 @@
+# Networks the device attached to, with route performance (netusage.sqlite: ZNETWORKATTACHMENT + ZLIVEROUTEPERF).
+# Source: iLEAPP scripts/artifacts/netusage.py @ 41ecc6b8 (MIT), function netusage_connections, query lines 159-178;
+# ZIDENTIFIER is '<network name>-<MAC>' for Wi-Fi (185-197); kept as stored.
+schema: 1
+id: ios/com.apple.symptomsd/network_connections
+version: 1
+title: "Network attachments"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.symptomsd
+  name: symptomsd
+  versions: []
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "netusage.sqlite"   # netusage.py:64 '*/netusage.sqlite*'
+  query: |
+    SELECT ZNETWORKATTACHMENT.Z_PK AS attachment_pk, ZLIVEROUTEPERF.Z_PK AS perf_pk,
+           ZNETWORKATTACHMENT.ZFIRSTTIMESTAMP AS first_ts, ZNETWORKATTACHMENT.ZTIMESTAMP AS last_ts,
+           ZNETWORKATTACHMENT.ZIDENTIFIER AS identifier, ZNETWORKATTACHMENT.ZKIND AS kind,
+           ZLIVEROUTEPERF.ZBYTESIN AS bytes_in, ZLIVEROUTEPERF.ZBYTESOUT AS bytes_out,
+           ZLIVEROUTEPERF.ZCONNATTEMPTS AS conn_attempts, ZLIVEROUTEPERF.ZCONNSUCCESSES AS conn_successes,
+           ZLIVEROUTEPERF.ZPACKETSIN AS packets_in, ZLIVEROUTEPERF.ZPACKETSOUT AS packets_out,
+           ZLIVEROUTEPERF.ZTIMESTAMP AS perf_ts
+    FROM ZNETWORKATTACHMENT
+    LEFT JOIN ZLIVEROUTEPERF ON ZLIVEROUTEPERF.ZHASNETWORKATTACHMENT = ZNETWORKATTACHMENT.Z_PK
+fields:
+  attachment_id:   { from: attachment_pk, type: integer, key: true }    # netusage.py:176 ZNETWORKATTACHMENT.Z_PK
+  perf_id:         { from: perf_pk, type: integer, nullable: true }     # netusage.py:177 ZLIVEROUTEPERF.Z_PK
+  first_connected: { from: first_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # netusage.py:161, 181
+  last_connected:  { from: last_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # netusage.py:162, 182
+  identifier:      { from: identifier, type: string, nullable: true }   # netusage.py:163, 185-197
+  kind:            { from: kind, type: integer, nullable: true }        # netusage.py:164-168 1 Wi-Fi, 2 cellular
+  bytes_in:        { from: bytes_in, type: float, nullable: true }      # netusage.py:169
+  bytes_out:       { from: bytes_out, type: float, nullable: true }     # netusage.py:170
+  conn_attempts:   { from: conn_attempts, type: integer, nullable: true }  # netusage.py:171
+  conn_successes:  { from: conn_successes, type: integer, nullable: true } # netusage.py:172
+  packets_in:      { from: packets_in, type: integer, nullable: true }  # netusage.py:173
+  packets_out:     { from: packets_out, type: integer, nullable: true } # netusage.py:174
+  perf_time:       { from: perf_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # netusage.py:175, 183
+views:
+  timeline: [first_connected, last_connected]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.symptomsd/seed/private/var/networkd/db/netusage.sqlite
+ground_truth:
+  - truth/com.apple.symptomsd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/netusage.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

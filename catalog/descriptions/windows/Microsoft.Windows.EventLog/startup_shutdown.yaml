@@ -1,0 +1,47 @@
+# System start and shutdown from the System log: Kernel-General 12 (boot, with exact start time) and
+# 13 (shutdown), EventLog 6005 (log service started ≈ boot), 6006 (stopped ≈ clean shutdown), 6008
+# (previous shutdown was unexpected: crash, power loss, hard reset; time/date of the last good state as
+# text) and User32 1074 (shutdown/restart requested: by which program, user, reason, type). Shows when
+# the computer was in use and who turned it off.
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/startup_shutdown
+version: 1
+title: "System start and shutdown"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: power
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/System.evtx"
+  where:
+    event_id: "^(12|13|6005|6006|6008|1074)$"
+    provider: "^(Microsoft-Windows-Kernel-General|EventLog|User32)$"
+fields:
+  record_id:     { from: record_id, type: integer, key: true }
+  timestamp:     { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id:      { from: event_id, type: integer }
+  event:         { from: event_id, type: string, values: { 12: boot, 13: shutdown, 6005: eventlog_started, 6006: eventlog_stopped, 6008: unexpected_shutdown, 1074: shutdown_requested } }
+  boot_time:     { from: "data.StartTime", type: string, nullable: true }
+  stop_time:     { from: "data.StopTime", type: string, nullable: true }
+  process:       { from: "data.param1", type: string, nullable: true }
+  reason:        { from: "data.param3", type: string, nullable: true }
+  shutdown_type: { from: "data.param5", type: string, nullable: true }
+  comment:       { from: "data.param6", type: string, nullable: true }
+  user:          { from: "data.param7", type: string, nullable: true }
+  last_good_time: { from: "data.Data1", type: string, nullable: true }
+  last_good_date: { from: "data.Data2", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/System.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

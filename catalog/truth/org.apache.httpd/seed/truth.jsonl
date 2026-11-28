@@ -1,0 +1,3 @@
+{"artifact": "windows/org.apache.httpd/access_log", "match": {"line": 3}, "expect": {"client_ip": "198.51.100.23", "user": "quorvin", "method": "GET", "url": "/kites/uploads/shell.php?cmd=whoami", "status": 200, "size": 21, "agent": "curl/8.4.0", "timestamp": "2026-10-19T06:02:05Z"}, "origin": "synthesized"}
+{"artifact": "windows/org.apache.httpd/access_log", "match": {"line": 4}, "expect": {"status": 408, "client_ip": "203.0.113.50"}, "origin": "synthesized"}
+{"artifact": "linux/org.apache.httpd/access_log", "match": {"line": 2}, "expect": {"method": "POST", "url": "/kites/vulnerabilities/exec/", "referer": "http://192.0.2.10/kites/vulnerabilities/exec/", "timestamp": "2026-10-19T06:01:40Z"}, "origin": "synthesized"}

@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.SoftwareUpdateServices/install_history", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.SoftwareUpdateServices/restore_log", "match": {"event": "kSUInstallSucceeded"}, "expect": {"timestamp": "2026-10-15T06:01:00Z", "original_build": "22Z900", "current_build": "22Z999", "board_id": "Z99AP", "battery_charging": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.SoftwareUpdateServices/restore_log", "match": {"event": "kSUInstallFailed"}, "expect": {"timestamp": "2026-11-01T03:00:00Z", "current_build": "23A001", "battery_level": 0.45}, "origin": "synthesized"}

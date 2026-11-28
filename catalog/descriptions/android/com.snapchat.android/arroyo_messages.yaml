@@ -1,0 +1,66 @@
+# Ported from ALEAPP scripts/artifacts/snapchat.py (MIT): get_snapchat_arroyo_messages (table columns only).
+schema: 1
+id: android/com.snapchat.android/arroyo_messages
+version: 2
+title: Snapchat chat messages (arroyo.db, metadata)
+description: >-
+  Rows of arroyo.db conversation_message. The text (content_type 1) and media keys are inside the
+  protobuf in message_content, which ALEAPP decodes in Python; here message_content is kept as a blob.
+  Direction and sender names need the local user id and main.db friends (other files) and are not
+  reported. WAL recovery of deleted rows (ALEAPP) is not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/databases/arroyo.db"   # ALEAPP snapchat.py:215
+  # Columns from ALEAPP snapchat.py:960-964 (_MESSAGE_COLUMNS), ordering snapchat.py:968-969.
+  optional_columns:
+    conversation_message: [sender_id, content_type, is_saved, is_viewed_by_user, created_on_device, remote_media_count, replies_count, quoted_server_message_id, read_timestamp, server_message_id]
+  query: |
+    SELECT client_conversation_id || ':' || client_message_id AS row_key,
+           creation_timestamp, NULLIF(read_timestamp, 0) AS read_timestamp, sender_id, content_type,
+           message_content, message_state_type, is_saved, is_viewed_by_user, created_on_device,
+           remote_media_count, replies_count, quoted_server_message_id,
+           client_conversation_id, client_message_id, server_message_id
+      FROM conversation_message
+     ORDER BY creation_timestamp
+fields:
+  id:                { from: row_key, type: string, key: true }                                  # snapchat.py:972-974 (_MESSAGE_KEY = conversation id, client message id)
+  timestamp:         { from: creation_timestamp, type: datetime, format: unix_ms, tz: utc }      # snapchat.py:1061 (_ms_to_utc)
+  read_time:         { from: read_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # snapchat.py:1061
+  sender_id:         { from: sender_id, type: string, nullable: true }                           # snapchat.py:1052, 1063
+  content_type:      { from: content_type, type: integer, nullable: true }                       # snapchat.py:1065 (as stored; 1 = text, line 1054)
+  content:           { from: message_content, type: blob, nullable: true }                       # snapchat.py:1053-1054 (protobuf, text at 4.4.2.1)
+  state:             { from: message_state_type, type: string, nullable: true }                  # snapchat.py:1065
+  is_saved:          { from: is_saved, type: integer, nullable: true }                           # snapchat.py:1066
+  is_viewed_by_user: { from: is_viewed_by_user, type: integer, nullable: true }                  # snapchat.py:1066
+  created_on_device: { from: created_on_device, type: integer, nullable: true }                  # snapchat.py:1066
+  remote_media_count: { from: remote_media_count, type: integer, nullable: true }                # snapchat.py:1067
+  replies_count:     { from: replies_count, type: integer, nullable: true }                      # snapchat.py:1067
+  quoted_server_message_id: { from: quoted_server_message_id, type: integer, nullable: true }    # snapchat.py:1067
+  conversation_id:   { from: client_conversation_id, type: string }                              # snapchat.py:1068
+  client_message_id: { from: client_message_id, type: integer }                                  # snapchat.py:1068
+  server_message_id: { from: server_message_id, type: integer, nullable: true }                  # snapchat.py:1068
+views:
+  timeline: [timestamp, read_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/databases/arroyo.db
+  - fixtures/com.snapchat.android/legacy/data/data/com.snapchat.android/databases/arroyo.db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+  - truth/com.snapchat.android/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

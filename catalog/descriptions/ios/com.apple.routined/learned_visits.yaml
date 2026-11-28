@@ -1,0 +1,80 @@
+# Learned visits with place, address and device (ZRTLEARNEDVISITMO in Cloud-V2.sqlite) - 'Significant Locations'.
+# Source: iLEAPP scripts/artifacts/routinedVisits.py @ 41ecc6b8 (MIT), function routinedCloudVisits, query lines 133-146.
+schema: 1
+requires: 5
+id: ios/com.apple.routined/learned_visits
+version: 3
+title: "Routined: Learned visits (Significant Locations)"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cloud-V2.sqlite"   # routinedVisits.py:64 '*/Library/Caches/com.apple.routined/Cloud-V2.sqlite*'
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    ZRTLEARNEDVISITMO: [ZLOCATIONALTITUDE]
+    ZRTMAPITEMMO: [ZCATEGORY]
+  query: |
+    SELECT V.Z_PK AS pk,
+           NULLIF(V.ZENTRYDATE, 0) AS entry_date, NULLIF(V.ZEXITDATE, 0) AS exit_date,
+           NULLIF(V.ZCREATIONDATE, 0) AS creation_date, NULLIF(V.ZEXPIRATIONDATE, 0) AS expiration_date,
+           V.ZLOCATIONLATITUDE AS latitude, V.ZLOCATIONLONGITUDE AS longitude,
+           V.ZLOCATIONUNCERTAINTY AS uncertainty, V.ZLOCATIONALTITUDE AS altitude,
+           M.ZNAME AS place_name, M.ZCATEGORY AS place_category, P.ZCUSTOMLABEL AS custom_label,
+           TRIM(COALESCE(A.ZSUBTHOROUGHFARE, '') || ' ' || COALESCE(A.ZTHOROUGHFARE, '')) AS street,
+           A.ZLOCALITY AS city, A.ZADMINISTRATIVEAREA AS state, A.ZPOSTALCODE AS postal_code, A.ZCOUNTRY AS country,
+           D.ZDEVICECLASS AS device_class, D.ZDEVICEMODEL AS device_model, D.ZDEVICENAME AS device_name,
+           V.ZCONFIDENCE AS confidence, V.ZPLACECONFIDENCE AS place_confidence
+    FROM ZRTLEARNEDVISITMO V
+    LEFT JOIN ZRTLEARNEDPLACEMO P ON P.Z_PK = V.ZPLACE
+    LEFT JOIN ZRTMAPITEMMO M ON M.Z_PK = P.ZMAPITEM
+    LEFT JOIN ZRTADDRESSMO A ON A.ZMAPITEM = M.Z_PK
+    LEFT JOIN ZRTDEVICEMO D ON D.Z_PK = V.ZDEVICE
+fields:
+  id:            { from: pk, type: integer, key: true }                                      # ZRTLEARNEDVISITMO key (routinedVisits.py:141)
+  entry:         { from: entry_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # routinedVisits.py:133
+  exit:          { from: exit_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # routinedVisits.py:133
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # routinedVisits.py:133
+  expires:       { from: expiration_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # routinedVisits.py:133
+  latitude:      { from: latitude, type: float, nullable: true }       # routinedVisits.py:134
+  longitude:     { from: longitude, type: float, nullable: true }      # routinedVisits.py:134
+  uncertainty:   { from: uncertainty, type: float, nullable: true }    # routinedVisits.py:134
+  altitude:      { from: altitude, type: float, nullable: true }       # routinedVisits.py:135
+  place_name:    { from: place_name, type: string, nullable: true }    # routinedVisits.py:136 M.ZNAME
+  place_category: { from: place_category, type: string, nullable: true } # routinedVisits.py:136 M.ZCATEGORY
+  custom_label:  { from: custom_label, type: string, nullable: true }  # routinedVisits.py:136 P.ZCUSTOMLABEL
+  street:        { from: street, type: string, nullable: true }        # routinedVisits.py:137
+  city:          { from: city, type: string, nullable: true }          # routinedVisits.py:138
+  state:         { from: state, type: string, nullable: true }         # routinedVisits.py:138
+  postal_code:   { from: postal_code, type: string, nullable: true }   # routinedVisits.py:138
+  country:       { from: country, type: string, nullable: true }       # routinedVisits.py:138
+  device_class:  { from: device_class, type: string, nullable: true }  # routinedVisits.py:139
+  device_model:  { from: device_model, type: string, nullable: true }  # routinedVisits.py:139
+  device_name:   { from: device_name, type: string, nullable: true }   # routinedVisits.py:139
+  confidence:    { from: confidence, type: float, nullable: true }     # routinedVisits.py:140
+  place_confidence: { from: place_confidence, type: float, nullable: true } # routinedVisits.py:140
+views:
+  map: { lat: latitude, lon: longitude, time: entry, label: place_name, subject: device }
+  timeline: [entry, exit]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/seed/private/var/mobile/Library/Caches/com.apple.routined/Cloud-V2.sqlite
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cloud-V2.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Cloud-V2.sqlite
+ground_truth:
+  - truth/com.apple.routined/seed/truth.jsonl
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/routinedVisits.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

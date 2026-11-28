@@ -1,0 +1,42 @@
+"""Threema (iOS) fixture: ThreemaData.sqlite. Tables/columns as used by iLEAPP scripts/artifacts/Threema.py (MIT)."""
+
+from seedlib import COORDS, FIRST, LAST, UUID1, cocoa, sqlite_db, t
+
+PACKAGES = ["ch.threema.iapp"]
+
+DDL = """
+CREATE TABLE Z_PRIMARYKEY (Z_ENT INTEGER PRIMARY KEY, Z_NAME VARCHAR, Z_SUPER INTEGER, Z_MAX INTEGER);
+CREATE TABLE ZCONTACT (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZIDENTITY VARCHAR, ZFIRSTNAME VARCHAR,
+  ZLASTNAME VARCHAR, ZPUBLICNICKNAME VARCHAR, ZCNCONTACTID VARCHAR);
+CREATE TABLE ZCONVERSATION (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZCONTACT INTEGER, ZGROUPNAME VARCHAR,
+  ZGROUPID BLOB);
+CREATE TABLE ZMESSAGE (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZISOWN INTEGER, ZREAD INTEGER,
+  ZCONVERSATION INTEGER, ZSENDER INTEGER, ZAUDIO INTEGER, ZVIDEO INTEGER, ZIMAGE INTEGER, ZTHUMBNAIL INTEGER,
+  ZDATE TIMESTAMP, ZLATITUDE FLOAT, ZLONGITUDE FLOAT, ZACCURACY FLOAT, ZTEXT VARCHAR, ZCAPTION VARCHAR,
+  ZFILENAME VARCHAR, ZMIMETYPE VARCHAR);
+CREATE TABLE ZAUDIODATA (Z_PK INTEGER PRIMARY KEY, ZDATA BLOB);
+CREATE TABLE ZVIDEODATA (Z_PK INTEGER PRIMARY KEY, ZDATA BLOB);
+CREATE TABLE ZIMAGEDATA (Z_PK INTEGER PRIMARY KEY, ZDATA BLOB);
+CREATE TABLE ZFILEDATA (Z_PK INTEGER PRIMARY KEY, ZMESSAGE INTEGER, ZDATA BLOB);
+"""
+
+
+def generate() -> None:
+    ents = [{"Z_ENT": 1, "Z_NAME": "Contact"}, {"Z_ENT": 2, "Z_NAME": "Conversation"},
+            {"Z_ENT": 3, "Z_NAME": "TextMessage"}, {"Z_ENT": 4, "Z_NAME": "ImageMessage"}, {"Z_ENT": 5, "Z_NAME": "LocationMessage"}]
+    contacts = [{"Z_PK": i + 1, "Z_ENT": 1, "ZIDENTITY": ident, "ZFIRSTNAME": FIRST[i], "ZLASTNAME": LAST[i] if i != 2 else None,
+                 "ZPUBLICNICKNAME": FIRST[i].lower(), "ZCNCONTACTID": f"00000000-0000-4000-8000-00000000050{i}:ABPerson"}
+                for i, ident in enumerate(["ECHO2ZQX", "VXWK7M3P", "QLR8TB4N"])]
+    convs = [{"Z_PK": 1, "Z_ENT": 2, "ZCONTACT": 1, "ZGROUPNAME": None, "ZGROUPID": None},
+             {"Z_PK": 2, "Z_ENT": 2, "ZCONTACT": None, "ZGROUPNAME": "Moss Garden", "ZGROUPID": bytes(8)}]
+    msgs = [
+        {"Z_PK": 1, "Z_ENT": 3, "ZISOWN": 0, "ZREAD": 1, "ZCONVERSATION": 1, "ZSENDER": None, "ZDATE": cocoa(t(9, 8, 0)), "ZTEXT": "Seeds arrived."},
+        {"Z_PK": 2, "Z_ENT": 3, "ZISOWN": 1, "ZREAD": 1, "ZCONVERSATION": 1, "ZSENDER": None, "ZDATE": cocoa(t(9, 8, 3)), "ZTEXT": "Plant them Friday."},
+        {"Z_PK": 3, "Z_ENT": 4, "ZISOWN": 0, "ZREAD": 0, "ZCONVERSATION": 2, "ZSENDER": 2, "ZDATE": cocoa(t(10, 14, 0)), "ZCAPTION": "New sprouts", "ZIMAGE": 1},
+        {"Z_PK": 4, "Z_ENT": 5, "ZISOWN": 0, "ZREAD": 0, "ZCONVERSATION": 2, "ZSENDER": 3, "ZDATE": cocoa(t(10, 14, 5)),
+         "ZLATITUDE": COORDS[1][0], "ZLONGITUDE": COORDS[1][1], "ZACCURACY": 10.0},
+    ]
+    sqlite_db("ch.threema.iapp", f"private/var/mobile/Containers/Shared/AppGroup/{UUID1}/ThreemaData.sqlite", DDL, {
+        "Z_PRIMARYKEY": ents, "ZCONTACT": contacts, "ZCONVERSATION": convs, "ZMESSAGE": msgs,
+        "ZIMAGEDATA": [{"Z_PK": 1, "ZDATA": b"\x02" + b"00000000-0000-4000-8000-000000000601" + b"\x00"}],
+    })

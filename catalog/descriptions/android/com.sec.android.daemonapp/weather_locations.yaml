@@ -1,0 +1,66 @@
+# Ported from ALEAPP scripts/artifacts/samsungWeatherClock.py (MIT), artifact get_samsungWeatherClockInfo.
+schema: 1
+id: android/com.sec.android.daemonapp/weather_locations
+version: 1
+title: Samsung Weather locations
+description: >-
+  TABLE_WEATHER_INFO of the Samsung Weather (daemonapp) WeatherClock database: one row per weather
+  location (city, state, country) with the weather time and update time (Unix ms), time zone,
+  daylight-saving flag, current/feels-like/high/low temperature, condition text, sunrise/sunset,
+  provider and URL. The current-location entry follows the device, so city and update time hint at
+  where the device was.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.daemonapp
+  name: Samsung Weather
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP samsungWeatherClock.py:11 ('*/com.sec.android.daemonapp/databases/WeatherClock*'), exact name at :69.
+  path_glob: "**/com.sec.android.daemonapp/databases/WeatherClock"
+  # Query from ALEAPP samsungWeatherClock.py:84-104 (times /1000).
+  query: |
+    SELECT rowid AS row_id, COL_WEATHER_TIME, COL_WEATHER_TIMEZONE, COL_WEATHER_IS_DAYLIGHT_SAVING,
+           COL_WEATHER_CURRENT_TEMP, COL_WEATHER_WEATHER_TEXT, COL_WEATHER_NAME, COL_WEATHER_STATE,
+           COL_WEATHER_COUNTRY, COL_WEATHER_UPDATE_TIME, COL_WEATHER_SUNRISE_TIME, COL_WEATHER_SUNSET_TIME,
+           COL_WEATHER_FEELSLIKE_TEMP, COL_WEATHER_HIGH_TEMP, COL_WEATHER_LOW_TEMP, COL_WEATHER_PROVIDER_NAME,
+           COL_WEATHER_URL
+      FROM TABLE_WEATHER_INFO
+     ORDER BY rowid
+fields:
+  id:            { from: row_id, type: integer, key: true }                                                  # rowid (row identity)
+  timestamp:     { from: COL_WEATHER_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true }        # :85
+  timezone:      { from: COL_WEATHER_TIMEZONE, type: string, nullable: true }                                # :86
+  daylight_saving: { from: COL_WEATHER_IS_DAYLIGHT_SAVING, type: boolean, nullable: true }                   # :87-90
+  current_temp:  { from: COL_WEATHER_CURRENT_TEMP, type: float, nullable: true }                             # :91
+  condition:     { from: COL_WEATHER_WEATHER_TEXT, type: string, nullable: true }                            # :92
+  location:      { from: COL_WEATHER_NAME, type: string, nullable: true }                                    # :93 (City)
+  state:         { from: COL_WEATHER_STATE, type: string, nullable: true }                                   # :94
+  country:       { from: COL_WEATHER_COUNTRY, type: string, nullable: true }                                 # :95
+  updated:       { from: COL_WEATHER_UPDATE_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true } # :96
+  sunrise:       { from: COL_WEATHER_SUNRISE_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true } # :97
+  sunset:        { from: COL_WEATHER_SUNSET_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true } # :98
+  feels_like_temp: { from: COL_WEATHER_FEELSLIKE_TEMP, type: float, nullable: true }                         # :99
+  high_temp:     { from: COL_WEATHER_HIGH_TEMP, type: float, nullable: true }                                # :100
+  low_temp:      { from: COL_WEATHER_LOW_TEMP, type: float, nullable: true }                                 # :101
+  provider:      { from: COL_WEATHER_PROVIDER_NAME, type: string, nullable: true }                           # :102
+  url:           { from: COL_WEATHER_URL, type: string, nullable: true }                                     # :103
+views:
+  timeline: [timestamp, updated]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.sec.android.daemonapp/seed/data/data/com.sec.android.daemonapp/databases/WeatherClock
+ground_truth:
+  - truth/com.sec.android.daemonapp/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungWeatherClock.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,67 @@
+# Ported from ALEAPP scripts/artifacts/googlePhotos.py (MIT), artifact get_googlePhotos.
+schema: 1
+id: android/com.google.android.apps.photos/local_media
+version: 3
+title: Google Photos local media
+description: >-
+  local_media table of Google Photos' gphotos<N>.db: media files on the device known to the app,
+  with capture time, dimensions, size, location and folder. folder_name, media_store_id,
+  trash_timestamp and purge_timestamp are missing in older generations (googlePhotos.py:224-229).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.photos
+  name: Google Photos
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP googlePhotos.py:13 (local) / :44 (remote) ('*/com.google.android.apps.photos/databases/gphotos*.db*'), .db only at :199-200.
+  path_glob: "**/com.google.android.apps.photos/databases/gphotos*.db"
+  # Query from ALEAPP googlePhotos.py:233-238; timestamps kept raw (ALEAPP converts /1000), _id added as key.
+  optional_columns:
+    local_media: [trash_timestamp, purge_timestamp, folder_name, media_store_id, duration, size_bytes, latitude, longitude, width, height]
+  query: |
+    SELECT _id, utc_timestamp, filename, filepath, capture_timestamp, timezone_offset,
+           width, height, size_bytes, duration, latitude, longitude, folder_name,
+           media_store_id, trash_timestamp, purge_timestamp
+      FROM local_media
+fields:
+  id:              { from: _id, type: integer, key: true }                                    # local_media._id
+  timestamp:       { from: utc_timestamp, type: datetime, format: unix_ms, tz: utc }           # ALEAPP googlePhotos.py:234
+  filename:        { from: filename, type: string, nullable: true }                            # ALEAPP googlePhotos.py:234
+  filepath:        { from: filepath, type: media_ref, nullable: true }                         # ALEAPP googlePhotos.py:234
+  captured:        { from: capture_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googlePhotos.py:235
+  tz_offset_ms:    { from: timezone_offset, type: integer, nullable: true }                    # ALEAPP googlePhotos.py:235 (ms; ALEAPP /3600000)
+  width:           { from: width, type: integer, nullable: true }                              # ALEAPP googlePhotos.py:235
+  height:          { from: height, type: integer, nullable: true }                             # ALEAPP googlePhotos.py:235
+  size_bytes:      { from: size_bytes, type: integer, nullable: true }                         # ALEAPP googlePhotos.py:235
+  duration_ms:     { from: duration, type: integer, nullable: true }                           # ALEAPP googlePhotos.py:236 (ms)
+  latitude:        { from: latitude, type: float, nullable: true }                             # ALEAPP googlePhotos.py:237
+  longitude:       { from: longitude, type: float, nullable: true }                            # ALEAPP googlePhotos.py:237
+  folder_name:     { from: folder_name, type: string, nullable: true }                         # ALEAPP googlePhotos.py:224,237
+  media_store_id:  { from: media_store_id, type: integer, nullable: true }                     # ALEAPP googlePhotos.py:225,237
+  trashed:         { from: trash_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googlePhotos.py:226
+  purge:           { from: purge_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googlePhotos.py:228
+views:
+  gallery: { media: filepath, time: captured }
+  map: { lat: latitude, lon: longitude, time: captured, label: filename }
+  timeline: [captured, timestamp, trashed, purge]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.photos/seed/data/data/com.google.android.apps.photos/databases/gphotos0.db
+  - fixtures/com.google.android.apps.photos/legacy2/data/data/com.google.android.apps.photos/databases/gphotos0.db
+  - fixtures/com.google.android.apps.photos/legacy/data/data/com.google.android.apps.photos/databases/gphotos0.db
+ground_truth:
+  - truth/com.google.android.apps.photos/seed/truth.jsonl
+  - truth/com.google.android.apps.photos/legacy/truth.jsonl
+  - truth/com.google.android.apps.photos/legacy2/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlePhotos.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,35 @@
+name: Artifact request
+description: An app or artifact the catalog does not cover yet
+labels: [catalog]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can also contribute the description file yourself: `flowN6 contribute` guides you (see CONTRIBUTING.md).
+        **Never attach real case data.**
+  - type: input
+    id: app
+    attributes:
+      label: App or system component
+      placeholder: e.g. com.example.chat 14.3 (Android)
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Android, iOS, Windows, macOS, Linux, ChromeOS, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: artifact
+    attributes:
+      label: Artifact
+      description: What information is missing (messages, locations, logins …), and in which file or database it lives, if you know.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Public references
+      description: Open documentation or open-source parsers that describe the format (with license).

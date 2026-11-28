@@ -1,0 +1,14 @@
++ [FA01 | 2026/01/10 09:12:44 | EXAMPLEFW1AXX1]
+--update_package=/cache/ota/update.zip
+--locale=en_US
+-
++ [WD02 | 2026/02/25 06:10:02 | EXAMPLEFW1AXX2]
+--wipe_data
+--reason=MasterClearConfirm,2026-02-25T06:09:55Z
+--locale=en_US
+--requested_time=2026/02/25 06:09:55
+reboot_reason=wipe_data
+-
++ [PW03 | 2026/03/02 10:00:00 | EXAMPLEFW1AXX2]
+--prompt_and_wipe_data
+--reason=example_corruption

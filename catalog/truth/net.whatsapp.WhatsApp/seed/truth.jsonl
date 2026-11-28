@@ -1,0 +1,12 @@
+{"artifact": "ios/net.whatsapp.WhatsApp/calls", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "end": "datetime"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/contacts", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/group_members", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/locations", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "from_me": "boolean", "lat": "float", "lon": "float"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/log_sessions", "match": {}, "expect_types": {"line": "integer", "log_file": "string"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "from_me": "boolean"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/push_names", "match": {}, "expect_types": {"jid": "string", "push_name": "string", "row": "integer"}, "origin": "seed"}
+{"artifact": "ios/net.whatsapp.WhatsApp/log_sessions", "match": {"line": 1}, "expect": {"device": "iPhone12,1", "system": "iOS 17.3", "app_version": "2.24.1.75", "build_hash": "0123abcd", "jid": "999555000****@s.whatsapp.net", "launch_id": "00000000-0000-4000-8000-0000000000c1", "log_file": "whatsapp-2026-01-01-10-00-00-123-WhatsApp-1-launch.log"}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/log_sessions", "match": {"line": 3}, "expect": {"time_zone": "Europe/Exampleton (GMT+1)", "utc_offset_s": 3600, "device": null}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/messages", "match": {"id": 3}, "expect": {"sender_id": "99955501002@s.whatsapp.test", "group_member_jid": "99955501002@s.whatsapp.test", "group_member_name": "Ylsabet Morrowind", "push_name": "Ylsabet", "media_title": "Pier at low tide", "file_size": 2048, "mime_type": "image/jpeg", "media_hash": "c3ludGhldGljLWhhc2gtMDAwMDAwMDAwMDAwMDAwMDE=", "vcard_name": null, "direction": "incoming", "sent": "2026-03-06T18:59:58Z"}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/messages", "match": {"id": 1}, "expect": {"sender_id": "99955501001@s.whatsapp.test", "group_member_jid": null, "push_name": "Quorvin", "direction": "incoming"}, "origin": "synthesized"}
+{"artifact": "ios/net.whatsapp.WhatsApp/messages", "match": {"id": 5}, "expect": {"sender_id": null, "direction": "outgoing", "sent": null, "body": "On my way."}, "origin": "synthesized"}

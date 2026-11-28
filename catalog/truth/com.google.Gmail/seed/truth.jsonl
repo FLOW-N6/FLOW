@@ -1,0 +1,4 @@
+{"artifact": "ios/com.google.Gmail/labels", "match": {}, "expect_types": {"label": "string"}, "origin": "seed"}
+{"artifact": "ios/com.google.Gmail/offline_search", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.google.Gmail/people_cache", "match": {"id": "c1001"}, "expect": {"display_name": "Mirelle Vantor", "photo_url": "https://lh3.example.com/c/1001", "address": "mirelle@example.com", "lookup_key": "mirelle vantor", "affinity": 0.75, "cache_file": "Contacts_15_118000000000000000001.db"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Gmail/people_cache", "match": {"id": "c1002"}, "expect": {"display_name": null, "address": "orbix@example.org", "address_name": "Orbix Tallow"}, "origin": "synthesized"}

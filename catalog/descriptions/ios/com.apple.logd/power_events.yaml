@@ -1,0 +1,37 @@
+# Power events from the plain-text log of the unified-logging daemon (private/var/db/diagnostics/logd.N.log).
+# logd writes "No userlevel firehose clients left" when the last user-space client is gone during shutdown
+# (the timestamp equals the SIGTERM time in shutdown.log to the second) and "libtrace_kic=<n>" as its first
+# line after every start, i.e. at boot. A start line can carry a 1970/2001 time when the clock was not yet set.
+# Time: local time with numeric offset (e.g. "2026-03-02 21:57:30-0800").
+schema: 1
+requires: 4
+id: ios/com.apple.logd/power_events
+version: 1
+title: "logd: Power off and boot"
+status: tested
+app:
+  package: com.apple.logd
+  name: Unified logging (logd)
+  versions: ["18.0"]
+platform: ios
+category: power
+source:
+  kind: text
+  path_glob: "private/var/db/diagnostics/logd.*.log"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[+-]\d{4}) logd\[(?P<pid>\d+)\]: (?P<event>No userlevel firehose clients left|libtrace_kic)'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event:     { from: event, type: string, values: {"No userlevel firehose clients left": power_off, libtrace_kic: boot} }
+  pid:       { from: pid, type: integer }
+  message:   { from: text, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.logd/18.0/private/var/db/diagnostics/logd.0.log
+ground_truth:
+  - truth/com.apple.logd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

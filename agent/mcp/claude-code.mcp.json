@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "flown6": {
+      "command": "flowN6",
+      "args": ["mcp", "--image", "/path/to/image", "--catalog", "/path/to/flown6/catalog", "--staging", "/path/to/staging", "--truth", "/path/to/truth"]
+    }
+  }
+}

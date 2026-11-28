@@ -1,0 +1,3 @@
+{"artifact": "android/com.android.providers.userdictionary/user_dictionary", "match": {"word": "quorvinish"}, "expect": {"id": 1, "frequency": 250, "locale": "en_US", "app_id": 0, "shortcut": "qv"}, "origin": "synthesized"}
+{"artifact": "android/com.android.providers.userdictionary/user_dictionary", "match": {"word": "Kitebrook"}, "expect": {"id": 2, "locale": "de_CH", "shortcut": null}, "origin": "synthesized"}
+{"artifact": "android/com.android.providers.userdictionary/user_dictionary", "match": {"word": "harbourlight"}, "expect": {"id": 3, "locale": null}, "origin": "synthesized"}

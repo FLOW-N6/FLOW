@@ -1,0 +1,41 @@
+# Biome database ApplePay.Security.Features: derived table ("MatView") from Biome streams.
+# Reads the current table rows incl. WAL. Older rows superseded by WAL or the freelist are
+# not reachable via SELECT (that would need SQLite recovery in the engine).
+schema: 1
+id: ios/com.apple.biome/security_features_backlight
+version: 1
+title: "Biome DB Security Features: Display backlight"
+status: tested
+app:
+  package: com.apple.biome
+  name: Apple Biome
+  versions: ["18.0"]
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "private/var/mobile/Library/Biome/databases/ApplePay.Security.Features/ApplePay.Security.Features.sqlite3"
+  query: |
+    SELECT rowid AS row_id, eventTimestamp AS event_ts, backlightLevel AS backlight_level
+    FROM BacklightRawMatView
+    ORDER BY eventTimestamp, rowid
+fields:
+  id: { from: row_id, type: string, key: true }   # rowid of the table (no ID column of its own)
+  timestamp:       { from: event_ts,        type: datetime, format: unix_s, tz: utc, nullable: true } # eventTimestamp REAL ≈ 1.76e9 → Unix seconds
+  backlight_level: { from: backlight_level, type: integer, nullable: true }   # backlightLevel INTEGER 0/1
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.biome/18.0/private/var/mobile/Library/Biome/databases/ApplePay.Security.Features/ApplePay.Security.Features.sqlite3
+ground_truth:
+  - truth/com.apple.biome/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeApplePaySecurity.py
+    commit: 522f32c49be309705189c4994c3d0b4e7de19a8f
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

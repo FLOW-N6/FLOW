@@ -1,0 +1,61 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/devices
+version: 1
+title: Fitbit paired devices
+description: >-
+  core_device of Fitbit's device_database: paired trackers and watches with name, type, Bluetooth
+  MAC address, battery level and last sync time. Newer app versions declare deviceType as BLOB and
+  store the type name as bytes; the query casts it to text. updatedBluetoothAddress (newer versions)
+  is used when bleMacAddress is empty.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/device_database*'), file name at :106.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/device_database"
+  # Query from ALEAPP fitbit.py:110-118. Changes: wireId/encodedId added (wireId as key), time kept raw,
+  # deviceType cast to text, updatedBluetoothAddress as fallback for the MAC address.
+  optional_columns:
+    core_device: [updatedBluetoothAddress]
+  query: |
+    SELECT core_device.wireId AS wire_id,
+           core_device.encodedId AS encoded_id,
+           core_device.lastSyncTime AS last_sync,
+           core_device.deviceName AS device_name,
+           COALESCE(core_device.bleMacAddress, core_device.updatedBluetoothAddress) AS bluetooth_mac,
+           core_device.batteryPercent AS battery_percent,
+           CAST(core_device.deviceType AS TEXT) AS device_type,
+           core_device.deviceEdition AS device_edition
+      FROM core_device
+     ORDER BY core_device.lastSyncTime ASC
+fields:
+  wire_id:         { from: wire_id, type: string, key: true }                                    # core_device.wireId (PK)
+  encoded_id:      { from: encoded_id, type: string, nullable: true }                            # core_device.encodedId
+  last_sync:       { from: last_sync, type: datetime, format: unix_ms, tz: utc, nullable: true } # ALEAPP fitbit.py:112,124
+  device_name:     { from: device_name, type: string }                                           # ALEAPP fitbit.py:113
+  bluetooth_mac:   { from: bluetooth_mac, type: string, nullable: true }                         # ALEAPP fitbit.py:114
+  battery_percent: { from: battery_percent, type: integer, nullable: true }                      # ALEAPP fitbit.py:115
+  device_type:     { from: device_type, type: string, nullable: true }                           # ALEAPP fitbit.py:116
+  device_edition:  { from: device_edition, type: string, nullable: true }                        # core_device.deviceEdition
+views:
+  timeline: [last_sync]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/device_database
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,1 @@
+{"artifact": "macos/com.apple.tccd/access", "match": {}, "expect_types": {"id": "integer", "service": "string", "client": "string", "client_type": "integer", "auth_value": "integer"}, "origin": "seed"}

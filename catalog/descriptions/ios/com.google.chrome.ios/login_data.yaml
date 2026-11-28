@@ -1,0 +1,51 @@
+# Chrome for iOS saved logins without passwords: logins table of "Login Data" (profile store) and "Login Data For
+# Account" (account store) in the profile folder Library/Application Support/Google/Chrome/<profile uuid>/.
+# password_value is not read (only whether one is stored). Times are WebKit microseconds (~1.342e16), 0 -> NULL.
+# Structure from `flowN6 inspect` of an iOS 26.5 container; columns as in android/com.android.chrome/login_data.
+schema: 1
+id: ios/com.google.chrome.ios/login_data
+version: 1
+title: Chrome saved logins (without passwords)
+description: >-
+  Sites and user names Chrome saved a login for, with creation, last use and password change times and the store
+  (profile or account) the entry is in. The password itself is not read.
+status: tested
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: ["26.5"]
+platform: ios
+category: credentials
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/{Login Data,Login Data For Account}"
+  query: |
+    SELECT id AS login_id, origin_url, NULLIF(action_url, '') AS action_url, signon_realm, NULLIF(username_value, '') AS username,
+           NULLIF(date_created, 0) AS date_created, NULLIF(date_last_used, 0) AS date_last_used,
+           NULLIF(date_password_modified, 0) AS date_password_modified, times_used, blacklisted_by_user,
+           (length(password_value) > 0) AS has_password
+    FROM logins
+    ORDER BY id
+fields:
+  id:                     { from: login_id, type: integer, key: true }                                                # logins.id
+  origin_url:             { from: origin_url, type: string }                                                          # logins.origin_url
+  action_url:             { from: action_url, type: string, nullable: true }                                          # logins.action_url
+  signon_realm:           { from: signon_realm, type: string, nullable: true }                                        # logins.signon_realm
+  username:               { from: username, type: string, nullable: true }                                            # logins.username_value
+  date_created:           { from: date_created, type: datetime, format: webkit_us, tz: utc, nullable: true }          # logins.date_created
+  date_last_used:         { from: date_last_used, type: datetime, format: webkit_us, tz: utc, nullable: true }        # logins.date_last_used
+  date_password_modified: { from: date_password_modified, type: datetime, format: webkit_us, tz: utc, nullable: true } # logins.date_password_modified
+  times_used:             { from: times_used, type: integer, nullable: true }                                         # logins.times_used
+  never_save:             { from: blacklisted_by_user, type: boolean, nullable: true }                                # logins.blacklisted_by_user ("never save" for the site)
+  has_password:           { from: has_password, type: boolean, nullable: true }                                       # password_value present (not read)
+  store:                  { from: $file.name, type: string }                                                          # Login Data (profile) or Login Data For Account
+views:
+  timeline: [date_created, date_last_used]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - "fixtures/com.google.chrome.ios/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/Library/Application Support/Google/Chrome/00000000-0000-4000-8000-0000000000c9/Login Data For Account"
+  - "fixtures/com.google.chrome.ios/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/Library/Application Support/Google/Chrome/00000000-0000-4000-8000-0000000000c9/Login Data"
+ground_truth:
+  - truth/com.google.chrome.ios/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

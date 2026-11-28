@@ -1,0 +1,52 @@
+# BeReal account profile cached as JSON in Library/Caches/disk-bereal-ProfileRepository/<file> ($.object).
+# Source: iLEAPP scripts/artifacts/BeReal.py @ ecea871c (MIT): path line 12, parser lines 562-660
+# (createdAt and birthDate are Cocoa seconds, lines 584, 597; region is text or {value} by app version,
+# lines 603-606; profileType/gender are single-key objects, lines 326-327, 365-376).
+schema: 1
+id: ios/AlexisBarreyat.BeReal/account
+version: 1
+title: BeReal account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: AlexisBarreyat.BeReal
+  name: BeReal
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: json
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/disk-bereal-ProfileRepository/*"   # BeReal.py:12
+  path: "$.object"
+fields:
+  user_id:             { from: id, type: string, key: true }                                                  # BeReal.py:652
+  username:            { from: username, type: string, nullable: true }                                       # :590
+  full_name:           { from: fullname, type: string, nullable: true }                                       # :588
+  created:             { from: createdAt, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # :584
+  birth_date:          { from: birthDate, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # :597
+  biography:           { from: biography, type: string, nullable: true }                                      # :599
+  country_code:        { from: countryCode, type: string, nullable: true }                                    # :601
+  region:              { from: region, type: json, nullable: true }                                           # :603-606 text or {value}
+  location:            { from: location, type: string, nullable: true }                                       # :608 address text
+  phone_number:        { from: phoneNumber, type: string, nullable: true }                                    # :610
+  private:             { from: isPrivate, type: boolean, nullable: true }                                     # :647
+  profile_type:        { from: profileType, type: json, nullable: true }                                      # :365-376 (isRealPeople in 1.x)
+  gender:              { from: gender, type: json, nullable: true }                                           # :595
+  profile_picture_url: { from: profilePicture.url, type: string, nullable: true }                             # :592, 334
+  devices:             { from: devices, type: json, nullable: true }                                          # deviceId, device, clientVersion, timezone (:620-634)
+views:
+  timeline: [created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/AlexisBarreyat.BeReal/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000091/Library/Caches/disk-bereal-ProfileRepository/profile-beUser000000000000000001
+ground_truth:
+  - truth/AlexisBarreyat.BeReal/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/BeReal.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

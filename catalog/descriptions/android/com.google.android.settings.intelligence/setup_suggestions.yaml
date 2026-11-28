@@ -1,0 +1,44 @@
+# Ported from ALEAPP scripts/artifacts/suggestions.py (MIT).
+schema: 1
+id: android/com.google.android.settings.intelligence/setup_suggestions
+version: 1
+title: Settings suggestion setup times
+description: >-
+  Keys ending in _setup_time from Settings Intelligence's shared_prefs/suggestions.xml (deferred
+  setup, fingerprint enrolment and setup wizard suggestions), each a Unix ms time. What each time
+  marks is not established; on a test device the deferred-setup time followed a factory reset closely.
+  Unlike the source, every *_setup_time key is kept, not only three named ones.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.settings.intelligence
+  name: Settings Intelligence
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: xml
+  # ALEAPP suggestions.py:12 ('*/com.google.android.settings.intelligence/shared_prefs/suggestions.xml').
+  path_glob: "**/com.google.android.settings.intelligence/shared_prefs/suggestions.xml"
+  path: "$.map.long[*]"
+  # ALEAPP suggestions.py:32-36, 72 (keys ending _setup_time).
+  where: { "@name": "_setup_time$" }
+fields:
+  name:      { from: "@name", type: string, key: true }                                   # suggestions.py:72
+  timestamp: { from: "@value", type: datetime, format: unix_ms, tz: utc }                 # suggestions.py:73 (/1000, UTC)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.settings.intelligence/seed/data/data/com.google.android.settings.intelligence/shared_prefs/suggestions.xml
+ground_truth:
+  - truth/com.google.android.settings.intelligence/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/suggestions.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

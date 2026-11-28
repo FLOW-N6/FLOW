@@ -1,0 +1,2 @@
+{"artifact": "ios/com.tinginteractive.usms/call_history", "match": {"id": "ev-0001"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "direction_raw": "2", "sender": null, "remote_party": "tel:+999555010002", "duration_s": 61.5, "call_result": "16", "dial_action": "keypad", "call_id": "cid-aaaa-0001"}, "origin": "synthesized"}
+{"artifact": "ios/com.tinginteractive.usms/call_history", "match": {"id": "ev-0002"}, "expect": {"sender": "tel:+999555010003", "dial_action": null, "duration_s": 12.25}, "origin": "synthesized"}

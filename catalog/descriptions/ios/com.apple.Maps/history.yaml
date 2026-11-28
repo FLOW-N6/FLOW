@@ -1,0 +1,70 @@
+# Apple Maps history (viewed places, routes) from the Core Data store Maps/MapsSync_0.0.1 in the Maps
+# app group container. Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party
+# source). ZHISTORYITEM holds several sub-entities (Z_ENT); search queries (ZQUERY set) are in
+# ios/com.apple.Maps/history_searches, all other rows are here. The kind is derived from the filled
+# columns only: place = ZMAPITEM/ZLATITUDE1 set, route = a route request blob set.
+# Times are Cocoa seconds (ZCREATETIME 7.37e8-7.87e8). Place coordinates are ZLATITUDE1/ZLONGITUDE1;
+# ZLATITUDE/ZLONGITUDE belong to another sub-entity and are used when the first pair is empty.
+# Route requests and waypoints are serialised blobs (not decoded here).
+schema: 1
+id: ios/com.apple.Maps/history
+version: 2
+title: Apple Maps history
+description: >-
+  One row per ZHISTORYITEM without a search query: viewed places with coordinates and routes.
+  The Core Data entity number is given as stored (z_ent).
+status: tested
+app:
+  package: com.apple.Maps
+  name: Maps
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Maps/MapsSync_0.0.1"
+  optional_columns:
+    ZHISTORYITEM: [ZLATITUDE1, ZLONGITUDE1, ZMAPITEMLASTREFRESHED, ZROUTEREQUESTSTORAGE1, ZCUSTOMNAME]
+  query: |
+    SELECT
+      h.Z_PK AS pk,
+      h.Z_ENT AS z_ent,
+      h.ZCREATETIME AS created,
+      h.ZMODIFICATIONTIME AS modified,
+      CASE WHEN h.ZMAPITEM IS NOT NULL OR h.ZLATITUDE1 IS NOT NULL THEN 'place'
+           WHEN h.ZROUTEREQUESTSTORAGE IS NOT NULL OR h.ZROUTEREQUESTSTORAGE1 IS NOT NULL THEN 'route' END AS kind,
+      CASE WHEN h.ZLATITUDE1 IS NOT NULL AND h.ZLONGITUDE1 IS NOT NULL THEN h.ZLATITUDE1
+           WHEN h.ZLATITUDE IS NOT NULL AND h.ZLONGITUDE IS NOT NULL THEN h.ZLATITUDE END AS latitude,
+      CASE WHEN h.ZLATITUDE1 IS NOT NULL AND h.ZLONGITUDE1 IS NOT NULL THEN h.ZLONGITUDE1
+           WHEN h.ZLATITUDE IS NOT NULL AND h.ZLONGITUDE IS NOT NULL THEN h.ZLONGITUDE END AS longitude,
+      h.ZCUSTOMNAME AS custom_name,
+      h.ZLOCATIONDISPLAY AS location_display,
+      h.ZMAPITEMLASTREFRESHED AS refreshed,
+      h.ZNAVIGATIONINTERRUPTED AS navigation_interrupted,
+      h.ZMAPITEM AS map_item,
+      COALESCE(length(h.ZROUTEREQUESTSTORAGE), length(h.ZROUTEREQUESTSTORAGE1)) AS route_request_bytes
+    FROM ZHISTORYITEM h
+    WHERE h.ZQUERY IS NULL
+    ORDER BY h.ZCREATETIME, h.Z_PK
+fields:
+  id:                     { from: pk, type: string, key: true }                                      # ZHISTORYITEM.Z_PK
+  timestamp:              { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZCREATETIME, 7.37e8-7.87e8 -> Cocoa s
+  modified:               { from: modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZMODIFICATIONTIME
+  kind:                   { from: kind, type: string, nullable: true }                               # derived from filled columns (place/route)
+  z_ent:                  { from: z_ent, type: integer }                                             # Z_ENT (Core Data sub-entity) as stored
+  latitude:               { from: latitude, type: float, nullable: true }                            # ZLATITUDE1 (else ZLATITUDE)
+  longitude:              { from: longitude, type: float, nullable: true }                           # ZLONGITUDE1 (else ZLONGITUDE)
+  title:                  { from: custom_name, type: string, nullable: true }                        # ZCUSTOMNAME
+  location:               { from: location_display, type: string, nullable: true }                   # ZLOCATIONDISPLAY
+  refreshed:              { from: refreshed, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZMAPITEMLASTREFRESHED
+  navigation_interrupted: { from: navigation_interrupted, type: boolean, nullable: true }             # ZNAVIGATIONINTERRUPTED
+  map_item:               { from: map_item, type: string, nullable: true }                           # ZMAPITEM -> ZMIXINMAPITEM.Z_PK
+  route_request_bytes:    { from: route_request_bytes, type: integer, nullable: true }               # length of the route request blob
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: location }
+  timeline: [timestamp, modified]
+fixtures:
+  - fixtures/com.apple.Maps/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/Maps/MapsSync_0.0.1
+ground_truth:
+  - truth/com.apple.Maps/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

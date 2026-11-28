@@ -1,0 +1,69 @@
+# Firefox (windows) downloads (Firefox 26+: stored as page annotations in places.sqlite).
+# Sources: Plaso plaso/parsers/sqlite_plugins/firefox_downloads.py @ ee5a0ab4 (Apache-2.0) lines 211-246
+# (annotation query and schema), 260-294 (metaData JSON: state, deleted, endTime in POSIX milliseconds,
+# fileSize; dateAdded in POSIX microseconds); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf
+# lines 1303, 1305 (path).
+# Deviation from Plaso: Plaso pairs the two annotations by anno_attribute_id + 1 (line 218); this query
+# pairs them by attribute name ('downloads/destinationFileURI', 'downloads/metaData') via moz_anno_attributes.
+schema: 1
+id: windows/org.mozilla.firefox/downloads
+version: 1
+title: Firefox downloads
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Mozilla Firefox
+  versions: []
+platform: windows
+category: browser_downloads
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/*/Mozilla/Firefox/Profiles/*/places.sqlite"   # webbrowser.yaml:1303, 1305
+  query: |
+    SELECT
+      dest.id AS anno_id,
+      places.url AS url,
+      places.title AS title,
+      dest.content AS dest_uri,
+      NULLIF(dest.dateAdded, 0) AS date_added,
+      json_extract(meta.content, '$.endTime') AS end_time,
+      json_extract(meta.content, '$.state') AS state,
+      json_extract(meta.content, '$.deleted') AS deleted,
+      json_extract(meta.content, '$.fileSize') AS file_size
+    FROM moz_annos AS dest
+    JOIN moz_anno_attributes AS dest_attr ON dest_attr.id = dest.anno_attribute_id AND dest_attr.name = 'downloads/destinationFileURI'
+    JOIN moz_places AS places ON places.id = dest.place_id
+    LEFT JOIN moz_anno_attributes AS meta_attr ON meta_attr.name = 'downloads/metaData'
+    LEFT JOIN moz_annos AS meta ON meta.place_id = dest.place_id AND meta.anno_attribute_id = meta_attr.id
+fields:
+  id:          { from: anno_id, type: integer, key: true }       # firefox_downloads.py:228 moz_annos.id
+  url:         { from: url, type: string }                       # firefox_downloads.py:216, 294 places.url
+  title:       { from: title, type: string, nullable: true }     # firefox_downloads.py:216, 285 places.title
+  destination: { from: dest_uri, type: string }                  # firefox_downloads.py:215, 284 (file:// URI of the target)
+  start_time:  { from: date_added, type: datetime, format: unix_us, tz: utc, nullable: true }   # firefox_downloads.py:215, 288-289
+  end_time:    { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }     # firefox_downloads.py:276-280 (PosixTimeInMilliseconds)
+  state:       { from: state, type: integer, nullable: true }    # firefox_downloads.py:274
+  deleted:     { from: deleted, type: boolean, nullable: true }  # firefox_downloads.py:273
+  file_size:   { from: file_size, type: integer, nullable: true }   # firefox_downloads.py:287, 291
+views:
+  timeline: [start_time, end_time]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/Users/quorvin/AppData/Roaming/Mozilla/Firefox/Profiles/q1w2e3r4.default-release/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/firefox_downloads.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

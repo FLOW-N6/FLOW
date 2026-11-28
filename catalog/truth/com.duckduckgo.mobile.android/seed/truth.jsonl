@@ -1,0 +1,2 @@
+{"artifact": "android/com.duckduckgo.mobile.android/history", "match": {}, "expect_types": {"id": "integer", "visit_time_local": "string"}, "origin": "seed"}
+{"artifact": "android/com.duckduckgo.mobile.android/bookmarks", "match": {}, "expect_types": {"entity_id": "string", "deleted": "integer", "title": "string"}, "origin": "seed"}

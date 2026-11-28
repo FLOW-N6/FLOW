@@ -1,0 +1,63 @@
+# Written from the schema of databases/galleryvault.db observed on real devices (no ALEAPP module reads Gallery Vault).
+schema: 1
+id: android/com.thinkyeah.galleryvault/hidden_files
+version: 1
+title: Gallery Vault hidden files
+description: >-
+  Files the user moved into the Gallery Vault (file_v1 of databases/galleryvault.db), one row per file
+  with the original file name and path before hiding, vault folder (folder_v1), MIME type, size, image
+  dimensions, the time it was added and the original file's modification time (unix ms). profile_id
+  separates the vault profiles (the app supports a second, fake passcode profile). encrypt_state tells
+  whether the copy in the vault is encrypted. uuid names the vault copy on storage; the (encrypted)
+  file contents are not read. in_recycle_bin marks files moved to the vault's recycle bin
+  (recycle_bin_v1, delete_time as stored).
+status: tested
+app:
+  package: com.thinkyeah.galleryvault
+  name: Gallery Vault
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "**/com.thinkyeah.galleryvault/databases/galleryvault.db"
+  query: |
+    SELECT f._id AS row_id, f.uuid, f.profile_id, f.name, f.original_path, f.folder_id, d.name AS folder_name,
+           f.file_type, f.mime_type, f.file_size, f.image_width, f.image_height, f.image_orientation,
+           f.encrypt_state, f.complete_state, f.storage_type, f.source,
+           f.added_time_utc, CASE WHEN f.file_last_modified_time_utc > 0 THEN f.file_last_modified_time_utc END AS file_modified,
+           (r._id IS NOT NULL) AS in_recycle_bin, r.delete_time
+      FROM file_v1 AS f
+      LEFT JOIN folder_v1 AS d ON d._id = f.folder_id
+      LEFT JOIN recycle_bin_v1 AS r ON r.file_id = f._id
+     ORDER BY f.added_time_utc, f._id
+fields:
+  id:              { from: row_id, type: integer, key: true }                                 # file_v1._id
+  uuid:            { from: uuid, type: string }                                               # file_v1.uuid (name of the vault copy)
+  profile_id:      { from: profile_id, type: integer, nullable: true }                        # file_v1.profile_id
+  name:            { from: name, type: string, nullable: true }                               # file_v1.name (original file name)
+  original_path:   { from: original_path, type: string, nullable: true }                      # file_v1.original_path (path before hiding)
+  folder_id:       { from: folder_id, type: integer, nullable: true }                         # file_v1.folder_id
+  folder_name:     { from: folder_name, type: string, nullable: true }                        # folder_v1.name
+  file_type:       { from: file_type, type: integer, nullable: true }                         # file_v1.file_type (raw)
+  mime_type:       { from: mime_type, type: string, nullable: true }                          # file_v1.mime_type
+  file_size:       { from: file_size, type: integer, nullable: true }                         # file_v1.file_size (bytes)
+  image_width:     { from: image_width, type: integer, nullable: true }                       # file_v1.image_width
+  image_height:    { from: image_height, type: integer, nullable: true }                      # file_v1.image_height
+  orientation:     { from: image_orientation, type: integer, nullable: true }                 # file_v1.image_orientation
+  encrypt_state:   { from: encrypt_state, type: integer, nullable: true }                     # file_v1.encrypt_state (raw)
+  complete_state:  { from: complete_state, type: integer, nullable: true }                    # file_v1.complete_state (raw)
+  storage_type:    { from: storage_type, type: integer, nullable: true }                      # file_v1.storage_type (raw)
+  source:          { from: source, type: string, nullable: true }                             # file_v1.source
+  added:           { from: added_time_utc, type: datetime, format: unix_ms, tz: utc }         # file_v1.added_time_utc (hidden at)
+  file_modified:   { from: file_modified, type: datetime, format: unix_ms, tz: utc, nullable: true } # file_v1.file_last_modified_time_utc
+  in_recycle_bin:  { from: in_recycle_bin, type: boolean }                                    # row in recycle_bin_v1
+  recycle_deleted: { from: delete_time, type: string, nullable: true }                        # recycle_bin_v1.delete_time (TEXT, as stored)
+views:
+  timeline: [added, file_modified]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.thinkyeah.galleryvault/seed/data/data/com.thinkyeah.galleryvault/databases/galleryvault.db
+ground_truth:
+  - truth/com.thinkyeah.galleryvault/seed/truth.jsonl

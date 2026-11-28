@@ -1,0 +1,36 @@
+# Programs started at logon for all users: Run/RunOnce keys of the machine (SOFTWARE), also the 32-bit
+# view (Wow6432Node) and the policy Run key. Common persistence mechanism.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/autostart_run
+version: 1
+title: "Autostart entries (Run, RunOnce)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SOFTWARE"
+  key: "{,Wow6432Node/}Microsoft/Windows/CurrentVersion/{Run,RunOnce,RunOnceEx,Policies/Explorer/Run}"
+fields:
+  id: { from: name, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  name: { from: name, type: string }
+  command: { from: data, type: string, nullable: true }
+  key: { from: key, type: string }
+  hive: { from: "$file.path", type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SOFTWARE
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,37 @@
+# Raw message files of Mail (MessageData/<n>/full.emlx or partial.emlx), one row per file.
+# An .emlx file is "<byte count>\n" + the RFC 822 message + an XML plist trailer; the engine does not parse it,
+# the file itself is kept as content (media_ref) with hash and size.
+schema: 1
+id: ios/com.apple.mobilemail/emlx_files
+version: 1
+title: "Mail: Message files (.emlx)"
+status: tested
+app:
+  package: com.apple.mobilemail
+  name: Mail
+  versions: ["18.0"]
+platform: ios
+category: email
+source:
+  kind: file
+  path_glob: "Library/Mail/**/*.emlx"
+fields:
+  path:    { from: path, type: string, key: true }                                # path in the image
+  name:    { from: name, type: string }                                           # full.emlx | partial.emlx
+  size:    { from: size, type: integer }                                          # bytes
+  mtime:   { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true } # file system mtime
+  btime:   { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true } # file system birth time
+  sha256:  { from: sha256, type: string }                                         # content hash
+  mime:    { from: mime, type: string, nullable: true }                           # from magic bytes
+  content: { from: content, type: media_ref }                                     # the file itself
+views:
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/1/full.emlx
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/2/full.emlx
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/3/partial.emlx
+ground_truth:
+  - truth/com.apple.mobilemail/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

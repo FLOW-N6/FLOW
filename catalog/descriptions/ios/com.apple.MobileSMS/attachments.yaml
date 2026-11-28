@@ -1,0 +1,59 @@
+# SMS / iMessage attachments from sms.db, one row per message-attachment pair.
+# Source: iLEAPP scripts/artifacts/sms.py @ 41ecc6b8 (MIT), query lines 150-154, 171-172; media lines 231-238.
+schema: 1
+id: ios/com.apple.MobileSMS/attachments
+version: 1
+title: SMS and iMessage attachments
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.MobileSMS
+  name: Messages
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/SMS/sms.db"   # sms.py:39
+  query: |
+    SELECT
+      attachment.ROWID AS att_id,
+      message_attachment_join.message_id AS msg_id,
+      attachment.created_date AS created_date,
+      attachment.transfer_name AS transfer_name,
+      ltrim(attachment.filename, '~/') AS file_path,
+      attachment.mime_type AS mime_type,
+      attachment.total_bytes AS total_bytes,
+      message.is_from_me AS is_from_me,
+      chat.chat_identifier AS chat_identifier
+    FROM attachment
+    JOIN message_attachment_join ON message_attachment_join.attachment_id = attachment.ROWID
+    LEFT JOIN message ON message.ROWID = message_attachment_join.message_id
+    LEFT JOIN chat_message_join ON message.ROWID = chat_message_join.message_id
+    LEFT JOIN chat ON chat_message_join.chat_id = chat.ROWID
+fields:
+  id:          { from: att_id, type: integer, key: true }          # sms.py:171-172 attachment.ROWID via message_attachment_join
+  message_id:  { from: msg_id, type: integer }                     # sms.py:171 message_attachment_join.message_id
+  created:     { from: created_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # sms.py:152, 220 (attachment dates are seconds)
+  name:        { from: transfer_name, type: string, nullable: true }  # sms.py:150
+  media:       { from: file_path, type: media_ref, nullable: true }   # sms.py:151, 231-238 ('~/Library/SMS/Attachments/...', '~' stripped)
+  mime_type:   { from: mime_type, type: string, nullable: true }      # sms.py:153
+  size:        { from: total_bytes, type: integer, nullable: true }   # sms.py:154
+  from_me:     { from: is_from_me, type: boolean, nullable: true }    # sms.py:157
+  chat:        { from: chat_identifier, type: string, nullable: true } # sms.py:149
+views:
+  gallery: { media: media, time: created }
+  timeline: [created]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.MobileSMS/seed/private/var/mobile/Library/SMS/sms.db
+ground_truth:
+  - truth/com.apple.MobileSMS/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/sms.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

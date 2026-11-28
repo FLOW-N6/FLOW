@@ -1,0 +1,43 @@
+# Ported from ALEAPP scripts/artifacts/samsungLauncher.py (MIT), artifact samsungLauncherSearchHistory.
+schema: 1
+id: android/com.sec.android.app.launcher/search_history
+version: 1
+title: Samsung One UI Home search history
+description: >-
+  Search terms typed into the One UI launcher's search box (shared_prefs/pref_search_history.xml,
+  string preference pref_search_history = JSON list, newest first, at most 20, per the module notes
+  read from the launcher code). Rows follow the list order (first = newest added). The file stores no times.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.app.launcher
+  name: Samsung One UI Home
+  versions: []
+platform: android
+category: searches
+source:
+  kind: xml
+  # ALEAPP samsungLauncher.py:54 ('*/com.sec.android.app.launcher/shared_prefs/pref_search_history.xml').
+  path_glob: "**/com.sec.android.app.launcher/shared_prefs/pref_search_history.xml"
+  # ALEAPP samsungLauncher.py:200 (string element named pref_search_history), JSON list (:203-206).
+  path: "$.map.string[*]"
+  where: { "@name": "^pref_search_history$" }
+  # JSON list of strings: one row per string literal (JSON escapes are kept as stored).
+  records: '$["#text"]'
+  pattern: '"(?P<term>(?:[^"\\]|\\.)*)"'
+fields:
+  query:    { from: item_term, type: string, key: true }     # samsungLauncher.py:203-210 (Search Keyword; entries are unique in the list)
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.sec.android.app.launcher/seed/data/data/com.sec.android.app.launcher/shared_prefs/pref_search_history.xml
+ground_truth:
+  - truth/com.sec.android.app.launcher/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungLauncher.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

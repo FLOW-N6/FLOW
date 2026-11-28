@@ -1,0 +1,60 @@
+# Ported from ALEAPP scripts/artifacts/zepplife.py (MIT).
+schema: 1
+id: android/com.xiaomi.hm.health/heart_rate
+version: 1
+title: Zepp Life (Mi Fit) heart rate history
+description: >-
+  HEART_RATE of Zepp Life's origin_db_<account hash> (and origin_db_default before sign-in): heart
+  rate samples synced from the band or watch, one row per measurement, TIME in Unix seconds (also the
+  table's primary key). DEVICE_ID identifies the wearable, TIME_ZONE as stored. ALEAPP stops after the
+  first database with rows (zepplife.py:45-46); here every origin_db_* file is read.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.xiaomi.hm.health
+  name: Zepp Life (Mi Fit)
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP zepplife.py:11 ('*/com.xiaomi.hm.health/databases/origin_db*'); -wal/-shm/-journal are skipped by the engine.
+  path_glob: "**/com.xiaomi.hm.health/databases/origin_db_*"
+  # Query from ALEAPP zepplife.py:30-32. Changes: TIME additionally as key; TYPE, DEVICE_SOURCE,
+  # STATE, TIME_ZONE and DEVICE_ID added.
+  query: |
+    SELECT TIME AS time_key,
+           TIME AS time,
+           HR AS heart_rate,
+           DEVICE_ID AS device_id,
+           DEVICE_SOURCE AS device_source,
+           TYPE AS type,
+           STATE AS state,
+           TIME_ZONE AS time_zone
+      FROM HEART_RATE
+     ORDER BY TIME ASC
+fields:
+  id:            { from: time_key, type: integer, key: true }                  # HEART_RATE.TIME (INTEGER PRIMARY KEY)
+  timestamp:     { from: time, type: datetime, format: unix_s, tz: utc }       # ALEAPP zepplife.py:31,39
+  heart_rate:    { from: heart_rate, type: integer, nullable: true }           # ALEAPP zepplife.py:31
+  device_id:     { from: device_id, type: string, nullable: true }             # HEART_RATE.DEVICE_ID (not in ALEAPP)
+  device_source: { from: device_source, type: integer, nullable: true }        # HEART_RATE.DEVICE_SOURCE (not in ALEAPP)
+  type:          { from: type, type: integer, nullable: true }                 # HEART_RATE.TYPE (not in ALEAPP)
+  state:         { from: state, type: integer, nullable: true }                # HEART_RATE.STATE (not in ALEAPP)
+  time_zone:     { from: time_zone, type: integer, nullable: true }            # HEART_RATE.TIME_ZONE (not in ALEAPP)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Observation
+fixtures:
+  - fixtures/com.xiaomi.hm.health/seed/data/data/com.xiaomi.hm.health/databases/origin_db_00000000000000000000000000c0ffee
+  - fixtures/com.xiaomi.hm.health/seed/data/data/com.xiaomi.hm.health/databases/origin_db_default
+ground_truth:
+  - truth/com.xiaomi.hm.health/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/zepplife.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

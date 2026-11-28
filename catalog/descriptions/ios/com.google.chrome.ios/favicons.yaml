@@ -1,0 +1,46 @@
+# Chrome for iOS favicon database (Favicons in the profile folder Library/Application Support/Google/Chrome/<profile
+# uuid>/): one row per page URL that has an icon (icon_mapping -> favicons), with the largest stored bitmap's size
+# and its last update/request time (WebKit microseconds, 0 = never -> NULL). A row shows the page was loaded at some
+# point; it can outlive the history entry. Structure from `flowN6 inspect` of an iOS 26.5 container.
+schema: 1
+id: ios/com.google.chrome.ios/favicons
+version: 1
+title: Chrome favicon page URLs
+description: >-
+  Page URLs Chrome stored an icon for, with the icon URL and when the icon was last updated and requested.
+status: tested
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: ["26.5"]
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/Favicons"
+  query: |
+    SELECT m.id AS mapping_id, m.page_url AS page_url, f.url AS icon_url, f.icon_type AS icon_type,
+           b.width AS width, b.height AS height, NULLIF(b.last_updated, 0) AS last_updated, NULLIF(b.last_requested, 0) AS last_requested
+    FROM icon_mapping m
+    LEFT JOIN favicons f ON f.id = m.icon_id
+    LEFT JOIN favicon_bitmaps b ON b.id = (SELECT b2.id FROM favicon_bitmaps b2 WHERE b2.icon_id = m.icon_id
+                                            ORDER BY b2.width DESC, b2.id DESC LIMIT 1)
+    ORDER BY m.id
+fields:
+  id:             { from: mapping_id, type: integer, key: true }                                         # icon_mapping.id
+  page_url:       { from: page_url, type: string }                                                       # icon_mapping.page_url
+  icon_url:       { from: icon_url, type: string, nullable: true }                                       # favicons.url
+  icon_type:      { from: icon_type, type: integer, nullable: true }                                     # favicons.icon_type (code as stored)
+  width:          { from: width, type: integer, nullable: true }                                         # largest favicon_bitmaps.width
+  height:         { from: height, type: integer, nullable: true }                                        # its height
+  icon_updated:   { from: last_updated, type: datetime, format: webkit_us, tz: utc, nullable: true }     # favicon_bitmaps.last_updated, ~1.34e16 -> WebKit us
+  icon_requested: { from: last_requested, type: datetime, format: webkit_us, tz: utc, nullable: true }   # favicon_bitmaps.last_requested
+views:
+  timeline: [icon_updated, icon_requested]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.google.chrome.ios/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/Library/Application Support/Google/Chrome/00000000-0000-4000-8000-0000000000c9/Favicons"
+ground_truth:
+  - truth/com.google.chrome.ios/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

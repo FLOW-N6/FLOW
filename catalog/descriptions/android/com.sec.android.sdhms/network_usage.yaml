@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/SamsungDeviceHealthManagement.py (MIT), artifact sdhms_netstat.
+schema: 1
+id: android/com.sec.android.sdhms/network_usage
+version: 1
+title: SDHMS network usage per app
+description: >-
+  NETSTAT table of the Samsung Device Health Manager Service thermal_log database: per time window
+  (start/end, Unix ms) the package name, uid and net_usage (described elsewhere as bytes transferred;
+  unit not measured, kept as stored).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.sdhms
+  name: Samsung Device Health Manager Service
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP SamsungDeviceHealthManagement.py:40 ('*/com.sec.android.sdhms/databases/thermal_log*').
+  path_glob: "**/com.sec.android.sdhms/databases/thermal_log"
+  # Query from ALEAPP SamsungDeviceHealthManagement.py:196-205 (start/end / 1000 at :220-221).
+  query: |
+    SELECT rowid AS row_id, id, start_time, end_time, package_name, uid, net_usage
+      FROM NETSTAT
+     ORDER BY start_time, rowid
+fields:
+  id:        { from: row_id, type: integer, key: true }                                       # rowid (row identity)
+  start:     { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true }   # :220
+  end:       { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }     # :221
+  entry_id:  { from: id, type: string, nullable: true }                                       # :200 (id)
+  app:       { from: package_name, type: string, nullable: true }                             # :201
+  uid:       { from: uid, type: integer, nullable: true }                                     # :202 (as stored)
+  net_usage: { from: net_usage, type: integer, nullable: true }                               # :203 (as stored)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.sec.android.sdhms/seed/data/data/com.sec.android.sdhms/databases/thermal_log
+ground_truth:
+  - truth/com.sec.android.sdhms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/SamsungDeviceHealthManagement.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

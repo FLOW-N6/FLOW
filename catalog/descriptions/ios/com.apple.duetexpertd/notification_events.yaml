@@ -1,0 +1,52 @@
+# DuetExpertCenter stream userNotificationEvents: SEGB v2, one record per notification event
+# (delivery, interaction, removal …), deleted ones too. One notification (notification_id) has
+# several events. Field meanings from types/value ranges of the samples (iOS 18.0) and iLEAPP.
+schema: 1
+id: ios/com.apple.duetexpertd/notification_events
+version: 1
+title: "Notification events (DuetExpertCenter)"
+status: tested
+app:
+  package: com.apple.duetexpertd
+  name: DuetExpertCenter
+  versions: ["18.0"]
+platform: ios
+category: notifications
+source:
+  kind: segb
+  path_glob: "private/var/mobile/Library/DuetExpertCenter/streams/userNotificationEvents/local/*"
+  decode: { payload: protobuf }
+fields:
+  id:                { from: offset,  type: string, key: true }                                    # SEGB entry: offset of the payload (only stable attribute, also for deleted ones)
+  timestamp:         { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # SEGB v2 table: write time, ≈ 7.86e8 → Cocoa seconds
+  event_time:        { from: payload.3,    type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # field 3, double ≈ 7.86e8 (iLEAPP: Notification Time 2)
+  notification_time: { from: payload.1.1,  type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # field 1.1, double (iLEAPP: Notification Time)
+  event_code:        { from: payload.2,    type: integer, nullable: true }   # field 2, varint 1–20, kind of event; codes not established
+  notification_id:   { from: payload.1.2,  type: string,  nullable: true }   # field 1.2, UUID text, repeats per notification (iLEAPP: GUID)
+  title:             { from: payload.1.3,  type: string,  nullable: true }   # field 1.3, text (iLEAPP: Title)
+  subtitle:          { from: payload.1.4,  type: string,  nullable: true }   # field 1.4, text, rare (iLEAPP: Subtitle)
+  body:              { from: payload.1.5,  type: string,  nullable: true }   # field 1.5, text up to 238 characters (iLEAPP: Body)
+  bundle_id:         { from: payload.1.8,  type: string,  nullable: true }   # field 1.8, text (iLEAPP: Bundle ID)
+  bundle_id_2:       { from: payload.1.12, type: string,  nullable: true }   # field 1.12, text (iLEAPP: Bundle ID 2)
+  field_1_10:        { from: payload.1.10, type: string,  nullable: true }   # field 1.10, text, only in some entries (iLEAPP: Optional Data)
+  field_1_21:        { from: payload.1.21, type: string,  nullable: true }   # field 1.21, text 10–110 characters; meaning not established
+  field_5:           { from: payload.5,    type: integer, nullable: true }   # field 5, varint 0/1; raw
+  deleted:           { from: deleted, type: boolean }                        # SEGB state 3 = deleted (payload zeroed), kept (K3)
+  state:             { from: state,   type: string }                         # SEGB state: written | deleted | unknown | state_<n>
+  crc_ok:            { from: crc_ok,  type: boolean }                        # CRC32 of the payload matches
+views:
+  timeline: [timestamp, notification_time, event_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.duetexpertd/18.0/private/var/mobile/Library/DuetExpertCenter/streams/userNotificationEvents/local/815000000000013
+ground_truth:
+  - truth/com.apple.duetexpertd/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/notificationsDuet.py
+    commit: 522f32c49be309705189c4994c3d0b4e7de19a8f
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

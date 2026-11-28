@@ -1,0 +1,95 @@
+# WhatsApp messages from ChatStorage.sqlite, joined to media item and chat session.
+# Source: iLEAPP scripts/artifacts/whatsApp.py @ 41ecc6b8 (MIT), query lines 438-457, mapping 479-533.
+# Not covered: ZMETADATA protobuf forward fields (whatsApp.py:177-240, 498-510) and the
+# ContactsV2 forwarder lookup (needs a second database).
+# v2 (from `flowN6 inspect` of an iOS 26.3 ChatStorage.sqlite, not from iLEAPP): group sender via ZWAMESSAGE.ZGROUPMEMBER ->
+# ZWAGROUPMEMBER (in groups ZFROMJID is the group), sender push name, send time (ZSENTDATE, Cocoa s), media caption, file size,
+# duration and contact-card name, and `direction` (K6) from ZISFROMME.
+schema: 1
+id: ios/net.whatsapp.WhatsApp/messages
+version: 2
+title: WhatsApp messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ChatStorage.sqlite"   # whatsApp.py:102
+  query: |
+    SELECT
+      ZWAMESSAGE.Z_PK AS msg_id,
+      ZWAMESSAGE.ZMESSAGEDATE AS msg_date,
+      ZWAMESSAGE.ZISFROMME AS is_from_me,
+      ZWAMESSAGE.ZFROMJID AS from_jid,
+      ZWAMESSAGE.ZTOJID AS to_jid,
+      ZWAMESSAGE.ZTEXT AS text,
+      ZWAMESSAGE.ZSTARRED AS starred,
+      ZWAMESSAGE.ZMESSAGETYPE AS message_type,
+      ZWAMEDIAITEM.ZMEDIALOCALPATH AS media_path,
+      ZWAMEDIAITEM.ZXMPPTHUMBPATH AS thumb_path,
+      ZWACHATSESSION.ZPARTNERNAME AS partner_name,
+      ZWACHATSESSION.ZCONTACTJID AS chat_jid,
+      ZWAMESSAGE.ZSENTDATE AS sent_date,
+      ZWAMESSAGE.ZPUSHNAME AS push_name,
+      ZWAGROUPMEMBER.ZMEMBERJID AS group_member_jid,
+      NULLIF(ZWAGROUPMEMBER.ZCONTACTNAME, '') AS group_member_name,
+      CASE WHEN ZWAMESSAGE.ZISFROMME = 1 THEN NULL ELSE COALESCE(ZWAGROUPMEMBER.ZMEMBERJID, ZWAMESSAGE.ZFROMJID) END AS sender_id,
+      CASE ZWAMESSAGE.ZISFROMME WHEN 1 THEN 'outgoing' WHEN 0 THEN 'incoming' END AS direction,
+      ZWAMEDIAITEM.ZTITLE AS media_title,
+      ZWAMEDIAITEM.ZFILESIZE AS file_size,
+      ZWAMEDIAITEM.ZMOVIEDURATION AS media_duration,
+      CASE WHEN ZWAMESSAGE.ZMESSAGETYPE = 4 THEN ZWAMEDIAITEM.ZVCARDNAME END AS vcard_name,
+      CASE WHEN ZWAMESSAGE.ZMESSAGETYPE <> 4 THEN ZWAMEDIAITEM.ZVCARDNAME END AS media_hash,
+      CASE WHEN ZWAMESSAGE.ZMESSAGETYPE <> 4 THEN ZWAMEDIAITEM.ZVCARDSTRING END AS mime_type
+    FROM ZWAMESSAGE
+    LEFT JOIN ZWAMEDIAITEM ON ZWAMESSAGE.Z_PK = ZWAMEDIAITEM.ZMESSAGE
+    LEFT JOIN ZWACHATSESSION ON ZWACHATSESSION.Z_PK = ZWAMESSAGE.ZCHATSESSION
+    LEFT JOIN ZWAGROUPMEMBER ON ZWAGROUPMEMBER.Z_PK = ZWAMESSAGE.ZGROUPMEMBER
+    ORDER BY ZWAMESSAGE.Z_PK
+fields:
+  id:           { from: msg_id, type: integer, key: true }                  # whatsApp.py:454 ZWAMESSAGE primary key
+  timestamp:    { from: msg_date, type: datetime, format: apple_cocoa_s, tz: utc }  # whatsApp.py:439, 481 convert_cocoa_core_data_ts_to_utc
+  from_me:      { from: is_from_me, type: boolean }                         # whatsApp.py:440, 515
+  from_jid:     { from: from_jid, type: string, nullable: true }            # whatsApp.py:442, 519 From ID
+  to_jid:       { from: to_jid, type: string, nullable: true }              # whatsApp.py:443, 525 To ID
+  body:         { from: text, type: string, nullable: true }                # whatsApp.py:445, 521
+  starred:      { from: starred, type: boolean, nullable: true }            # whatsApp.py:446, 527
+  message_type: { from: message_type, type: integer, nullable: true }       # whatsApp.py:447 (5 = location, 512-513)
+  media:        { from: media_path, type: media_ref, nullable: true }       # whatsApp.py:450, 487-490 relative to the AppGroup container
+  thumbnail:    { from: thumb_path, type: media_ref, nullable: true }       # whatsApp.py:451, 493-496
+  chat_name:    { from: partner_name, type: string, nullable: true }        # whatsApp.py:441, 520
+  chat:         { from: chat_jid, type: string, nullable: true }            # whatsApp.py:453, 532 Chat ID
+  sent:              { from: sent_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZWAMESSAGE.ZSENTDATE (v2; NULL for own messages)
+  push_name:         { from: push_name, type: string, nullable: true }       # ZWAMESSAGE.ZPUSHNAME (sender's profile name, v2)
+  group_member_jid:  { from: group_member_jid, type: string, nullable: true } # ZWAGROUPMEMBER.ZMEMBERJID via ZGROUPMEMBER (group sender, v2)
+  group_member_name: { from: group_member_name, type: string, nullable: true } # ZWAGROUPMEMBER.ZCONTACTNAME (v2)
+  sender_id:         { from: sender_id, type: string, nullable: true }       # group member JID, else ZFROMJID; NULL for own messages (v2)
+  direction:         { from: direction, type: string, nullable: true }       # ZISFROMME 1/0 -> outgoing/incoming (K6, v2)
+  media_title:       { from: media_title, type: string, nullable: true }     # ZWAMEDIAITEM.ZTITLE (caption / document title, v2)
+  file_size:         { from: file_size, type: integer, nullable: true }      # ZWAMEDIAITEM.ZFILESIZE, bytes (v2)
+  media_duration_s:  { from: media_duration, type: integer, nullable: true } # ZWAMEDIAITEM.ZMOVIEDURATION, seconds (v2)
+  vcard_name:        { from: vcard_name, type: string, nullable: true }      # ZWAMEDIAITEM.ZVCARDNAME for contact messages (type 4, v2)
+  media_hash:        { from: media_hash, type: string, nullable: true }      # ZWAMEDIAITEM.ZVCARDNAME for media: 44-char base64 file hash (v2)
+  mime_type:         { from: mime_type, type: string, nullable: true }       # ZWAMEDIAITEM.ZVCARDSTRING for media: MIME type (K12, v2)
+views:
+  chat: { thread: chat, sender: sender_id, body: body, time: timestamp, direction: direction, recipient: to_jid, media: media }   # whatsApp.py:120-131 data_views
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/ChatStorage.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/whatsApp.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

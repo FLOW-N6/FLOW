@@ -1,0 +1,55 @@
+/* Part of the calmer frame (see studio.css): files. */
+
+/* --- Directory tree: quiet marks and the node for files without a folder ------------------- */
+.dir-tree__mark {
+  margin-inline-start: 6px;
+  color: var(--on-surface-variant);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.dir-tree__unassigned {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--st-line);
+}
+.dir-tree__name--group > span {
+  color: var(--on-surface-variant);
+  font-style: italic;
+}
+:root:root:root .dir-tree-panel .dir-tree__count--plain {
+  color: var(--on-surface-variant);
+  cursor: default;
+}
+:root:root:root .dir-tree-panel .dir-tree__count--plain::after {
+  display: none;
+}
+
+/* --- File list: the state in plain words, no mark and no colour ---------------------------- */
+.files__state-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.files__state-text {
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+.files__stack-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.files__stack-toggle:hover {
+  text-decoration: underline;
+}
+.files__stack-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}

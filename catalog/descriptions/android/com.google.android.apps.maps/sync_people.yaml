@@ -1,0 +1,52 @@
+# Ported from ALEAPP scripts/artifacts/googleMapsSync.py (MIT), artifact googleMapsSyncPeople (corpus 1).
+schema: 1
+id: android/com.google.android.apps.maps/sync_people
+version: 1
+title: Google Maps synced people
+description: >-
+  sync_item_data rows of corpus 1 in Google Maps' gmm_sync.db: people with display name
+  (item_proto field 2), photo URL (3, often without scheme) and numeric id (1). The row timestamp
+  (Unix ms) equalled field 4.1 on tested records; what event it marks and why the person is recorded
+  is not established (googleMapsSync.py notes).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP googleMapsSync.py paths ('*/com.google.android.apps.maps/databases/gmm_sync.db*').
+  path_glob: "**/com.google.android.apps.maps/databases/gmm_sync.db"
+  # Query from ALEAPP googleMapsSync.py _rows with corpus 1 (_PEOPLE_CORPUS).
+  query: |
+    SELECT rowid AS row_id, client_id, timestamp, item_proto
+      FROM sync_item_data
+     WHERE corpus = 1
+     ORDER BY rowid
+  decode: { item_proto: protobuf }
+fields:
+  id:        { from: row_id, type: integer, key: true }                                    # rowid (row identity)
+  timestamp: { from: timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # googleMapsSync.py _ms_to_utc(timestamp)
+  name:      { from: "item_proto.2", type: string, nullable: true }                        # googleMapsSync.py text(_get(message, '2'))
+  photo_url: { from: "item_proto.3", type: string, nullable: true }                        # googleMapsSync.py text(_get(message, '3'))
+  person_id: { from: "item_proto.1", type: string, nullable: true }                        # googleMapsSync.py _get(message, '1') (integer, as stored)
+  client_id: { from: client_id, type: string, nullable: true }                             # googleMapsSync.py client_id
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/databases/gmm_sync.db
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleMapsSync.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

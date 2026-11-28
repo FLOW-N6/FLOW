@@ -1,0 +1,51 @@
+# Outlook appointments and meetings in the calendar (ADR 0085) from PST, OST and .msg files:
+# every item of class IPM.Appointment. Start, end, location and flags are named properties
+# (PSETID_Appointment), resolved through the name-to-id map; without them PidTagStartDate/EndDate.
+# Meeting requests and replies are messages (IPM.Schedule.Meeting.*) and stay in `messages`.
+# Format knowledge: MS-OXOCAL, MS-OXPROPS, MS-PST (Microsoft Open Specifications).
+schema: 1
+requires: 2
+id: windows/com.microsoft.Outlook/calendar
+version: 1
+title: "Outlook: calendar"
+status: tested
+app:
+  package: com.microsoft.Outlook
+  name: Microsoft Outlook
+  versions: []
+platform: windows
+category: calendar
+source:
+  kind: email
+  path_glob: "**/*.{pst,ost,msg}"
+  where: { item_kind: "^appointment$" }
+fields:
+  start:        { from: start, type: datetime, format: iso8601, tz: utc, nullable: true }
+  end:          { from: end, type: datetime, format: iso8601, tz: utc, nullable: true }
+  subject:      { from: subject, type: string, nullable: true }
+  location:     { from: location, type: string, nullable: true }
+  organizer:    { from: organizer, type: string, nullable: true }
+  attendees:    { from: to, type: string, nullable: true }
+  optional:     { from: cc, type: string, nullable: true, label: "Optional attendees" }
+  body:         { from: body, type: string, nullable: true }
+  all_day:      { from: all_day, type: boolean, nullable: true }
+  recurring:    { from: recurring, type: boolean, nullable: true }
+  busy_status:  { from: busy_status, type: string, nullable: true, values: { 0: free, 1: tentative, 2: busy, 3: out_of_office, 4: working_elsewhere } }
+  reminder:     { from: reminder, type: datetime, format: iso8601, tz: utc, nullable: true }
+  attachment:   { from: attachment, type: media_ref, nullable: true, label: "Attachment files" }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  message_class: { from: message_class, type: string, nullable: true, label: "Item type" }
+  folder:       { from: folder, type: string, label: "Folder in the mail store" }
+  created:      { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:     { from: modified, type: datetime, format: iso8601, tz: utc, nullable: true }
+  item_id:      { from: item_id, type: string, label: "Item in the store" }
+  store:        { from: "$file.path", type: string, label: "Mail store" }
+views:
+  timeline: [start, end, created]
+maps_to:
+  case: uco-observable:CalendarEntry
+fixtures:
+  - fixtures/com.microsoft.Outlook/seed/Users/quorvin/Documents/Outlook-Dateien/quorvin.pst
+ground_truth:
+  - truth/com.microsoft.Outlook/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

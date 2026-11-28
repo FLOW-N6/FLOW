@@ -1,0 +1,61 @@
+# Ported from ALEAPP scripts/artifacts/battery_usage_v4.py (MIT).
+schema: 1
+id: android/com.google.android.settings.intelligence/battery_usage
+version: 1
+title: Per-app battery usage (Settings Intelligence)
+description: >-
+  BatteryState table of Settings Intelligence's battery-usage-db-v<n> (Android 12+): per-app battery
+  use snapshots with time (Unix ms), app label and package, consumed power and share, foreground and
+  background usage time, battery level and status. boot_time is timestamp minus bootTimestamp (the
+  uptime) as computed by the source.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.settings.intelligence
+  name: Settings Intelligence
+  versions: []
+platform: android
+category: power
+source:
+  kind: sqlite
+  # ALEAPP battery_usage_v4.py:11 ('*/com.google.android.settings.intelligence/databases/battery-usage-db-v4*'),
+  # widened to other version suffixes.
+  path_glob: "**/com.google.android.settings.intelligence/databases/battery-usage-db-v[0-9]*"
+  # ALEAPP battery_usage_v4.py:49-66.
+  query: |
+    SELECT rowid AS row_id, timestamp, appLabel, packageName, isHidden, (timestamp - bootTimestamp) AS boot_time,
+           zoneId, totalPower, consumePower, percentOfTotal, foregroundUsageTimeInMs * 0.001 AS foreground_s,
+           backgroundUsageTimeInMs * 0.001 AS background_s, batteryLevel, batteryStatus
+      FROM BatteryState
+     ORDER BY timestamp, rowid
+fields:
+  id:             { from: row_id, type: integer, key: true }                                    # rowid
+  timestamp:      { from: timestamp, type: datetime, format: unix_ms, tz: utc }                 # battery_usage_v4.py:51, 31 (ms)
+  title:          { from: appLabel, type: string, nullable: true }                              # battery_usage_v4.py:52
+  package:        { from: packageName, type: string, nullable: true }                           # battery_usage_v4.py:53
+  hidden:         { from: isHidden, type: boolean, nullable: true }                             # battery_usage_v4.py:54
+  boot_time:      { from: boot_time, type: datetime, format: unix_ms, tz: utc, nullable: true } # battery_usage_v4.py:55
+  zone_id:        { from: zoneId, type: string, nullable: true }                                # battery_usage_v4.py:56
+  total_power:    { from: totalPower, type: float, nullable: true }                             # battery_usage_v4.py:57
+  consumed_power: { from: consumePower, type: float, nullable: true }                           # battery_usage_v4.py:58
+  percent_of_total: { from: percentOfTotal, type: float, nullable: true }                       # battery_usage_v4.py:59
+  foreground_s:   { from: foreground_s, type: float, nullable: true }                           # battery_usage_v4.py:60
+  background_s:   { from: background_s, type: float, nullable: true }                           # battery_usage_v4.py:61
+  battery_level:  { from: batteryLevel, type: integer, nullable: true }                         # battery_usage_v4.py:62
+  battery_status: { from: batteryStatus, type: string, nullable: true, values: {1: Unknown, 2: Charging, 3: Discharging, 4: Not Charging, 5: Fully Charged} }  # battery_usage_v4.py:63-64
+views:
+  timeline: [timestamp, boot_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.settings.intelligence/seed/data/data/com.google.android.settings.intelligence/databases/battery-usage-db-v4
+ground_truth:
+  - truth/com.google.android.settings.intelligence/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/battery_usage_v4.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

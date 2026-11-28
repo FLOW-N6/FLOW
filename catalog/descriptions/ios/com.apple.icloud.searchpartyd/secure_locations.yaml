@@ -1,0 +1,46 @@
+# Find My (searchpartyd) records: every *.record file is a plist list [nonce, tag, ciphertext], AES-256-GCM with a
+# 16-byte nonce; the key is the keychain item service "BeaconStore", account "BeaconStoreKey" (32 bytes, raw).
+# The plaintext is a plist; the engine decrypts it (cipher aes_gcm_record) with the keychain from the image root
+# (*keychain.plist) or --keychain. Without the keychain the files cannot be read.
+# SecureLocationCache: last known location of a person or device shared via Find My ("secure location"),
+# cached on this device.
+schema: 1
+id: ios/com.apple.icloud.searchpartyd/secure_locations
+version: 1
+title: "Find My: Cached shared locations"
+status: tested
+app:
+  package: com.apple.icloud.searchpartyd
+  name: Find My (searchpartyd)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: plist
+  path_glob: "Library/com.apple.icloud.searchpartyd/SecureLocationCache/*.record"
+  path: "$"
+  cipher: { kind: aes_gcm_record, key: { keychain: { service: BeaconStore, account: BeaconStoreKey }, format: raw } }
+fields:
+  identifier:  { from: identifier, type: string, key: true }
+  timestamp:   { from: secureLocation.timestamp, type: datetime, format: iso8601, tz: utc, nullable: true }
+  latitude:    { from: secureLocation.latitude, type: float, nullable: true }
+  longitude:   { from: secureLocation.longitude, type: float, nullable: true }
+  horizontal_accuracy: { from: secureLocation.horizontalAccuracy, type: float, nullable: true }   # metres
+  vertical_accuracy:   { from: secureLocation.verticalAccuracy, type: float, nullable: true }
+  altitude:    { from: secureLocation.altitude, type: float, nullable: true }
+  speed:       { from: secureLocation.speed, type: float, nullable: true }       # m/s, -1 = unknown
+  course:      { from: secureLocation.course, type: float, nullable: true }      # degrees, -1 = unknown
+  find_my_id:  { from: secureLocation.findMyId, type: string, nullable: true }   # id of the sharing person/device
+  label:       { from: secureLocation.locationLabel, type: string, nullable: true }  # "$null" = none
+  motion_state:   { from: secureLocation.motionActivityState, type: integer, nullable: true }
+  publish_reason: { from: secureLocation.publishReason, type: integer, nullable: true }
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: find_my_id }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.icloud.searchpartyd/18.0/private/var/mobile/Library/com.apple.icloud.searchpartyd/SecureLocationCache/0C0C0C0C-0000-4000-8000-0000000000C1.record
+ground_truth:
+  - truth/com.apple.icloud.searchpartyd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

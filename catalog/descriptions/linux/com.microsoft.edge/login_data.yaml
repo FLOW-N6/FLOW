@@ -1,0 +1,58 @@
+# Microsoft Edge: saved logins ("Login Data", table logins) – site, user name, created, last synced, times
+# used. Password values are encrypted (DPAPI, Keychain or libsecret/Chrome OS key) and not read.
+# Format knowledge: Chromium profile databases (table and column names as in the Chromium source).
+schema: 1
+id: linux/com.microsoft.edge/login_data
+version: 1
+title: "Microsoft Edge: saved logins"
+status: tested
+app:
+  package: com.microsoft.edge
+  name: Microsoft Edge
+  versions: []
+platform: linux
+category: credentials
+source:
+  kind: sqlite
+  path_glob: "home/*/.config/microsoft-edge/*/Login Data"
+  variants:
+    - name: date_last_used                    # Chrome 2022+ (date_last_used, date_password_modified)
+      requires: { logins: [date_last_used, date_password_modified] }
+      query: |
+        SELECT rowid AS login_id, origin_url, action_url, signon_realm, username_value,
+               NULLIF(date_created, 0) AS date_created, NULL AS date_synced,
+               NULLIF(date_last_used, 0) AS date_last_used, NULLIF(date_password_modified, 0) AS date_password_modified,
+               times_used, blacklisted_by_user, length(password_value) AS password_bytes
+          FROM logins ORDER BY rowid
+    - name: date_synced                       # until about 2021
+      requires: { logins: [date_synced] }
+      query: |
+        SELECT rowid AS login_id, origin_url, action_url, signon_realm, username_value,
+               NULLIF(date_created, 0) AS date_created, NULLIF(date_synced, 0) AS date_synced,
+               NULL AS date_last_used, NULL AS date_password_modified,
+               times_used, blacklisted_by_user, length(password_value) AS password_bytes
+          FROM logins ORDER BY rowid
+fields:
+  id:            { from: login_id, type: integer, key: true }
+  username:      { from: username_value, type: string, nullable: true }
+  origin_url:    { from: origin_url, type: string }
+  action_url:    { from: action_url, type: string, nullable: true }
+  realm:         { from: signon_realm, type: string, nullable: true }
+  timestamp:     { from: date_created, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Saved" }
+  date_synced:   { from: date_synced, type: datetime, format: webkit_us, tz: utc, nullable: true }
+  last_used:     { from: date_last_used, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Last used" }
+  password_modified: { from: date_password_modified, type: datetime, format: webkit_us, tz: utc, nullable: true }
+  times_used:    { from: times_used, type: integer, nullable: true }
+  never_save:    { from: blacklisted_by_user, type: boolean, nullable: true, label: "Never save for this site" }
+  password_bytes: { from: password_bytes, type: integer, nullable: true, label: "Encrypted password (bytes)" }
+views:
+  timeline: [timestamp, last_used]
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - "fixtures/com.microsoft.edge/v2021/home/quorvin/.config/microsoft-edge/Default/Login Data"
+  - "fixtures/com.microsoft.edge/v2025/home/quorvin/.config/microsoft-edge/Default/Login Data"
+ground_truth:
+  - truth/com.microsoft.edge/v2021/truth.jsonl
+  - truth/com.microsoft.edge/v2025/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

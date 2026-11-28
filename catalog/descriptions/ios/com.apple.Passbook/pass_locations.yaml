@@ -1,0 +1,59 @@
+# Locations attached to Wallet passes (Wallet shows the pass on the lock screen near them) from
+# mobile/Library/Passes/passes23.sqlite. Structure from flowN6 inspect/sample of an iOS 18 test
+# device (no third-party source). location -> location_source -> pass_location_source -> pass.
+schema: 1
+id: ios/com.apple.Passbook/pass_locations
+version: 1
+title: Wallet pass locations
+description: >-
+  One row per location of a pass with coordinates, the lock-screen text and the pass it belongs to
+  (issuer, serial number, relevant date).
+status: tested
+app:
+  package: com.apple.Passbook
+  name: Wallet
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Passes/passes*.sqlite"
+  query: |
+    SELECT
+      l.pid AS pid,
+      CASE WHEN l.latitude IS NOT NULL AND l.longitude IS NOT NULL THEN l.latitude END AS latitude,
+      CASE WHEN l.latitude IS NOT NULL AND l.longitude IS NOT NULL THEN l.longitude END AS longitude,
+      l.altitude AS altitude,
+      l.max_distance AS max_distance,
+      l.name AS name,
+      l.relevant_text AS relevant_text,
+      CAST(p.pid AS TEXT) AS pass_id,
+      p.organization_name AS organization,
+      p.serial_number AS serial_number,
+      p.relevant_date AS relevant_date,
+      p.ingested_date AS ingested_date
+    FROM location l
+    LEFT JOIN pass_location_source pls ON pls.location_source_pid = l.location_source_pid
+    LEFT JOIN pass p ON p.pid = pls.pass_pid
+    ORDER BY l.pid, p.pid
+fields:
+  id:            { from: pid, type: string, key: true }                                               # location.pid
+  timestamp:     { from: relevant_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # pass.relevant_date
+  added:         { from: ingested_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # pass.ingested_date
+  latitude:      { from: latitude, type: float, nullable: true }                                      # location.latitude
+  longitude:     { from: longitude, type: float, nullable: true }                                     # location.longitude
+  altitude:      { from: altitude, type: float, nullable: true }                                      # location.altitude
+  max_distance:  { from: max_distance, type: float, nullable: true }                                  # location.max_distance (m)
+  location:      { from: name, type: string, nullable: true }                                         # location.name
+  body:          { from: relevant_text, type: string, nullable: true }                                # location.relevant_text (lock-screen text)
+  pass_id:       { from: pass_id, type: string, nullable: true }                                      # pass.pid (ios/com.apple.Passbook/passes id)
+  title:         { from: organization, type: string, nullable: true }                                 # pass.organization_name
+  serial_number: { from: serial_number, type: string, nullable: true }                                # pass.serial_number
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp, added]
+fixtures:
+  - fixtures/com.apple.Passbook/18.0/private/var/mobile/Library/Passes/passes23.sqlite
+ground_truth:
+  - truth/com.apple.Passbook/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

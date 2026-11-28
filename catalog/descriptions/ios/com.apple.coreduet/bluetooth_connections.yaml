@@ -1,0 +1,56 @@
+# Bluetooth connections from knowledgeC.db, stream /bluetooth/isConnected (one ZOBJECT per connection
+# interval, device in ZSTRUCTUREDMETADATA). Structure from flowN6 inspect of an iOS 18 test device
+# (no third-party source). Times are Cocoa seconds like the other knowledgeC streams.
+schema: 1
+id: ios/com.apple.coreduet/bluetooth_connections
+version: 3
+title: Bluetooth connections (knowledgeC)
+description: >-
+  One row per connection interval of a Bluetooth device: start, end, device name and address,
+  device type and product id as stored, and whether it is an Apple audio device.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet
+  versions: ["18.0"]
+platform: ios
+category: bluetooth
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  optional_columns:
+    ZSTRUCTUREDMETADATA: [Z_DKBLUETOOTHMETADATAKEY__PRODUCTID, Z_DKBLUETOOTHMETADATAKEY__ISAPPLEAUDIODEVICE]
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS gmt_offset,
+           ZOBJECT.ZVALUEINTEGER AS value,
+           m.Z_DKBLUETOOTHMETADATAKEY__NAME AS name,
+           m.Z_DKBLUETOOTHMETADATAKEY__ADDRESS AS address,
+           m.Z_DKBLUETOOTHMETADATAKEY__DEVICETYPE AS device_type,
+           m.Z_DKBLUETOOTHMETADATAKEY__PRODUCTID AS product_id,
+           m.Z_DKBLUETOOTHMETADATAKEY__ISAPPLEAUDIODEVICE AS apple_audio
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA m ON m.Z_PK = ZOBJECT.ZSTRUCTUREDMETADATA
+    WHERE ZOBJECT.ZSTREAMNAME = '/bluetooth/isConnected'
+    ORDER BY ZOBJECT.ZSTARTDATE, ZOBJECT.Z_PK
+fields:
+  id:          { from: pk, type: string, key: true }                                              # ZOBJECT.Z_PK
+  start:       { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }               # ZOBJECT.ZSTARTDATE (connected)
+  end:         { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE (disconnected)
+  added:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  gmt_offset_s: { from: gmt_offset, type: integer, nullable: true }                               # ZOBJECT.ZSECONDSFROMGMT
+  connected:   { from: value, type: boolean, nullable: true }                                     # ZOBJECT.ZVALUEINTEGER
+  name:        { from: name, type: string, nullable: true }                                       # Z_DKBLUETOOTHMETADATAKEY__NAME
+  address:     { from: address, type: string, nullable: true }                                    # Z_DKBLUETOOTHMETADATAKEY__ADDRESS (MAC)
+  device_type: { from: device_type, type: integer, nullable: true }                               # Z_DKBLUETOOTHMETADATAKEY__DEVICETYPE as stored
+  product_id:  { from: product_id, type: integer, nullable: true }                                # Z_DKBLUETOOTHMETADATAKEY__PRODUCTID
+  apple_audio: { from: apple_audio, type: boolean, nullable: true }                               # Z_DKBLUETOOTHMETADATAKEY__ISAPPLEAUDIODEVICE
+views:
+  timeline: [start, end]
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

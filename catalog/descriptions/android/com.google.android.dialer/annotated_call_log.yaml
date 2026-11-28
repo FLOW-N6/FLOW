@@ -1,0 +1,67 @@
+# Ported from ALEAPP scripts/artifacts/googleDialer.py (MIT), artifact googleDialerAnnotatedCallLog.
+schema: 1
+id: android/com.google.android.dialer/annotated_call_log
+version: 1
+title: Google Phone annotated call log
+description: >-
+  AnnotatedCallLog table of the Google Phone app's annotated_call_log.db: the app's own copy of the
+  call log. call_type and presentation copy the Android CallLog.Calls constants (googleDialer.py:4-10,
+  102-119; AOSP Dialer AnnotatedCallLogContract cited there).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.dialer
+  name: Google Phone
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP googleDialer.py:18 ('*/com.google.android.dialer/databases/annotated_call_log.db*'); .db only at :122-124.
+  path_glob: "**/com.google.android.dialer/databases/annotated_call_log.db"
+  # Query from ALEAPP googleDialer.py:157-163; labels from CALL_TYPES/PRESENTATIONS (:102-119) as CASE; _id added as key.
+  query: |
+    SELECT _id, timestamp, formatted_number, raw_number,
+           call_type,
+           CASE call_type
+             WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing' WHEN 3 THEN 'Missed' WHEN 4 THEN 'Voicemail'
+             WHEN 5 THEN 'Rejected' WHEN 6 THEN 'Blocked' WHEN 7 THEN 'Answered Externally'
+           END AS call_type_label,
+           CASE presentation
+             WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Restricted' WHEN 3 THEN 'Unknown'
+             WHEN 4 THEN 'Payphone' WHEN 5 THEN 'Unavailable'
+           END AS presentation,
+           duration, geocoded_location, phone_account_id, is_read, new,
+           is_voicemail_call, voicemail_transcription
+      FROM AnnotatedCallLog
+     ORDER BY timestamp DESC
+fields:
+  id:               { from: _id, type: integer, key: true }                              # AnnotatedCallLog._id
+  timestamp:        { from: timestamp, type: datetime, format: unix_ms, tz: utc }        # ALEAPP googleDialer.py:158,168 (_ms_to_utc :127-131)
+  formatted_number: { from: formatted_number, type: string, nullable: true }             # ALEAPP googleDialer.py:158
+  raw_number:       { from: raw_number, type: string, nullable: true }                   # ALEAPP googleDialer.py:158
+  type_raw:         { from: call_type, type: integer, nullable: true }                   # ALEAPP googleDialer.py:158
+  call_type:        { from: call_type_label, type: string, nullable: true }              # ALEAPP googleDialer.py:102-110,171
+  presentation:     { from: presentation, type: string, nullable: true }                 # ALEAPP googleDialer.py:113-119,172
+  duration_s:       { from: duration, type: integer, nullable: true }                    # ALEAPP googleDialer.py:159,188
+  geocoded_location: { from: geocoded_location, type: string, nullable: true }           # ALEAPP googleDialer.py:159
+  phone_account_id: { from: phone_account_id, type: string, nullable: true }             # ALEAPP googleDialer.py:159
+  is_read:          { from: is_read, type: boolean, nullable: true }                     # ALEAPP googleDialer.py:159
+  new:              { from: new, type: boolean, nullable: true }                         # ALEAPP googleDialer.py:159
+  is_voicemail:     { from: is_voicemail_call, type: boolean, nullable: true }           # ALEAPP googleDialer.py:160
+  voicemail_transcription: { from: voicemail_transcription, type: string, nullable: true }  # ALEAPP googleDialer.py:160
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.google.android.dialer/seed/data/data/com.google.android.dialer/databases/annotated_call_log.db
+ground_truth:
+  - truth/com.google.android.dialer/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleDialer.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

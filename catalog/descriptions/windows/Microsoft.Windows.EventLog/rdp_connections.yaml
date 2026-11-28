@@ -1,0 +1,36 @@
+# TerminalServices-RemoteConnectionManager/Operational 1149: user authentication succeeded for a remote
+# desktop connection (user, domain, source address), before the logon itself.
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/rdp_connections
+version: 1
+title: "Remote desktop authentications (Remote Connection Manager)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: network
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Microsoft-Windows-TerminalServices-RemoteConnectionManager%4Operational.evtx"
+  where:
+    event_id: "^1149$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  user: { from: "data.Param1", type: string, nullable: true }
+  domain: { from: "data.Param2", type: string, nullable: true }
+  address: { from: "data.Param3", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Microsoft-Windows-TerminalServices-RemoteConnectionManager%4Operational.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

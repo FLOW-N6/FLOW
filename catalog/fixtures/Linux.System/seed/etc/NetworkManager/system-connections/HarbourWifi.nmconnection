@@ -1,0 +1,17 @@
+[connection]
+id=HarbourWifi
+uuid=0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0
+type=wifi
+interface-name=wlp2s0
+timestamp=1792396800
+
+[wifi]
+mode=infrastructure
+ssid=HarbourWifi
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=kites-and-lanterns
+
+[ipv4]
+method=auto

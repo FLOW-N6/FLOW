@@ -1,0 +1,64 @@
+# Ported from ALEAPP scripts/artifacts/chromeMediaHistory.py (MIT), get_chromeMediaHistorySessions.
+schema: 1
+id: android/com.android.chrome/media_history
+version: 1
+title: Chrome media history (playback sessions)
+description: >-
+  Media playback sessions Chrome recorded (playbackSession table of Media History): page URL,
+  media title/artist/album, position and duration. last_updated_time_s is stored as seconds since
+  1601-01-01; the query shifts it to Unix seconds (ALEAPP subtracts 11644473600, line 107).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: browser_history
+source:
+  kind: sqlite
+  # ALEAPP chromeMediaHistory.py:11 (*/app_chrome/Default/Media History*), name check at line 62.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Media History"
+  # Query from ALEAPP chromeMediaHistory.py:105-116; times/durations kept numeric instead of
+  # datetime()/strftime() strings (lines 107, 110-111); id and origin join added.
+  query: |
+    SELECT playbackSession.id AS session_id,
+           playbackSession.last_updated_time_s - 11644473600 AS last_updated,
+           playbackSession.origin_id AS origin_id,
+           origin.origin AS origin,
+           playbackSession.url AS url,
+           playbackSession.position_ms AS position_ms,
+           playbackSession.duration_ms AS duration_ms,
+           playbackSession.title AS title,
+           playbackSession.artist AS artist,
+           playbackSession.album AS album,
+           playbackSession.source_title AS source_title
+    FROM playbackSession
+    LEFT JOIN origin ON playbackSession.origin_id = origin.id
+fields:
+  id:           { from: session_id, type: integer, key: true }                      # playbackSession.id (table key)
+  last_updated: { from: last_updated, type: datetime, format: unix_s, tz: utc }     # ALEAPP chromeMediaHistory.py:107 (1601 seconds - 11644473600)
+  origin_id:    { from: origin_id, type: integer }                                  # ALEAPP chromeMediaHistory.py:108
+  origin:       { from: origin, type: string, nullable: true }                      # ALEAPP chromeMediaHistory.py:195 (origin table)
+  url:          { from: url, type: string, nullable: true }                         # ALEAPP chromeMediaHistory.py:109
+  position_ms:  { from: position_ms, type: integer, nullable: true }                # ALEAPP chromeMediaHistory.py:110 (milliseconds)
+  duration_ms:  { from: duration_ms, type: integer, nullable: true }                # ALEAPP chromeMediaHistory.py:111 (milliseconds)
+  title:        { from: title, type: string, nullable: true }                       # ALEAPP chromeMediaHistory.py:112
+  artist:       { from: artist, type: string, nullable: true }                      # ALEAPP chromeMediaHistory.py:113
+  album:        { from: album, type: string, nullable: true }                       # ALEAPP chromeMediaHistory.py:114
+  source_title: { from: source_title, type: string, nullable: true }                # ALEAPP chromeMediaHistory.py:115
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Media History
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeMediaHistory.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

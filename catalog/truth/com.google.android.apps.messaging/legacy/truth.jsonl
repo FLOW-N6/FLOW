@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.apps.messaging/messages", "match": {"id": 901}, "expect": {"body": "see you at the field", "sender": "+999 555 0142", "direction": "Incoming", "timestamp": "2026-10-21T08:01:00Z", "attachment_size": null, "conversation_name": "Kite Club"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.messaging/messages", "match": {"id": 902}, "expect": {"direction": "Outgoing", "content_type": "image/jpeg", "attachment": null}, "origin": "synthesized"}

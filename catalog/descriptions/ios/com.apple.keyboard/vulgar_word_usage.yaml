@@ -1,0 +1,45 @@
+# Vulgar words typed on the keyboard, per app and recipient (VulgarWordUsage.db, table vword_usage).
+# Source: iLEAPP scripts/artifacts/keyboard.py @ ecea871c (MIT), keyboardVulgarWordUsage query lines 320-326;
+# last_use_timestamp read as Cocoa seconds (notes 87-88, not verified on populated data); values <= 0 mean unset.
+schema: 1
+id: ios/com.apple.keyboard/vulgar_word_usage
+version: 1
+title: "Keyboard: vulgar word usage"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.keyboard
+  name: Keyboard
+  versions: []
+platform: ios
+category: dictionary
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Keyboard/VulgarWordUsage.db"   # keyboard.py:93
+  query: |
+    SELECT rowid AS row_id, CASE WHEN last_use_timestamp > 0 THEN last_use_timestamp END AS last_use,
+           app, recipient, vword, word_reading, usage_count, journaled
+    FROM vword_usage ORDER BY rowid
+fields:
+  id:           { from: row_id, type: string, key: true }                                         # rowid
+  timestamp:    { from: last_use, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # keyboard.py:321-322 Cocoa seconds, > 0 only
+  word:         { from: vword, type: string, nullable: true }                                     # vword
+  word_reading: { from: word_reading, type: string, nullable: true }                              # word_reading
+  bundle_id:    { from: app, type: string, nullable: true }                                       # app
+  recipient_id: { from: recipient, type: string, nullable: true }                                 # recipient
+  usage_count:  { from: usage_count, type: integer, nullable: true }                              # usage_count
+  journaled:    { from: journaled, type: integer, nullable: true }                                # journaled (as stored)
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.keyboard/seed/private/var/mobile/Library/Keyboard/VulgarWordUsage.db
+ground_truth:
+  - truth/com.apple.keyboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/keyboard.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

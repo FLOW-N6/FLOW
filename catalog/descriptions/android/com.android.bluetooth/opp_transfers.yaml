@@ -1,0 +1,60 @@
+# Ported from ALEAPP scripts/artifacts/bluetoothOpp.py (MIT).
+schema: 1
+id: android/com.android.bluetooth/opp_transfers
+version: 1
+title: Bluetooth file transfers (OPP)
+description: >-
+  Rows of the btopp table of the Bluetooth app's btopp.db (com.android.bluetooth or
+  com.google.android.bluetooth): destination device address, file, MIME type, direction, status, bytes.
+  Integer codes are kept as stored (AOSP BluetoothShare: direction 0 outbound / 1 inbound; status 200 success,
+  400-599 errors). device_name exists only in the user_version 2 schema and is not read, so the query works
+  on all three known schemas.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.bluetooth
+  name: Bluetooth
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP bluetoothOpp.py:50 (*/com.android.bluetooth/... and */com.google.android.bluetooth/databases/btopp.db*);
+  # `com.*android.bluetooth` covers both directories.
+  path_glob: "**/com.*android.bluetooth/databases/btopp.db"
+  # Query from ALEAPP bluetoothOpp.py:79-96 without device_name (absent in the 14-column schema, notes line 37-42).
+  query: |
+    SELECT timestamp, _id, direction, destination, _data, hint, uri, mimetype, status,
+           total_bytes, current_bytes, visibility, confirm, scanned
+      FROM btopp
+     ORDER BY _id
+fields:
+  id:            { from: _id, type: integer, key: true }                              # ALEAPP bluetoothOpp.py:81
+  timestamp:     { from: timestamp, type: datetime, format: unix_ms, tz: utc }        # ALEAPP bluetoothOpp.py:80 (13-digit ms observed, notes line 43-46)
+  direction:     { from: direction, type: integer, nullable: true }                   # ALEAPP bluetoothOpp.py:82 (0 outbound, 1 inbound, notes line 15)
+  destination:   { from: destination, type: string, nullable: true }                  # ALEAPP bluetoothOpp.py:83 (peer Bluetooth address)
+  file_path:     { from: _data, type: media_ref, nullable: true }                     # ALEAPP bluetoothOpp.py:85
+  hint:          { from: hint, type: string, nullable: true }                         # ALEAPP bluetoothOpp.py:86 (file name hint)
+  uri:           { from: uri, type: string, nullable: true }                          # ALEAPP bluetoothOpp.py:87
+  mime_type:     { from: mimetype, type: string, nullable: true }                     # ALEAPP bluetoothOpp.py:88
+  status:        { from: status, type: integer, nullable: true }                      # ALEAPP bluetoothOpp.py:89
+  total_bytes:   { from: total_bytes, type: integer, nullable: true }                 # ALEAPP bluetoothOpp.py:90
+  current_bytes: { from: current_bytes, type: integer, nullable: true }               # ALEAPP bluetoothOpp.py:91
+  visibility:    { from: visibility, type: integer, nullable: true }                  # ALEAPP bluetoothOpp.py:92
+  confirm:       { from: confirm, type: integer, nullable: true }                     # ALEAPP bluetoothOpp.py:93
+  scanned:       { from: scanned, type: integer, nullable: true }                     # ALEAPP bluetoothOpp.py:94
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.android.bluetooth/seed/data/user_de/0/com.google.android.bluetooth/databases/btopp.db
+ground_truth:
+  - truth/com.android.bluetooth/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/bluetoothOpp.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,59 @@
+# X (Twitter) direct messages from <account id>-dmv2.db in the app group container.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# dm_entry.contents is CBOR (not decoded by the engine, kept as blob); plain_text carries the text.
+# The own account id is only the database file name, so direction is not derivable inside the query
+# and is left empty (K6). dm_user.contents (CBOR) holds the user profiles, see dm_users.yaml.
+schema: 1
+id: ios/com.atebits.Tweetie2/direct_messages
+version: 1
+title: X direct messages
+status: tested
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: ["18.0"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/com.atebits.tweetie.databases/v1/*/*-dmv2.db"
+  query: |
+    SELECT
+      e.entry_id AS entry_id,
+      e.timestamp AS ts,
+      e.conversation_id AS conversation_id,
+      CAST(e.sender_id AS TEXT) AS sender_id,
+      e.plain_text AS body,
+      e.entry_type AS entry_type,
+      e.message_status AS message_status,
+      e.has_attachment AS has_attachment,
+      CAST(e.sequence_number AS TEXT) AS sequence_number,
+      e.contents AS contents,
+      c.custom_title AS chat_title,
+      c.deleted AS conversation_deleted
+    FROM dm_entry e
+    LEFT JOIN dm_conversation c ON c.conversation_id = e.conversation_id
+    ORDER BY e.timestamp, e.entry_id
+fields:
+  id:                   { from: entry_id, type: string, key: true }                    # dm_entry.entry_id (PK, UUID)
+  timestamp:            { from: ts, type: datetime, format: unix_ms, tz: utc }         # dm_entry.timestamp, 1.765e12 -> ms
+  chat:                 { from: conversation_id, type: string }                        # dm_entry.conversation_id ("<id>:<id>")
+  sender_id:            { from: sender_id, type: string }                              # dm_entry.sender_id (user id)
+  body:                 { from: body, type: string, nullable: true }                   # dm_entry.plain_text
+  entry_type:           { from: entry_type, type: string }                             # dm_entry.entry_type as stored
+  message_status:       { from: message_status, type: string, nullable: true }         # dm_entry.message_status as stored
+  has_attachment:       { from: has_attachment, type: boolean, nullable: true }        # dm_entry.has_attachment
+  sequence_number:      { from: sequence_number, type: string, nullable: true }        # dm_entry.sequence_number
+  contents:             { from: contents, type: blob }                                 # dm_entry.contents (CBOR, not decoded)
+  chat_title:           { from: chat_title, type: string, nullable: true }             # dm_conversation.custom_title
+  conversation_deleted: { from: conversation_deleted, type: boolean, nullable: true }  # dm_conversation.deleted
+views:
+  chat:     { thread: chat, sender: sender_id, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/com.atebits.tweetie.databases/v1/1990000000000000001/1990000000000000001-dmv2.db
+ground_truth:
+  - truth/com.atebits.Tweetie2/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

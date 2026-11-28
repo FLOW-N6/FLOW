@@ -1,0 +1,39 @@
+# System Resource Usage Monitor (SRUM): network data usage per application and user, from the ESE
+# database Windows/System32/sru/SRUDB.dat, table {973F5D5C-1D90-4944-BE8E-24B94231A174}. Applications
+# and users are numbers resolved through SruDbIdMapTable (IdIndex → IdBlob: UTF-16 name or binary SID).
+# Records are written about once an hour; TimeStamp is an OLE date (UTC).
+schema: 1
+id: windows/Microsoft.Windows.SRUM/network_usage
+version: 1
+title: SRUM network usage per application
+status: tested
+app:
+  package: Microsoft.Windows.SRUM
+  name: System Resource Usage Monitor
+  versions: []
+platform: windows
+category: network
+source:
+  kind: ese
+  path_glob: "Windows/System32/sru/SRUDB.dat"
+  table: "{973F5D5C-1D90-4944-BE8E-24B94231A174}"
+  lookup:
+    app:  { table: SruDbIdMapTable, key: AppId, match: IdIndex, column: IdBlob, text: utf16 }
+    user: { table: SruDbIdMapTable, key: UserId, match: IdIndex, column: IdBlob, text: sid }
+fields:
+  id:             { from: _ref, type: string, key: true }
+  timestamp:      { from: TimeStamp, type: datetime, format: ole_date, tz: utc }         # end of the recording interval
+  app:            { from: app, type: string, nullable: true }                           # path or service name
+  user:           { from: user, type: string, nullable: true }                          # SID
+  bytes_sent:     { from: BytesSent, type: integer, nullable: true }
+  bytes_received: { from: BytesRecvd, type: integer, nullable: true }
+  interface_luid: { from: InterfaceLuid, type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.SRUM/seed/Windows/System32/sru/SRUDB.dat
+ground_truth:
+  - truth/Microsoft.Windows.SRUM/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

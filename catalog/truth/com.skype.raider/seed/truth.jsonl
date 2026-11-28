@@ -1,0 +1,3 @@
+{"artifact": "android/com.skype.raider/messages", "match": {}, "expect_types": {"id": "integer", "thread": "string", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.skype.raider/calls", "match": {}, "expect_types": {"id": "integer", "conversation": "string", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.skype.raider/contacts", "match": {}, "expect_types": {"id": "string", "name": "string"}, "origin": "seed"}

@@ -1,0 +1,110 @@
+/* Style "Nice" (data-style="nice" on <html>): the colours of logo/logo-farbig.svg as the highlight
+   style. Independent of colour mode (light/dark) and of the design (palette); "Profesh" is the app
+   without this file. Surfaces stay neutral – the gradient only marks what is active, selected or
+   in progress. The logo is embedded below; after a logo change regenerate the data URI. */
+:root[data-style="nice"] {
+  --nice-neon: linear-gradient(90deg, #00e5fd, #10a0fa 22%, #4a5cf2 40%, #8a2be8 56%, #f505c8 74%, #fc6264 88%, #fdd206);
+  --nice-neon-v: linear-gradient(180deg, #00e5fd, #10a0fa 22%, #4a5cf2 40%, #8a2be8 56%, #f505c8 74%, #fc6264 88%, #fdd206);
+  --nice-deep: linear-gradient(90deg, #00276c, #0029a8 24%, #5001b3 50%, #a60057 76%, #da0126);
+  --nice-edge: linear-gradient(90deg, #00b8d4, #4a5cf2 45%, #cf12dc 78%, #fb02a0);
+  --nice-lines: repeating-linear-gradient(180deg, transparent 0 4px, rgba(255, 255, 255, .13) 4px 6px);
+  --nice-scan: rgba(23, 26, 38, .05);
+  --nice-tint: rgba(138, 43, 232, .07);
+  --nice-tint-strong: rgba(138, 43, 232, .14);
+  --nice-mark: #cf12dc;
+  --nice-logo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='190 190 1668 1668'%3E%3Cdefs%3E%3Cpath id='s' fill-rule='evenodd' clip-rule='evenodd' d='M988.0 1849.8C892.2 1846.0 797.8 1822.7 703.1 1779.6C683.1 1770.5 628.3 1741.3 617.5 1734.0C615.3 1732.5 607.9 1727.8 601.0 1723.5C584.8 1713.4 574.3 1705.6 573.5 1703.1C572.3 1699.2 585.2 1661.6 594.1 1643.3C620.0 1589.9 671.4 1528.5 704.0 1512.0C706.5 1510.8 710.5 1508.4 712.9 1506.7C728.4 1496.1 766.8 1479.9 793.0 1472.9C833.7 1462.1 848.9 1460.7 923.2 1460.6C970.5 1460.5 984.2 1460.8 985.1 1461.8C986.7 1463.3 985.5 1469.8 979.8 1489.5C967.4 1532.9 958.6 1556.5 944.7 1583.0C940.3 1591.5 935.6 1600.6 934.4 1603.2C928.7 1614.8 903.0 1645.7 889.0 1657.7C880.0 1665.5 878.8 1667.3 881.7 1668.8C889.3 1672.8 928.7 1680.3 965.0 1684.6C983.1 1686.7 1045.1 1687.7 1064.4 1686.1C1173.1 1677.1 1277.7 1638.8 1368.5 1574.7C1413.8 1542.7 1458.3 1504.0 1486.1 1472.5C1490.5 1467.5 1498.8 1458.1 1504.6 1451.5C1544.0 1406.9 1589.6 1331.7 1611.7 1275.0C1614.2 1268.7 1618.1 1258.5 1620.5 1252.5C1639.0 1204.9 1653.4 1142.4 1659.1 1085.7C1666.1 1015.5 1659.0 925.8 1641.4 861.0C1630.3 820.2 1619.7 789.4 1606.6 760.0C1603.5 753.0 1600.8 746.0 1600.4 744.3C1599.8 741.1 1608.0 716.0 1631.5 649.5C1637.3 633.0 1641.9 618.4 1641.8 617.0C1641.5 614.5 1641.5 614.5 1579.7 614.0L1517.9 613.5L1514.2 609.4C1512.2 607.2 1504.0 598.1 1496.1 589.1C1394.9 475.5 1249.2 398.0 1105.1 381.0C1013.3 370.2 921.1 378.3 837.5 404.7C801.2 416.1 782.6 423.7 745.5 442.0C583.1 522.3 461.1 669.9 411.1 846.5C376.6 968.4 377.6 1088.4 414.2 1213.5C431.7 1273.8 461.7 1338.1 495.3 1387.7C509.4 1408.5 511.2 1409.7 512.5 1398.2C521.0 1327.3 574.7 1246.0 652.5 1186.5C673.4 1170.4 713.6 1146.4 731.2 1139.4C773.5 1122.5 802.8 1115.2 852.0 1109.5C870.5 1107.3 1296.1 1107.3 1297.9 1109.4C1300.6 1112.6 1281.2 1165.6 1266.8 1194.5C1249.4 1229.3 1219.5 1269.4 1197.1 1288.3C1151.0 1327.0 1114.1 1343.1 1051.0 1352.1C1037.8 1354.0 1029.6 1354.3 957.0 1355.0C882.4 1355.8 866.1 1356.3 850.0 1358.9C846.4 1359.4 839.7 1360.4 835.0 1361.0C766.7 1370.2 700.4 1403.4 646.0 1455.8C638.0 1463.4 629.9 1471.1 627.9 1472.8C622.3 1477.7 600.5 1501.9 590.6 1514.3C562.6 1549.6 533.5 1602.4 520.5 1642.0C514.9 1659.0 514.9 1659.0 503.9 1649.2C437.4 1590.2 376.5 1515.3 331.1 1436.6C290.9 1367.0 257.6 1281.5 241.5 1206.5C240.1 1199.9 238.0 1190.8 236.9 1186.2C233.0 1170.2 228.3 1139.6 225.5 1112.0C224.7 1103.5 223.4 1091.8 222.7 1086.0C219.6 1059.0 221.6 962.1 226.0 927.0C234.5 859.5 243.2 820.2 263.6 757.3C302.9 636.5 369.2 526.0 454.9 438.7C558.2 333.6 690.8 256.7 828.0 222.4C902.8 203.7 959.8 197.1 1038.2 198.3C1102.2 199.2 1152.6 205.5 1209.9 219.6C1260.0 231.9 1316.3 252.0 1362.8 274.0C1487.6 333.1 1600.5 429.3 1678.5 543.0C1715.2 596.4 1746.7 655.1 1767.0 708.0C1812.4 826.1 1832.5 945.2 1826.6 1061.0C1816.1 1268.6 1735.9 1452.9 1590.4 1604.5C1430.0 1771.6 1215.8 1858.8 988.0 1849.8ZM526.5 1155.9C525.5 1154.3 527.9 1110.9 529.5 1100.5C530.3 1095.5 531.4 1087.7 532.0 1083.0C534.5 1061.6 544.7 1016.3 552.7 991.0C584.0 891.9 634.0 817.4 704.0 765.7C709.2 761.9 715.1 757.5 717.0 756.1C736.6 741.3 784.0 717.4 815.0 706.5C854.4 692.7 892.6 684.3 933.0 680.5C957.0 678.2 1550.8 678.3 1551.7 680.5C1552.3 682.2 1548.8 692.5 1537.5 723.0C1488.0 855.4 1403.7 939.3 1299.0 960.5C1270.2 966.3 1281.3 966.0 1070.9 966.0C883.6 966.0 868.1 966.2 850.0 969.0C781.6 979.7 754.2 986.6 719.0 1002.1C717.6 1002.7 712.9 1004.7 708.4 1006.5C647.1 1031.5 579.6 1085.6 540.8 1141.0C529.6 1156.9 528.0 1158.5 526.5 1155.9Z'/%3E%3CclipPath id='c'%3E%3Cuse href='%23s'/%3E%3C/clipPath%3E%3ClinearGradient id='dk' gradientUnits='userSpaceOnUse' x1='0' y1='263' x2='0' y2='1791'%3E%3Cstop offset='0' stop-color='%23013d6d'/%3E%3Cstop offset='0.0225' stop-color='%23002556'/%3E%3Cstop offset='0.1292' stop-color='%2300276c'/%3E%3Cstop offset='0.2697' stop-color='%230029a8'/%3E%3Cstop offset='0.3399' stop-color='%230c20c6'/%3E%3Cstop offset='0.4101' stop-color='%233404c0'/%3E%3Cstop offset='0.4663' stop-color='%235001b3'/%3E%3Cstop offset='0.5225' stop-color='%2368009c'/%3E%3Cstop offset='0.5899' stop-color='%238d0085'/%3E%3Cstop offset='0.6573' stop-color='%23a60057'/%3E%3Cstop offset='0.7247' stop-color='%23c50046'/%3E%3Cstop offset='0.7921' stop-color='%23da0126'/%3E%3Cstop offset='0.8596' stop-color='%23f80911'/%3E%3Cstop offset='0.927' stop-color='%23fd2f00'/%3E%3Cstop offset='1' stop-color='%23fd3600'/%3E%3C/linearGradient%3E%3ClinearGradient id='lt' gradientUnits='userSpaceOnUse' x1='0' y1='445' x2='0' y2='1791'%3E%3Cstop offset='0' stop-color='%23045ebe'/%3E%3Cstop offset='0.0701' stop-color='%23034bae'/%3E%3Cstop offset='0.1433' stop-color='%230473ed'/%3E%3Cstop offset='0.2134' stop-color='%231a7cf6'/%3E%3Cstop offset='0.2834' stop-color='%234951f3'/%3E%3Cstop offset='0.3535' stop-color='%238731f9'/%3E%3Cstop offset='0.4299' stop-color='%23d611fc'/%3E%3Cstop offset='0.4968' stop-color='%23f901fb'/%3E%3Cstop offset='0.5637' stop-color='%23fc00f8'/%3E%3Cstop offset='0.6401' stop-color='%23fc04d8'/%3E%3Cstop offset='0.7166' stop-color='%23fa2e99'/%3E%3Cstop offset='0.793' stop-color='%23fc6264'/%3E%3Cstop offset='0.879' stop-color='%23fda023'/%3E%3Cstop offset='0.9554' stop-color='%23fdd206'/%3E%3Cstop offset='1' stop-color='%23fdf11e'/%3E%3C/linearGradient%3E%3ClinearGradient id='ol' gradientUnits='userSpaceOnUse' x1='0' y1='197' x2='0' y2='1851'%3E%3Cstop offset='0' stop-color='%2300fcfd'/%3E%3Cstop offset='0.27' stop-color='%2300e5fd'/%3E%3Cstop offset='0.36' stop-color='%2310a0fa'/%3E%3Cstop offset='0.45' stop-color='%234a5cf2'/%3E%3Cstop offset='0.54' stop-color='%238a2be8'/%3E%3Cstop offset='0.63' stop-color='%23cf12dc'/%3E%3Cstop offset='0.74' stop-color='%23f505c8'/%3E%3Cstop offset='1' stop-color='%23fb02a0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='2048' height='2048' fill='url(%23dk)'/%3E%3Cg fill='url(%23lt)'%3E%3Crect x='0' y='464.5' width='2048' height='6.3'/%3E%3Crect x='0' y='509.3' width='2048' height='7.2'/%3E%3Crect x='0' y='554.1' width='2048' height='8.0'/%3E%3Crect x='0' y='598.9' width='2048' height='8.8'/%3E%3Crect x='0' y='643.7' width='2048' height='9.6'/%3E%3Crect x='0' y='688.5' width='2048' height='10.5'/%3E%3Crect x='0' y='733.3' width='2048' height='11.3'/%3E%3Crect x='0' y='778.1' width='2048' height='12.1'/%3E%3Crect x='0' y='822.9' width='2048' height='12.9'/%3E%3Crect x='0' y='867.7' width='2048' height='13.8'/%3E%3Crect x='0' y='912.5' width='2048' height='14.6'/%3E%3Crect x='0' y='957.3' width='2048' height='15.4'/%3E%3Crect x='0' y='1002.1' width='2048' height='16.2'/%3E%3Crect x='0' y='1046.9' width='2048' height='17.1'/%3E%3Crect x='0' y='1091.7' width='2048' height='17.9'/%3E%3Crect x='0' y='1136.5' width='2048' height='18.7'/%3E%3Crect x='0' y='1181.3' width='2048' height='19.5'/%3E%3Crect x='0' y='1226.1' width='2048' height='20.4'/%3E%3Crect x='0' y='1270.9' width='2048' height='21.2'/%3E%3Crect x='0' y='1315.7' width='2048' height='22.0'/%3E%3Crect x='0' y='1360.5' width='2048' height='22.9'/%3E%3Crect x='0' y='1405.3' width='2048' height='23.7'/%3E%3Crect x='0' y='1450.1' width='2048' height='24.5'/%3E%3Crect x='0' y='1494.9' width='2048' height='25.3'/%3E%3Crect x='0' y='1539.6' width='2048' height='26.2'/%3E%3Crect x='0' y='1584.4' width='2048' height='27.0'/%3E%3Crect x='0' y='1629.2' width='2048' height='27.8'/%3E%3Crect x='0' y='1674.0' width='2048' height='28.6'/%3E%3Crect x='0' y='1718.8' width='2048' height='29.5'/%3E%3Crect x='0' y='1763.6' width='2048' height='30.3'/%3E%3C/g%3E%3Cuse href='%23s' fill='none' stroke='url(%23ol)' stroke-width='44.0' stroke-linejoin='miter'/%3E%3C/g%3E%3C/svg%3E");
+}
+:root[data-style="nice"][data-theme="dark"] {
+  --nice-scan: rgba(255, 255, 255, .045);
+  --nice-tint: rgba(74, 92, 242, .13);
+  --nice-tint-strong: rgba(207, 18, 220, .2);
+}
+
+/* Logo in colour instead of the black/white mask. */
+:root[data-style="nice"] .app-logo {
+  -webkit-mask: none;
+  mask: none;
+  background: var(--nice-logo) center / contain no-repeat;
+}
+
+/* The one main action: deep gradient with the stripes of the logo, white text. */
+:root[data-style="nice"] :is(.ui-button--primary, .hx3-cta, .hx3-btn):not(:disabled):not(.hx3-btn--quiet) {
+  background: var(--nice-lines), var(--nice-deep);
+  color: #fff;
+  border-color: transparent;
+}
+:root[data-style="nice"] :is(.ui-button--primary, .hx3-btn):hover:not(:disabled):not(.hx3-btn--quiet) {
+  background: var(--nice-lines), var(--nice-deep);
+  filter: brightness(1.15) saturate(1.1);
+}
+
+/* Focus: the outline colour of the logo. */
+:root[data-style="nice"] :focus-visible {
+  outline-color: var(--nice-mark);
+}
+:root[data-style="nice"] :is(.wb-input, .hx3-search, .topbar__search):focus {
+  border-color: transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--nice-edge) border-box;
+  box-shadow: 0 0 0 3px var(--nice-tint-strong);
+  outline: none;
+}
+
+/* Progress: bright gradient running through. */
+:root[data-style="nice"] .wb-progress {
+  background: var(--nice-neon) var(--secondary-container);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style="nice"] .wb-progress { background: var(--nice-neon); background-size: 100% 100%; opacity: 1; }
+}
+
+/* Steps of the tools: numbers in the deep gradient (done stays green). */
+:root[data-style="nice"] .tl-step__num:not(.tl-step__num--done) {
+  background: var(--nice-deep);
+  color: #fff;
+}
+
+/* FLOW start page: the area under the pointer gets the bright line, quiet stripes and a coloured icon. */
+:root[data-style="nice"] .hx3-col--idle::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--nice-neon);
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+:root[data-style="nice"] .hx3-col--idle:is(:hover, :focus-within)::before {
+  opacity: 1;
+}
+:root[data-style="nice"] .hx3-col--idle:is(:hover, :focus-within) {
+  background: repeating-linear-gradient(180deg, transparent 0 9px, var(--nice-scan) 9px 11px), linear-gradient(180deg, var(--nice-tint), transparent 70%);
+}
+:root[data-style="nice"] .hx3-col--idle:is(:hover, :focus-within) .hx3-icon {
+  color: var(--nice-mark);
+}
+:root[data-style="nice"] .hx3-run {
+  background: #f505c8;
+  box-shadow: 0 0 0 3px rgba(245, 5, 200, .2);
+}
+:root[data-style="nice"] .net-viewtoggle button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--outline), inset 0 -2px 0 0 var(--nice-mark);
+}
+
+/* FLOW Explore: selected rows, active navigation. */
+:root[data-style="nice"] :is(.data-table) tbody tr.is-selected td {
+  background: var(--nice-tint-strong);
+  color: var(--on-surface);
+}
+:root[data-style="nice"] :is(.data-table) tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--nice-mark);
+}
+:root[data-style="nice"] :is(.rail__nav-item--active, .rail__artifact-button--active) {
+  box-shadow: inset 3px 0 0 0 var(--nice-mark);
+}
+
+/* Radio buttons, checkboxes and range sliders in the violet of the logo. */
+:root[data-style="nice"] {
+  accent-color: #8a2be8;
+}

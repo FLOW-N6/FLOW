@@ -1,0 +1,128 @@
+# Ported from ALEAPP scripts/artifacts/telegramAndroid.py (MIT): get_telegramMessages (table columns only).
+schema: 1
+id: android/org.telegram.messenger/messages
+version: 4
+title: Telegram messages
+description: >-
+  Rows of cache4.db messages_v2. The message text is read from the serialized TL record in the
+  data column (the TL string after the date field, SQL function tl_text); sender and media stay
+  inside the record, which is kept as a blob. Group and channel dialogs (negative ids) are named
+  from the chats table. dialog_name and sender are read from the serialized user and chat
+  records (users.data, chats.data; SQL functions tl_user and tl_chat_title) and shown as
+  "First Last (@username)". Where a record cannot be read, the name column is used: a
+  lower-case search form "display name;;;username" (ALEAPP telegramAndroid.py:1595-1605).
+  A peer without any name (deleted account) is shown by its id. WAL recovery of deleted rows (ALEAPP) is not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.telegram.messenger
+  name: Telegram
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP telegramAndroid.py:157-161 (files/cache4.db and files/account1..3/cache4.db).
+  path_glob: "**/org.telegram.messenger*/files/**/cache4.db"
+  # Columns from ALEAPP telegramAndroid.py:1692 (_MESSAGES_SQL); name lookup telegramAndroid.py:1608-1613.
+  optional_columns:
+    chats: [uid, name, data]
+  variants:
+    - name: current
+      requires: {"messages_v2": ["mid", "uid", "date"]}
+      query: |
+        WITH un AS (                          -- users.name is the lower-case search form "name;;;username"
+          SELECT uid,
+                 COALESCE(
+                   NULLIF(trim(COALESCE(tl_user(data, uid, 'name'), '')
+                               || COALESCE(' (@' || tl_user(data, uid, 'username') || ')', '')), ''),
+                   NULLIF(CASE WHEN instr(name, ';;;') = 0 THEN name
+                        ELSE trim(trim(substr(name, 1, instr(name, ';;;') - 1))
+                             || CASE WHEN substr(name, instr(name, ';;;') + 3) <> ''
+                                     THEN ' (@' || substr(name, instr(name, ';;;') + 3) || ')'
+                                     ELSE '' END)
+                   END, '')) AS name                -- NULL: no name at all (deleted account)
+            FROM users),
+        cn AS (SELECT uid, COALESCE(tl_chat_title(data, uid, name), name) AS name FROM chats)
+        SELECT m.uid || ':' || m.mid AS row_key,
+               m.mid AS mid,
+               m.uid AS dialog_id,
+               COALESCE(u.name, c.name, CAST(m.uid AS TEXT)) AS dialog_name,
+               m.date AS date,
+               CASE WHEN m.out THEN 'Outgoing' ELSE 'Incoming' END AS direction,
+               m.read_state AS read_state,
+               CASE WHEN m.out THEN 'Self'
+                    ELSE COALESCE(su.name, sc.name, CAST(tl_from_id(m.data) AS TEXT)) END AS sender,
+               tl_from_id(m.data) AS sender_id,
+               tl_text(m.data, m.date) AS body,
+               m.data AS data
+          FROM messages_v2 AS m
+          LEFT JOIN un AS u ON u.uid = m.uid
+          LEFT JOIN cn AS c ON m.uid < 0 AND c.uid = -m.uid
+          LEFT JOIN un AS su ON su.uid = tl_from_id(m.data)
+          LEFT JOIN cn AS sc ON tl_from_id(m.data) < 0 AND sc.uid = -tl_from_id(m.data)
+         ORDER BY m.date, m.uid, m.mid
+    - name: legacy                            # Telegram before ~2020: table messages (same columns)
+      requires: {"messages": ["mid", "uid", "date", "out"]}
+      query: |
+        WITH un AS (                          -- users.name is the lower-case search form "name;;;username"
+          SELECT uid,
+                 COALESCE(
+                   NULLIF(trim(COALESCE(tl_user(data, uid, 'name'), '')
+                               || COALESCE(' (@' || tl_user(data, uid, 'username') || ')', '')), ''),
+                   NULLIF(CASE WHEN instr(name, ';;;') = 0 THEN name
+                        ELSE trim(trim(substr(name, 1, instr(name, ';;;') - 1))
+                             || CASE WHEN substr(name, instr(name, ';;;') + 3) <> ''
+                                     THEN ' (@' || substr(name, instr(name, ';;;') + 3) || ')'
+                                     ELSE '' END)
+                   END, '')) AS name                -- NULL: no name at all (deleted account)
+            FROM users),
+        cn AS (SELECT uid, COALESCE(tl_chat_title(data, uid, name), name) AS name FROM chats)
+        SELECT m.uid || ':' || m.mid AS row_key,
+               m.mid AS mid,
+               m.uid AS dialog_id,
+               COALESCE(u.name, c.name, CAST(m.uid AS TEXT)) AS dialog_name,
+               m.date AS date,
+               CASE WHEN m.out THEN 'Outgoing' ELSE 'Incoming' END AS direction,
+               m.read_state AS read_state,
+               CASE WHEN m.out THEN 'Self'
+                    ELSE COALESCE(su.name, sc.name, CAST(tl_from_id(m.data) AS TEXT)) END AS sender,
+               tl_from_id(m.data) AS sender_id,
+               tl_text(m.data, m.date) AS body,
+               m.data AS data
+          FROM messages AS m
+          LEFT JOIN un AS u ON u.uid = m.uid
+          LEFT JOIN cn AS c ON m.uid < 0 AND c.uid = -m.uid
+          LEFT JOIN un AS su ON su.uid = tl_from_id(m.data)
+          LEFT JOIN cn AS sc ON tl_from_id(m.data) < 0 AND sc.uid = -tl_from_id(m.data)
+         ORDER BY m.date, m.uid, m.mid
+fields:
+  id:          { from: row_key, type: string, key: true }                 # dialog:mid – message ids repeat across groups/channels (telegramAndroid.py:1693 keys with uid too)
+  message_id:  { from: mid, type: integer }                               # telegramAndroid.py:1692 (mid)
+  dialog_id:   { from: dialog_id, type: integer }                         # telegramAndroid.py:1692 (uid), output line 1843
+  dialog_name: { from: dialog_name, type: string, nullable: true }        # telegramAndroid.py:1608-1613 (users.name)
+  timestamp:   { from: date, type: datetime, format: unix_s, tz: utc }    # telegramAndroid.py:1842 (convert_unix_ts_to_utc)
+  direction:   { from: direction, type: string }                          # telegramAndroid.py:1845 (out)
+  read_state:  { from: read_state, type: integer, nullable: true }        # telegramAndroid.py:1852
+  sender:      { from: sender, type: string, nullable: true }             # Self, or name of the from_id peer (users/chats), else its id
+  sender_id:   { from: sender_id, type: integer, nullable: true }         # from_id of the TL record (user > 0, group/channel < 0)
+  body:        { from: body, type: string, nullable: true }               # TL string after the date field of the message record (tl_text)
+  data:        { from: data, type: blob, nullable: true }                 # telegramAndroid.py:1692, 1801 (TL record, decoded by ALEAPP)
+views:
+  chat: { thread: dialog_name, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/org.telegram.messenger/seed/data/data/org.telegram.messenger/files/cache4.db
+  - fixtures/org.telegram.messenger/legacy/data/data/org.telegram.messenger/files/cache4.db
+ground_truth:
+  - truth/org.telegram.messenger/seed/truth.jsonl
+  - truth/org.telegram.messenger/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/telegramAndroid.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

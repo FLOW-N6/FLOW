@@ -1,0 +1,2 @@
+{"artifact": "ios/org.mozilla.ios.Firefox/bookmarks", "match": {}, "expect_types": {"id": "integer", "url": "string"}, "origin": "seed"}
+{"artifact": "ios/org.mozilla.ios.Firefox/history", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime"}, "origin": "seed"}

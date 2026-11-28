@@ -1,0 +1,81 @@
+# Ported from ALEAPP scripts/artifacts/kikMessenger.py (MIT): kik_messages.
+schema: 1
+id: android/kik.android/messages
+version: 1
+title: Kik messages
+description: >-
+  messagesTable of <core id>kikDatabase.db with the partner's contact row. Status and system rows,
+  and was_me values other than 0/1, get no direction (ALEAPP kikMessenger.py:287-293). For outgoing
+  rows ALEAPP names the local username from kikCoreDatabase.db (another file); here sender is 'Self'.
+  Attachment properties (KIKContentTable) and media files are not joined.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: kik.android
+  name: Kik
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP kikMessenger.py:21 (*/kik.android/databases/*kikDatabase.db*), suffix match kikMessenger.py:196.
+  path_glob: "**/kik.android/databases/*kikDatabase.db"
+  # Query from ALEAPP kikMessenger.py:274-283; direction/sender logic kikMessenger.py:285-293.
+  query: |
+    SELECT messagesTable.rowid AS row_id,
+           messagesTable.timestamp AS ts,
+           CASE WHEN messagesTable.stat_msg IS NOT NULL AND messagesTable.stat_msg != '' THEN NULL
+                WHEN messagesTable.sys_msg IS NOT NULL AND messagesTable.sys_msg != '' THEN NULL
+                WHEN messagesTable.was_me = 1 THEN 'Outgoing'
+                WHEN messagesTable.was_me = 0 THEN 'Incoming' END AS direction,
+           CASE WHEN messagesTable.stat_msg IS NOT NULL AND messagesTable.stat_msg != '' THEN NULL
+                WHEN messagesTable.sys_msg IS NOT NULL AND messagesTable.sys_msg != '' THEN NULL
+                WHEN messagesTable.was_me = 1 THEN 'Self'
+                WHEN messagesTable.was_me = 0
+                  THEN COALESCE(KIKcontactsTable.display_name, messagesTable.partner_jid) END AS sender,
+           messagesTable.body AS body,
+           messagesTable.partner_jid AS partner_jid,
+           KIKcontactsTable.display_name AS partner_display_name,
+           messagesTable.read_state AS read_state,
+           CASE WHEN KIKcontactsTable.is_group THEN 'Yes' ELSE 'No' END AS group_chat,
+           messagesTable.bin_id AS chat_id,
+           messagesTable.stat_msg AS status_message,
+           messagesTable.sys_msg AS system_message,
+           messagesTable.content_id AS content_id,
+           messagesTable.uid AS message_uid,
+           messagesTable.was_me AS was_me
+      FROM messagesTable
+      LEFT JOIN KIKcontactsTable ON messagesTable.partner_jid = KIKcontactsTable.jid
+     ORDER BY messagesTable.timestamp
+fields:
+  id:                   { from: row_id, type: integer, key: true }                  # messagesTable rowid (row identity)
+  timestamp:            { from: ts, type: datetime, format: unix_ms, tz: utc }      # kikMessenger.py:296 (_ms, epoch ms, line 169)
+  direction:            { from: direction, type: string, nullable: true }           # kikMessenger.py:287-293
+  sender:               { from: sender, type: string, nullable: true }              # kikMessenger.py:286-293 ('Self' replaces the local username)
+  body:                 { from: body, type: string, nullable: true }                # kikMessenger.py:299
+  partner_jid:          { from: partner_jid, type: string, nullable: true }         # kikMessenger.py:301
+  partner_display_name: { from: partner_display_name, type: string, nullable: true } # kikMessenger.py:302
+  read_state:           { from: read_state, type: integer, nullable: true }         # kikMessenger.py:307
+  group_chat:           { from: group_chat, type: string }                          # kikMessenger.py:308
+  chat_id:              { from: chat_id, type: string, nullable: true }             # kikMessenger.py:309 (bin_id)
+  status_message:       { from: status_message, type: string, nullable: true }      # kikMessenger.py:310
+  system_message:       { from: system_message, type: string, nullable: true }      # kikMessenger.py:311
+  content_id:           { from: content_id, type: string, nullable: true }          # kikMessenger.py:312
+  message_uid:          { from: message_uid, type: string, nullable: true }         # kikMessenger.py:314
+  was_me:               { from: was_me, type: integer, nullable: true }             # kikMessenger.py:315 (as stored)
+views:
+  chat: { thread: chat_id, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/kik.android/seed/data/data/kik.android/databases/7f3a9c21kikDatabase.db
+ground_truth:
+  - truth/kik.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/kikMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

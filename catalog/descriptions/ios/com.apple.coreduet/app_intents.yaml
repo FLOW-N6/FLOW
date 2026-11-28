@@ -1,0 +1,87 @@
+# KnowledgeC stream '/app/intents' (SiriKit intents donated by apps: send message, start call, …) from knowledgeC.db.
+# ZOBJECT joined to ZSTRUCTUREDMETADATA (intent class/verb/direction) and ZSOURCE (app, conversation group id).
+# INSendMessageIntent rows are left out here: they are messages and come as ios/com.apple.coreduet/intent_messages.
+# The serialized INInteraction (NSKeyedArchiver bplist) is delivered as blob; its content is not decoded.
+# Times are Cocoa seconds (7.8e8 on iOS 18), UTC.
+schema: 1
+id: ios/com.apple.coreduet/app_intents
+version: 3
+title: "KnowledgeC: App intents"
+description: >-
+  Intents that apps donate to CoreDuet (e.g. start call, play media) with direction, app and
+  conversation ID. Messages (INSendMessageIntent) are in intent_messages.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  optional_columns:
+    ZSTRUCTUREDMETADATA: [Z_DKINTENTMETADATAKEY__DIRECTION, Z_DKINTENTMETADATAKEY__DERIVEDINTENTIDENTIFIER, Z_DKINTENTMETADATAKEY__INTERACTIONIDENTIFIER, Z_DKINTENTMETADATAKEY__RELATEDCONTACTIDENTIFIERS]
+    ZSOURCE: [ZINTENTID]
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s,
+           ZOBJECT.ZVALUESTRING AS bundle_id,
+           M.Z_DKINTENTMETADATAKEY__INTENTCLASS AS intent_class,
+           M.Z_DKINTENTMETADATAKEY__INTENTVERB AS intent_verb,
+           M.Z_DKINTENTMETADATAKEY__INTENTTYPE AS intent_type,
+           M.Z_DKINTENTMETADATAKEY__INTENTHANDLINGSTATUS AS handling_status,
+           CASE M.Z_DKINTENTMETADATAKEY__DIRECTION WHEN 1 THEN 'outgoing' WHEN 2 THEN 'incoming'
+                WHEN 0 THEN 'unknown' END AS direction,
+           M.Z_DKINTENTMETADATAKEY__DONATEDBYSIRI AS donated_by_siri,
+           M.Z_DKINTENTMETADATAKEY__DERIVEDINTENTIDENTIFIER AS derived_intent_id,
+           M.Z_DKINTENTMETADATAKEY__INTERACTIONIDENTIFIER AS interaction_id,
+           M.Z_DKINTENTMETADATAKEY__RELATEDCONTACTIDENTIFIERS AS related_contact_ids,
+           M.Z_DKINTENTMETADATAKEY__SERIALIZEDINTERACTION AS serialized_interaction,
+           ZSOURCE.ZBUNDLEID AS source_bundle_id, ZSOURCE.ZGROUPID AS group_id,
+           ZSOURCE.ZINTENTID AS intent_id, ZSOURCE.ZITEMID AS item_id
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    LEFT JOIN ZSOURCE ON ZOBJECT.ZSOURCE = ZSOURCE.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/app/intents'
+      AND M.Z_DKINTENTMETADATAKEY__INTENTCLASS IS NOT 'INSendMessageIntent'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:              { from: pk, type: string, key: true }                                        # ZOBJECT.Z_PK
+  start:           { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }         # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  end:             { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE
+  created:         { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s:    { from: utc_offset_s, type: integer, nullable: true }                        # ZOBJECT.ZSECONDSFROMGMT
+  bundle_id:       { from: bundle_id, type: string, nullable: true }                            # ZOBJECT.ZVALUESTRING (app bundle id)
+  intent_class:    { from: intent_class, type: string, nullable: true }                         # ..__INTENTCLASS, e.g. INSendMessageIntent
+  intent_verb:     { from: intent_verb, type: string, nullable: true }                          # ..__INTENTVERB, e.g. SendMessage
+  intent_type:     { from: intent_type, type: integer, nullable: true }                         # ..__INTENTTYPE (code as stored)
+  handling_status: { from: handling_status, type: integer, nullable: true }                     # ..__INTENTHANDLINGSTATUS (INIntentHandlingStatus code)
+  direction:       { from: direction, type: string, nullable: true }                            # ..__DIRECTION INInteractionDirection 1 outgoing, 2 incoming, 0 unspecified
+  donated_by_siri: { from: donated_by_siri, type: boolean, nullable: true }                     # ..__DONATEDBYSIRI 0/1
+  derived_intent_id: { from: derived_intent_id, type: string, nullable: true }                  # ..__DERIVEDINTENTIDENTIFIER
+  interaction_id:  { from: interaction_id, type: string, nullable: true }                       # ..__INTERACTIONIDENTIFIER
+  related_contact_ids: { from: related_contact_ids, type: string, nullable: true }              # ..__RELATEDCONTACTIDENTIFIERS
+  serialized_interaction: { from: serialized_interaction, type: blob, nullable: true }          # ..__SERIALIZEDINTERACTION (bplist, NSKeyedArchiver INInteraction)
+  source_bundle_id: { from: source_bundle_id, type: string, nullable: true }                    # ZSOURCE.ZBUNDLEID
+  chat:            { from: group_id, type: string, nullable: true }                             # ZSOURCE.ZGROUPID (conversation identifier of the app)
+  intent_id:       { from: intent_id, type: string, nullable: true }                            # ZSOURCE.ZINTENTID
+  item_id:         { from: item_id, type: string, nullable: true }                              # ZSOURCE.ZITEMID
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

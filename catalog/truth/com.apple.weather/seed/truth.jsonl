@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.weather/saved_cities", "match": {"position": 1}, "expect": {"city": "Fake Valley", "seconds_from_gmt": -18000}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.weather/saved_cities", "match": {"position": 0}, "expect": {"city": "Sample Harbour", "country": "Exampleland", "time_zone": "Europe/Zurich", "seconds_from_gmt": 3600, "latitude": 0.5, "longitude": 0.25, "update_time": "2026-10-22T07:00:00Z", "time_zone_update": "2026-10-26T07:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.weather/local_weather", "match": {}, "expect": {"city": "Example Town", "latitude": 0.3125, "longitude": 0.6875, "update_time": "2026-10-22T09:30:00Z", "last_location_update": "2026-10-26T09:30:00Z"}, "origin": "synthesized"}

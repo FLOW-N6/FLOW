@@ -1,0 +1,279 @@
+/* Graphite: neutral graphite surfaces without a blue cast, dark navigation and
+   a warm amber accent for selection and focus. All rules are limited to this variant. */
+/* stylelint-disable color-no-hex -- The palettes contain the color values; components use tokens. */
+:root[data-design="graphit"],
+.design-card__preview--graphit {
+  --bg: #f3f2ef;
+  --surface: #fff;
+  --surface-dim: #ebe9e5;
+  --surface-container: #f0eeea;
+  --surface-container-high: #e6e4df;
+  --surface-container-highest: #dbd8d2;
+  --surface-variant: #dbd8d2;
+  --on-surface: #24262a;
+  --on-surface-variant: #5c6068;
+  --outline: #b9b6b0;
+  --outline-variant: #dfdcd6;
+  --primary: #8a4b00;
+  --on-primary: #fff;
+  --primary-container: #fbead2;
+  --on-primary-container: #5e3300;
+  --secondary-container: #f7ecdc;
+  --on-secondary-container: #5e3300;
+  /* Text on accent or border tint (admin pills "accent"/"neutral"). */
+  --on-accent-soft: #7a4200;
+  --on-neutral-soft: #55595f;
+  --graphit-rail: #1f2124;
+  --graphit-rail-text: #ececea;
+  --graphit-rail-muted: #b3b5b8;
+  --graphit-rail-hover: #2f3236;
+  --graphit-rail-selected: #f4c987;
+  --graphit-rail-selected-text: #3b2400;
+  --graphit-rail-accent: #f0b15c;
+  --shadow-1: none;
+  --shadow-2: 0 12px 36px rgb(30 28 24 / 16%);
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 5px;
+  --radius-xl: 6px;
+  --box-radius-sm: 2px;
+  --box-radius-md: 3px;
+  --box-radius-lg: 4px;
+  --box-radius-xl: 5px;
+  --box-radius-2xl: 6px;
+  --bubble-radius: 6px;
+  --transition: 100ms ease-out;
+}
+
+:root[data-design="graphit"][data-theme="dark"],
+:root[data-theme="dark"] .design-card__preview--graphit {
+  --bg: #161718;
+  --surface: #1e2022;
+  --surface-dim: #1a1b1d;
+  --surface-container: #25282b;
+  --surface-container-high: #2e3135;
+  --surface-container-highest: #393d42;
+  --surface-variant: #393d42;
+  --on-surface: #e6e6e3;
+  --on-surface-variant: #b4b7bb;
+  --outline: #767b82;
+  --outline-variant: #3a3e43;
+  --primary: #f0b15c;
+  --on-primary: #2e1c00;
+  --primary-container: #4a3514;
+  --on-primary-container: #ffe2b8;
+  --secondary-container: #3c3222;
+  --on-secondary-container: #ffe2b8;
+  --on-accent-soft: var(--accent);
+  --on-neutral-soft: var(--on-surface-variant);
+  --graphit-rail: #101112;
+  --graphit-rail-hover: #26292c;
+  --graphit-rail-selected: #f0b15c;
+  --shadow-2: 0 12px 36px rgb(0 0 0 / 28%);
+}
+/* stylelint-enable color-no-hex */
+
+:root[data-design="graphit"] {
+  background: var(--bg);
+  color: var(--on-surface);
+  --text: var(--on-surface);
+  --text-soft: var(--on-surface-variant);
+  --accent: var(--primary);
+  --accent-soft: var(--secondary-container);
+  --surface-base: var(--bg);
+  --surface-overlay: none;
+  --panel-bg: var(--surface);
+  --panel-border: var(--outline-variant);
+  --input-bg: var(--surface-container);
+  --input-border: var(--outline);
+  --table-header-bg: var(--surface-container);
+  --rail-bg: var(--graphit-rail);
+  --rail-edge: var(--graphit-rail);
+  --rail-hover: var(--graphit-rail-hover);
+  --rail-active-bg: var(--graphit-rail-selected);
+  --rail-active-text: var(--graphit-rail-selected-text);
+  --rail-system-bg: var(--graphit-rail-hover);
+  --rail-system-border: var(--graphit-rail-hover);
+  --rail-scroll-thumb: var(--graphit-rail-muted);
+  --rail-scroll-thumb-border: var(--graphit-rail);
+}
+
+/* The filter bar uses the navigation tint (--nav-active-bg) and
+   therefore gets the same light text tokens as the bar — otherwise
+   the light theme would have dark text on a dark surface. */
+:root[data-design="graphit"] .search-filter-panel {
+  color: var(--graphit-rail-text);
+  --text: var(--graphit-rail-text);
+  --text-soft: var(--graphit-rail-muted);
+  --menu-soft: var(--graphit-rail-muted);
+  --on-surface: var(--graphit-rail-text);
+  --on-surface-variant: var(--graphit-rail-muted);
+  --primary: var(--graphit-rail-accent);
+  --accent: var(--graphit-rail-accent);
+  --accent-soft: var(--graphit-rail-hover);
+  --focus-ring: var(--graphit-rail-accent);
+  --placeholder: var(--graphit-rail-muted);
+  --input-bg: var(--graphit-rail-hover);
+  --input-border: var(--graphit-rail-muted);
+  --surface: var(--graphit-rail);
+  --surface-container: var(--graphit-rail-hover);
+  --surface-container-high: var(--graphit-rail-hover);
+  --surface-container-highest: var(--graphit-rail-hover);
+  --outline: var(--graphit-rail-muted);
+  --outline-variant: var(--graphit-rail-hover);
+  --secondary-container: var(--graphit-rail-hover);
+  --on-secondary-container: var(--graphit-rail-text);
+}
+
+:root[data-design="graphit"] .rail {
+  background: var(--graphit-rail);
+  color: var(--graphit-rail-text);
+  --text: var(--graphit-rail-text);
+  --text-soft: var(--graphit-rail-muted);
+  --menu-text: var(--graphit-rail-text);
+  --menu-title: var(--graphit-rail-text);
+  --menu-soft: var(--graphit-rail-muted);
+  --menu-bg: var(--graphit-rail);
+  --menu-border: var(--graphit-rail-hover);
+  --on-surface: var(--graphit-rail-text);
+  --on-surface-variant: var(--graphit-rail-muted);
+  --primary: var(--graphit-rail-accent);
+  --accent: var(--graphit-rail-accent);
+  --surface: var(--graphit-rail);
+  --surface-container: var(--graphit-rail-hover);
+  --surface-container-high: var(--graphit-rail-hover);
+  /* Was missing in the bar (the filter bar sets it): the avatar had
+     light initials on a light surface in light mode (1.1:1). */
+  --surface-container-highest: var(--graphit-rail-hover);
+  --outline: var(--graphit-rail-muted);
+  --outline-variant: var(--graphit-rail-hover);
+  --secondary-container: var(--graphit-rail-selected);
+  --on-secondary-container: var(--graphit-rail-selected-text);
+}
+
+:root[data-design="graphit"] :is(
+  .rail__artifact-button--active, .rail__artifact-item--active,
+  .rail__artifact-subgroup-title--active
+) {
+  color: var(--rail-active-text);
+  --menu-text: var(--rail-active-text);
+  --menu-soft: var(--rail-active-text);
+  --on-surface: var(--rail-active-text);
+  --on-surface-variant: var(--rail-active-text);
+  --primary: var(--rail-active-text);
+  --accent: var(--rail-active-text);
+}
+
+:root[data-design="graphit"] :is(.rail__artifact-button, .rail__artifact-item) {
+  border-radius: var(--radius-md);
+}
+
+
+/* The assistant is a work area and does not inherit the dark
+   navigation background. */
+:root[data-design="graphit"] .agent-panel {
+  background: var(--surface);
+  border-inline: 1px solid var(--outline-variant);
+}
+
+:root[data-design="graphit"] :is(.topbar, .viewer-frame__header) {
+  background: var(--surface);
+  color: var(--on-surface);
+  box-shadow: none;
+}
+
+:root[data-design="graphit"] .topbar__search-row {
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+:root[data-design="graphit"] .topbar__search-row:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--secondary-container);
+}
+
+:root[data-design="graphit"] .workspace-toolbar {
+  background: var(--surface);
+  color: var(--on-surface);
+  border-color: var(--outline-variant);
+}
+
+:root[data-design="graphit"] :is(.data-table, .mini-table) {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-design="graphit"] :is(.data-table, .mini-table) th {
+  background: var(--table-header-bg);
+  color: var(--on-surface-variant);
+  font-weight: 500;
+}
+
+:root[data-design="graphit"] :is(.data-table) td {
+  border-color: var(--outline-variant);
+}
+
+:root[data-design="graphit"] :is(.data-table) tbody tr:hover:not(.is-selected) td {
+  background: var(--surface-container);
+}
+
+:root[data-design="graphit"] :is(.data-table) tbody tr.is-selected td {
+  background: var(--secondary-container);
+  color: var(--on-surface);
+}
+
+:root[data-design="graphit"] :is(.data-table) tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+:root[data-design="graphit"] .message-viewer__bubble {
+  border: 1px solid var(--outline-variant);
+  box-shadow: none;
+}
+
+:root[data-design="graphit"] .message-viewer__bubble--outgoing {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+:root[data-design="graphit"] .design-card--active,
+:root[data-design="graphit"] .density-card--active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.design-card__preview--graphit {
+  background: var(--bg);
+  border-color: var(--outline-variant);
+}
+
+.design-card__preview--graphit .design-card__preview-rail {
+  background: var(--graphit-rail);
+}
+
+.design-card__preview--graphit :is(.design-card__preview-topbar, .design-card__preview-table) {
+  background: var(--surface);
+}
+
+.design-card__preview--graphit .design-card__preview-row {
+  background: var(--surface-container-high);
+  border-radius: 2px;
+}
+
+.design-card__preview--graphit .design-card__preview-row:nth-child(2) {
+  background: var(--primary-container);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="graphit"] {
+    --transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-design="graphit"] :is(.data-table) tbody tr.is-selected td {
+    border-block: 1px solid Highlight;
+  }
+}

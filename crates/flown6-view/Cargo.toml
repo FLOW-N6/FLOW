@@ -1,0 +1,118 @@
+[package]
+name = "flown6-view"
+description = "FLOW Explore: axum server on 127.0.0.1 with the embedded frontend, sidecar notes, HTML export (sql.js)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["viewer", "processing", "analyse", "flow", "imager"]
+# One program each of the desktop app: FLOW Explore, FLOW Process, FLOW Identify (ADR 0009), FLOW (ADR 0014);
+# the CLI (`flowN6 view --app …`) has all of them.
+viewer = ["net", "ai-local"]
+processing = ["ai-local"]
+analyse = []
+# FLOW contains FLOW Process, FLOW Acquire and FLOW Identify as areas (ADR 0020); FLOW Explore stays a separate window.
+flow = ["processing", "analyse", "imager", "net"]
+# Network mode (ADR 0034): FLOW, nodes, case nodes. Network code only in flown6-net;
+# it is executed only when network mode is switched on.
+net = ["dep:flown6-net", "dep:tokio-rustls", "dep:rustls", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:bytes", "dep:http"]
+# AI enrichment (ADR 0071): transcription and translation via services, AI nodes or locally.
+ai = ["dep:flown6-ai", "net"]
+ai-local = ["ai", "flown6-ai/local"]
+# Local engine on an NVIDIA graphics card (needs the CUDA toolkit when building).
+ai-cuda = ["ai-local", "flown6-ai/cuda"]
+# Create disk images (ADR 0021); with a pipeline to Processing.
+imager = ["dep:flown6-acquire", "processing"]
+
+[dependencies]
+flown6-case.workspace = true
+flown6-query.workspace = true
+flown6-catalog.workspace = true
+flown6-image.workspace = true
+flown6-engine.workspace = true
+flown6-guard.workspace = true
+flown6-keys.workspace = true
+flown6-acquire = { workspace = true, optional = true }
+axum.workspace = true
+# `fs`/`io-util`/`time` in addition to the workspace features: media from the store are streamed;
+# `sync`: channels for streamed responses (CSV export).
+tokio = { workspace = true, features = ["fs", "io-util", "time", "sync"] }
+rust-embed = { workspace = true, features = ["debug-embed"] }
+# `hooks`: authorizer for `sql_query` of the agent search with a search scope (ADR 0045).
+rusqlite = { workspace = true, features = ["hooks", "trace", "limits"] }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+# MD5 of files read straight from an image for the hash set check of `/api/files/content`.
+md-5.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+# Rationale (docs/decisions): `Stream` trait for streaming large media files with range support
+# into an axum `Body`. Tiny crate, transitively in the tree via axum anyway; no further code.
+futures-core = "0.3.31"
+# Access token of the local listener (ADR 0085) from the system's random number generator;
+# already in the tree via flown6-case (same version).
+getrandom = "0.4.3"
+# Online base map (ADR 0070): the server fetches OpenStreetMap tiles on explicit request of the user;
+# already in the tree via flown6-contrib (same version and features).
+# PMTiles directories and metadata are gzip-compressed (ADR 0070).
+flate2.workspace = true
+# Rationale: the start page passes requests on to the router of the open case
+# (`ServiceExt::oneshot`); already transitively in the tree via axum.
+tower = { version = "0.5.2", features = ["util"] }
+# Response compression (gzip, brotli) of JSON/text answers and the UI's files for browsers over a
+# LAN or WAN (docs/performance.md, "Compression"); the layer of the axum/tower family, streams
+# without buffering whole bodies. MIT.
+tower-http.workspace = true
+# PDF reports in every script (ADR 0068): krilla writes the PDF (font subsetting, CIDFontType2 /
+# Identity-H with ToUnicode, JPEG pass-through); rustybuzz shapes, unicode-bidi orders RTL runs,
+# unicode-linebreak finds break opportunities, unicode-script splits runs by script, fontdb finds
+# system fonts. Pure Rust, MIT/Apache-2.0.
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images", "simple-text"] }
+rustybuzz = "0.20.1"
+fontdb = "0.24.0"
+unicode-bidi = "0.3.18"
+unicode-linebreak = "0.1.5"
+unicode-script = "0.5.9"
+# Network mode (ADR 0034); only with the feature `net`.
+flown6-net = { workspace = true, optional = true }
+# AI enrichment (ADR 0071); only with the feature `ai`.
+flown6-ai = { workspace = true, optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+# HTTP/2 for browser access (ADR 0079): many parallel requests of one browser over one
+# connection; `server-auto` serves HTTP/1.1 and HTTP/2 on the same port (h2 crate, MIT).
+hyper = { version = "1.8", features = ["server", "http1", "http2"], optional = true }
+hyper-util = { version = "0.1.21", features = ["tokio", "server-auto"], optional = true }
+http-body-util = { version = "0.1.3", optional = true }
+bytes = { version = "1.10", optional = true }
+http = { version = "1.3", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+# HTTP/2 client against the browser listener (tests of ADR 0079).
+hyper = { version = "1.8", features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+http-body-util = "0.1.3"
+# Typed API answers (ADR 0081): `cargo test` writes their TypeScript form to web/src/adapter/generated/.
+ts-rs = { version = "12.0.1", default-features = false, features = ["serde-compat"] }
+flown6-net.workspace = true
+flown6-ai.workspace = true
+http = "1.3"
+md-5.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+
+[lints]
+workspace = true

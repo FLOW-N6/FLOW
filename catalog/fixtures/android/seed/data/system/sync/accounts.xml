@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<accounts version="3" nextAuthorityId="4" offsetInSeconds="1234">
+<authority id="1" user="0" account="alice.example@example.com" type="com.google" authority="com.android.contacts" enabled="true" syncable="true">
+<periodicSync seconds="86400" flex="3456" />
+</authority>
+<authority id="2" user="0" account="alice.example@example.com" type="com.google" authority="com.android.calendar" enabled="false" syncable="true" />
+<authority id="3" user="10" account="bob.sample@example.org" type="com.example.account" authority="com.example.notes.sync" enabled="true" syncable="unknown" />
+</accounts>

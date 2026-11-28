@@ -1,0 +1,40 @@
+# IMSI/IMEI values from the carrier entitlements of each PersonalWallet entry in
+# wireless/Library/Preferences/com.apple.commcenter.plist (one row per wallet entry, key = entry key).
+# Source: iLEAPP scripts/artifacts/imeiImsi.py @ ecea871c (MIT), path line 15, fields lines 77-81,
+# PersonalWallet loop lines 106-120.
+schema: 1
+id: ios/com.apple.commcenter/carrier_entitlements
+version: 1
+title: "CommCenter: IMSI per SIM (carrier entitlements)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: sim
+source:
+  kind: plist
+  path_glob: "wireless/Library/Preferences/com.apple.commcenter.plist"   # imeiImsi.py:15
+  path: "$.PersonalWallet.*"                                            # imeiImsi.py:106-110
+fields:
+  wallet_key:               { from: $key, type: string, key: true }                                                       # imeiImsi.py:110 wallet_key
+  last_good_imsi:           { from: CarrierEntitlements.lastGoodImsi, type: string, nullable: true }                       # imeiImsi.py:78
+  self_registration_imsi:   { from: CarrierEntitlements.kEntitlementsSelfRegistrationUpdateImsi, type: string, nullable: true } # imeiImsi.py:79
+  self_registration_imei:   { from: CarrierEntitlements.kEntitlementsSelfRegistrationUpdateImei, type: string, nullable: true } # imeiImsi.py:80
+  entry:                    { from: ".", type: json }                                                                      # whole entry as stored
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Preferences/com.apple.commcenter.plist
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/imeiImsi.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

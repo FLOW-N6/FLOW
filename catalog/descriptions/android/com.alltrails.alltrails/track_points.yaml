@@ -1,0 +1,55 @@
+# Written from the schema of databases/alltrails observed on a real device (no ALEAPP module reads AllTrails).
+schema: 1
+requires: 5
+id: android/com.alltrails.alltrails/track_points
+version: 1
+title: AllTrails recorded track points
+description: >-
+  GPS points of activities recorded with the app (table trackpoints of databases/alltrails), one row per
+  point. lat and lng are stored as integers in microdegrees (degrees x 1,000,000). time is the fix time
+  of the location provider, systemtime the device clock when the point was stored (both unix ms).
+  track_id groups the points of one recording, segment_id its pause-separated parts; map_id is 0 while
+  a recording has not been saved as a map/track (the name then comes from maps if one exists).
+  Uploaded and downloaded tracks are kept as encoded polylines (polylines.points_data) and are not
+  expanded here; their start point is in android/com.alltrails.alltrails/maps.
+status: tested
+app:
+  package: com.alltrails.alltrails
+  name: AllTrails
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  path_glob: "**/com.alltrails.alltrails/databases/alltrails"
+  query: |
+    SELECT t._id AS row_id, t.map_id, m.name AS map_name, t.track_id, t.segment_id,
+           t.lat / 1000000.0 AS latitude, t.lng / 1000000.0 AS longitude,
+           t.time, t.systemtime, t.elevation, t.accuracy, t.speed, t.bearing, NULLIF(t.connectivity, '') AS connectivity
+      FROM trackpoints AS t
+      LEFT JOIN maps AS m ON m._id = t.map_id
+     ORDER BY t.track_id, t.time, t._id
+fields:
+  id:           { from: row_id, type: integer, key: true }                                 # trackpoints._id
+  map_id:       { from: map_id, type: integer, nullable: true }                            # trackpoints.map_id (maps._id, 0 = not saved)
+  map_name:     { from: map_name, type: string, nullable: true }                           # maps.name
+  track_id:     { from: track_id, type: integer, nullable: true }                          # trackpoints.track_id
+  segment_id:   { from: segment_id, type: integer, nullable: true }                        # trackpoints.segment_id
+  latitude:     { from: latitude, type: float, nullable: true }                            # trackpoints.lat / 1e6
+  longitude:    { from: longitude, type: float, nullable: true }                           # trackpoints.lng / 1e6
+  timestamp:    { from: time, type: datetime, format: unix_ms, tz: utc, nullable: true }   # trackpoints.time (location fix)
+  system_time:  { from: systemtime, type: datetime, format: unix_ms, tz: utc, nullable: true } # trackpoints.systemtime (device clock)
+  elevation_m:  { from: elevation, type: float, nullable: true }                           # trackpoints.elevation
+  accuracy_m:   { from: accuracy, type: float, nullable: true }                            # trackpoints.accuracy
+  speed:        { from: speed, type: float, nullable: true }                               # trackpoints.speed (m/s)
+  bearing:      { from: bearing, type: float, nullable: true }                             # trackpoints.bearing
+  connectivity: { from: connectivity, type: string, nullable: true }                       # trackpoints.connectivity
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: map_name, subject: device }
+  timeline: [timestamp, system_time]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.alltrails.alltrails/seed/data/data/com.alltrails.alltrails/databases/alltrails
+ground_truth:
+  - truth/com.alltrails.alltrails/seed/truth.jsonl

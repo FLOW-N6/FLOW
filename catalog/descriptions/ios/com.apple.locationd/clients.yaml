@@ -1,0 +1,47 @@
+# Location Services clients (locationd clients.plist): one entry per app or system bundle that requested location,
+# with its authorization and the times location use stopped.
+# Source: iLEAPP scripts/artifacts/locServicesconfig.py @ ecea871c (MIT), locServicesConfigClients (line 150 ff.): keys
+# Authorization (as stored), FenceTimeStarted, ConsumptionPeriodBegin, ReceivingLocationInformationTimeStopped and
+# LocationTimeStopped, the four times read as Cocoa seconds. iLEAPP reads them only for the Routine.bundle entry; the same
+# keys are read here for every client entry (entry keys: bundle ID, or 'p/<bundle path>:' / 'com.apple.locationd.bundle-<path>').
+# No meaning is assigned to the keys (notes 10-18).
+schema: 1
+id: ios/com.apple.locationd/clients
+version: 1
+title: "Location Services: client apps"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: plist
+  path_glob: "Library/Caches/locationd/clients.plist"   # locServicesconfig.py:19
+  path: "$.*"
+fields:
+  client:              { from: $key, type: string, key: true }                                                     # entry key
+  bundle_id:           { from: BundleId, type: string, nullable: true }                                            # BundleId
+  bundle_path:         { from: BundlePath, type: string, nullable: true }                                          # BundlePath
+  executable:          { from: Executable, type: string, nullable: true }                                          # Executable
+  authorization:       { from: Authorization, type: integer, nullable: true }                                      # Authorization (as stored)
+  location_stopped:    { from: LocationTimeStopped, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # LocationTimeStopped
+  receiving_stopped:   { from: ReceivingLocationInformationTimeStopped, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ReceivingLocationInformationTimeStopped
+  fence_time_started:  { from: FenceTimeStarted, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # FenceTimeStarted
+  consumption_period_begin: { from: ConsumptionPeriodBegin, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ConsumptionPeriodBegin
+views:
+  timeline: [location_stopped, receiving_stopped, fence_time_started, consumption_period_begin]
+fixtures:
+  - fixtures/com.apple.locationd/seed/private/var/root/Library/Caches/locationd/clients.plist
+ground_truth:
+  - truth/com.apple.locationd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/locServicesconfig.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

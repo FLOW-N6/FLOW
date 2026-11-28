@@ -1,0 +1,559 @@
+/* Media and document viewers (components/viewers/): image stage, filmstrip, office preview,
+   as far as app.css does not already have them.
+   Only variables from app.css, so light/dark apply. */
+
+/* ── Loading and empty state ── */
+.empty-box {
+  min-height: 220px;
+  border: 1px dashed var(--outline);
+  border-radius: var(--box-radius-lg);
+  display: grid;
+  place-items: center;
+  color: var(--on-surface-variant);
+  text-align: center;
+  padding: 24px;
+  background: var(--surface);
+}
+
+.empty-box--loading {
+  gap: 12px;
+}
+
+/* ── Image stage: supplement to .image-stage… in app.css ── */
+.image-stage--dragging .image-stage__viewport {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.image-stage--dragging .image-stage__content {
+  transition: none;
+}
+
+.image-stage__note,
+.image-stage__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+/* Image stage in the blurred frame: toolbar above, eye button below the image. */
+.wb-blurbox--stage .image-stage__viewport {
+  overflow: hidden;
+}
+
+.wb-blurbox--stage .image-stage__leading {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+/* ── Enriched (✦) ── */
+.enriched {
+  border-radius: 3px;
+  background: var(--enriched-bg);
+  text-decoration: underline dashed var(--enriched-border);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+  box-decoration-break: clone;
+}
+
+.enriched--bare {
+  background: none;
+  text-decoration: none;
+}
+
+.enriched__mark {
+  margin-right: 0.2em;
+  color: var(--enriched);
+  font-size: 0.85em;
+  font-style: normal;
+  text-decoration: none;
+}
+
+.enriched-badge {
+  display: inline-flex;
+  gap: 0.25em;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px dashed var(--enriched-border);
+  border-radius: 999px;
+  background: var(--enriched-bg);
+  color: var(--enriched);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* ── Audio ── */
+.audio-player {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-player__element {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* ── Video and filmstrip ── */
+.asset-preview--video {
+  max-height: min(52vh, 460px);
+  background: #0f1114;
+}
+
+.video-player {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.video-filmstrip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.video-filmstrip__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.video-filmstrip__header strong {
+  display: block;
+  font-size: 13px;
+  color: var(--on-surface);
+}
+
+.video-filmstrip__header span {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.video-filmstrip__slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--surface-container);
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.video-filmstrip__slider input {
+  width: 140px;
+}
+
+.video-filmstrip__slider strong {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.video-filmstrip__row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.video-filmstrip__frame-card {
+  margin: 0;
+  flex: 0 0 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.video-filmstrip__frame,
+.wb-blurbox .video-filmstrip__frame {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--box-radius-md);
+  border: 1px solid var(--outline-variant);
+  background: repeating-linear-gradient(45deg, var(--surface-container), var(--surface-container) 10px, var(--surface-container-high) 10px, var(--surface-container-high) 20px);
+}
+
+.video-filmstrip__frame--error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+
+.video-filmstrip__frame-card figcaption {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+
+.video-filmstrip__frame-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--box-radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.video-filmstrip__frame-button:hover .video-filmstrip__frame {
+  border-color: var(--accent);
+}
+
+.video-filmstrip__frame-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.video-filmstrip__frame-card--active .video-filmstrip__frame {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.video-filmstrip__frame-card--active figcaption {
+  color: var(--on-surface);
+  font-weight: 600;
+}
+
+/* Video in the blurred frame: no fixed height, the filmstrip lies below. */
+.wb-blurbox--video {
+  height: auto;
+}
+
+.wb-blurbox--video video {
+  height: auto;
+  max-height: min(52vh, 460px);
+  object-fit: contain;
+}
+
+/* ── PDF and office ── */
+.document-frame {
+  min-height: 420px;
+  height: min(68vh, 760px);
+  border-radius: var(--box-radius-lg);
+  border: 1px solid var(--outline-variant);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.document-frame iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  border: 0;
+  background: var(--surface);
+}
+
+.office-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.office-pane__badge {
+  margin: 0;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.office-pane__frame {
+  height: min(74vh, 900px);
+}
+
+.office-pane__notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--box-radius-lg);
+  border: 1px solid var(--outline-variant);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  color: var(--on-surface);
+  font-size: 13px;
+}
+
+/* Thumbnail of a document (office without browser preview, PDF in the export). */
+.document-thumb {
+  display: block;
+  max-width: 100%;
+  max-height: min(54vh, 520px);
+  object-fit: contain;
+  border-radius: var(--box-radius-lg);
+  border: 1px solid var(--outline-variant);
+}
+
+.wb-blurbox--doc {
+  height: auto;
+}
+
+.wb-blurbox--doc img {
+  height: auto;
+  object-fit: contain;
+  max-height: min(54vh, 520px);
+}
+
+.asset-link-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.asset-link {
+  display: inline-flex;
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--secondary-container);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--outline));
+  color: var(--on-secondary-container);
+  text-decoration: none;
+  font-weight: 500;
+  align-items: center;
+}
+
+/* ── Hex ── */
+.hex-view {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.hex-view__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.hex-view__nav button {
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hex-view__nav button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hex-view__range {
+  flex: 1;
+  text-align: center;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.hex-view__dump {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--on-surface);
+  /* 77 characters per line must fit into the default viewer (ASCII column). */
+  font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+  overflow: auto;
+}
+
+.hex-view__offset {
+  color: var(--on-surface-variant);
+}
+
+.hex-view__ascii {
+  color: var(--primary);
+}
+
+.hex-view__status {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.hex-view__line--mark {
+  background: var(--primary-container, rgba(255, 200, 0, 0.3));
+}
+
+.hex-view__goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hex-view__goto input {
+  width: 11ch;
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  padding: 1px 6px;
+  font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.hex-view__goto input[aria-invalid="true"] {
+  border-color: var(--error, #b3261e);
+}
+
+/* ── Property list (binary plist as a tree) ── */
+.plist-view {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  font-size: 12px;
+}
+
+.plist-view__tree {
+  margin: 0;
+  padding-left: 16px;
+  list-style: none;
+}
+
+.plist-view > .plist-view__tree {
+  padding-left: 0;
+}
+
+.plist-view__row {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.plist-view__row summary {
+  cursor: pointer;
+}
+
+.plist-view__key {
+  font-weight: 500;
+}
+
+.plist-view__type {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.plist-view__value {
+  white-space: pre-wrap;
+}
+
+/* ── Gallery: tile without thumbnail (type icon and name) ── */
+.media-gallery__placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-surface-variant);
+  background: var(--surface-container);
+}
+
+.media-gallery__placeholder svg {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+.media-gallery__placeholder-type {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Image stage in the media card grid: width comes from the viewer, not from the image. */
+.wb-media-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The medium an attachment link of the mail block jumped to, set off for a moment. */
+.wb-media-card--focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  transition: outline-color 0.4s;
+}
+
+.wb-blurbox--stage {
+  min-width: 0;
+}
+
+/* Video gallery: tile as a filmstrip with five stills (sprocket holes at top and bottom). */
+.media-gallery__filmstrip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
+  height: 100%;
+  gap: 3px;
+  padding: 9px 8px;
+  background: var(--surface-container-high, var(--surface-container));
+  box-shadow: inset 0 0 0 1px var(--outline-variant);
+  box-sizing: border-box;
+}
+
+.media-gallery__filmstrip::before,
+.media-gallery__filmstrip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7px;
+  pointer-events: none;
+  opacity: 0.45;
+  background: radial-gradient(circle, var(--outline) 1.4px, transparent 1.5px) left center / 18px 7px repeat-x;
+}
+
+.media-gallery__filmstrip::before {
+  top: 1px;
+}
+
+.media-gallery__filmstrip::after {
+  bottom: 1px;
+}
+
+.media-gallery__filmstrip-frame,
+.media-gallery__filmstrip-placeholder {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: block;
+}
+
+.media-gallery__filmstrip-frame {
+  object-fit: cover;
+  background: var(--surface-container);
+}
+
+.media-gallery__filmstrip-placeholder {
+  background: var(--surface-container);
+}
+
+.media-gallery__filmstrip.wb-blurbox--blurred .media-gallery__filmstrip-frame {
+  filter: blur(14px);
+}

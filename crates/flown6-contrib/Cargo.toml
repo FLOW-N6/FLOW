@@ -1,0 +1,32 @@
+[package]
+name = "flown6-contrib"
+description = "FLOW contribution layer: MCP server, verification packages, verify, truth extraction (model call), pr, guided contribute flow"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flown6-catalog = { path = "../flown6-catalog" }
+flown6-engine = { path = "../flown6-engine" }
+flown6-image = { path = "../flown6-image" }
+# Device verification (ADR 0024): outbox and snapshot in the config folder.
+flown6-case = { path = "../flown6-case" }
+# CASE check of the fixture run, shared with `flowN6 validate`.
+flown6-export = { path = "../flown6-export" }
+serde.workspace = true
+indexmap.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+# HTTP client only for `flowN6 truth extract` (the user's model) and `flowN6 verification`
+# (ADR 0024). Rationale and scope (no network in run/view/export) in
+# docs/decisions/0004-additional-crates.md.
+ureq = { version = "3.5.0", default-features = false, features = ["rustls", "json"] }
+
+[dev-dependencies]
+rusqlite.workspace = true
+
+[lints]
+workspace = true

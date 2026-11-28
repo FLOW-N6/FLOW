@@ -1,0 +1,37 @@
+# TikTok: days on which the app was opened (TIKTOK.db, table app_open, one unique open_time per day).
+# Described from the plain SQLite schema of the Android app. open_time is Unix milliseconds; on the
+# real device checked every value was a whole hour (start of the local day in UTC), so the time of day
+# carries no meaning – only the date.
+schema: 1
+id: android/com.zhiliaoapp.musically/app_open_days
+version: 1
+title: TikTok app open days
+description: >-
+  One row per day the app was opened. The value is the start of the local day as Unix milliseconds,
+  shown in UTC (e.g. 04:00Z for a device in UTC-4); only the day is meaningful, not the time.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/TIKTOK.db"
+  query: |
+    SELECT open_time AS open_key, NULLIF(open_time, 0) AS open_time
+      FROM app_open
+     ORDER BY open_time
+fields:
+  id:        { from: open_key, type: string, key: true }                                      # app_open.open_time (UNIQUE)
+  timestamp: { from: open_time, type: datetime, format: unix_ms, tz: utc, nullable: true }    # start of the local day
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/TIKTOK.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

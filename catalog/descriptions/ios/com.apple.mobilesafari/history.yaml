@@ -1,0 +1,61 @@
+# Safari history visits from History.db (also per-profile Profiles/<uuid>/History.db, iOS 17+).
+# Source: iLEAPP scripts/artifacts/safariHistory.py @ 41ecc6b8 (MIT), function safariHistory, query lines 275-297.
+# visit_time is Cocoa seconds up to iOS 18 and may be Unix seconds on iOS 26 (safariHistory.py:271-274);
+# the query normalises both to Cocoa seconds with the same magnitude rule (978307200).
+# Not covered: redirect source/destination URLs (second lookup, 308-318), tags (241-257), profile names (SafariTabs.db, 196-229).
+schema: 1
+requires: 5
+id: ios/com.apple.mobilesafari/history
+version: 2
+title: Safari history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "**/Safari/**/History.db"   # safariHistory.py:50-53 '**/Safari/History.db*', '**/Safari/Profiles/*/History.db*'
+  query: |
+    SELECT
+      history_visits.id AS visit_id,
+      CASE WHEN history_visits.visit_time > 978307200
+           THEN history_visits.visit_time - 978307200
+           ELSE history_visits.visit_time END AS visit_time, history_visits.visit_time AS visit_time_raw,
+      history_visits.title AS title,
+      history_items.url AS url,
+      history_items.visit_count AS visit_count,
+      history_visits.redirect_source AS redirect_source,
+      history_visits.redirect_destination AS redirect_destination,
+      history_visits.origin AS origin,
+      history_visits.history_item AS history_item
+    FROM history_visits
+    LEFT JOIN history_items ON history_visits.history_item = history_items.id
+fields:
+  id:            { from: visit_id, type: integer, key: true }       # safariHistory.py:288 history_visits.id
+  visit_time:    { from: visit_time, type: datetime, format: apple_cocoa_s, tz: utc, raw: visit_time_raw, magnitude: "Safari stores Unix or Cocoa seconds in the same column depending on version and sync source, without a schema marker; values > 978307200 are Unix seconds (the Cocoa offset)" }  # safariHistory.py:277-282, 271-274
+  title:         { from: title, type: string, nullable: true }      # safariHistory.py:283 history_visits.title
+  url:           { from: url, type: string }                        # safariHistory.py:284 history_items.url
+  visit_count:   { from: visit_count, type: integer, nullable: true }  # safariHistory.py:285
+  redirect_source: { from: redirect_source, type: integer, nullable: true }        # safariHistory.py:286 (visit id)
+  redirect_destination: { from: redirect_destination, type: integer, nullable: true } # safariHistory.py:287 (visit id)
+  origin:        { from: origin, type: integer, nullable: true }    # safariHistory.py:289 (0 this device, 1 iCloud-synced, as stored)
+  history_item:  { from: history_item, type: integer }              # safariHistory.py:290, 296
+views:
+  timeline: [visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Safari/History.db
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariHistory.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

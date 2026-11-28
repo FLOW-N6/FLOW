@@ -1,0 +1,19 @@
+# gitleaks: secret scan (CI job `secrets`).
+# Default rules plus an allow list for synthetic test values that look like secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic values in fixtures, ground truth and tests"
+regexes = [
+  '''^00112233445566778899aabbccddeeff$''',
+  '''^AB12CD34EF5607890123456789ABCDEF01234567$''',
+  '''^0xc8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7$''',
+  '''^ganz-falsch-4711$''',
+  # iTunes backup domain table (path, not a key).
+  '''^private/var/Keychains$''',
+]
+# Record keys (hex digests) in the sample exports of the integrations are not secrets.
+paths = [
+  '''^integrations/(autopsy|plaso)/tests/data/sample\.jsonl$''',
+]

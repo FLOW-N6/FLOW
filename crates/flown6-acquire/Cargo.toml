@@ -1,0 +1,41 @@
+[package]
+name = "flown6-acquire"
+description = "FLOW: create disk images (E01, AFF4, raw) with hashes, verification and automatic repair"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+# Build identity (git commit) for the acquisition reports; the same script as the engine's.
+build = "../flown6-engine/build.rs"
+
+[dependencies]
+flown6-image.workspace = true
+flown6-guard.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+md-5.workspace = true
+sha1 = "0.11"
+flate2.workspace = true
+zip = { workspace = true, features = ["deflate"] }
+snap = "1.1"
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-decode"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+flate2.workspace = true
+tempfile.workspace = true
+plist.workspace = true
+
+[lints]
+workspace = true

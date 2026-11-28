@@ -1,0 +1,101 @@
+# Written from the schema of <user id>-<n>.db observed on real devices (app schema 47, 58 and 61).
+# No ALEAPP module reads direct messages (ALEAPP Twitter.py covers search_queries only).
+schema: 1
+id: android/com.twitter.android/messages
+version: 2
+title: Twitter / X direct messages
+description: >-
+  Direct messages from conversation_entries of the account database <user id>-<n>.db (n is the
+  app's schema number, observed 47, 58 and 61). Each entry stores its message as a serialized
+  object (data, BLOB); the text is the first string after the message marker 11 4A 03 (string
+  header 6A/6B = ASCII with 1/2-byte byte length, 42/43 = UTF-8 with a length in UTF-16 units,
+  where the text is cut at the following object start 49 08 / 49 09 08). Only entry_type 0
+  (message) is decoded; other entry types (conversation events) come with empty text.
+  Media messages carry an empty text and the ton.twitter.com URL of the attachment (media_url).
+  direction compares the sender with the account owner (most frequent cursors.owner_id); participants
+  lists conversation_participants.user_id. A logged-out database (0-<n>.db) has no messages.
+status: tested
+app:
+  package: com.twitter.android
+  name: X (Twitter)
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # Account database <user id>-<n>.db; -search.db, -dm.db, -drafts.db etc. have no digit after the dash.
+  path_glob: "**/com.twitter.android/databases/*-[0-9][0-9].db"
+  query: |
+    WITH me AS (
+      SELECT owner_id FROM cursors WHERE owner_id > 0 GROUP BY owner_id ORDER BY count(*) DESC LIMIT 1
+    ), e AS (
+      SELECT ce._id AS row_id, ce.entry_id, ce.conversation_id, ce.user_id, ce.created, ce.entry_type, ce.data,
+             CASE WHEN ce.entry_type = 0 AND typeof(ce.data) = 'blob' AND instr(ce.data, X'114A03') > 0
+                  THEN instr(ce.data, X'114A03') + 3 END AS p,
+             CASE WHEN typeof(ce.data) = 'blob' THEN instr(ce.data, CAST('https://ton.twitter.com/' AS BLOB)) ELSE 0 END AS q
+        FROM conversation_entries AS ce
+    ), h AS (
+      SELECT e.*, substr(e.data, e.p, 1) AS mk, hex(substr(e.data, e.p + 1, 2)) AS lh,
+             CASE WHEN e.q > 2 AND substr(e.data, e.q - 2, 1) = X'6A' THEN hex(substr(e.data, e.q - 1, 1)) END AS mh
+        FROM e
+    ), n AS (
+      SELECT h.*,
+             (instr('0123456789ABCDEF', substr(lh, 1, 1)) - 1) * 16 + instr('0123456789ABCDEF', substr(lh, 2, 1)) - 1 AS b1,
+             (instr('0123456789ABCDEF', substr(lh, 3, 1)) - 1) * 16 + instr('0123456789ABCDEF', substr(lh, 4, 1)) - 1 AS b2,
+             (instr('0123456789ABCDEF', substr(mh, 1, 1)) - 1) * 16 + instr('0123456789ABCDEF', substr(mh, 2, 1)) - 1 AS mlen
+        FROM h
+    ), s AS (
+      SELECT n.*,
+             CASE WHEN mk IN (X'6A', X'42') THEN p + 2 WHEN mk IN (X'6B', X'43') THEN p + 3 END AS so,
+             CASE WHEN mk IN (X'6A', X'42') THEN b1 WHEN mk IN (X'6B', X'43') THEN b1 * 256 + b2 END AS sl
+        FROM n
+    ), r AS (
+      SELECT s.*, substr(data, so, CASE WHEN mk IN (X'42', X'43') THEN 4 * sl ELSE sl END) AS raw FROM s
+    ), c AS (
+      SELECT r.*, instr(raw, X'4908') AS e1, instr(raw, X'490908') AS e2 FROM r
+    )
+    SELECT c.row_id, c.entry_id, c.conversation_id, conv.title AS conversation_title,
+           (SELECT group_concat(cp.user_id) FROM conversation_participants AS cp
+             WHERE cp.conversation_id = c.conversation_id) AS participant_ids,
+           c.user_id AS sender_id, u.username AS sender_username, u.name AS sender_name,
+           c.created, c.entry_type,
+           CASE WHEN c.mk IN (X'69', X'41') THEN ''
+                WHEN c.mk IN (X'6A', X'6B') THEN CAST(c.raw AS TEXT)
+                WHEN c.mk IN (X'42', X'43') AND c.e1 > 0 AND (c.e2 = 0 OR c.e1 < c.e2) THEN CAST(substr(c.raw, 1, c.e1 - 1) AS TEXT)
+                WHEN c.mk IN (X'42', X'43') AND c.e2 > 0 THEN CAST(substr(c.raw, 1, c.e2 - 1) AS TEXT)
+                WHEN c.mk IN (X'42', X'43') THEN substr(CAST(c.raw AS TEXT), 1, c.sl)
+           END AS body,
+           CASE WHEN c.mlen > 0 THEN CAST(substr(c.data, c.q, c.mlen) AS TEXT) END AS media_url,
+           CASE WHEN (SELECT owner_id FROM me) IS NULL THEN NULL
+                WHEN c.user_id = (SELECT owner_id FROM me) THEN 'Outgoing' ELSE 'Incoming' END AS direction,
+           c.data
+      FROM c
+      LEFT JOIN conversations AS conv ON conv.conversation_id = c.conversation_id
+      LEFT JOIN users AS u ON u.user_id = c.user_id
+     ORDER BY c.created, c.row_id
+fields:
+  id:                 { from: row_id, type: integer, key: true }                                 # conversation_entries._id
+  entry_id:           { from: entry_id, type: integer }                                          # conversation_entries.entry_id (server event id)
+  thread:             { from: conversation_id, type: string }                                    # conversation_entries.conversation_id ("<user>-<user>" for one-to-one)
+  thread_title:       { from: conversation_title, type: string, nullable: true }                 # conversations.title (groups)
+  participants:       { from: participant_ids, type: string, nullable: true }                    # conversation_participants.user_id
+  sender_id:          { from: sender_id, type: integer, nullable: true }                         # conversation_entries.user_id
+  sender_username:    { from: sender_username, type: string, nullable: true }                    # users.username
+  sender_name:        { from: sender_name, type: string, nullable: true }                        # users.name
+  timestamp:          { from: created, type: datetime, format: unix_ms, tz: utc }                # conversation_entries.created
+  entry_type:         { from: entry_type, type: integer, nullable: true }                        # 0 = message
+  body:               { from: body, type: string, nullable: true }                               # first string of the message object in data
+  media_url:          { from: media_url, type: string, nullable: true }                          # ton.twitter.com URL of an attached image or video
+  direction:          { from: direction, type: string, nullable: true }                          # sender = account owner (cursors.owner_id)
+  data:               { from: data, type: blob, nullable: true }                                 # serialized entry as stored
+views:
+  chat: { thread: thread, sender: sender_username, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.twitter.android/legacy/data/data/com.twitter.android/databases/1500000000000000001-47.db
+  - fixtures/com.twitter.android/current/data/data/com.twitter.android/databases/1500000000000000011-61.db
+ground_truth:
+  - truth/com.twitter.android/legacy/truth.jsonl
+  - truth/com.twitter.android/current/truth.jsonl

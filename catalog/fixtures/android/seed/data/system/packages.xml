@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<packages>
+    <version sdkVersion="30" databaseVersion="3" fingerprint="example/testdevice/testdevice:11/RQ0A.260101.001/1:user/release-keys" />
+    <package name="com.example.chat" codePath="/data/app/~~Qx1/com.example.chat-AbC==" nativeLibraryPath="/data/app/~~Qx1/com.example.chat-AbC==/lib" publicFlags="944291398" privateFlags="-1946152960" ft="19bdad8cd00" it="19bdad8e088" ut="19d4c2fe320" version="1450012" userId="10187" installer="com.android.vending" installOriginator="com.android.vending">
+        <sigs count="1" schemeVersion="2"><cert index="0" /></sigs>
+    </package>
+    <package name="com.example.mail" codePath="/data/app/~~Rt2/com.example.mail-DeF==" nativeLibraryPath="/data/app/~~Rt2/com.example.mail-DeF==/lib" publicFlags="944291398" privateFlags="-1946152960" ft="19c4d1be640" it="19c4d1bee10" ut="19c4d1bee10" version="88" userId="10201" installer="com.android.vending" installOriginator="com.android.vending">
+        <sigs count="1" schemeVersion="2"><cert index="0" /></sigs>
+    </package>
+    <package name="org.example.sideload" codePath="/data/app/~~Zz9/org.example.sideload-GhI==" nativeLibraryPath="/data/app/~~Zz9/org.example.sideload-GhI==/lib" publicFlags="944291398" privateFlags="-1946152960" ft="19cc004b560" it="19cc004b948" ut="19cc004b948" version="3" userId="10233" installer="com.android.packageinstaller" installOriginator="com.android.packageinstaller">
+        <sigs count="1" schemeVersion="2"><cert index="0" /></sigs>
+    </package>
+</packages>

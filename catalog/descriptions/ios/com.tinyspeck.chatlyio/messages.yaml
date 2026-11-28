@@ -1,0 +1,58 @@
+# Slack messages from the ModelDatabase (ZCOREDATA* schema), with user and conversation.
+# Source: iLEAPP scripts/artifacts/slack.py @ 41ecc6b8 (MIT), query lines 159-172 (slackModelMessages), notes 6-10.
+# The older main_db (ZSLK* schema, slack.py:241ff.) is not covered.
+schema: 1
+id: ios/com.tinyspeck.chatlyio/messages
+version: 1
+title: Slack messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.tinyspeck.chatlyio
+  name: Slack
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/*/ModelDatabase/db.sqlite"   # slack.py:11
+  query: |
+    SELECT
+      ZCOREDATAMESSAGE.Z_PK AS pk,
+      ZCOREDATAMESSAGE.ZTIMESTAMP AS ts,
+      ZCOREDATAUSER.ZISME AS is_me,
+      ZCOREDATAUSER.ZREALNAME AS real_name,
+      ZCOREDATACONVERSATION.ZNAME AS conversation_name,
+      ZCOREDATAMESSAGE.ZTEXT AS text,
+      ZCOREDATAMESSAGE.ZUSERID AS user_id,
+      ZCOREDATAMESSAGE.ZCONVERSATIONID AS conversation_id,
+      ZCOREDATACONVERSATION.ZCONTEXTTEAMID AS team_id
+    FROM ZCOREDATAMESSAGE
+    LEFT OUTER JOIN ZCOREDATAUSER ON ZCOREDATAMESSAGE.ZUSERID = ZCOREDATAUSER.ZTSID
+    LEFT OUTER JOIN ZCOREDATACONVERSATION ON ZCOREDATAMESSAGE.ZCONVERSATIONID = ZCOREDATACONVERSATION.ZTSID
+fields:
+  id:                { from: pk, type: integer, key: true }                 # slack.py:169 ZCOREDATAMESSAGE
+  timestamp:         { from: ts, type: datetime, format: unix_s, tz: utc }  # slack.py:161 datetime(ZTIMESTAMP, 'unixepoch')
+  from_me:           { from: is_me, type: boolean, nullable: true }         # slack.py:162, 7-10 (ZISME 1 = Sent)
+  sender:            { from: real_name, type: string, nullable: true }      # slack.py:163
+  conversation_name: { from: conversation_name, type: string, nullable: true }  # slack.py:164
+  body:              { from: text, type: string, nullable: true }           # slack.py:165
+  user_id:           { from: user_id, type: string, nullable: true }        # slack.py:166
+  conversation_id:   { from: conversation_id, type: string, nullable: true }    # slack.py:167
+  team_id:           { from: team_id, type: string, nullable: true }        # slack.py:168
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp, direction: from_me }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.tinyspeck.chatlyio/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/T0000000A/ModelDatabase/db.sqlite
+ground_truth:
+  - truth/com.tinyspeck.chatlyio/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/slack.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

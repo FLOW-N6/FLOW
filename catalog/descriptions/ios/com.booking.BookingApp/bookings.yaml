@@ -1,0 +1,59 @@
+# Booking.com reservations (including cancelled ones) from the plist Library/Application Support/BookingClouds
+# (with or without .plist extension): dictionaries DeviceBookings and AccountBookings, keyed by confirmation number.
+# Source: iLEAPP scripts/artifacts/booking.py @ ecea871c (MIT): paths line 180, parser lines 1470-1566
+# (hotel_*, id, pincode, totalprice + user_selected_currency_code, booker_*, cc_number_last_digits,
+# created_epoch, source), check-in/out dates lines 1445-1460 (checkin/checkout are plist dates; the hotel's
+# hours are in checkin_from_epoch/checkout_until_epoch), notes lines 167-172. Room details and the
+# "Booking #<number>.pdf" attachment in Documents are not covered. Which of the two dictionaries a row
+# came from is not delivered; a reservation present in both would yield the same key twice.
+schema: 1
+id: ios/com.booking.BookingApp/bookings
+version: 1
+title: Booking.com reservations
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.booking.BookingApp
+  name: Booking.com
+  versions: []
+platform: ios
+category: calendar
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/BookingClouds{,.plist}"   # booking.py:180
+  path: "$.*.*"
+fields:
+  id:                  { from: $key, type: string, key: true }                                       # dictionary key = confirmation number
+  confirmation_number: { from: id, type: string, nullable: true }                                    # id (confirmation number as stored in the entry)
+  timestamp:           { from: created_epoch, type: datetime, format: iso8601, tz: utc, nullable: true } # created_epoch (booking.py:1566)
+  start:               { from: checkin, type: datetime, format: iso8601, tz: utc, nullable: true }   # checkin (plist date, booking.py:1446)
+  end:                 { from: checkout, type: datetime, format: iso8601, tz: utc, nullable: true }  # checkout
+  hotel_id:            { from: hotel_id, type: string, nullable: true }                              # hotel_id
+  hotel_name:          { from: hotel_name, type: string, nullable: true }                            # hotel_name
+  location:            { from: hotel_full_address, type: string, nullable: true }                    # hotel_full_address
+  hotel_country:       { from: hotel_country_name, type: string, nullable: true }                    # hotel_country_name
+  hotel_time_zone:     { from: hotel_timezone, type: string, nullable: true }                        # hotel_timezone
+  hotel_phone:         { from: hotel_telephone, type: string, nullable: true }                       # hotel_telephone
+  hotel_email:         { from: hotel_email, type: string, nullable: true }                           # hotel_email
+  pin_code:            { from: pincode, type: string, nullable: true }                               # pincode
+  total_price:         { from: totalprice, type: float, nullable: true }                             # totalprice
+  currency:            { from: user_selected_currency_code, type: string, nullable: true }           # user_selected_currency_code
+  booker_first_name:   { from: booker_firstname, type: string, nullable: true }                      # booker_firstname
+  booker_last_name:    { from: booker_lastname, type: string, nullable: true }                       # booker_lastname
+  booker_email:        { from: booker_email, type: string, nullable: true }                          # booker_email
+  card_last_digits:    { from: cc_number_last_digits, type: string, nullable: true }                 # cc_number_last_digits
+  booking_source:      { from: source, type: string, nullable: true }                                # source
+views:
+  timeline: [timestamp, start, end]
+fixtures:
+  - fixtures/com.booking.BookingApp/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000072/Library/Application Support/BookingClouds
+ground_truth:
+  - truth/com.booking.BookingApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/booking.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

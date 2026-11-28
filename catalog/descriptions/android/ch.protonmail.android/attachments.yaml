@@ -1,0 +1,85 @@
+# Ported from ALEAPP scripts/artifacts/protonmail.py (MIT): attachment columns of ProtonMail - Messages.
+schema: 1
+id: android/ch.protonmail.android/attachments
+version: 1
+title: Proton Mail attachments (metadata)
+description: >-
+  Attachment metadata of Proton Mail messages: file name, size and MIME type with the message's
+  time, subject and sender. The attachment content is encrypted on the server and is not part of the
+  database (file_path of older versions points to a downloaded copy if any). Current versions:
+  MessageAttachmentEntity in databases/db-mail; older versions: attachmentv3 in
+  <base64 address>-MessagesDatabase.db (ALEAPP protonmail.py:51-52, 59).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: ch.protonmail.android
+  name: Proton Mail
+  versions: []
+platform: android
+category: email
+source:
+  kind: sqlite
+  # ALEAPP protonmail.py:130 ('*/ch.protonmail.android/databases/*-MessagesDatabase.db*'); db-mail of current versions.
+  path_glob: "**/ch.protonmail.android/databases/{db-mail,*-MessagesDatabase.db}"
+  variants:
+    - name: db_mail
+      requires: { MessageAttachmentEntity: [messageId, attachmentId, name, size, mimeType], MessageEntity: [messageId, time] }
+      query: |
+        SELECT att.attachmentId AS attachment_id,
+               att.messageId AS message_id,
+               att.name AS file_name,
+               att.size AS file_size,
+               att.mimeType AS mime_type,
+               att.disposition AS disposition,
+               NULL AS file_path,
+               m.time AS time,
+               m.subject AS subject,
+               m.sender_address AS sender
+          FROM MessageAttachmentEntity AS att
+          LEFT JOIN MessageEntity AS m ON m.userId = att.userId AND m.messageId = att.messageId
+         ORDER BY m.time, att.messageId, att.attachmentId
+    - name: attachmentv3
+      # ALEAPP protonmail.py:51-52 (file_name, file_size), join :59 (attachmentv3.message_id = messagev3.ID).
+      requires: { attachmentv3: [attachment_id, file_name, file_size, message_id], messagev3: [ID, Time] }
+      query: |
+        SELECT attachmentv3.attachment_id AS attachment_id,
+               attachmentv3.message_id AS message_id,
+               attachmentv3.file_name AS file_name,
+               attachmentv3.file_size AS file_size,
+               attachmentv3.mime_type AS mime_type,
+               CASE attachmentv3.is_inline WHEN 1 THEN 'inline' WHEN 0 THEN 'attachment' END AS disposition,
+               attachmentv3.file_path AS file_path,
+               messagev3.Time AS time,
+               messagev3.Subject AS subject,
+               messagev3.Sender_SenderSerialized AS sender
+          FROM attachmentv3
+          LEFT JOIN messagev3 ON attachmentv3.message_id = messagev3.ID
+         ORDER BY messagev3.Time, attachmentv3.message_id, attachmentv3.attachment_id
+fields:
+  id:          { from: attachment_id, type: string, key: true }                              # attachment id
+  message_id:  { from: message_id, type: string }                                            # protonmail.py:59 (join key)
+  file_name:   { from: file_name, type: string, nullable: true }                             # protonmail.py:51
+  file_size:   { from: file_size, type: integer, nullable: true }                            # protonmail.py:52
+  mime_type:   { from: mime_type, type: string, nullable: true }                             # attachmentv3.mime_type / mimeType
+  disposition: { from: disposition, type: string, nullable: true }                           # inline or attachment
+  file_path:   { from: file_path, type: media_ref, nullable: true }                          # attachmentv3.file_path (downloaded copy)
+  timestamp:   { from: time, type: datetime, format: unix_s, tz: utc, nullable: true }       # protonmail.py:21 (message time)
+  subject:     { from: subject, type: string, nullable: true }                               # protonmail.py:22
+  sender:      { from: sender, type: string, nullable: true }                                # protonmail.py:23
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/ch.protonmail.android/seed/data/data/ch.protonmail.android/databases/db-mail
+  - fixtures/ch.protonmail.android/legacy/data/data/ch.protonmail.android/databases/cXVvcnZpbkBleGFtcGxlLm9yZw==-MessagesDatabase.db
+ground_truth:
+  - truth/ch.protonmail.android/seed/truth.jsonl
+  - truth/ch.protonmail.android/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/protonmail.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

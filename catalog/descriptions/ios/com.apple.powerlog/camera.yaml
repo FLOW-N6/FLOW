@@ -1,0 +1,63 @@
+# PowerLog table PLCameraAgent_EventForward_Camera from CurrentPowerlog.PLSQL and the archived days (Archives/*.PLSQL.gz,
+# gzip-compressed, unpacked in the temporary copy). Camera sessions per app: State 1 = camera on, 0 = off; capture size and frame rate while on.
+# Time: 'timestamp' is Unix seconds on the log's internal clock, corrected by the 'system' offset of the
+# PLStorageOperator_EventForward_TimeOffset entry at or before it (else the oldest), as in device_lock.yaml;
+# raw value and offset are kept as fields.
+schema: 1
+id: ios/com.apple.powerlog/camera
+version: 3
+title: "PowerLog: Camera on/off"
+status: tested
+app:
+  package: com.apple.powerlog
+  name: PowerLog
+  versions: ["18.0"]
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "{BatteryLife,powerlogs}/**/*.{PLSQL,PLSQL.gz}"
+  optional_columns:
+    PLCameraAgent_EventForward_Camera: [VideoCaptureWidth, VideoCaptureHeight, AverageFramerate]
+  query: |
+    SELECT
+      t.ID AS row_id,
+      t.timestamp AS raw_timestamp,
+      COALESCE(
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+          ORDER BY o.timestamp DESC LIMIT 1),
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+          ORDER BY o.timestamp LIMIT 1)) AS time_offset,
+      t.timestamp + COALESCE(
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+          ORDER BY o.timestamp DESC LIMIT 1),
+        (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+          WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+          ORDER BY o.timestamp LIMIT 1), 0) AS corrected_timestamp,
+      t.BundleId AS bundle_id, t.State AS state, t.CameraType AS camera_type,
+      t.VideoCaptureWidth AS capture_width, t.VideoCaptureHeight AS capture_height, t.AverageFramerate AS frame_rate
+    FROM "PLCameraAgent_EventForward_Camera" t
+fields:
+  id:            { from: row_id, type: integer, key: true }
+  timestamp:     { from: corrected_timestamp, type: datetime, format: unix_s, tz: utc }
+  raw_timestamp: { from: raw_timestamp, type: datetime, format: unix_s, tz: utc }
+  time_offset_s: { from: time_offset, type: float, nullable: true }
+  bundle_id:      { from: bundle_id, type: string, nullable: true }
+  camera_on:      { from: state, type: boolean, nullable: true }        # State 1 on, 0 off
+  camera_type:    { from: camera_type, type: integer, nullable: true }
+  capture_width:  { from: capture_width, type: integer, nullable: true }
+  capture_height: { from: capture_height, type: integer, nullable: true }
+  frame_rate:     { from: frame_rate, type: float, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.powerlog/18.0/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000002/Library/BatteryLife/CurrentPowerlog.PLSQL
+  - fixtures/com.apple.powerlog/18.0/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000002/Library/BatteryLife/Archives/powerlog_2026-01-01_0A1B2C3D.PLSQL.gz
+ground_truth:
+  - truth/com.apple.powerlog/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

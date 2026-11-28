@@ -1,0 +1,43 @@
+# Location hints routined received from other sources (ZRTHINTMO in Cache.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 Cache.sqlite; ZDATE is Cocoa seconds (~7.876e8).
+schema: 1
+requires: 5
+id: ios/com.apple.routined/hints
+version: 3
+title: "Routined: Location hints"
+status: tested
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cache.sqlite"
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    ZRTHINTMO: [ZHORIZONTALUNCERTAINTY]
+  query: |
+    SELECT Z_PK AS pk, ZDATE AS ts, ZLATITUDE AS latitude, ZLONGITUDE AS longitude,
+           ZHORIZONTALUNCERTAINTY AS horizontal_uncertainty, ZSOURCE AS source
+    FROM ZRTHINTMO
+    ORDER BY Z_PK
+fields:
+  id:                     { from: pk, type: string, key: true }                                 # ZRTHINTMO.Z_PK
+  timestamp:              { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }          # ZDATE, Cocoa s
+  latitude:               { from: latitude, type: float, nullable: true }                       # ZLATITUDE
+  longitude:              { from: longitude, type: float, nullable: true }                      # ZLONGITUDE
+  horizontal_uncertainty: { from: horizontal_uncertainty, type: float, nullable: true }         # ZHORIZONTALUNCERTAINTY, metres
+  source:                 { from: source, type: integer, nullable: true }                       # ZSOURCE (code as stored, seen 3/5/8)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, subject: device }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+ground_truth:
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

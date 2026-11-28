@@ -1,0 +1,37 @@
+# Web shell indicators in server-side scripts (PHP, ASP/ASPX, JSP, ColdFusion), one row per
+# suspicious line: command execution or code evaluation fed directly from request parameters
+# (shell_exec($_GET[…]), eval(base64_decode($_POST[…])), Process.Start(… Request[…]),
+# Runtime.exec(request.getParameter(…)), "China Chopper"-style eval(Request…)) and eval of decoded
+# blobs. Finds uploaded web shells wherever they lie (htdocs, wwwroot, upload folders, temp). Also hits
+# deliberately vulnerable training apps and some admin tools – check the file in context.
+# Format knowledge: public descriptions of common web shell patterns (e.g. CISA/NSA advisory "Detect
+# and prevent web shell malware", 2020).
+schema: 1
+requires: 4
+id: linux/WebServer/webshell_indicators
+version: 1
+title: "Web shell indicators in server scripts"
+status: tested
+app:
+  package: WebServer
+  name: Web server content
+  versions: []
+platform: linux
+category: hidden_data
+source:
+  kind: text
+  path_glob: "**/*.{php,php3,php4,php5,php7,phtml,inc,asp,aspx,ashx,asmx,cer,jsp,jspx,cfm}"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '(?i)(?P<indicator>\b(?:eval|assert|system|shell_exec|passthru|exec|popen|proc_open|pcntl_exec|create_function)\s*\([^;]{0,80}?\$_(?:GET|POST|REQUEST|COOKIE|SERVER|FILES)\b|\beval\s*\(\s*(?:base64_decode|gzinflate|gzuncompress|str_rot13|gzdecode)\s*\(|(?:Process\.Start|WScript\.Shell|cmd(?:\.exe)?\s*/c)[^\n]{0,120}?\bRequest\b|\beval\s*\(?\s*Request\b|Runtime\.getRuntime\(\)\.exec\s*\([^)]{0,40}request\.getParameter)'
+fields:
+  line:      { from: line, type: integer, key: true }
+  indicator: { from: indicator, type: string }
+  text:      { from: text, type: string, nullable: true, label: "Line" }
+  file:      { from: $file.path, type: string }
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/WebServer/seed/var/www/html/kites/up.php
+ground_truth:
+  - truth/WebServer/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

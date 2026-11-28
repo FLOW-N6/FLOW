@@ -1,0 +1,56 @@
+# KnowledgeC stream '/discoverability/signals' (feature discovery signals of system apps) from knowledgeC.db.
+# ZOBJECT.ZVALUESTRING is the signal identifier; ZSTRUCTUREDMETADATA has OS build, context and a userInfo bplist
+# (decoded as plist; on iOS 18 small dictionaries with feature states, no search terms); ZSOURCE.ZBUNDLEID the
+# reporting app. Cocoa seconds, UTC.
+schema: 1
+id: ios/com.apple.coreduet/discoverability_signals
+version: 3
+title: "KnowledgeC: Discoverability signals"
+description: >-
+  Signals with which system apps report the use of features (signal ID, app, OS build, additional data).
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  decode: { user_info: plist }
+  optional_columns:
+    ZSTRUCTUREDMETADATA: [Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__OSBUILD, Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__CONTEXT, Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__USERINFO]
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZCREATIONDATE AS creation_date,
+           ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s, ZOBJECT.ZVALUESTRING AS signal,
+           M.Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__OSBUILD AS os_build,
+           M.Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__CONTEXT AS context,
+           M.Z_DKDISCOVERABILITYSIGNALSMETADATAKEY__USERINFO AS user_info,
+           ZSOURCE.ZBUNDLEID AS bundle_id
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    LEFT JOIN ZSOURCE ON ZOBJECT.ZSOURCE = ZSOURCE.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/discoverability/signals'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:           { from: pk, type: string, key: true }                                           # ZOBJECT.Z_PK
+  timestamp:    { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }            # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  created:      { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s: { from: utc_offset_s, type: integer, nullable: true }                           # ZOBJECT.ZSECONDSFROMGMT
+  signal:       { from: signal, type: string, nullable: true }                                  # ZOBJECT.ZVALUESTRING (signal identifier)
+  os_build:     { from: os_build, type: string, nullable: true }                                # ..__OSBUILD
+  context:      { from: context, type: string, nullable: true }                                 # ..__CONTEXT
+  user_info:    { from: user_info, type: json, nullable: true }                                 # ..__USERINFO (bplist dictionary, decoded; e.g. setting state)
+  bundle_id:    { from: bundle_id, type: string, nullable: true }                               # ZSOURCE.ZBUNDLEID
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

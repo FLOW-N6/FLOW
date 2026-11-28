@@ -1,0 +1,64 @@
+# Burner numbers held by the account (table ZBURNER of Phoenix.sqlite) with the owning user (ZUSER).
+# Source: iLEAPP scripts/artifacts/burner.py @ ecea871c (MIT): path line 132, query lines 309-328
+# (ZDATECREATED/ZEXPIRATIONDATE Core Data time); notes lines 120-129: only active numbers are kept, an
+# expired number is removed. Flag meanings are kept as stored (ZUSESIP is described both ways).
+schema: 1
+id: ios/com.adhoclabs.burner/numbers
+version: 1
+title: Burner numbers
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.adhoclabs.burner
+  name: Burner
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Phoenix.sqlite"   # burner.py:132
+  query: |
+    SELECT
+      B.ZBURNERID AS burner_id, B.Z_PK AS pk, B.ZPHONENUMBER AS burner_number, B.ZNAME AS name,
+      B.ZDATECREATED AS created, B.ZEXPIRATIONDATE AS expires,
+      B.ZNOTIFICATIONS AS notifications, B.ZCALLERIDENABLED AS caller_id_enabled, B.ZUSESIP AS uses_sip,
+      B.ZAUTOREPLYACTIVE AS auto_reply_active, B.ZAUTOREPLYTEXT AS auto_reply_text,
+      B.ZREMAININGMINUTES AS remaining_minutes, B.ZTOTALMINUTES AS total_minutes,
+      B.ZREMAININGTEXTS AS remaining_texts, B.ZTOTALTEXTS AS total_texts,
+      U.ZPHONENUMBER AS owner_phone, U.ZUSERID AS user_id
+    FROM ZBURNER AS B
+    LEFT JOIN ZUSER AS U ON B.ZUSER = U.Z_PK
+    ORDER BY B.Z_PK
+fields:
+  id:                { from: burner_id, type: string, key: true }                                      # ZBURNER.ZBURNERID
+  burner_number:     { from: burner_number, type: string, nullable: true }                             # ZBURNER.ZPHONENUMBER
+  name:              { from: name, type: string, nullable: true }                                      # ZBURNER.ZNAME (display name)
+  created:           { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZDATECREATED (burner.py:315)
+  expires:           { from: expires, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZEXPIRATIONDATE (burner.py:316)
+  notifications:     { from: notifications, type: integer, nullable: true }                            # ZNOTIFICATIONS as stored
+  caller_id_enabled: { from: caller_id_enabled, type: integer, nullable: true }                        # ZCALLERIDENABLED as stored
+  uses_sip:          { from: uses_sip, type: integer, nullable: true }                                 # ZUSESIP as stored
+  auto_reply_active: { from: auto_reply_active, type: boolean, nullable: true }                        # ZAUTOREPLYACTIVE
+  auto_reply_text:   { from: auto_reply_text, type: string, nullable: true }                           # ZAUTOREPLYTEXT
+  remaining_minutes: { from: remaining_minutes, type: integer, nullable: true }                        # ZREMAININGMINUTES
+  total_minutes:     { from: total_minutes, type: integer, nullable: true }                            # ZTOTALMINUTES
+  remaining_texts:   { from: remaining_texts, type: integer, nullable: true }                          # ZREMAININGTEXTS
+  total_texts:       { from: total_texts, type: integer, nullable: true }                              # ZTOTALTEXTS
+  owner_phone:       { from: owner_phone, type: string, nullable: true }                               # ZUSER.ZPHONENUMBER (real number of the account)
+  user_id:           { from: user_id, type: string, nullable: true }                                   # ZUSER.ZUSERID
+views:
+  timeline: [created, expires]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.adhoclabs.burner/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000063/Phoenix.sqlite
+ground_truth:
+  - truth/com.adhoclabs.burner/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/burner.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

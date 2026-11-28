@@ -1,0 +1,46 @@
+# DuckDuckGo browser history entries (ZBROWSINGHISTORYENTRYMANAGEDOBJECT) from History.sqlite.
+# Source: iLEAPP scripts/artifacts/duckduckgo.py @ 41ecc6b8 (MIT), query lines 77-82, notes 11-22.
+# Not covered: ZTRACKERSFOUND, ZBLOCKEDTRACKINGENTITIES, ZCOOKIEPOPUPBLOCKED (absent in some versions,
+# duckduckgo.py:14-16; a fixed SELECT would fail on such stores).
+schema: 1
+id: ios/com.duckduckgo.mobile.ios/history
+version: 1
+title: DuckDuckGo history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.duckduckgo.mobile.ios
+  name: DuckDuckGo
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/History.sqlite"   # duckduckgo.py:23 (file name is generic; the tables identify the app)
+  query: |
+    SELECT Z_PK AS pk, ZLASTVISIT AS last_visit, ZURL AS url, ZTITLE AS title, ZNUMBEROFTOTALVISITS AS total_visits,
+      ZNUMBEROFTRACKERSBLOCKED AS trackers_blocked, ZFAILEDTOLOAD AS failed_to_load
+    FROM ZBROWSINGHISTORYENTRYMANAGEDOBJECT
+fields:
+  id:               { from: pk, type: integer, key: true }                  # duckduckgo.py:80
+  last_visit:       { from: last_visit, type: datetime, format: apple_cocoa_s, tz: utc }  # duckduckgo.py:78, 85, 13-14 Cocoa seconds
+  url:              { from: url, type: string, nullable: true }             # duckduckgo.py:78
+  title:            { from: title, type: string, nullable: true }           # duckduckgo.py:78
+  total_visits:     { from: total_visits, type: integer, nullable: true }   # duckduckgo.py:78
+  trackers_blocked: { from: trackers_blocked, type: integer, nullable: true }   # duckduckgo.py:78, 17-19
+  failed_to_load:   { from: failed_to_load, type: boolean, nullable: true } # duckduckgo.py:79, 92
+views:
+  timeline: [last_visit]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.duckduckgo.mobile.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/History.sqlite"
+ground_truth:
+  - truth/com.duckduckgo.mobile.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/duckduckgo.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

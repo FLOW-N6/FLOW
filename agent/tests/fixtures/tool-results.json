@@ -1,0 +1,43 @@
+{
+  "flown6_run_report": {
+    "totals": { "descriptions_checked": 138, "descriptions_hit": 61, "packages_with_untouched_files": 3 },
+    "untouched": [
+      { "platform": "android", "package": "org.example.notes", "files": 4, "bytes": 81920, "types": { "sqlite": 1, "xml": 2, "sqlite-sidecar": 1 }, "examples": ["data/data/org.example.notes/databases/notes.db"] },
+      { "platform": "android", "package": "com.example.chat", "files": 3, "bytes": 65536, "types": { "sqlite": 1, "image": 2 }, "examples": ["data/data/com.example.chat/databases/msgstore.db"] },
+      { "platform": "unknown", "package": "system:data/system", "files": 40, "bytes": 900000, "types": { "binary": 40 }, "examples": [] }
+    ]
+  },
+  "flown6_list_files": [
+    { "path": "data/data/com.example.chat/databases/msgstore.db", "size": 32768, "type": "sqlite", "platform": "android", "package": "com.example.chat" }
+  ],
+  "flown6_inspect": {
+    "path": "data/data/com.example.chat/databases/msgstore.db",
+    "type": "sqlite",
+    "tables": [
+      { "name": "messages", "row_count": 6, "columns": [
+        { "name": "id", "decl_type": "INTEGER", "pk": true },
+        { "name": "chat_id", "decl_type": "INTEGER" },
+        { "name": "ts", "decl_type": "INTEGER" },
+        { "name": "sender_jid", "decl_type": "TEXT" },
+        { "name": "body", "decl_type": "TEXT" },
+        { "name": "media_path", "decl_type": "TEXT" } ] },
+      { "name": "chats", "row_count": 2, "columns": [ { "name": "id", "decl_type": "INTEGER", "pk": true }, { "name": "subject", "decl_type": "TEXT" } ] }
+    ]
+  },
+  "flown6_sample": {
+    "path": "data/data/com.example.chat/databases/msgstore.db",
+    "redacted": true,
+    "tables": [
+      { "name": "messages", "rows": [
+        { "id": "<int>", "chat_id": "<int>", "ts": "<int>", "sender_jid": "user1@example.org", "body": "Lorem", "media_path": null } ],
+        "ranges": { "ts": { "min": 1760968992000, "max": 1760969412000, "example": 1760968992000 } } }
+    ]
+  },
+  "flown6_findings": [],
+  "flown6_validate": { "id": "android/com.example.chat/messages", "passed": true, "checks": [] },
+  "flown6_write_description": { "written": "descriptions/android/com.example.chat/messages.yaml" },
+  "flown6_synthesize_fixture": { "fixture": "fixtures/com.example.chat/14.3.2/data/data/com.example.chat/databases/msgstore.db", "truth_rewritten": 3 },
+  "flown6_ask_truth": { "status": "ask_user", "question": "?" },
+  "flown6_truth_extract": { "status": "needs_confirmation" },
+  "flown6_share_package": { "level": 1, "files": [] }
+}

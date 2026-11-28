@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/WhatsApp.py (MIT): get_whatsapp_contacts.
+schema: 1
+id: android/com.whatsapp/contacts
+version: 1
+title: WhatsApp contacts
+description: >-
+  wa_contacts rows of wa.db without channel (@newsletter) jids and status@broadcast.
+  name follows ALEAPP: given/family name, else display_name, else the jid.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.whatsapp
+  name: WhatsApp
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/com.whatsapp/databases/wa.db"   # ALEAPP WhatsApp.py:11 paths (*/com.whatsapp/databases/wa.db*)
+  # Query from ALEAPP WhatsApp.py:497-511; status_timestamp 0 means "not set" (WhatsApp.py:476-480).
+  query: |
+    SELECT
+      WC._id AS contact_id,
+      CASE
+        WHEN WC.given_name IS NULL AND WC.family_name IS NULL AND WC.display_name IS NULL THEN WC.jid
+        WHEN WC.given_name IS NULL AND WC.family_name IS NULL THEN WC.display_name
+        WHEN WC.given_name IS NULL THEN WC.family_name
+        WHEN WC.family_name IS NULL THEN WC.given_name
+        ELSE WC.given_name || ' ' || WC.family_name
+      END AS name,
+      WC.wa_name AS wa_name,
+      WC.jid AS jid,
+      WC.number AS number,
+      WC.status AS status,
+      NULLIF(WC.status_timestamp, 0) AS status_ts
+    FROM wa_contacts AS WC
+    WHERE WC.jid NOT LIKE '%@newsletter' AND WC.jid <> 'status@broadcast'
+fields:
+  id:          { from: contact_id, type: integer, key: true }                              # wa_contacts._id (row identity)
+  name:        { from: name, type: string }                                                # WhatsApp.py:498-504
+  wa_name:     { from: wa_name, type: string, nullable: true }                             # WhatsApp.py:505 (profile name)
+  jid:         { from: jid, type: string }                                                 # WhatsApp.py:506
+  number:      { from: number, type: string, nullable: true }                              # WhatsApp.py:507
+  status:      { from: status, type: string, nullable: true }                              # WhatsApp.py:508
+  status_time: { from: status_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }  # WhatsApp.py:509, 519 (_ms_to_utc)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.whatsapp/seed/data/data/com.whatsapp/databases/wa.db
+ground_truth:
+  - truth/com.whatsapp/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/WhatsApp.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

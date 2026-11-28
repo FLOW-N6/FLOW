@@ -1,0 +1,75 @@
+# LinkedIn direct messages from Documents/msg_database.sqlite (table messages, JSON column serializedMessage),
+# with the conversation title taken from the conversations table.
+# Source: iLEAPP scripts/artifacts/LinkedIn.py @ ecea871c (MIT): paths line 31/57, messages query lines 119-131,
+# conversations query lines 158-174 (direction: sender distance 'SELF' = sent, notes lines 46-55).
+# deliveredAt: LinkedIn.py converts it with the unit-guessing helper (line 136); LinkedIn stores epoch
+# milliseconds (13 digits), so unix_ms is used here. Malformed JSON is guarded with json_valid so a single
+# bad row cannot abort the query.
+schema: 1
+id: ios/com.linkedin.LinkedIn/messages
+version: 1
+title: LinkedIn messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.linkedin.LinkedIn
+  name: LinkedIn
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/msg_database.sqlite"   # LinkedIn.py:31 '*/Documents/msg_database.sqlite*'
+  query: |
+    SELECT
+      m.entityUrn AS message_urn,
+      m.deliveredAt AS delivered_at,
+      m.deliveryStatus AS delivery_status,
+      m.conversationUrn AS conversation_urn,
+      CASE WHEN json_valid(m.serializedMessage) THEN json_extract(m.serializedMessage, '$.body.text') END AS body,
+      CASE WHEN json_valid(m.serializedMessage) THEN NULLIF(trim(
+        coalesce(json_extract(m.serializedMessage, '$.sender.participantType.member.firstName.text'), '') || ' ' ||
+        coalesce(json_extract(m.serializedMessage, '$.sender.participantType.member.lastName.text'), '')), '') END AS sender_name,
+      CASE WHEN json_valid(m.serializedMessage) THEN json_extract(m.serializedMessage, '$.sender.participantType.member.headline.text') END AS sender_headline,
+      CASE WHEN json_valid(m.serializedMessage) THEN json_extract(m.serializedMessage, '$.sender.participantType.member.profileUrl') END AS sender_profile_url,
+      CASE WHEN json_valid(m.serializedMessage) THEN json_extract(m.serializedMessage, '$.sender.participantType.member.distance') END AS sender_distance,
+      CASE WHEN NOT json_valid(m.serializedMessage) THEN NULL
+           WHEN json_extract(m.serializedMessage, '$.sender.participantType.member.distance') = 'SELF' THEN 'outgoing'
+           WHEN json_extract(m.serializedMessage, '$.sender.participantType.member.distance') IS NOT NULL THEN 'incoming' END AS direction,
+      (SELECT NULLIF(trim(coalesce(json_extract(p.value, '$.participantType.member.firstName.text'), '') || ' ' ||
+                          coalesce(json_extract(p.value, '$.participantType.member.lastName.text'), '')), '')
+         FROM json_each(CASE WHEN json_valid(c.serializedConversation) THEN c.serializedConversation END, '$.conversationParticipants') p
+        WHERE coalesce(json_extract(p.value, '$.participantType.member.distance'), '') <> 'SELF'
+        LIMIT 1) AS chat_title
+    FROM messages m
+    LEFT JOIN conversations c ON c.conversationUrn = m.conversationUrn
+    ORDER BY m.deliveredAt, m.entityUrn
+fields:
+  id:                 { from: message_urn, type: string, key: true }                                   # messages.entityUrn (message URN)
+  timestamp:          { from: delivered_at, type: datetime, format: unix_ms, tz: utc, nullable: true } # messages.deliveredAt (LinkedIn.py:121, 136)
+  delivery_status:    { from: delivery_status, type: string, nullable: true }                          # messages.deliveryStatus as stored (LinkedIn.py:122)
+  sender:             { from: sender_name, type: string, nullable: true }                              # serializedMessage sender first + last name (LinkedIn.py:123-124)
+  sender_headline:    { from: sender_headline, type: string, nullable: true }                          # LinkedIn.py:125
+  sender_profile_url: { from: sender_profile_url, type: string, nullable: true }                       # LinkedIn.py:126
+  sender_distance:    { from: sender_distance, type: string, nullable: true }                          # LinkedIn.py:127, 'SELF' = own account
+  direction:          { from: direction, type: string, nullable: true }                                # LinkedIn.py:162-165 (SELF -> sent)
+  body:               { from: body, type: string, nullable: true }                                     # serializedMessage $.body.text (LinkedIn.py:128)
+  conversation_id:    { from: conversation_urn, type: string, nullable: true }                         # messages.conversationUrn (LinkedIn.py:129)
+  chat:               { from: chat_title, type: string, nullable: true }                               # first non-SELF participant of conversations.serializedConversation (LinkedIn.py:166-171)
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.linkedin.LinkedIn/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000041/Documents/msg_database.sqlite
+ground_truth:
+  - truth/com.linkedin.LinkedIn/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/LinkedIn.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,55 @@
+# Devices of the Apple Account (akd devicelist.db, table device_list): name, model, OS, serial number, IMEI, trust state.
+# Source: iLEAPP scripts/artifacts/appleAccountDeviceList.py @ ecea871c (MIT), query lines 101-106; dates are Unix seconds
+# (112-113); additional_info is JSON {"phones": [{"imei", "slotID"}]} (_decode_additional_info docstring).
+schema: 1
+id: ios/com.apple.akd/devices
+version: 1
+title: "Apple Account: devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.akd
+  name: AuthKit
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/com.apple.akd/devicelist.db"   # appleAccountDeviceList.py:18
+  query: |
+    SELECT rowid AS row_id, mid, altDSID AS alt_dsid, name, model, os, os_version, build_number, serial_number, additional_info,
+           trusted, circle_status, services, last_updated_date, last_cache_updated_date
+    FROM device_list ORDER BY rowid
+  decode: { additional_info: json }
+fields:
+  id:                 { from: row_id, type: string, key: true }                                                  # rowid
+  timestamp:          { from: last_updated_date, type: datetime, format: unix_s, tz: utc, nullable: true }       # last_updated_date
+  last_cache_updated: { from: last_cache_updated_date, type: datetime, format: unix_s, tz: utc, nullable: true } # last_cache_updated_date
+  title:              { from: name, type: string, nullable: true }                                               # device name
+  model:              { from: model, type: string, nullable: true }                                              # model identifier
+  os:                 { from: os, type: string, nullable: true }
+  os_version:         { from: os_version, type: string, nullable: true }
+  build_number:       { from: build_number, type: string, nullable: true }
+  serial_number:      { from: serial_number, type: string, nullable: true }
+  imei:               { from: "additional_info.phones[0].imei", type: string, nullable: true }                   # additional_info JSON, first phone
+  trusted:            { from: trusted, type: boolean, nullable: true }                                           # 0/1
+  circle_status:      { from: circle_status, type: integer, nullable: true }                                     # as stored
+  services:           { from: services, type: string, nullable: true }
+  mid:                { from: mid, type: string, nullable: true }                                                # machine ID
+  account:            { from: alt_dsid, type: string, nullable: true }                                           # altDSID of the account
+views:
+  timeline: [timestamp, last_cache_updated]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.akd/seed/private/var/mobile/Library/Application Support/com.apple.akd/devicelist.db
+ground_truth:
+  - truth/com.apple.akd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleAccountDeviceList.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

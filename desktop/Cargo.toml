@@ -1,0 +1,119 @@
+[package]
+name = "flown6-desktop"
+description = "FLOW as desktop programs (Tauri): FLOW, FLOW Explore, FLOW Process, FLOW Identify and FLOW Acquire in their own window, without a port and without a browser"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/FLOW-N6/FLOW"
+rust-version = "1.98"
+publish = false
+
+# Separate workspace with its own Cargo.lock (see docs/decisions/0006-desktop-app.md).
+[workspace]
+
+# Five programs, each built with exactly one feature so that it contains only its own part of
+# flown6-view (docs/decisions/0009-three-programs.md, 0014-flow.md,
+# 0021-creating-disk-images.md). Build: desktop/build.sh or
+# `cargo build --release --manifest-path desktop/Cargo.toml --features viewer --bin flow-explore`.
+[lib]
+name = "flown6_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "flow-explore"
+path = "src/bin/flow_explore.rs"
+required-features = ["viewer"]
+
+[[bin]]
+name = "flow-process"
+path = "src/bin/processing.rs"
+required-features = ["processing"]
+
+[[bin]]
+name = "flow-identify"
+path = "src/bin/flow_identify.rs"
+required-features = ["analyse"]
+
+[[bin]]
+name = "flow"
+path = "src/bin/flow.rs"
+required-features = ["flow"]
+
+[[bin]]
+name = "flow-acquire"
+path = "src/bin/imager.rs"
+required-features = ["imager"]
+
+[features]
+viewer = ["flown6-view/viewer"]
+processing = ["flown6-view/processing"]
+analyse = ["flown6-view/analyse"]
+flow = ["flown6-view/flow"]
+imager = ["flown6-view/imager"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+flown6-view = { path = "../crates/flown6-view", default-features = false }
+tauri = { version = "2", features = [] }
+# Confirmation on close while a job is running: system message box. Deliberately `rfd`
+# directly and not `tauri-plugin-dialog`: its startup script replaces `window.confirm`/`window.alert`
+# in the webview with asynchronous IPC calls – every confirmation in the UI (`if (!confirm(…))`) would
+# then count as confirmed.
+rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
+# One window per program (FLOW, FLOW Acquire, FLOW Process): a second start brings it to the front.
+tauri-plugin-single-instance = "2"
+
+# Taskbar icon (ICON_BIG) in the colour that fits the Windows theme, see `set_window_icons` in src/lib.rs.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+# As in the main workspace: overflow checks in FLOW's own crates (untrusted offsets and lengths
+# from evidence), not in dependencies. Here FLOW's crates are path dependencies, so each one is
+# named; `"*"` would include them.
+overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false
+
+[profile.release.package.flown6-acquire]
+overflow-checks = true
+
+[profile.release.package.flown6-ai]
+overflow-checks = true
+
+[profile.release.package.flown6-case]
+overflow-checks = true
+
+[profile.release.package.flown6-catalog]
+overflow-checks = true
+
+[profile.release.package.flown6-engine]
+overflow-checks = true
+
+[profile.release.package.flown6-guard]
+overflow-checks = true
+
+[profile.release.package.flown6-image]
+overflow-checks = true
+
+[profile.release.package.flown6-keys]
+overflow-checks = true
+
+[profile.release.package.flown6-net]
+overflow-checks = true
+
+[profile.release.package.flown6-query]
+overflow-checks = true
+
+[profile.release.package.flown6-view]
+overflow-checks = true

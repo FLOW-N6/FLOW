@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/samsung_honeyboard_clipboard.py (MIT), artifact get_honeyboard_clipboard_live.
+schema: 1
+id: android/com.samsung.android.honeyboard/clipboard
+version: 2
+title: Samsung Keyboard clipboard
+description: >-
+  Live rows of clip_table in the Samsung Keyboard (Honeyboard) ClipItem.db. Covers the newer schema
+  with caller_package_name and user_id; older builds store caller_app_uid instead and are not covered.
+  Earlier WAL states and image clips (other ALEAPP artifacts of the same script) are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.samsung.android.honeyboard
+  name: Samsung Keyboard
+  versions: []
+platform: android
+category: clipboard
+source:
+  kind: sqlite
+  # ALEAPP samsung_honeyboard_clipboard.py:44 (*/com.samsung.android.honeyboard/databases/ClipItem.db*).
+  path_glob: "**/com.samsung.android.honeyboard/databases/ClipItem.db"
+  # Query from ALEAPP samsung_honeyboard_clipboard.py:280-290 (_clip_select, new schema branch: caller_package_name,
+  # user_id, html, uri); type decoded with _TYPE_CODES (line 166).
+  optional_columns:
+    clip_table: [caller_package_name]
+  query: |
+    SELECT id, time_stamp, type,
+           CASE type WHEN 1 THEN 'Text' WHEN 2 THEN 'Intent' WHEN 3 THEN 'URI' WHEN 4 THEN 'HTML/Rich Text'
+                ELSE 'Type(' || type || ')' END AS type_label,
+           text, caller_package_name, user_id, html, uri
+      FROM clip_table
+     ORDER BY time_stamp ASC
+fields:
+  id:            { from: id, type: integer, key: true }                              # ALEAPP samsung_honeyboard_clipboard.py:285
+  timestamp:     { from: time_stamp, type: datetime, format: unix_ms, tz: utc }      # ALEAPP samsung_honeyboard_clipboard.py:285, _ms_to_utc line 183
+  type:          { from: type, type: integer, nullable: true }                       # ALEAPP samsung_honeyboard_clipboard.py:285
+  type_label:    { from: type_label, type: string }                                  # ALEAPP samsung_honeyboard_clipboard.py:166, 193-198
+  text:          { from: text, type: string, nullable: true }                        # ALEAPP samsung_honeyboard_clipboard.py:285
+  source_app:    { from: caller_package_name, type: string, nullable: true }         # ALEAPP samsung_honeyboard_clipboard.py:283-284, 301
+  user_id:       { from: user_id, type: integer, nullable: true }                    # ALEAPP samsung_honeyboard_clipboard.py:286
+  html:          { from: html, type: string, nullable: true }                        # ALEAPP samsung_honeyboard_clipboard.py:287-288
+  uri:           { from: uri, type: string, nullable: true }                         # ALEAPP samsung_honeyboard_clipboard.py:289
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.samsung.android.honeyboard/seed/data/user_de/0/com.samsung.android.honeyboard/databases/ClipItem.db
+ground_truth:
+  - truth/com.samsung.android.honeyboard/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsung_honeyboard_clipboard.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

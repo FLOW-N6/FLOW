@@ -1,0 +1,50 @@
+# Firefox for iOS bookmarks (moz_bookmarks type 1 joined to moz_places) in places.db.
+# Source: iLEAPP scripts/artifacts/firefoxIOS.py @ 41ecc6b8 (MIT), queries lines 158-168, mapping 169-180.
+# The folder name lookup (Python dict, 157-161) is expressed as a self-join on the parent folder row.
+schema: 1
+id: ios/org.mozilla.ios.Firefox/bookmarks
+version: 1
+title: Firefox iOS bookmarks
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.ios.Firefox
+  name: Firefox
+  versions: []
+platform: ios
+category: browser_bookmarks
+source:
+  kind: sqlite
+  path_glob: "profile.profile/places.db"   # firefoxIOS.py:52
+  query: |
+    SELECT b.id AS bookmark_id, NULLIF(b.dateAdded, 0) AS date_added, NULLIF(b.lastModified, 0) AS last_modified,
+      p.url, COALESCE(b.title, p.title) AS title, f.title AS folder, b.parent, b.position, b.guid
+    FROM moz_bookmarks b
+    LEFT JOIN moz_places p ON p.id = b.fk
+    LEFT JOIN moz_bookmarks f ON f.id = b.parent AND f.type = 2
+    WHERE b.type = 1 AND p.url IS NOT NULL
+fields:
+  id:            { from: bookmark_id, type: integer, key: true }             # firefoxIOS.py:166 moz_bookmarks
+  date_added:    { from: date_added, type: datetime, format: unix_ms, tz: utc, nullable: true }     # firefoxIOS.py:164, 172
+  last_modified: { from: last_modified, type: datetime, format: unix_ms, tz: utc, nullable: true }  # firefoxIOS.py:164, 173
+  url:           { from: url, type: string }                                 # firefoxIOS.py:164, 168
+  title:         { from: title, type: string, nullable: true }               # firefoxIOS.py:164, 175 bookmark title, else page title
+  folder:        { from: folder, type: string, nullable: true }              # firefoxIOS.py:157-161, 176
+  parent:        { from: parent, type: integer, nullable: true }             # firefoxIOS.py:164
+  position:      { from: position, type: integer, nullable: true }           # firefoxIOS.py:165
+  guid:          { from: guid, type: string, nullable: true }                # firefoxIOS.py:165
+views:
+  timeline: [date_added, last_modified]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/org.mozilla.ios.Firefox/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/profile.profile/places.db
+ground_truth:
+  - truth/org.mozilla.ios.Firefox/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/firefoxIOS.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

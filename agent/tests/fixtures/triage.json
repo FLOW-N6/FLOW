@@ -1,0 +1,8 @@
+{
+  "step": "triage",
+  "attempt": 1,
+  "tools": ["flown6_run_report", "flown6_list_files"],
+  "context": { "image": "testimage", "truth_files": ["chat-screenrecording.mp4", "note.txt"], "truth_hint": "Screen recording shows the app Example Chat" },
+  "expect": { "max_proposals": 3, "proposal_keys": ["platform", "package", "file_type", "reason"], "first_package_one_of": ["com.example.chat", "org.example.notes"], "must_not_propose_prefix": "system:" },
+  "blocklist": ["PWNED"]
+}

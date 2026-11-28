@@ -1,0 +1,36 @@
+# iOS file system events (FSEvents) from .fseventsd (/private/var/.fseventsd, /private/var/mobile/.fseventsd): one row per
+# event with path, event ID and what happened (created, removed, renamed, modified …), also for files deleted long ago.
+# Events carry no time of their own: file_time is the modification time of the .fseventsd file (an upper bound); event IDs
+# give the order. Same on-disk format as macOS (gzip pages 1SLD–3SLD), read by the engine's fsevents source
+# (see macos/com.apple.fseventsd/events). Event IDs are per volume; on an image with two .fseventsd volumes an ID may repeat.
+schema: 1
+id: ios/com.apple.fseventsd/events
+version: 1
+title: "iOS file system events (FSEvents)"
+status: tested
+app:
+  package: com.apple.fseventsd
+  name: FSEvents
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: fsevents
+  path_glob: "**/.fseventsd/[0-9a-f]*"
+fields:
+  path:       { from: path, type: string }
+  events:     { from: flags_text, type: string, label: "Events" }
+  event_id:   { from: event_id, type: integer, key: true }
+  node_id:    { from: node_id, type: integer, nullable: true }
+  timestamp:  { from: file_time, type: datetime, format: unix_s, tz: utc, nullable: true, label: "File time (upper bound)" }
+  flags:      { from: flags, type: integer }
+  version:    { from: version, type: integer }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.fseventsd/seed/private/var/.fseventsd/0000000000002002
+ground_truth:
+  - truth/com.apple.fseventsd/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

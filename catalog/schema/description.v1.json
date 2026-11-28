@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flown6.org/schema/description.v1.json",
+  "title": "FLOW description file, schema v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "version", "app", "platform", "category", "source", "fields", "fixtures", "ground_truth"],
+  "properties": {
+    "schema": { "const": 1 },
+    "requires": { "type": "integer", "minimum": 1, "description": "Catalog level this file needs (ADR 0078); without the field: 1. Set by flowN6 validate --fix-requires." },
+    "id": {
+      "type": "string",
+      "pattern": "^(android|ios|windows|macos|linux|chromeos)/[A-Za-z0-9._-]+/[A-Za-z0-9_-]+$"
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "title": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string" },
+    "status": { "enum": ["seed", "verified", "draft", "tested"] },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "versions"],
+      "properties": {
+        "package": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+        "name": { "type": "string" },
+        "versions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "platform": { "enum": ["android", "ios", "windows", "macos", "linux", "chromeos"] },
+    "category": {
+      "enum": [
+        "messaging", "calls", "contacts", "calendar", "email", "social", "voicemail",
+        "media", "browser_history", "browser_bookmarks", "browser_downloads", "browser_cookies", "browser_forms", "searches",
+        "location", "wifi_location", "cell", "activity", "app_usage", "notifications", "power", "health",
+        "documents", "notes", "credentials", "clipboard", "dictionary",
+        "network", "bluetooth", "accounts", "apps", "device_info", "sim", "logs", "filesystem",
+        "extension_mismatch", "hidden_data", "other"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path_glob"],
+      "properties": {
+        "kind": { "enum": ["sqlite", "plist", "json", "xml", "leveldb", "file", "binary", "segb", "text", "email", "mdplist", "ese", "evtx", "registry", "prefetch", "lnk", "usnjrnl", "crypto", "shimcache", "shellbags", "crashdump", "shell_history", "fsevents", "git", "export", "table"] },
+        "path_glob": { "type": "string", "minLength": 1 },
+        "query": { "type": "string" },
+        "pattern": { "type": "string", "minLength": 1 },
+        "multiline": { "type": "boolean" },
+        "unmatched": { "enum": ["report", "expected"] },
+        "files": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "decrypt": { "enum": ["signal_attachment"] },
+              "key": { "type": "string", "minLength": 1 },
+              "size": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "path": { "type": "string", "pattern": "^\\$(\\.[A-Za-z0-9_@:$-]+|\\[\\*\\]|\\[[0-9]+\\]|\\.\\*|\\[\"[^\"]+\"\\])*$" },
+        "value": { "enum": ["blob", "json", "string"] },
+        "key_prefix": { "type": "string" },
+        "table": { "type": "string", "minLength": 1 },
+        "key": { "type": "string", "minLength": 1 },
+        "rows": { "enum": ["values", "keys", "no_header"] },
+        "layout": { "enum": ["jami", "whatsapp_txt", "telegram_json", "takeout_records", "takeout_semantic", "meta_messages", "csv", "tsv", "semicolon", "pipe", "xlsx"] },
+        "lookup": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["table", "key", "column"],
+            "properties": {
+              "table": { "type": "string", "minLength": 1 },
+              "key": { "type": "string", "minLength": 1 },
+              "match": { "type": "string", "minLength": 1 },
+              "column": { "type": "string", "minLength": 1 },
+              "text": { "enum": ["utf16", "sid"] }
+            }
+          }
+        },
+        "where": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "ksy": { "type": "string" },
+        "records": { "type": "string" },
+        "decode": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z0-9_$]+)*$" },
+          "additionalProperties": {
+            "oneOf": [
+              { "enum": ["protobuf", "plist", "json", "zlib", "gzip", "cbor", "url", "html", "mdplist", "typedstream", "utf16_strings", "rot13", "base64", "utf16le"] },
+              { "type": "array", "minItems": 1, "items": { "enum": ["protobuf", "plist", "json", "zlib", "gzip", "cbor", "url", "html", "mdplist", "typedstream", "utf16_strings", "rot13", "base64", "utf16le"] } }
+            ]
+          }
+        },
+        "attach": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$", "not": { "enum": ["main", "temp"] } },
+          "additionalProperties": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$", "not": { "enum": [".", ".."] } }
+        },
+        "cipher": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "key"],
+          "properties": {
+            "kind": { "enum": ["sqlcipher4", "aes_gcm_record", "chachapoly_record"] },
+            "plaintext_header": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "key": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["format"],
+              "oneOf": [{ "required": ["keychain"] }, { "required": ["file"] }],
+              "properties": {
+                "file": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$", "not": { "enum": [".", ".."] } },
+                "keychain": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "properties": {
+                    "account": { "type": "string", "minLength": 1 },
+                    "service": { "type": "string", "minLength": 1 },
+                    "access_group": { "type": "string", "minLength": 1 }
+                  }
+                },
+                "format": { "enum": ["raw_with_salt", "raw", "passphrase", "cryptokit_plist"] }
+              }
+            }
+          }
+        },
+        "types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["image", "video", "audio", "pdf", "office", "text", "extension_mismatch", "hidden_data", "renamed_executable", "encrypted"] }
+        },
+        "optional_columns": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+        },
+        "table_union": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 2, "pattern": "\\*" }
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "requires"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]*$" },
+              "requires": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                  },
+                  { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                ]
+              },
+              "versions": { "type": "array", "items": { "type": "string" } },
+              "when": { "type": "string" },
+              "query": { "type": "string" },
+              "path": { "type": "string", "pattern": "^\\$(\\.[A-Za-z0-9_@:$-]+|\\[\\*\\]|\\[[0-9]+\\]|\\.\\*|\\[\"[^\"]+\"\\])*$" },
+              "key_prefix": { "type": "string" },
+              "ksy": { "type": "string" },
+              "records": { "type": "string" },
+              "map": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+                "additionalProperties": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "sqlite" } }, "not": { "required": ["variants"] } }, "then": { "required": ["query"] } },
+        { "if": { "properties": { "kind": { "const": "binary" } }, "not": { "required": ["variants"] } }, "then": { "required": ["ksy"] } },
+        { "if": { "properties": { "kind": { "const": "text" } } }, "then": { "required": ["pattern"] } },
+        { "if": { "properties": { "kind": { "const": "ese" } } }, "then": { "required": ["table"] } },
+        { "if": { "properties": { "kind": { "const": "registry" } } }, "then": { "required": ["key"] } },
+        { "if": { "properties": { "kind": { "enum": ["plist", "json", "xml"] } }, "not": { "required": ["variants"] } }, "then": { "required": ["path"] } }
+      ]
+    },
+    "fields": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "type"],
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["string", "integer", "float", "boolean", "datetime", "blob", "media_ref", "json"] },
+          "key": { "type": "boolean" },
+          "nullable": { "type": "boolean" },
+          "format": {
+            "enum": ["unix_s", "unix_ms", "unix_us", "unix_ns", "apple_cocoa_s", "apple_cocoa_ns", "webkit_us", "filetime", "iso8601", "ole_date", "clf", "pattern"]
+          },
+          "tz": { "type": "string", "minLength": 1 },
+          "pattern": { "type": "string", "minLength": 2 },
+          "raw": { "type": "string", "minLength": 1 },
+          "magnitude": { "type": "string", "minLength": 10 },
+          "label": { "type": "string" },
+          "zigzag": { "type": "boolean" },
+          "binary_as_hex": { "type": "boolean" },
+          "zero_null": { "type": "boolean" },
+          "values": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "minLength": 1 },
+            "additionalProperties": { "type": "string" }
+          }
+        },
+        "if": { "properties": { "type": { "const": "datetime" } } },
+        "then": { "required": ["format", "tz"] }
+      }
+    },
+    "views": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["thread", "sender", "body", "time"],
+          "properties": {
+            "thread": { "type": "string" },
+            "sender": { "type": "string" },
+            "body": { "type": "string" },
+            "time": { "type": "string" },
+            "direction": { "type": "string" },
+            "recipient": { "type": "string" },
+            "media": { "type": "string" }
+          }
+        },
+        "map": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lat", "lon"],
+          "properties": { "lat": { "type": "string" }, "lon": { "type": "string" }, "time": { "type": "string" }, "label": { "type": "string" }, "subject": { "enum": ["device", "other"] } }
+        },
+        "gallery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["media"],
+          "properties": { "media": { "type": "string" }, "time": { "type": "string" } }
+        },
+        "timeline": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    },
+    "maps_to": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "case": { "type": "string", "pattern": "^[a-z-]+:[A-Za-z]+$" } }
+    },
+    "fixtures": { "type": "array", "items": { "type": "string" } },
+    "ground_truth": { "type": "array", "items": { "type": "string" } },
+    "derived_from": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["project", "url", "license", "what"],
+        "properties": {
+          "project": { "type": "string" },
+          "url": { "type": "string" },
+          "path": { "type": "string" },
+          "commit": { "type": "string" },
+          "license": { "type": "string" },
+          "what": { "type": "string" }
+        }
+      }
+    },
+    "verified_by": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["by", "package", "date"],
+        "properties": {
+          "by": { "type": "string" },
+          "package": { "type": "string" },
+          "date": { "type": "string" },
+          "app_version": { "type": "string" }
+        }
+      }
+    },
+    "authors": { "type": "array", "items": { "type": "string" } },
+    "generated_by": { "type": "string" },
+    "seeded_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+  }
+}

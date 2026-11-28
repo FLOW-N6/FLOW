@@ -1,0 +1,10 @@
+{"artifact": "ios/com.apple.mobilesafari/history_searches", "match": {"id": "11"}, "expect": {"timestamp": "2025-10-30T13:46:33Z", "term": "wetter morgen", "term_raw": "wetter+morgen", "title": "wetter morgen - Google Suche"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/history_searches", "match": {"id": "12"}, "expect": {"timestamp": "2025-10-30T13:48:13Z", "term": "caf%C3%A9 \"am See\"", "title": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/history_searches", "match": {"id": "13"}, "expect": {"timestamp": "2025-10-30T13:49:53Z", "term": "rezept brot", "origin": 1}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/history_searches", "match": {"id": "14"}, "expect": {"timestamp": "2025-10-30T13:51:33Z", "term": "fahrplan", "url": "https://duckduckgo.com/?q=fahrplan&t=h_"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicons", "match": {"url": "https://www.example.org/start"}, "expect": {"icon_time": "2025-10-16T14:41:52Z", "icon_url": "https://www.example.org/favicon.ico", "width": 32}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicons", "match": {"url": "https://shop.example.com/warenkorb"}, "expect": {"icon_time": "2025-10-16T14:51:13Z", "icon_uuid": "10000000-0000-4000-8000-000000000002"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicons", "match": {"url": "https://old.example.net/"}, "expect": {"icon_time": null, "icon_url": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicon_rejected", "match": {"id": "1"}, "expect": {"timestamp": "2025-10-21T17:10:59Z", "url": "https://news.example.net/a/1"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicon_rejected", "match": {"id": "2"}, "expect": {"timestamp": "2025-10-21T17:11:33Z", "icon_url": "https://news.example.net/favicon.ico"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobilesafari/favicon_rejected", "match": {"id": "3"}, "expect": {"timestamp": "2025-10-31T12:57:27Z", "url": "https://www.google.com/search?q=test"}, "origin": "synthesized"}

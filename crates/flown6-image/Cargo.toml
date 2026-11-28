@@ -1,0 +1,50 @@
+[package]
+name = "flown6-image"
+description = "FLOW image access: containers (directory, tar/zip, raw, E01, AFF4, VMDK/VHD/VHDX/VDI/QCOW2, backups) and file systems"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flown6-guard.workspace = true
+flown6-mail.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+md-5.workspace = true
+tar.workspace = true
+zip.workspace = true
+flate2.workspace = true
+crc32fast.workspace = true
+tempfile.workspace = true
+rusqlite = { workspace = true }
+plist.workspace = true
+sha1 = "0.11"
+snap = "1.1"
+# `zeroize`: AES key schedules are wiped on drop (unlocked volumes, ADR 0023).
+aes = { workspace = true, features = ["zeroize"] }
+# Wipe passwords and volume keys from memory on drop; already in the tree.
+zeroize = "1.9"
+pbkdf2.workspace = true
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+serde.workspace = true
+serde_json.workspace = true
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-decode"] }
+# ADR 0026: zstd (btrfs, SquashFS, EROFS) and xz/lzma (SquashFS, EROFS), decoders only, pure Rust.
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+lzma-rs = { version = "0.3.0", default-features = false }
+
+# Opening files of folder sources without touching their access time (O_NOATIME); uncached
+# image reads (O_DIRECT, ADR 0021 verification).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# Uncached image reads (F_NOCACHE).
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+
+[lints]
+workspace = true

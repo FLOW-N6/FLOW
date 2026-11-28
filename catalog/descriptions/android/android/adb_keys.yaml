@@ -1,0 +1,40 @@
+# Ported from ALEAPP scripts/artifacts/adbAuthorizations.py (MIT).
+schema: 1
+id: android/android/adb_keys
+version: 1
+title: ADB authorizations
+description: >-
+  Hosts authorized for USB/wireless debugging (adb_temp_keys.xml, AdbDebuggingManager). key holds
+  the host public key followed by an optional user@host comment, kept whole.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (AdbDebuggingManager)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: xml
+  # ALEAPP adbAuthorizations.py:36 (*/misc/adb/adb_temp_keys.xml).
+  path_glob: "**/misc/adb/adb_temp_keys.xml"
+  # ALEAPP adbAuthorizations.py:110 (root.iter('adbKey')); root element <keyStore> per AOSP AdbDebuggingManager (format knowledge).
+  path: "$.keyStore.adbKey[*]"
+fields:
+  key:             { from: "@key", type: string, key: true }                               # ALEAPP adbAuthorizations.py:114 (key + comment, split there)
+  last_connection: { from: "@lastConnection", type: datetime, format: unix_ms, tz: utc }    # ALEAPP adbAuthorizations.py:116 (notes line 14-15)
+views:
+  timeline: [last_connection]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/misc/adb/adb_temp_keys.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/adbAuthorizations.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

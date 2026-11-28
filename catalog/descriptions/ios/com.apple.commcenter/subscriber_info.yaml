@@ -1,0 +1,46 @@
+# SIM subscribers seen by the device from wireless/Library/Databases/CellularUsage.db, table subscriber_info
+# (one row per table row). subscriber_id and subscriber_mdn are reported as stored under their column names
+# (reported to hold the SIM ICCID and the phone number, not established by the source). last_update_time is
+# read as Cocoa seconds as in the source (no source cited there for the unit).
+# Source: iLEAPP scripts/artifacts/subscriberInfo.py @ ecea871c (MIT), notes lines 11-19, path line 22, query lines 54-61.
+schema: 1
+id: ios/com.apple.commcenter/subscriber_info
+version: 1
+title: "CellularUsage: SIM subscribers"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: sim
+source:
+  kind: sqlite
+  path_glob: "wireless/Library/Databases/CellularUsage.db"   # subscriberInfo.py:22
+  query: |
+    SELECT subscriber_info.rowid AS row_id, last_update_time, slot_id, subscriber_id, subscriber_mdn
+    FROM subscriber_info
+    ORDER BY subscriber_info.rowid
+fields:
+  id:               { from: row_id, type: string, key: true }                                                  # rowid
+  last_update_time: { from: last_update_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # subscriberInfo.py:56, 70
+  slot_id:          { from: slot_id, type: integer, nullable: true }                                           # subscriberInfo.py:57
+  subscriber_id:    { from: subscriber_id, type: string, nullable: true }                                      # subscriberInfo.py:58 (as stored)
+  subscriber_mdn:   { from: subscriber_mdn, type: string, nullable: true }                                     # subscriberInfo.py:59 (as stored)
+views:
+  timeline: [last_update_time]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Databases/CellularUsage.db
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/subscriberInfo.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

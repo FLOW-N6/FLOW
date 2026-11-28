@@ -1,0 +1,2 @@
+{"artifact": "windows/com.teamviewer.TeamViewer/incoming_connections", "match": {"guid": "{5E0C7A1D-0000-4000-8000-0000000000C1}"}, "expect": {"partner_id": "900000101", "partner_name": "QUORVIN-PC", "user": "quorvin", "start": "25-02-2026 20:43:35"}, "origin": "synthesized"}
+{"artifact": "windows/com.teamviewer.TeamViewer/incoming_connections", "match": {"guid": "{5E0C7A1D-0000-4000-8000-0000000000C2}"}, "expect": {"partner_name": "KITE-SP"}, "origin": "synthesized"}

@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.weather/fetched_locations", "match": {"location_id": "0.321,-0.456"}, "expect": {"latitude": 0.321, "longitude": -0.456, "timestamp": "2024-01-20T12:46:33Z", "products": "currentWeather,hourForecast"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.weather/fetched_locations", "match": {"location_id": "unparsable"}, "expect": {"latitude": null, "longitude": null, "timestamp": "2024-01-20T13:46:33Z"}, "origin": "synthesized"}

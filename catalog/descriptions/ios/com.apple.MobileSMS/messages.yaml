@@ -1,0 +1,84 @@
+# SMS / iMessage messages from sms.db, one row per message (attachments: see attachments.yaml).
+# Source: iLEAPP scripts/artifacts/sms.py @ 41ecc6b8 (MIT), query lines 117-175.
+schema: 1
+requires: 5
+id: ios/com.apple.MobileSMS/messages
+version: 5
+title: SMS and iMessage messages
+description: >-
+  Messages from sms.db joined to sender handle and chat. Text is message.text; when it is NULL
+  (iOS 16+ stores many texts only in message.attributedBody) the NSString of the attributedBody
+  typedstream is used instead (sms.py:91-109, 228-230).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.MobileSMS
+  name: Messages
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/SMS/sms.db"   # sms.py:39 '*/Library/SMS/sms.db*'
+  query: |
+    SELECT
+      message.ROWID AS msg_id,
+      message.guid AS guid,
+      -- Cocoa nanoseconds since iOS 11, seconds before (~7e8 s vs. ~7e17 ns): seconds scaled up.
+      CASE WHEN abs(message.date) < 100000000000 THEN message.date * 1000000000 ELSE message.date END AS msg_date, message.date AS msg_date_raw,
+      CASE WHEN message.date_read BETWEEN 1 AND 99999999999 THEN message.date_read * 1000000000 ELSE NULLIF(message.date_read, 0) END AS date_read, message.date_read AS date_read_raw,
+      CASE WHEN message.date_delivered BETWEEN 1 AND 99999999999 THEN message.date_delivered * 1000000000 ELSE NULLIF(message.date_delivered, 0) END AS date_delivered, message.date_delivered AS date_delivered_raw,
+      -- U+FFFC = attachment placeholder. iOS 16+ keeps many texts only in attributedBody.
+      NULLIF(trim(replace(COALESCE(message.text, typedstream_text(message.attributedBody)), char(65532), '')), '') AS text,
+      message.service AS service,
+      message.is_from_me AS is_from_me,
+      message.is_read AS is_read,
+      message.account AS account,
+      CASE WHEN message.is_from_me = 0 THEN handle.id END AS sender,
+      chat_message_join.chat_id AS chat_id,
+      chat.chat_identifier AS chat_identifier,
+      chat.display_name AS chat_name,
+      (SELECT group_concat(id) FROM
+        (SELECT DISTINCT h2.id AS id FROM chat_handle_join
+         JOIN handle h2 ON h2.ROWID = chat_handle_join.handle_id
+         WHERE chat_handle_join.chat_id = chat.ROWID ORDER BY id)) AS participants,
+      message.destination_caller_id AS destination_caller_id
+    FROM message
+    LEFT JOIN handle ON message.handle_id = handle.ROWID
+    LEFT JOIN chat_message_join ON message.ROWID = chat_message_join.message_id
+    LEFT JOIN chat ON chat_message_join.chat_id = chat.ROWID
+fields:
+  id:            { from: msg_id, type: integer, key: true }                 # sms.py:155 message.rowid
+  guid:          { from: guid, type: string }                               # sms.py:160 message.guid
+  timestamp:     { from: msg_date, type: datetime, format: apple_cocoa_ns, tz: utc, raw: msg_date_raw, magnitude: "iOS 11 changed message dates from Cocoa seconds to nanoseconds in the same column without a schema change (and migrated rows keep seconds); < 1e11 means seconds" }   # sms.py:119, 208-212 (ns since iOS 11; older iOS stores seconds, scaled in the query)
+  read_time:     { from: date_read, type: datetime, format: apple_cocoa_ns, tz: utc, nullable: true, raw: date_read_raw, magnitude: "iOS 11 changed message dates from Cocoa seconds to nanoseconds in the same column without a schema change (and migrated rows keep seconds); < 1e11 means seconds" }       # sms.py:120, 219
+  delivered_time: { from: date_delivered, type: datetime, format: apple_cocoa_ns, tz: utc, nullable: true, raw: date_delivered_raw, magnitude: "iOS 11 changed message dates from Cocoa seconds to nanoseconds in the same column without a schema change (and migrated rows keep seconds); < 1e11 means seconds" } # sms.py:159, 221
+  body:          { from: text, type: string, nullable: true }               # sms.py:121 message.text, else attributedBody
+  service:       { from: service, type: string, nullable: true }            # sms.py:122 (SMS / iMessage / RCS)
+  from_me:       { from: is_from_me, type: boolean }                        # sms.py:124-128, 157
+  is_read:       { from: is_read, type: boolean, nullable: true }           # sms.py:141-146
+  account:       { from: account, type: string, nullable: true }            # sms.py:147
+  sender:        { from: sender, type: string, nullable: true }             # sms.py:161 handle.id on received rows only
+  chat_id:       { from: chat_id, type: integer, nullable: true }           # sms.py:156 chat_message_join.chat_id
+  chat:          { from: chat_identifier, type: string, nullable: true }    # sms.py:149 chat.chat_identifier
+  chat_name:     { from: chat_name, type: string, nullable: true }          # sms.py:162 chat.display_name
+  participants:  { from: participants, type: string, nullable: true }       # sms.py:163-167 chat_handle_join -> handle.id
+  destination_caller_id: { from: destination_caller_id, type: string, nullable: true }  # sms.py:168 (local line on dual SIM)
+views:
+  chat: { thread: chat, sender: sender, body: body, time: timestamp, direction: from_me }   # sms.py:60-71 data_views.conversation
+  timeline: [timestamp, read_time, delivered_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.apple.MobileSMS/seed/private/var/mobile/Library/SMS/sms.db
+  - fixtures/com.apple.MobileSMS/18.0/private/var/mobile/Library/SMS/sms.db
+ground_truth:
+  - truth/com.apple.MobileSMS/seed/truth.jsonl
+  - truth/com.apple.MobileSMS/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/sms.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

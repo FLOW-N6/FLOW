@@ -1,0 +1,31 @@
+# Find My (searchpartyd) records: every *.record file is a plist list [nonce, tag, ciphertext], AES-256-GCM with a
+# 16-byte nonce; the key is the keychain item service "BeaconStore", account "BeaconStoreKey" (32 bytes, raw).
+# The plaintext is a plist; the engine decrypts it (cipher aes_gcm_record) with the keychain from the image root
+# (*keychain.plist) or --keychain. Without the keychain the files cannot be read.
+# BeaconNamingRecord/<item>/: the name and emoji role the user gave an item (e.g. "Keys").
+schema: 1
+id: ios/com.apple.icloud.searchpartyd/beacon_names
+version: 1
+title: "Find My: Item names"
+status: tested
+app:
+  package: com.apple.icloud.searchpartyd
+  name: Find My (searchpartyd)
+  versions: ["18.0"]
+platform: ios
+category: bluetooth
+source:
+  kind: plist
+  path_glob: "Library/com.apple.icloud.searchpartyd/BeaconNamingRecord/*/*.record"
+  path: "$"
+  cipher: { kind: aes_gcm_record, key: { keychain: { service: BeaconStore, account: BeaconStoreKey }, format: raw } }
+fields:
+  identifier: { from: identifier, type: string, key: true }
+  beacon:     { from: associatedBeacon, type: string, nullable: true }   # item identifier (OwnedBeacons)
+  name:       { from: name, type: string, nullable: true }
+  role_id:    { from: roleId, type: integer, nullable: true }
+fixtures:
+  - fixtures/com.apple.icloud.searchpartyd/18.0/private/var/mobile/Library/com.apple.icloud.searchpartyd/BeaconNamingRecord/0B0B0B0B-0000-4000-8000-0000000000B1/0E0E0E0E-0000-4000-8000-0000000000E1.record
+ground_truth:
+  - truth/com.apple.icloud.searchpartyd/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

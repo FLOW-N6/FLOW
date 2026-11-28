@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.apps.photos/local_media", "match": {"id": 901}, "expect": {"filename": "IMG_0001.jpg", "size_bytes": 2048000, "folder_name": "Camera"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.photos/remote_media", "match": {"id": 901}, "expect": {"filename": "IMG_0001.jpg", "remote_url": "https://photos.example.org/kite1"}, "origin": "synthesized"}

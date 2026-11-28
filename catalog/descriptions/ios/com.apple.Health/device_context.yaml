@@ -1,0 +1,44 @@
+# Devices known to the Health store (healthdb.sqlite, table device_context): product type and OS per device (iPhone, Watch …).
+# Source: iLEAPP scripts/artifacts/ConnectedDeviceInformation.py @ ecea871c (MIT), current-device query lines 233-239;
+# date_modified is Cocoa seconds (249).
+schema: 1
+id: ios/com.apple.Health/device_context
+version: 1
+title: "Health: connected devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Health/healthdb.sqlite"   # ConnectedDeviceInformation.py paths '*Health/healthdb.sqlite*'
+  query: |
+    SELECT rowid AS row_id, date_modified, product_type_name, currentOS_name AS os_name, currentOS_version AS os_version
+    FROM device_context
+    ORDER BY rowid
+fields:
+  id:           { from: row_id, type: string, key: true }                                           # device_context rowid
+  timestamp:    { from: date_modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # date_modified, Cocoa s
+  product_type: { from: product_type_name, type: string, nullable: true }                           # product_type_name (e.g. Watch6,1)
+  os_name:      { from: os_name, type: string, nullable: true }                                     # currentOS_name
+  os_version:   { from: os_version, type: string, nullable: true }                                  # currentOS_version
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.Health/seed/private/var/mobile/Library/Health/healthdb.sqlite
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/ConnectedDeviceInformation.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

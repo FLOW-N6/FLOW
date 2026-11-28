@@ -1,0 +1,2 @@
+{"artifact": "macos/com.apple.Safari/downloads", "match": {}, "expect_types": {"index": "integer", "url": "string"}, "origin": "seed"}
+{"artifact": "macos/com.apple.Safari/history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "url": "string", "visit_count": "integer", "load_successful": "boolean", "http_non_get": "boolean"}, "origin": "seed"}

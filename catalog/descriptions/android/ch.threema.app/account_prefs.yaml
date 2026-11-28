@@ -1,0 +1,39 @@
+# Ported from ALEAPP scripts/artifacts/Threema.py (MIT): threema_account (paths and key names).
+schema: 1
+id: android/ch.threema.app/account_prefs
+version: 1
+title: Threema account preferences
+description: >-
+  String entries of the main preferences file. The account is described by the keys identity
+  (Threema ID), nickname and linked_mobile (ALEAPP Threema.py:376-378); the description lists all
+  string preferences as name/value rows, since a single-row pivot is not expressible without
+  filters. Threema's messages and contacts live in the SQLCipher-encrypted threema4.db (key from
+  files/key.dat) and are not covered by the seed catalog.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: ch.threema.app
+  name: Threema
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: xml
+  path_glob: "**/ch.threema.app/shared_prefs/ch.threema.app_preferences.xml"   # ALEAPP Threema.py:15
+  path: "$.map.string[*]"   # Android shared_prefs <map><string name=...>; ALEAPP Threema.py:241 (.//*[@name=...])
+fields:
+  name:  { from: "@name", type: string, key: true }        # Threema.py:241 (@name attribute)
+  value: { from: "#text", type: string, nullable: true }   # Threema.py:244 (node.get('value', node.text))
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/ch.threema.app/seed/data/data/ch.threema.app/shared_prefs/ch.threema.app_preferences.xml
+ground_truth:
+  - truth/ch.threema.app/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Threema.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: paths only

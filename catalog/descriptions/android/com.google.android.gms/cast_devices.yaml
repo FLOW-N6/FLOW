@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/googleCast.py (MIT).
+schema: 1
+id: android/com.google.android.gms/cast_devices
+version: 1
+title: Google Cast devices seen
+description: >-
+  DeviceInfo table of Google Play services' cast.db: Cast receivers (TVs, speakers) the device
+  discovered on the network or by BLE, with friendly name, model, IP address and port, hotspot BSSID
+  and the last published / discovered times (Unix ms, 0 = none).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: network
+source:
+  kind: sqlite
+  # ALEAPP googleCast.py:11 ('*/com.google.android.gms/databases/cast.db*').
+  path_glob: "**/com.google.android.gms/databases/cast.db"
+  # ALEAPP googleCast.py:46-74 (column list; 0 treated as no time, lines 47-49).
+  query: |
+    SELECT rowid AS row_id, last_published_timestamp_millis, last_discovered_timestamp_millis,
+           last_discovered_by_ble_timestamp_millis, device_id, capabilities, device_version, friendly_name,
+           model_name, receiver_metrics_id, service_instance_name, service_address, service_port,
+           supported_criteria, rcn_enabled_status, hotspot_bssid, cloud_devcie_id
+      FROM DeviceInfo
+     ORDER BY rowid
+fields:
+  id:                   { from: row_id, type: integer, key: true }                                                                       # rowid
+  last_discovered:      { from: last_discovered_timestamp_millis, type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }        # googleCast.py:64-67
+  last_published:       { from: last_published_timestamp_millis, type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }         # googleCast.py:47-50
+  last_discovered_ble:  { from: last_discovered_by_ble_timestamp_millis, type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true } # googleCast.py:68-71
+  device_id:            { from: device_id, type: string, nullable: true }               # googleCast.py:51 (SSDP UDN, header line 102)
+  capabilities:         { from: capabilities, type: integer, nullable: true }           # googleCast.py:52
+  device_version:       { from: device_version, type: string, nullable: true }          # googleCast.py:53
+  title:                { from: friendly_name, type: string, nullable: true }           # googleCast.py:54 (friendly name)
+  model_name:           { from: model_name, type: string, nullable: true }              # googleCast.py:55
+  receiver_metrics_id:  { from: receiver_metrics_id, type: string, nullable: true }     # googleCast.py:56
+  service_instance:     { from: service_instance_name, type: string, nullable: true }   # googleCast.py:57
+  ip_address:           { from: service_address, type: string, nullable: true }         # googleCast.py:58
+  port:                 { from: service_port, type: integer, nullable: true }           # googleCast.py:59
+  supported_criteria:   { from: supported_criteria, type: string, nullable: true }      # googleCast.py:60
+  rcn_enabled_status:   { from: rcn_enabled_status, type: integer, nullable: true }     # googleCast.py:61
+  hotspot_bssid:        { from: hotspot_bssid, type: string, nullable: true }           # googleCast.py:62
+  cloud_device_id:      { from: cloud_devcie_id, type: string, nullable: true }         # googleCast.py:63 (column name as spelled in the database)
+views:
+  timeline: [last_discovered, last_published, last_discovered_ble]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/cast.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleCast.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

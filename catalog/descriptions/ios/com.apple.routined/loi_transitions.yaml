@@ -1,0 +1,49 @@
+# Transitions between visits to locations of interest (ZRTLEARNEDLOCATIONOFINTERESTTRANSITIONMO in Local.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 Local.sqlite; dates are Cocoa seconds; ZSTARTDATE can hold
+# the "distant past" sentinel (-6.3e10), which is returned as NULL (<= 0 -> NULL).
+schema: 1
+id: ios/com.apple.routined/loi_transitions
+version: 1
+title: "Routined: Transitions between locations of interest"
+status: tested
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Local.sqlite"
+  query: |
+    SELECT t.Z_PK AS pk, NULLIF(hex(t.ZIDENTIFIER), '') AS transition_id,
+           CASE WHEN t.ZSTARTDATE > 0 THEN t.ZSTARTDATE END AS start_date,
+           CASE WHEN t.ZSTOPDATE > 0 THEN t.ZSTOPDATE END AS stop_date,
+           CASE WHEN t.ZCREATIONDATE > 0 THEN t.ZCREATIONDATE END AS creation_date,
+           CASE WHEN t.ZEXPIRATIONDATE > 0 THEN t.ZEXPIRATIONDATE END AS expiration_date,
+           t.ZPREDOMINANTMOTIONACTIVITYTYPE AS motion_activity_type,
+           NULLIF(hex(t.ZVISITIDENTIFIERORIGIN), '') AS origin_visit_id, NULLIF(hex(t.ZVISITIDENTIFIERDESTINATION), '') AS destination_visit_id,
+           NULLIF(hex(l.ZIDENTIFIER), '') AS loi_id
+    FROM ZRTLEARNEDLOCATIONOFINTERESTTRANSITIONMO t
+    LEFT JOIN ZRTLEARNEDLOCATIONOFINTERESTMO l ON l.Z_PK = t.ZLOCATIONOFINTEREST
+    ORDER BY t.Z_PK
+fields:
+  id:                   { from: pk, type: string, key: true }                                  # t.Z_PK
+  transition_id:        { from: transition_id, type: string, nullable: true }                  # t.ZIDENTIFIER (UUID, hex)
+  start:                { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # t.ZSTARTDATE
+  stop:                 { from: stop_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # t.ZSTOPDATE
+  created:              { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # t.ZCREATIONDATE
+  expires:              { from: expiration_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # t.ZEXPIRATIONDATE
+  motion_activity_type: { from: motion_activity_type, type: integer, nullable: true }          # t.ZPREDOMINANTMOTIONACTIVITYTYPE (code as stored)
+  origin_visit_id:      { from: origin_visit_id, type: string, nullable: true }                # t.ZVISITIDENTIFIERORIGIN -> loi_visits.visit_id
+  destination_visit_id: { from: destination_visit_id, type: string, nullable: true }           # t.ZVISITIDENTIFIERDESTINATION -> loi_visits.visit_id
+  loi_id:               { from: loi_id, type: string, nullable: true }                         # l.ZIDENTIFIER (UUID, hex)
+views:
+  timeline: [stop, start]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Local.sqlite
+ground_truth:
+  - truth/com.apple.routined/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

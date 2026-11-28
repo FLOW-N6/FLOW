@@ -1,0 +1,38 @@
+# System log 7045 (Service Control Manager): a service was installed. Common persistence mechanism.
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/services_installed
+version: 1
+title: "Services installed (System 7045)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/System.evtx"
+  where:
+    event_id: "^7045$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  service: { from: "data.ServiceName", type: string }
+  image_path: { from: "data.ImagePath", type: string, nullable: true }
+  service_type: { from: "data.ServiceType", type: string, nullable: true }
+  start_type: { from: "data.StartType", type: string, nullable: true }
+  account: { from: "data.AccountName", type: string, nullable: true }
+  user_sid: { from: user_sid, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/System.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

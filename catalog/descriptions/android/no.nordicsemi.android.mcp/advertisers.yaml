@@ -1,0 +1,58 @@
+# nRF Connect for Mobile (no.nordicsemi.android.mcp), databases/mcp.db, table advertising_packets: Bluetooth
+# LE advertisers the user configured in the app to broadcast from the phone. Table layout checked on a real
+# Android 16 installation (one row). data/resp_data/periodic_data are raw advertising payloads (AD structures:
+# length, type, value), reported as hex. interval, tx_power_level and the PHY codes are reported as stored
+# (Android AdvertisingSetParameters units: interval in 0.625 ms steps, tx power in dBm; PHY 1 = LE 1M,
+# 2 = LE 2M, 3 = LE Coded). The deleted column is the app's own soft-delete flag.
+schema: 1
+id: android/no.nordicsemi.android.mcp/advertisers
+version: 1
+title: Configured Bluetooth LE advertisers (nRF Connect)
+description: >-
+  Bluetooth LE advertising packets the user set up in nRF Connect for Mobile to send from the phone
+  (e.g. to imitate a beacon or another device): name, advertising and scan response payload (hex),
+  connectable/scannable/anonymous/legacy flags, interval, TX power, PHYs and whether the user deleted it.
+status: tested
+app:
+  package: no.nordicsemi.android.mcp
+  name: nRF Connect for Mobile
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  path_glob: "**/no.nordicsemi.android.mcp/databases/mcp.db"
+  query: |
+    SELECT _id, name, connectible, scannable, anonymous, legacy_mode, discoverable, interval, tx_power_level,
+           include_tx_power, primary_phy, secondary_phy,
+           CASE WHEN length(data) > 0 THEN lower(hex(data)) END AS data_hex,
+           CASE WHEN length(resp_data) > 0 THEN lower(hex(resp_data)) END AS resp_data_hex,
+           CASE WHEN length(periodic_data) > 0 THEN lower(hex(periodic_data)) END AS periodic_data_hex,
+           periodic_interval, deleted
+      FROM advertising_packets
+     ORDER BY _id
+fields:
+  id:             { from: _id, type: string, key: true }                    # advertising_packets._id (PK)
+  title:          { from: name, type: string, nullable: true }              # .name (name given in the app)
+  data_hex:       { from: data_hex, type: string, nullable: true }          # .data (advertising payload, hex)
+  resp_data_hex:  { from: resp_data_hex, type: string, nullable: true }     # .resp_data (scan response, hex)
+  periodic_data_hex: { from: periodic_data_hex, type: string, nullable: true } # .periodic_data (hex)
+  connectable:    { from: connectible, type: boolean }                      # .connectible
+  scannable:      { from: scannable, type: boolean }                        # .scannable
+  anonymous:      { from: anonymous, type: boolean }                        # .anonymous
+  legacy_mode:    { from: legacy_mode, type: boolean }                      # .legacy_mode
+  discoverable:   { from: discoverable, type: boolean }                     # .discoverable
+  interval:       { from: interval, type: integer }                         # .interval (as stored)
+  tx_power_level: { from: tx_power_level, type: integer }                   # .tx_power_level (as stored)
+  include_tx_power: { from: include_tx_power, type: boolean, nullable: true } # .include_tx_power
+  primary_phy:    { from: primary_phy, type: integer, nullable: true }      # .primary_phy
+  secondary_phy:  { from: secondary_phy, type: integer, nullable: true }    # .secondary_phy
+  periodic_interval: { from: periodic_interval, type: integer, nullable: true } # .periodic_interval
+  deleted:        { from: deleted, type: boolean }                          # .deleted (soft delete in the app, K3)
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/no.nordicsemi.android.mcp/seed/data/data/no.nordicsemi.android.mcp/databases/mcp.db
+ground_truth:
+  - truth/no.nordicsemi.android.mcp/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

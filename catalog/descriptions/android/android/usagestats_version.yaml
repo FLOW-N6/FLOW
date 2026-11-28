@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/usagestatsVersion.py (MIT).
+schema: 1
+id: android/android/usagestats_version
+version: 1
+title: OS version recorded by UsageStats
+description: >-
+  The build fingerprint UsageStatsService writes into usagestats/version (data/system/usagestats/<user>
+  or data/system_ce/<user>/usagestats): Android release, codename and incremental build, separated
+  by ';'. Further fields are kept as extra. Lines without ';' (the database version number) are
+  not reported.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (UsageStatsService)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: text
+  # ALEAPP usagestatsVersion.py:20 ('*/system/usagestats/*/version', '*/system_ce/*/usagestats/version').
+  path_glob: "**/usagestats/**/version"
+  # ALEAPP usagestatsVersion.py:52-66 (split on ';', at least three fields: release, codename, incremental).
+  pattern: '^\s*(?P<release>[^;\s]*);(?P<codename>[^;]*);(?P<incremental>[^;]*?)(?:;(?P<extra>.*?))?\s*$'
+fields:
+  line:        { from: line, type: integer, key: true }
+  release:     { from: release, type: string }                       # usagestatsVersion.py:56 (Android version)
+  codename:    { from: codename, type: string, nullable: true }      # usagestatsVersion.py:62
+  incremental: { from: incremental, type: string, nullable: true }   # usagestatsVersion.py:65 (build version)
+  extra:       { from: extra, type: string, nullable: true }         # usagestatsVersion.py:67-68 (further fields as stored)
+  version_file: { from: $file.path, type: string }
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/android/seed/data/system_ce/0/usagestats/version
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/usagestatsVersion.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,58 @@
+# Locations of interest learned on the device (ZRTLEARNEDLOCATIONOFINTERESTMO in Local.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 Local.sqlite; dates are Cocoa seconds (~7.87e8).
+schema: 1
+id: ios/com.apple.routined/locations_of_interest
+version: 2
+title: "Routined: Locations of interest"
+status: tested
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Local.sqlite"
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    # iOS 13 has ZLOCATIONUNCERTAINTY instead of ZLOCATIONHORIZONTALUNCERTAINTY
+    ZRTLEARNEDLOCATIONOFINTERESTMO: [ZLOCATIONHORIZONTALUNCERTAINTY, ZLOCATIONUNCERTAINTY, ZLOCATIONALTITUDE]
+  query: |
+    SELECT Z_PK AS pk, NULLIF(hex(ZIDENTIFIER), '') AS loi_id,
+           ZLOCATIONLATITUDE AS latitude, ZLOCATIONLONGITUDE AS longitude,
+           COALESCE(ZLOCATIONHORIZONTALUNCERTAINTY, ZLOCATIONUNCERTAINTY) AS horizontal_uncertainty, ZLOCATIONALTITUDE AS altitude,
+           ZCONFIDENCE AS confidence, ZDATAPOINTCOUNT AS data_point_count,
+           ZPLACETYPE AS place_type, ZPLACETYPESOURCE AS place_type_source, ZPLACECUSTOMLABEL AS custom_label,
+           CASE WHEN ZPLACECREATIONDATE > 0 THEN ZPLACECREATIONDATE END AS created,
+           CASE WHEN ZPLACEEXPIRATIONDATE > 0 THEN ZPLACEEXPIRATIONDATE END AS expires,
+           NULLIF(hex(ZPLACEIDENTIFIER), '') AS place_id, NULLIF(hex(ZPLACEMAPITEMIDENTIFIER), '') AS map_item_id
+    FROM ZRTLEARNEDLOCATIONOFINTERESTMO
+    ORDER BY Z_PK
+fields:
+  id:                     { from: pk, type: string, key: true }                          # Z_PK
+  loi_id:                 { from: loi_id, type: string, nullable: true }                 # ZIDENTIFIER (UUID, hex)
+  created:                { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZPLACECREATIONDATE (<=0 -> NULL)
+  expires:                { from: expires, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZPLACEEXPIRATIONDATE
+  latitude:               { from: latitude, type: float, nullable: true }                # ZLOCATIONLATITUDE
+  longitude:              { from: longitude, type: float, nullable: true }               # ZLOCATIONLONGITUDE
+  horizontal_uncertainty: { from: horizontal_uncertainty, type: float, nullable: true }  # ZLOCATIONHORIZONTALUNCERTAINTY, metres
+  altitude:               { from: altitude, type: float, nullable: true }                # ZLOCATIONALTITUDE
+  confidence:             { from: confidence, type: float, nullable: true }              # ZCONFIDENCE
+  data_point_count:       { from: data_point_count, type: integer, nullable: true }      # ZDATAPOINTCOUNT
+  place_type:             { from: place_type, type: integer, nullable: true }            # ZPLACETYPE (code as stored)
+  place_type_source:      { from: place_type_source, type: integer, nullable: true }     # ZPLACETYPESOURCE (code as stored)
+  custom_label:           { from: custom_label, type: string, nullable: true }           # ZPLACECUSTOMLABEL
+  place_id:               { from: place_id, type: string, nullable: true }               # ZPLACEIDENTIFIER (UUID, hex)
+  map_item_id:            { from: map_item_id, type: string, nullable: true }            # ZPLACEMAPITEMIDENTIFIER (UUID, hex)
+views:
+  map: { lat: latitude, lon: longitude, time: created, label: custom_label }
+  timeline: [created, expires]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Local.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Local.sqlite
+ground_truth:
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

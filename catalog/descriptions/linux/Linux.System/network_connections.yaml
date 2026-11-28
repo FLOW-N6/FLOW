@@ -1,0 +1,34 @@
+# NetworkManager connection profiles (/etc/NetworkManager/system-connections/*.nmconnection and
+# older extension-less files): one row per setting of each profile – connection name (id), type
+# (wifi, ethernet, vpn, wireguard), last use (timestamp), Wi-Fi SSID and pre-shared key (psk) in clear
+# text, VPN gateway and user. Shows which networks the computer knew, and Wi-Fi passwords.
+# Format knowledge: NetworkManager keyfile format (nm-settings-keyfile(5)).
+schema: 1
+requires: 4
+id: linux/Linux.System/network_connections
+version: 1
+title: "Linux network connections (NetworkManager)"
+status: tested
+app:
+  package: Linux.System
+  name: Linux
+  versions: []
+platform: linux
+category: network
+source:
+  kind: text
+  path_glob: "etc/NetworkManager/system-connections/*"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<key>id|uuid|type|interface-name|timestamp|ssid|psk|password|key-mgmt|mode|gateway|remote|username|user|service-type|address1|dns)=(?P<value>.*)$'
+fields:
+  line:       { from: line, type: integer, key: true }
+  connection: { from: $file.name, type: string, label: "Profile file" }
+  setting:    { from: key, type: string }
+  value:      { from: value, type: string, nullable: true }
+maps_to:
+  case: uco-observable:WirelessNetworkConnection
+fixtures:
+  - fixtures/Linux.System/seed/etc/NetworkManager/system-connections/HarbourWifi.nmconnection
+ground_truth:
+  - truth/Linux.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

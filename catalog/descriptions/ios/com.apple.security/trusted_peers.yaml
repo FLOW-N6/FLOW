@@ -1,0 +1,54 @@
+# iCloud Keychain escrow clients (trusted devices) from TrustedPeersHelper.db (ZESCROWCLIENTMETADATA + ZESCROWMETADATA).
+# Source: iLEAPP scripts/artifacts/trustedPeers.py @ ecea871c (MIT), query lines 153-167; ZSECUREBACKUPMETADATATIMESTAMP
+# is Cocoa seconds (176). One database per trust context, so the glob takes every *TrustedPeersHelper.db (comment 128-133).
+# The DER-encoded ZPEERINFO is not decoded here. DISTINCT dropped to keep the rowid (K9).
+schema: 1
+id: ios/com.apple.security/trusted_peers
+version: 1
+title: "Keychain: trusted peer devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.security
+  name: Security
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "Keychains/*TrustedPeersHelper.db"   # trustedPeers.py:15 '**/*TrustedPeersHelper.db*'
+  optional_columns:
+    ZESCROWCLIENTMETADATA: [ZDEVICECOLOR, ZDEVICEENCLOSURECOLOR]   # trustedPeers.py:137-146
+  query: |
+    SELECT c.Z_PK AS pk, c.ZSECUREBACKUPMETADATATIMESTAMP AS backup_time, c.ZDEVICEMODEL AS model,
+           c.ZDEVICEMODELVERSION AS model_version, c.ZDEVICENAME AS device_name, m.ZSERIAL AS serial_number,
+           c.ZSECUREBACKUPNUMERICPASSPHRASELENGTH AS passcode_length, c.ZDEVICECOLOR AS device_color,
+           c.ZDEVICEENCLOSURECOLOR AS enclosure_color
+    FROM ZESCROWCLIENTMETADATA c LEFT JOIN ZESCROWMETADATA m ON c.ZESCROWMETADATA = m.Z_PK
+    ORDER BY c.Z_PK
+fields:
+  id:              { from: pk, type: string, key: true }                                                 # ZESCROWCLIENTMETADATA.Z_PK
+  timestamp:       { from: backup_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZSECUREBACKUPMETADATATIMESTAMP
+  title:           { from: device_name, type: string, nullable: true }                                   # ZDEVICENAME
+  model:           { from: model, type: string, nullable: true }                                         # ZDEVICEMODEL
+  model_version:   { from: model_version, type: string, nullable: true }                                 # ZDEVICEMODELVERSION
+  serial_number:   { from: serial_number, type: string, nullable: true }                                 # ZESCROWMETADATA.ZSERIAL
+  passcode_length: { from: passcode_length, type: integer, nullable: true }                              # ZSECUREBACKUPNUMERICPASSPHRASELENGTH
+  device_color:    { from: device_color, type: string, nullable: true }                                  # ZDEVICECOLOR (optional)
+  enclosure_color: { from: enclosure_color, type: string, nullable: true }                               # ZDEVICEENCLOSURECOLOR (optional)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.security/seed/private/var/Keychains/com.apple.security.keychain-defaultContext.TrustedPeersHelper.db
+ground_truth:
+  - truth/com.apple.security/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/trustedPeers.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

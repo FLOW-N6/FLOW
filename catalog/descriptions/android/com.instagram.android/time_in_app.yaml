@@ -1,0 +1,47 @@
+# Ported from ALEAPP scripts/artifacts/instagram.py (MIT): instagramTimeInApp.
+schema: 1
+id: android/com.instagram.android/time_in_app
+version: 1
+title: Instagram time in app
+description: >-
+  Foreground intervals from time_in_app_<user id>.db (wall-clock start/end in seconds).
+  Event codes are reported as stored. The user id is only in the file name and not reported
+  as a field.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.instagram.android
+  name: Instagram
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP instagram.py:231 (time_in_app_*.db*), exact name time_in_app_<digits>.db (instagram.py:699).
+  path_glob: "**/com.instagram.android/databases/time_in_app_*.db"
+  # Query from ALEAPP instagram.py:704-705; rowid added as key.
+  query: |
+    SELECT intervals.rowid AS row_id, start_walltime, end_walltime, start_event, end_event, seq_num
+      FROM intervals ORDER BY start_walltime, intervals.rowid
+fields:
+  id:          { from: row_id, type: integer, key: true }                              # intervals.rowid (instagram.py:705)
+  start:       { from: start_walltime, type: datetime, format: unix_s, tz: utc }       # instagram.py:711 (_s_to_utc)
+  end:         { from: end_walltime, type: datetime, format: unix_s, tz: utc, nullable: true }  # instagram.py:712 (_s_to_utc)
+  start_event: { from: start_event, type: string, nullable: true }                     # instagram.py:713 (as stored)
+  end_event:   { from: end_event, type: string, nullable: true }                       # instagram.py:714 (as stored)
+  seq_num:     { from: seq_num, type: integer, nullable: true }                        # instagram.py:716
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.instagram.android/seed/data/data/com.instagram.android/databases/time_in_app_4000000001.db
+ground_truth:
+  - truth/com.instagram.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/instagram.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,582 @@
+/* Verification on the device (ADR 0024): button in the left bar and guided flow. */
+
+.rail__verify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: calc(100% - 10px);
+  margin: 0 5px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.rail__verify svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Open verification: quiet (no fill, no border), so that the accent colour stays for selection and
+   the main action; the pulsing dot alone says that something is open. */
+.rail__verify--todo {
+  position: relative;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+
+.rail__verify--todo::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--verify-dot, #5b8cff);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail__verify--todo::after {
+    animation: verify-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes verify-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.rail__verify--todo:hover,
+.rail__verify--todo:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.rail__verify--status {
+  background: transparent;
+  color: var(--text-soft);
+  border-color: var(--outline-variant);
+}
+
+.rail__verify--status:hover,
+.rail__verify--status:focus-visible,
+.rail__verify--active {
+  background: var(--nav-active-bg);
+  color: var(--accent);
+}
+
+.rail__verify--todo.rail__verify--active {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.verify-page {
+  height: 100%;
+  overflow: auto;
+  padding: 16px 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--on-surface);
+}
+
+.verify-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.verify-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.verify-sources {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.verify-card {
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--box-radius-lg, 12px);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.verify-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.verify-card p {
+  margin: 0;
+}
+
+.verify-muted {
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.verify-error {
+  color: var(--error);
+  font-size: 13px;
+}
+
+.verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.verify-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.verify-start {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.verify-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.verify-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.verify-field input,
+.verify-field select,
+.verify-field textarea,
+.verify-search input,
+.verify-answer select {
+  font: inherit;
+  font-size: 13px;
+  color: var(--on-surface);
+  background: var(--surface-container-low, var(--surface));
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--box-radius-sm, 6px);
+  padding: 6px 8px;
+}
+
+.verify-field--inline {
+  max-width: 520px;
+}
+
+.verify-run {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 0;
+}
+
+.verify-steps {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--box-radius-lg, 12px);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 220px);
+}
+
+.verify-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verify-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.verify-step:hover,
+.verify-step:focus-visible {
+  background: var(--surface-container-high);
+}
+
+.verify-step--active {
+  background: var(--nav-active-bg);
+}
+
+.verify-step__num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--outline);
+  font-size: 11px;
+}
+
+.verify-step--ok .verify-step__num {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.verify-step--deviation .verify-step__num {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--on-primary);
+}
+
+.verify-step--not_checkable .verify-step__num {
+  background: var(--surface-container-high);
+}
+
+.verify-step__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.verify-step__text strong {
+  font-weight: 600;
+}
+
+.verify-step__text span,
+.verify-step__state {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.verify-steps__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid var(--outline-variant);
+  padding-top: 8px;
+  font-size: 12px;
+}
+
+.verify-steps__footer > span {
+  flex: 1 0 100%;
+  color: var(--on-surface-variant);
+}
+
+.verify-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-check__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verify-help {
+  font-size: 14px;
+}
+
+.verify-zone {
+  margin-top: -4px;
+}
+
+.verify-evidence {
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--box-radius-md, 10px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface-container-low, var(--surface));
+}
+
+.verify-evidence--loading {
+  color: var(--on-surface-variant);
+}
+
+.verify-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.verify-facts dt {
+  color: var(--on-surface-variant);
+}
+
+.verify-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.verify-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--on-surface-variant);
+  margin-bottom: 4px;
+}
+
+.verify-ends,
+.verify-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The artifact to be checked: clearly marked, recognisable even without colour (border and weight). */
+.verify-marked {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.verify-marked-text {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.verify-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.verify-media img {
+  max-width: 140px;
+  max-height: 140px;
+  border-radius: 6px;
+}
+
+.verify-apps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.verify-search {
+  display: flex;
+  gap: 8px;
+}
+
+.verify-search input {
+  flex: 1;
+}
+
+.verify-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--outline-variant);
+  padding-top: 10px;
+}
+
+.verify-answer__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.verify-answer__deviation {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.verify-finish {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-reviewer {
+  max-width: 560px;
+}
+
+.verify-protocol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-json {
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: var(--box-radius-sm, 6px);
+  background: var(--surface-container-low, var(--surface));
+  border: 1px solid var(--outline-variant);
+}
+
+.verify-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.verify-table th,
+.verify-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--outline-variant);
+  vertical-align: top;
+}
+
+.verify-table th {
+  color: var(--on-surface-variant);
+  font-weight: 600;
+}
+
+.verify-row--deviation td:nth-child(4) {
+  color: var(--error);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .verify-start,
+  .verify-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verify-steps {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* Analysis rounds of FLOW Identify (ADR 0060) */
+.contrib-prompt p {
+  margin: 0 0 10px;
+}
+.contrib-prompt__actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.contrib-result h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.contrib-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--box-radius, 8px);
+  background: var(--surface-container, var(--surface));
+  border: 1px solid var(--outline-variant);
+}
+.contrib-hint__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  align-items: center;
+}
+.contrib-hint__facts dt {
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+.contrib-hint__facts dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.contrib-hint__facts code {
+  overflow-wrap: anywhere;
+}
+.contrib-share__log {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.contrib-share__ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.contrib-share__ask label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.contrib-rounds__scroll {
+  overflow-x: auto;
+}
+.contrib-rounds tr[aria-current="true"] td {
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .contrib-hint__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

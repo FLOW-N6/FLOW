@@ -1,0 +1,36 @@
+# Outlook notes (sticky notes, IPM.StickyNote) and journal entries (IPM.Activity) (ADR 0085) from
+# PST, OST and .msg files. The text of a note is its body; the subject is its first line.
+# Format knowledge: MS-OXONOTE, MS-OXOJRNL, MS-PST (Microsoft Open Specifications).
+schema: 1
+requires: 2
+id: windows/com.microsoft.Outlook/notes
+version: 1
+title: "Outlook: notes and journal"
+status: tested
+app:
+  package: com.microsoft.Outlook
+  name: Microsoft Outlook
+  versions: []
+platform: windows
+category: notes
+source:
+  kind: email
+  path_glob: "**/*.{pst,ost,msg}"
+  where: { item_kind: "^(note|journal)$" }
+fields:
+  modified:     { from: modified, type: datetime, format: iso8601, tz: utc, nullable: true }
+  created:      { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }
+  title:        { from: subject, type: string, nullable: true }
+  text:         { from: body, type: string, nullable: true }
+  kind:         { from: item_kind, type: string }
+  message_class: { from: message_class, type: string, nullable: true, label: "Item type" }
+  folder:       { from: folder, type: string, label: "Folder in the mail store" }
+  item_id:      { from: item_id, type: string, label: "Item in the store" }
+  store:        { from: "$file.path", type: string, label: "Mail store" }
+views:
+  timeline: [modified, created]
+fixtures:
+  - fixtures/com.microsoft.Outlook/seed/Users/quorvin/Documents/Outlook-Dateien/quorvin.pst
+ground_truth:
+  - truth/com.microsoft.Outlook/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

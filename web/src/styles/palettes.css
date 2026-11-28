@@ -1,0 +1,385 @@
+/* Palette tokens Forensic, Slate, Carbon, Obsidian (light/dark).
+ * The palettes' component rules remain in styles.css
+ * (sections "Design: …"); Precision and Workbench have their own files.
+ * The palettes are pure color/shape styling — density comes from
+ * tokens-density.css and can be combined with any palette. */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="forensic"] {
+  --bg: #eef0f4;
+  --surface: #fff;
+  --surface-dim: #e6e9ee;
+  --surface-container: #e9ecf1;
+  --surface-container-high: #dde0e6;
+  --surface-container-highest: #cfd3da;
+  --surface-variant: #c8ccd4;
+  --outline: #c8ccd4;
+  --outline-variant: #d8dbe1;
+  --primary: #0b5cad;
+  --primary-container: #d6e4f4;
+  --on-primary: #fff;
+  --on-primary-container: #08406f;
+  --secondary-container: #e1ecf8;
+  --on-secondary-container: #08406f;
+  --on-surface: #1c1f24;
+  --on-surface-variant: #5a6271;
+  --accent: #0b5cad;
+  --accent-soft: #e1ecf8;
+  --panel-border: #c8ccd4;
+  /* Rail panels deliberately white in light mode, so rail/filter/agent
+     visually form one light column in front of the grey workspace. */
+  --rail-bg: #fff;
+  --rail-edge: #d6dae1;
+  --rail-hover: #eef1f5;
+  --rail-active-bg: #d6e4f4;
+  --rail-active-text: #08406f;
+  --shadow-1: none;
+  --shadow-2: none;
+  --transition: 80ms ease-out;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="forensic"][data-theme="dark"] {
+  --bg: #13151a;
+  --surface: #1e2026;
+  --surface-dim: #181a1f;
+  --surface-container: #23262d;
+  --surface-container-high: #2a2d35;
+  --surface-container-highest: #33363e;
+  --surface-variant: #33363e;
+  --outline: #3a3e47;
+  --outline-variant: #2c3038;
+  --primary: #5a8fd6;
+  --primary-container: #1a3252;
+  --on-primary: #0a1422;
+  --on-primary-container: #cfe0f5;
+  --secondary-container: #1a3252;
+  --on-secondary-container: #cfe0f5;
+  --on-surface: #e6e9ee;
+  --on-surface-variant: #9aa1ad;
+  --accent: #5a8fd6;
+  --accent-soft: #1a3252;
+  /* Text on accent tint (admin primary button): #5a8fd6 was at 4.0:1 there. */
+  --on-accent-soft: #8fb6ea;
+  --panel-border: #3a3e47;
+  --rail-bg: #181a1f;
+  --rail-edge: #2c3038;
+  --rail-hover: #2a2d35;
+  --rail-active-bg: #1a3252;
+  --rail-active-text: #cfe0f5;
+  --shadow-1: none;
+  --shadow-2: none;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="slate"] {
+  --bg: #f1f5f9;
+  --surface: #fff;
+  --surface-dim: #e2e8f0;
+  --surface-container: #f1f5f9;
+  --surface-container-high: #e2e8f0;
+  --surface-container-highest: #cbd5e1;
+  --surface-variant: #cbd5e1;
+  --outline: #cbd5e1;
+  --outline-variant: #e2e8f0;
+  --primary: #2563eb;
+  --primary-container: #dbeafe;
+  --on-primary: #fff;
+  --on-primary-container: #1e3a8a;
+  --secondary-container: #dbeafe;
+  --on-secondary-container: #1e3a8a;
+  --on-surface: #0f172a;
+  --on-surface-variant: #475569;
+  --accent: #2563eb;
+  --accent-soft: #dbeafe;
+  /* Text on accent tint (admin primary button): #2563eb was at 4.25:1 there. */
+  --on-accent-soft: #1d4ed8;
+  --panel-border: #cbd5e1;
+  --rail-bg: #fff;
+  --rail-edge: #e2e8f0;
+  --rail-hover: #f1f5f9;
+  --rail-active-bg: #dbeafe;
+  --rail-active-text: #1e3a8a;
+  --input-bg: #f1f5f9;
+  --input-border: #cbd5e1;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="slate"][data-theme="dark"] {
+  /* Text on accent tint: the accent (#60a5fa) on #1e3a8a was at 4.1:1. */
+  --on-accent-soft: #93c5fd;
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --surface-dim: #0f172a;
+  --surface-container: #1e293b;
+  --surface-container-high: #334155;
+  --surface-container-highest: #475569;
+  --surface-variant: #334155;
+  --outline: #334155;
+  --outline-variant: #1e293b;
+  --primary: #60a5fa;
+  --primary-container: #1e3a8a;
+  --on-primary: #0f172a;
+  --on-primary-container: #dbeafe;
+  --secondary-container: #1e3a8a;
+  --on-secondary-container: #dbeafe;
+  --on-surface: #e2e8f0;
+  --on-surface-variant: #cbd5e1;
+  --accent: #60a5fa;
+  --accent-soft: #1e3a8a;
+  --panel-border: #334155;
+  --rail-bg: #1e293b;
+  --rail-edge: #334155;
+  --rail-hover: #334155;
+  --rail-active-bg: #1e3a8a;
+  --rail-active-text: #dbeafe;
+  --input-bg: #1e293b;
+  --input-border: #334155;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="carbon"] {
+  --bg: #ebecee;
+  --surface: #fff;
+  --surface-dim: #dde0e4;
+  --surface-container: #ebecee;
+  --surface-container-high: #d4d6db;
+  --surface-container-highest: #b8bbc1;
+  --surface-variant: #9aa0a8;
+  --outline: #9aa0a8;
+  --outline-variant: #c6c9cf;
+  --primary: #1d4ed8;
+  --primary-container: #dbe5f7;
+  --on-primary: #fff;
+  --on-primary-container: #0f1e3a;
+  --secondary-container: #dbe5f7;
+  --on-secondary-container: #0f1e3a;
+  --on-surface: #0b0d11;
+  --on-surface-variant: #3a3f49;
+  --accent: #1d4ed8;
+  --accent-soft: #dbe5f7;
+  --panel-border: #9aa0a8;
+  --rail-bg: #fff;
+  --rail-edge: #9aa0a8;
+  --rail-hover: #ebecee;
+  --rail-active-bg: #dbe5f7;
+  --rail-active-text: #0f1e3a;
+  --input-bg: #fff;
+  --input-border: #9aa0a8;
+  /* Text on error tint (admin pill "danger"): --error on the page
+     background was at 4.43:1. */
+  --on-error-soft: #a8231c;
+  --shadow-1: 0 1px 2px rgba(11, 13, 17, 0.18), 0 0 0 1px rgba(11, 13, 17, 0.06);
+  --shadow-2: 0 1px 3px rgba(11, 13, 17, 0.22), 0 4px 8px rgba(11, 13, 17, 0.10);
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="carbon"][data-theme="dark"] {
+  --on-error-soft: var(--error);
+  --bg: #0b0d11;
+  --surface: #1a1d22;
+  --surface-dim: #0b0d11;
+  --surface-container: #1a1d22;
+  --surface-container-high: #232730;
+  --surface-container-highest: #2c303b;
+  --surface-variant: #2c303b;
+  --outline: #4a4f58;
+  --outline-variant: #2c303b;
+  --primary: #60a5fa;
+  --primary-container: #1e3a8a;
+  --on-primary: #0b0d11;
+  --on-primary-container: #dbeafe;
+  --secondary-container: #1e3a8a;
+  --on-secondary-container: #dbeafe;
+  --on-surface: #e8e9eb;
+  --on-surface-variant: #9aa0a8;
+  --accent: #60a5fa;
+  --accent-soft: #1e3a8a;
+  --panel-border: #4a4f58;
+  --rail-bg: #1a1d22;
+  --rail-edge: #4a4f58;
+  --rail-hover: #232730;
+  --rail-active-bg: #1e3a8a;
+  --rail-active-text: #dbeafe;
+  --input-bg: #1a1d22;
+  --input-border: #4a4f58;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="obsidian"] {
+  --bg: #eef1f5;
+  --surface: #fff;
+  --surface-dim: #e2e7ee;
+  --surface-container: #e8ecf2;
+  --surface-container-high: #dbe1e9;
+  --surface-container-highest: #cbd3dd;
+  --surface-variant: #c2cbd7;
+  --outline: #c2cbd7;
+  --outline-variant: #dbe1e9;
+  --primary: #0b655f;
+  --primary-container: #ccf1ec;
+  --on-primary: #fff;
+  --on-primary-container: #0b4a45;
+  --secondary-container: #dcf3ef;
+  --on-secondary-container: #0b4a45;
+  --on-surface: #141922;
+  --on-surface-variant: #4f5a69;
+  --accent: #0b655f;
+  --accent-soft: #dcf3ef;
+  --panel-border: #c2cbd7;
+  --input-bg: #fff;
+  --input-border: #c2cbd7;
+  --table-header-bg: #f4f6f9;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --box-radius-sm: 4px;
+  --box-radius-md: 6px;
+  --box-radius-lg: 8px;
+  --box-radius-xl: 10px;
+  --box-radius-2xl: 12px;
+  --bubble-radius: 12px;
+  --transition: 120ms cubic-bezier(.2, 0, 0, 1);
+  --shadow-1: 0 1px 2px rgba(20, 25, 34, .10), 0 0 0 1px rgba(20, 25, 34, .04);
+  --shadow-2: 0 2px 6px rgba(20, 25, 34, .14), 0 8px 24px rgba(20, 25, 34, .08);
+  /* Rail is deliberately dark in light mode: navigation as an "instrument panel"
+     in front of the light workspace. The rail reads its text colors via the
+     --menu-* tokens, which are overridden here for the rail only. */
+  --rail-bg: #0f1621;
+  --rail-edge: #1e2836;
+  --rail-hover: #1a2433;
+  --rail-active-bg: #123a3c;
+  --rail-active-text: #8ff0e6;
+  --rail-icon-bg: transparent;
+  --rail-system-bg: #141d2a;
+  --rail-system-border: #243043;
+  --rail-scroll-thumb: rgba(255, 255, 255, 0.22);
+  --rail-scroll-thumb-border: rgba(15, 22, 33, 0.8);
+  --obsidian-glow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+/* stylelint-enable color-no-hex */
+
+/* stylelint-disable color-no-hex -- Token-Definitionen */
+:root[data-design="obsidian"][data-theme="dark"] {
+  --bg: #0b0e13;
+  --surface: #12161d;
+  --surface-dim: #0b0e13;
+  --surface-container: #171c25;
+  --surface-container-high: #1d232e;
+  --surface-container-highest: #242c38;
+  --surface-variant: #2a3341;
+  --outline: #303a49;
+  --outline-variant: #222a36;
+  --primary: #2dd4bf;
+  --primary-container: #10433f;
+  --on-primary: #04211e;
+  --on-primary-container: #99f6e4;
+  --secondary-container: #113a3a;
+  --on-secondary-container: #99f6e4;
+  --on-surface: #e3e8ef;
+  --on-surface-variant: #98a3b4;
+  --accent: #2dd4bf;
+  --accent-soft: #113a3a;
+  --panel-border: #303a49;
+  --input-bg: #171c25;
+  --input-border: #303a49;
+  --table-header-bg: #151a22;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .03);
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, .5), 0 12px 32px rgba(0, 0, 0, .35);
+  --rail-bg: #090c11;
+  --rail-edge: #1a2130;
+  --rail-hover: #141b26;
+  --rail-active-bg: #113638;
+  --rail-active-text: #7fe9dc;
+  --rail-system-bg: #10151d;
+  --rail-system-border: #1f2836;
+  --rail-scroll-thumb: rgba(255, 255, 255, 0.18);
+  --rail-scroll-thumb-border: rgba(9, 12, 17, 0.8);
+}
+/* stylelint-enable color-no-hex */
+
+/* Obsidian: subtree tokens of the dark rail and the filter panel (which lies
+   in the rail's tint). Specificity (0,3,0) — the position in the
+   load order therefore does not matter; no other rule sets these
+   tokens on .rail/.search-filter-panel. */
+/* stylelint-disable color-no-hex -- token definitions */
+/* Rail and filter panel share the dark tokens.
+   --text/--text-soft were missing: the icon labels of the rail and the
+   texts of the filter panel were dark on dark in light mode
+   (2.6:1 and 1.1:1, G-6). */
+:root[data-design="obsidian"] .rail,
+:root[data-design="obsidian"] .search-filter-panel {
+  --text: var(--on-surface);
+  --text-soft: var(--on-surface-variant);
+  --menu-bg: #141c28;
+  --menu-border: #26313f;
+  --menu-text: #d9e0ea;
+  --menu-soft: #8d99ab;
+  --menu-title: #fff;
+  --input-bg: #141c28;
+  --input-border: #2a3545;
+  --surface-container: #141c28;
+  --surface-container-high: #1a2433;
+  /* Was missing: the avatar in the user menu button (light initials) sat
+     on the light default surface in light mode — 1.1:1, unreadable. */
+  --surface-container-highest: #223046;
+  --outline: #2a3545;
+  --outline-variant: #1f2937;
+  --on-surface: #d9e0ea;
+  --on-surface-variant: #8d99ab;
+  --accent: #5fe3d3;
+  --accent-soft: #123a3c;
+  --color-accent: #5fe3d3;
+  --color-accent-soft: #123a3c;
+  /* Error red for a dark background (deleted counter, "Sign out"): the light
+     Obsidian red was below 3:1 there. */
+  --error: #f2b8b5;
+}
+/* stylelint-enable color-no-hex */
+
+/* Standard contrast: standard palette, in light mode with a bluish
+ * page background (slightly lighter than the standard filter panel) and a
+ * darker filter panel, so white surfaces (panels, tables, rail)
+ * and the filter panel stand out clearly. Dark mode restores the
+ * standard values — it is identical to Standard. */
+/* stylelint-disable color-no-hex -- token definitions */
+:root[data-design="standard-kontrast"] {
+  background: #edf1f9;
+  --bg: #edf1f9;
+  --surface-dim: #e4e9f3;
+  --surface-container: #f3f6fb;
+  --outline: #cbd3e1;
+  --outline-variant: #d9dfea;
+  --table-header-bg: #f6f8fc;
+  /* Filter panel and active rail tile (otherwise 10 % accent over white). */
+  --nav-active-bg: #d8e2f4;
+  /* Text on accent/error tint (admin pills) on the tinted background. */
+  --on-accent-soft: #174ea6;
+  --on-error-soft: #9c1f18;
+  /* Flat: boxes without shadow, set off only by surface and border line.
+     --shadow-2 (menus, dialogs) stays — floating layers need it. */
+  --shadow-1: none;
+}
+
+:root[data-design="standard-kontrast"][data-theme="dark"] {
+  background: #202124;
+  --bg: #202124;
+  --surface-dim: #1f1f1f;
+  --surface-container: #2d2e31;
+  --outline: #3c4043;
+  --outline-variant: #303134;
+  --table-header-bg: var(--surface-container);
+  --nav-active-bg: color-mix(in srgb, var(--accent) 10%, var(--rail-bg));
+  --shadow-1: 0 1px 2px 0 rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15);
+  --on-accent-soft: var(--accent);
+  --on-error-soft: var(--error);
+}
+/* stylelint-enable color-no-hex */

@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/lockSettings.py (MIT).
+schema: 1
+id: android/android/lock_settings
+version: 1
+title: Lock settings
+description: >-
+  Rows of the locksettings table of data/system/locksettings.db (name, user, value), without internal
+  migration/version markers. lskf_last_changed is the value of key sp-handle-ts read as Unix ms
+  (LockSettingsService LSKF_LAST_CHANGED_TIME_KEY, Android 14); it marks the last LSKF protector
+  creation or credential change, not which of the two.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (LockSettingsService)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: sqlite
+  # ALEAPP lockSettings.py:40 (*/system/locksettings.db*).
+  path_glob: "**/system/locksettings.db"
+  # Query from ALEAPP lockSettings.py:127; internal-name filter of lines 97-102 and sp-handle-ts conversion of
+  # lines 105-112 and 137 done in SQL; _id added as key.
+  query: |
+    SELECT _id, name, user, value,
+           CASE WHEN name = 'sp-handle-ts' AND CAST(value AS INTEGER) > 0 THEN CAST(value AS INTEGER) END AS lskf_last_changed
+      FROM locksettings
+     WHERE name IS NOT NULL
+       AND name NOT LIKE 'migrated%'
+       AND name NOT LIKE 'enable-sp-for-%'
+       AND name NOT LIKE '%.ver'
+     ORDER BY user, name
+fields:
+  id:                { from: _id, type: integer, key: true }                                                 # locksettings row identity
+  name:              { from: name, type: string }                                                            # ALEAPP lockSettings.py:127
+  user:              { from: user, type: integer, nullable: true }                                           # ALEAPP lockSettings.py:127
+  value:             { from: value, type: string, nullable: true }                                           # ALEAPP lockSettings.py:127 ('Value (as stored)')
+  lskf_last_changed: { from: lskf_last_changed, type: datetime, format: unix_ms, tz: utc, nullable: true }   # ALEAPP lockSettings.py:95, 105-112, 137
+views:
+  timeline: [lskf_last_changed]
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/android/seed/data/system/locksettings.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/lockSettings.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

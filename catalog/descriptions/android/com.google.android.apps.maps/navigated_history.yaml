@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/googleInitiatedNav.py (MIT).
+# files/new_recent_history_cache_navigated.cs: 8-byte header, then one protobuf message (googleInitiatedNav.py:50),
+# parsed with catalog/formats/android/gmm_recent_history_cache.ksy like search_history.
+# Engine limit (see search_history): records split before decode, so one row per file: the first entry in
+# its own fields, all entries as JSON in entries.
+schema: 1
+id: android/com.google.android.apps.maps/navigated_history
+version: 1
+title: Google Maps navigated history cache
+description: >-
+  Entries of Google Maps' new_recent_history_cache_navigated.cs, one row per file: the first entry
+  (field 2 read as Unix microseconds, field 4.1 text) in its own fields and all entries in
+  entries. The file name suggests navigation targets, but whether navigation was started is not
+  established, nor what the time marks (googleInitiatedNav.py:5, notes).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: location
+source:
+  kind: binary
+  # ALEAPP googleInitiatedNav.py:12 ('*/new_recent_history_cache_navigated.cs'), limited to the Maps folder here.
+  path_glob: "**/com.google.android.apps.maps/files/new_recent_history_cache_navigated.cs"
+  ksy: formats/android/gmm_recent_history_cache.ksy
+  records: "$"
+  decode: { body: protobuf }
+fields:
+  file:      { from: $file.path, type: string, key: true }                                # one row per cache file
+  timestamp: { from: "body.1[0].2", type: datetime, format: unix_us, tz: utc, nullable: true }  # googleInitiatedNav.py:64 (item['2'], /1000000 at :21)
+  title:     { from: "body.1[0].4.1", type: string, nullable: true }                      # googleInitiatedNav.py:64 (item['4']['1'])
+  entries:   { from: body.1, type: json, nullable: true }                                 # googleInitiatedNav.py:55-66 (all field 1 entries)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/files/new_recent_history_cache_navigated.cs
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleInitiatedNav.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,56 @@
+# Snapchat push notifications kept by the notification service extension in the app group
+# (User/<user id>/databases/notif_db.sqlite, table Notifications). `json` holds the APNs payload:
+# aps.alert.title/body (shown text), type, sent_ts (server send time, Unix ms as text), arroyo_convo_id (chat),
+# recipient_userid (own account). Structure from `flowN6 inspect` of an iOS 26.3 device; timestamp,
+# receiveTimestampMs are Unix ms (13 digits). Live-location notifications ("map_live_location") carry only a title.
+schema: 1
+id: ios/com.toyopagroup.picaboo/notifications
+version: 1
+title: "Snapchat: Notifications"
+status: tested
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: ["26.3"]
+platform: ios
+category: notifications
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/User/*/databases/notif_db.sqlite"
+  query: |
+    SELECT n.notificationId AS notification_id, n.type AS type, n.timestamp AS created_ms, n.receiveTimestampMs AS received_ms,
+           CASE WHEN json_valid(n.json) THEN CAST(json_extract(n.json, '$.sent_ts') AS INTEGER) END AS sent_ms,
+           CASE WHEN json_valid(n.json) THEN json_extract(n.json, '$.aps.alert.title') END AS title,
+           CASE WHEN json_valid(n.json) THEN json_extract(n.json, '$.aps.alert.body') END AS body,
+           CASE WHEN json_valid(n.json) THEN NULLIF(json_extract(n.json, '$.subtitle'), '') END AS subtitle,
+           CASE WHEN json_valid(n.json) THEN json_extract(n.json, '$.arroyo_convo_id') END AS conversation_id,
+           CASE WHEN json_valid(n.json) THEN json_extract(n.json, '$.recipient_userid') END AS recipient_userid,
+           CASE WHEN json_valid(n.json) THEN json_extract(n.json, '$.target_screen') END AS target_screen,
+           n.state AS state, n.source AS source, n.category AS category, n.suppressionReason AS suppression_reason
+    FROM Notifications n
+    ORDER BY n.timestamp, n.notificationId
+fields:
+  id:                 { from: notification_id, type: string, key: true }                                # Notifications.notificationId (PK)
+  timestamp:          { from: created_ms, type: datetime, format: unix_ms, tz: utc }                    # Notifications.timestamp, 13 digits -> ms
+  received:           { from: received_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }   # Notifications.receiveTimestampMs
+  sent:               { from: sent_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }       # json $.sent_ts (text, 13 digits)
+  type:               { from: type, type: string }                                                      # Notifications.type (= json $.type)
+  title:              { from: title, type: string, nullable: true }                                     # json $.aps.alert.title (displayed title)
+  body:               { from: body, type: string, nullable: true }                                      # json $.aps.alert.body (displayed text)
+  subtitle:           { from: subtitle, type: string, nullable: true }                                  # json $.subtitle (empty -> NULL)
+  chat:               { from: conversation_id, type: string, nullable: true }                           # json $.arroyo_convo_id (conversation in arroyo.db)
+  account:            { from: recipient_userid, type: string, nullable: true }                          # json $.recipient_userid (own user id)
+  target_screen:      { from: target_screen, type: string, nullable: true }                             # json $.target_screen
+  state:              { from: state, type: integer }                                                    # Notifications.state (code as stored)
+  source:             { from: source, type: integer }                                                   # Notifications.source (code as stored)
+  category:           { from: category, type: integer }                                                 # Notifications.category (code as stored)
+  suppression_reason: { from: suppression_reason, type: integer, nullable: true }                       # Notifications.suppressionReason
+views:
+  timeline: [timestamp, received, sent]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/26.3/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000002/User/00000000-0000-4000-8000-00000000c001/databases/notif_db.sqlite
+ground_truth:
+  - truth/com.toyopagroup.picaboo/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

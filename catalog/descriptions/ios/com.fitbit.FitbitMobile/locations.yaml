@@ -1,0 +1,74 @@
+# GPS points recorded by the Fitbit app (ZFBLOCATION in Documents/fitbit.sqlite), with the exercise session
+# each point belongs to (ZFBLOCATIONGROUP -> ZFBACTIVITYLOG).
+# Source: iLEAPP scripts/artifacts/fitbitIOS.py @ ecea871c (MIT): path line 31, notes lines 12-17, queries
+# lines 222, 236-242, timestamp reader lines 147-176.
+# ZTIMESTAMP/ZSTARTTIME are 8-byte BLOBs holding a big-endian IEEE double of Cocoa seconds (fitbitIOS.py:148-157);
+# the query rebuilds the double from its bits with be_int() (sign, mantissa, and a power-of-two table for
+# exponents 2^20..2^33, i.e. Cocoa dates roughly 1932-2273). Other exponents, such as the app's absent
+# marker far outside any date (fitbitIOS.py:151-152, 175), become empty. A numeric value is taken as is.
+schema: 1
+requires: 5
+id: ios/com.fitbit.FitbitMobile/locations
+version: 1
+title: Fitbit location points
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/fitbit.sqlite"   # fitbitIOS.py:31 '*/Documents/fitbit.sqlite*'
+  query: |
+    SELECT
+      l.Z_PK AS pk,
+      CASE WHEN typeof(l.ZTIMESTAMP) = 'blob' AND length(l.ZTIMESTAMP) = 8 THEN (CASE WHEN be_int(l.ZTIMESTAMP, 1, 8) < 0 THEN -1.0 ELSE 1.0 END) * (1.0 + (be_int(l.ZTIMESTAMP, 1, 8) & 4503599627370495) / 4503599627370496.0) * (CASE ((be_int(l.ZTIMESTAMP, 1, 8) >> 52) & 2047) WHEN 1043 THEN 1048576.0 WHEN 1044 THEN 2097152.0 WHEN 1045 THEN 4194304.0 WHEN 1046 THEN 8388608.0 WHEN 1047 THEN 16777216.0 WHEN 1048 THEN 33554432.0 WHEN 1049 THEN 67108864.0 WHEN 1050 THEN 134217728.0 WHEN 1051 THEN 268435456.0 WHEN 1052 THEN 536870912.0 WHEN 1053 THEN 1073741824.0 WHEN 1054 THEN 2147483648.0 WHEN 1055 THEN 4294967296.0 WHEN 1056 THEN 8589934592.0 END) WHEN typeof(l.ZTIMESTAMP) IN ('integer', 'real') THEN l.ZTIMESTAMP END AS ts,
+      l.ZLATITUDE AS latitude, l.ZLONGITUDE AS longitude, l.ZALTITUDE AS altitude, l.ZSPEED AS speed,
+      l.ZPACE AS pace, l.ZCOURSE AS course, l.ZHORIZONTALACCURACY AS horizontal_accuracy,
+      l.ZVERTICALACCURACY AS vertical_accuracy, l.ZINTERPOLATED AS interpolated, l.ZACTIVE AS active,
+      l.ZCUMULATIVEACTIVEDISTANCE AS cumulative_distance, l.ZCUMULATIVEACTIVEDURATION AS cumulative_duration,
+      l.ZCUMULATIVEACTIVECALORIES AS cumulative_calories,
+      a.ZNAME AS exercise,
+      CASE WHEN typeof(a.ZSTARTTIME) = 'blob' AND length(a.ZSTARTTIME) = 8 THEN (CASE WHEN be_int(a.ZSTARTTIME, 1, 8) < 0 THEN -1.0 ELSE 1.0 END) * (1.0 + (be_int(a.ZSTARTTIME, 1, 8) & 4503599627370495) / 4503599627370496.0) * (CASE ((be_int(a.ZSTARTTIME, 1, 8) >> 52) & 2047) WHEN 1043 THEN 1048576.0 WHEN 1044 THEN 2097152.0 WHEN 1045 THEN 4194304.0 WHEN 1046 THEN 8388608.0 WHEN 1047 THEN 16777216.0 WHEN 1048 THEN 33554432.0 WHEN 1049 THEN 67108864.0 WHEN 1050 THEN 134217728.0 WHEN 1051 THEN 268435456.0 WHEN 1052 THEN 536870912.0 WHEN 1053 THEN 1073741824.0 WHEN 1054 THEN 2147483648.0 WHEN 1055 THEN 4294967296.0 WHEN 1056 THEN 8589934592.0 END) WHEN typeof(a.ZSTARTTIME) IN ('integer', 'real') THEN a.ZSTARTTIME END AS exercise_start,
+      a.Z_PK AS activity_log
+    FROM ZFBLOCATION l
+    LEFT JOIN ZFBLOCATIONGROUP g ON g.Z_PK = l.ZLOCATIONGROUP
+    LEFT JOIN ZFBACTIVITYLOG a ON a.Z_PK = g.ZACTIVITYLOG
+    ORDER BY l.Z_PK
+fields:
+  id:                  { from: pk, type: string, key: true }                                                   # ZFBLOCATION.Z_PK
+  timestamp:           { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }            # ZTIMESTAMP, BE double Cocoa s (fitbitIOS.py:247)
+  latitude:            { from: latitude, type: float, nullable: true }                                         # ZLATITUDE
+  longitude:           { from: longitude, type: float, nullable: true }                                        # ZLONGITUDE
+  altitude:            { from: altitude, type: float, nullable: true }
+  speed:               { from: speed, type: float, nullable: true }                                            # as stored
+  pace:                { from: pace, type: float, nullable: true }                                             # as stored
+  course:              { from: course, type: float, nullable: true }                                           # as stored
+  horizontal_accuracy: { from: horizontal_accuracy, type: float, nullable: true }
+  vertical_accuracy:   { from: vertical_accuracy, type: float, nullable: true }
+  interpolated:        { from: interpolated, type: boolean, nullable: true }                                   # meaning not established (notes 20-22)
+  active:              { from: active, type: boolean, nullable: true }
+  cumulative_distance: { from: cumulative_distance, type: float, nullable: true }
+  cumulative_duration: { from: cumulative_duration, type: float, nullable: true }
+  cumulative_calories: { from: cumulative_calories, type: float, nullable: true }
+  exercise:            { from: exercise, type: string, nullable: true }                                        # ZFBACTIVITYLOG.ZNAME via location group (fitbitIOS.py:236, 245)
+  exercise_start:      { from: exercise_start, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZFBACTIVITYLOG.ZSTARTTIME
+  activity_log:        { from: activity_log, type: string, nullable: true }                                    # ZFBACTIVITYLOG.Z_PK
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: exercise, subject: device }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000061/Documents/fitbit.sqlite
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/fitbitIOS.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

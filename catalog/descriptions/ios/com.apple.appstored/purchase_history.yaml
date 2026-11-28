@@ -1,0 +1,57 @@
+# App purchase history of the Apple Account (storeUser.db, table purchase_history_apps), one row per row,
+# including apps no longer installed: purchase date (Cocoa seconds), title, bundle, developer, store URL,
+# hidden flag, genre, purchaser DSID and the purchaser's Apple ID (from account_events by account_id).
+# Source: iLEAPP scripts/artifacts/storeUser.py @ ecea871c (MIT), path line 55, query lines 138-159.
+schema: 1
+id: ios/com.apple.appstored/purchase_history
+version: 1
+title: "App purchase history (storeUser.db)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.appstored
+  name: App Store daemon (appstored)
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/com.apple.appstored/[sS]toreUser.db"   # storeUser.py:55
+  query: |
+    SELECT p.rowid AS row_id, p.date_purchased, p.title, p.long_title, p.bundle_id, p.developer_name, p.product_url,
+           p.store_item_id, p.hidden_from_springboard, p.genre_name, CAST(p.required_capabilities AS TEXT) AS required_capabilities,
+           p.purchaser_dsid,
+           (SELECT a.apple_id FROM account_events a WHERE a.account_id = p.purchaser_dsid AND a.apple_id IS NOT NULL
+            ORDER BY a.rowid LIMIT 1) AS apple_id
+    FROM purchase_history_apps AS p
+    ORDER BY p.rowid
+fields:
+  id:            { from: row_id, type: string, key: true }                                                 # rowid
+  timestamp:     { from: date_purchased, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # storeUser.py:140 (+978307200)
+  title:         { from: title, type: string, nullable: true }                                            # storeUser.py:141
+  long_title:    { from: long_title, type: string, nullable: true }                                       # storeUser.py:142
+  bundle_id:     { from: bundle_id, type: string, nullable: true }                                        # storeUser.py:143
+  developer:     { from: developer_name, type: string, nullable: true }                                   # storeUser.py:144
+  url:           { from: product_url, type: string, nullable: true }                                      # storeUser.py:145
+  item_id:       { from: store_item_id, type: string, nullable: true }                                    # storeUser.py:146
+  hidden:        { from: hidden_from_springboard, type: boolean, nullable: true }                         # storeUser.py:147-150
+  genre:         { from: genre_name, type: string, nullable: true }                                       # storeUser.py:151
+  required_capabilities: { from: required_capabilities, type: string, nullable: true }                    # storeUser.py:152 (JSON list text)
+  account_dsid:  { from: purchaser_dsid, type: string, nullable: true }                                   # storeUser.py:154
+  account:       { from: apple_id, type: string, nullable: true }                                         # storeUser.py:153, 157-158
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - fixtures/com.apple.appstored/seed/private/var/mobile/Library/Caches/com.apple.appstored/storeUser.db
+ground_truth:
+  - truth/com.apple.appstored/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/storeUser.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

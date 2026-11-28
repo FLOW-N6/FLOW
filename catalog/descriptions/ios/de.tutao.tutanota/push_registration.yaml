@@ -1,0 +1,41 @@
+# Tuta (Tutanota) mail push registration from the app preferences plist: key sseInfo {pushIdentifier,
+# sseOrigin, userIds}, plus lastMissedNotificationCheckTime and lastProcessedNotificationId.
+# Source: iLEAPP scripts/artifacts/tutanota.py @ ecea871c (MIT): plist handling lines 360-388 (rows only where
+# sseInfo is a dictionary). The user ids link to ios/de.tutao.tutanota/accounts.
+schema: 1
+id: ios/de.tutao.tutanota/push_registration
+version: 1
+title: Tuta push registration
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: de.tutao.tutanota
+  name: Tuta Mail
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/**/Library/Preferences/{de.tutao.tutanota,group.de.tutao.tutanota}.plist"   # tutanota.py:369
+  path: "$"
+  where: { sseInfo.pushIdentifier: "." }
+fields:
+  push_identifier:      { from: sseInfo.pushIdentifier, type: string, key: true }                                         # sseInfo.pushIdentifier (tutanota.py:383)
+  server_origin:        { from: sseInfo.sseOrigin, type: string, nullable: true }                                         # sseInfo.sseOrigin (tutanota.py:384)
+  user_ids:             { from: sseInfo.userIds, type: json, nullable: true }                                             # sseInfo.userIds (tutanota.py:382)
+  timestamp:            { from: lastMissedNotificationCheckTime, type: datetime, format: iso8601, tz: utc, nullable: true } # tutanota.py:381
+  last_notification_id: { from: lastProcessedNotificationId, type: string, nullable: true }                               # tutanota.py:385
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/de.tutao.tutanota/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000081/Library/Preferences/de.tutao.tutanota.plist
+ground_truth:
+  - truth/de.tutao.tutanota/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tutanota.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

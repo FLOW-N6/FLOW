@@ -1,0 +1,41 @@
+# Ported from ALEAPP scripts/artifacts/settingsSecure.py (MIT).
+schema: 1
+id: android/com.android.providers.settings/settings_secure
+version: 1
+title: Settings (secure)
+description: >-
+  One row per <setting> of the SettingsProvider file data/system/users/<user>/settings_secure.xml
+  (Settings.Secure table). Android 12+ may write it as ABX, which source kind xml does not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.settings
+  name: Settings Storage
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: xml
+  # ALEAPP settingsSecure.py:12 (*/system/users/*/settings_secure.xml), numeric user directory checked in the script.
+  path_glob: "**/system/users/*/settings_secure.xml"
+  # ALEAPP settingsSecure.py:92 (root.iter('setting') under <settings>).
+  path: "$.settings.setting[*]"
+fields:
+  id:            { from: "@id", type: string, key: true }                     # id attribute of the same <setting> element (format knowledge)
+  name:          { from: "@name", type: string }                              # ALEAPP settingsSecure.py:93
+  value:         { from: "@value", type: string, nullable: true }             # ALEAPP settingsSecure.py:94
+  package:       { from: "@package", type: string, nullable: true }           # package attribute of the same element; ALEAPP reads it for global/system (settingsGlobalSystem.py:83)
+  default_value: { from: "@defaultValue", type: string, nullable: true }      # defaultValue attribute of the same element (format knowledge)
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/com.android.providers.settings/seed/data/system/users/0/settings_secure.xml
+ground_truth:
+  - truth/com.android.providers.settings/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/settingsSecure.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

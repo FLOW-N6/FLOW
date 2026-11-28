@@ -1,0 +1,90 @@
+# Wire messages from the per-account Core Data store AccountData/<account>/store/store.wiredatabase (app group).
+# Source: iLEAPP scripts/artifacts/wire.py @ ecea871c (MIT): path line 323, messages query lines 801-819
+# (ZSERVERTIMESTAMP Core Data time, sender via ZUSER, conversation via ZVISIBLEINCONVERSATION or
+# ZHIDDENINCONVERSATION), self user from ZSESSION.ZSELFUSER when there is exactly one session row
+# (lines 538-545), conversation type ZMConversationType (lines 484-490), message categories (493-499),
+# system type 18 = performed call with ZDURATION, 7 = missed call (lines 502-504), remote identifiers are
+# 16 uuid bytes (lines 518-524; shown here as 32 lowercase hex digits without dashes).
+# Columns some schemas lack are optional (wire.py:527-531, 796-813).
+# Differences: rows with ZCACHEDCATEGORY 1 ("undefined") are kept (the source drops them) and category is
+# delivered; the conversation title is only ZUSERDEFINEDNAME (the source's display-name rebuild is not done).
+# ZNORMALIZEDTEXT is Wire's normalized search text of the message, which is what the source reports as text.
+schema: 1
+id: ios/com.wearezeta.zclient.ios/messages
+version: 1
+title: Wire messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.wearezeta.zclient.ios
+  name: Wire
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/AccountData/*/store/store.wiredatabase"   # wire.py:323
+  optional_columns:
+    ZMESSAGE: [ZVISIBLEINCONVERSATION, ZHIDDENINCONVERSATION, ZSYSTEMMESSAGETYPE, ZDURATION, ZCACHEDCATEGORY]
+    ZUSER: [ZREMOTEIDENTIFIER_DATA, ZHANDLE]
+    ZCONVERSATION: [ZCONVERSATIONTYPE, ZUSERDEFINEDNAME, ZREMOTEIDENTIFIER_DATA]
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZSERVERTIMESTAMP AS ts,
+      u.ZNAME AS sender_name,
+      u.ZHANDLE AS sender_handle,
+      lower(hex(u.ZREMOTEIDENTIFIER_DATA)) AS sender_uuid,
+      CASE
+        WHEN m.ZSENDER IS NULL OR (SELECT ZSELFUSER FROM ZSESSION LIMIT 1) IS NULL
+             OR EXISTS (SELECT 1 FROM ZSESSION LIMIT 1 OFFSET 1) THEN NULL
+        WHEN m.ZSENDER = (SELECT ZSELFUSER FROM ZSESSION LIMIT 1) THEN 'outgoing'
+        ELSE 'incoming' END AS direction,
+      m.ZNORMALIZEDTEXT AS body,
+      CASE WHEN m.ZVISIBLEINCONVERSATION IS NOT NULL THEN 'visible'
+           WHEN m.ZHIDDENINCONVERSATION IS NOT NULL THEN 'hidden' END AS placement,
+      lower(hex(c.ZREMOTEIDENTIFIER_DATA)) AS conversation_uuid,
+      coalesce(m.ZVISIBLEINCONVERSATION, m.ZHIDDENINCONVERSATION) AS conversation_pk,
+      c.ZUSERDEFINEDNAME AS conversation_name,
+      CASE c.ZCONVERSATIONTYPE WHEN 0 THEN 'invalid' WHEN 1 THEN 'self' WHEN 2 THEN 'one_on_one' WHEN 3 THEN 'group'
+           WHEN 4 THEN 'connection_request' ELSE CAST(c.ZCONVERSATIONTYPE AS TEXT) END AS conversation_type,
+      m.ZCACHEDCATEGORY AS category,
+      m.ZSYSTEMMESSAGETYPE AS system_type,
+      CASE WHEN m.ZSYSTEMMESSAGETYPE = 18 THEN m.ZDURATION END AS duration_s
+    FROM ZMESSAGE m
+    LEFT JOIN ZUSER u ON u.Z_PK = m.ZSENDER
+    LEFT JOIN ZCONVERSATION c ON c.Z_PK = coalesce(m.ZVISIBLEINCONVERSATION, m.ZHIDDENINCONVERSATION)
+    ORDER BY m.ZSERVERTIMESTAMP, m.Z_PK
+fields:
+  id:                  { from: pk, type: string, key: true }                                         # ZMESSAGE.Z_PK
+  timestamp:           { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZMESSAGE.ZSERVERTIMESTAMP (wire.py:802)
+  sender:              { from: sender_name, type: string, nullable: true }                           # ZUSER.ZNAME (wire.py:804)
+  sender_handle:       { from: sender_handle, type: string, nullable: true }                         # ZUSER.ZHANDLE ("@name")
+  sender_id:           { from: sender_uuid, type: string, nullable: true }                           # ZUSER.ZREMOTEIDENTIFIER_DATA as hex
+  direction:           { from: direction, type: string, nullable: true }                             # ZSENDER = ZSESSION.ZSELFUSER (wire.py:822-828)
+  body:                { from: body, type: string, nullable: true }                                  # ZMESSAGE.ZNORMALIZEDTEXT (wire.py:806)
+  placement:           { from: placement, type: string, nullable: true }                             # visible/hidden in conversation (wire.py:809-812)
+  conversation_pk:     { from: conversation_pk, type: string, nullable: true }                       # ZCONVERSATION.Z_PK (thread key)
+  conversation_id:     { from: conversation_uuid, type: string, nullable: true }                     # ZCONVERSATION.ZREMOTEIDENTIFIER_DATA as hex
+  chat:                { from: conversation_name, type: string, nullable: true }                     # ZCONVERSATION.ZUSERDEFINEDNAME (groups)
+  conversation_type:   { from: conversation_type, type: string, nullable: true }                     # ZCONVERSATIONTYPE (wire.py:484-490)
+  category:            { from: category, type: integer, nullable: true }                             # ZCACHEDCATEGORY (2 text, 8 image, 256 location, 2048 system)
+  system_message_type: { from: system_type, type: integer, nullable: true }                          # ZSYSTEMMESSAGETYPE (7 missed call, 18 call)
+  duration_s:          { from: duration_s, type: float, nullable: true }                             # ZDURATION for calls (wire.py:830-831)
+views:
+  chat: { thread: conversation_pk, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.wearezeta.zclient.ios/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000062/AccountData/00000000-0000-4000-8000-0000000000a1/store/store.wiredatabase
+ground_truth:
+  - truth/com.wearezeta.zclient.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/wire.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

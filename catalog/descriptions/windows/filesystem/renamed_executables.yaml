@@ -1,0 +1,49 @@
+# Renamed programs (windows), one row per file (ADR 0054): Windows programs (.exe, .scr, .com) whose
+# file name does not match the original name in their version resource (OriginalFilename). Typical
+# findings: an accessibility tool (sethc.exe, utilman.exe, magnify.exe, osk.exe, narrator.exe) that is
+# really cmd.exe or explorer.exe – a backdoor at the logon screen –, attacker tools disguised as
+# system programs (svchost.exe that is really a remote-access tool), or a renamed copy of a
+# Sysinternals tool. Extension and case do not count; copies with a suffix ("setup (1).exe") are not
+# listed. Microsoft names many of its own programs differently inside (Magnify = ScreenMagnifier), so
+# a Microsoft program is only listed when its original name is a shell or a tool attackers like to
+# rename (cmd, powershell, explorer, certutil, rundll32, psexec …); programs of other vendors when the
+# names do not share a common start of at least five characters. Programs without a version resource
+# cannot be checked.
+# Format knowledge: Microsoft PE/COFF specification and VS_VERSIONINFO.
+schema: 1
+id: windows/filesystem/renamed_executables
+version: 1
+title: Renamed programs (windows)
+status: tested
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: windows
+category: extension_mismatch
+source:
+  kind: file
+  path_glob: "**/*.{exe,scr,com,EXE,SCR,COM}"
+  types: [renamed_executable]
+fields:
+  path:              { from: path, type: string, key: true }
+  name:              { from: name, type: string }
+  original_filename: { from: pe_original_filename, type: string }
+  internal_name:     { from: pe_internal_name, type: string, nullable: true }
+  description:       { from: pe_description, type: string, nullable: true }
+  company:           { from: pe_company, type: string, nullable: true }
+  product:           { from: pe_product, type: string, nullable: true }
+  version:           { from: pe_version, type: string, nullable: true }
+  size:              { from: size, type: integer }
+  mtime:             { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:             { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:            { from: sha256, type: string }
+views:
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/Windows/System32/Magnify.exe
+  - fixtures/filesystem/seed/Windows/System32/kitecmd.exe
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl

@@ -1,0 +1,67 @@
+# iCloud Drive items as known from the server side (CloudDocs server.db, table server_items) with zone and device.
+# Source: iLEAPP scripts/artifacts/filesApp.py @ ecea871c (MIT), icloud_drive_server_files query lines 856-872, path from
+# get_server_tree_structure 827-846; times Unix seconds (a value above 10^14 is nanoseconds, _cloud_stamp 820-824).
+# item_type and item_state are codes, kept as stored (notes).
+schema: 1
+requires: 5
+id: ios/com.apple.CloudDocs/icloud_drive_server_items
+version: 2
+title: "iCloud Drive: items (server)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CloudDocs
+  name: iCloud Drive
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/CloudDocs/session/db/server.db"   # filesApp.py:281
+  query: |
+    WITH RECURSIVE anc(item, parent, path, depth) AS (
+      SELECT item_id, item_parent_id, '', 0 FROM server_items
+      UNION ALL
+      SELECT anc.item, p.item_parent_id, p.item_filename || '/' || anc.path, anc.depth + 1
+      FROM anc JOIN server_items p ON p.item_id = anc.parent
+      WHERE length(anc.parent) = 16 AND anc.depth < 64
+    )
+    SELECT hex(s.item_id) AS item_key, s.item_filename AS filename, s.version_name,
+           (SELECT a2.path FROM anc a2 WHERE a2.item = s.item_id ORDER BY a2.depth DESC LIMIT 1) AS folder,
+           s.item_type, s.item_state, s.version_size AS size, z.zone_name AS zone, d.name AS device,
+           CASE WHEN s.item_birthtime > 100000000000000 THEN s.item_birthtime / 1e9 WHEN s.item_birthtime > 0 THEN s.item_birthtime END AS created, s.item_birthtime AS created_raw,
+           CASE WHEN s.version_mtime > 100000000000000 THEN s.version_mtime / 1e9 WHEN s.version_mtime > 0 THEN s.version_mtime END AS modified, s.version_mtime AS modified_raw,
+           CASE WHEN s.item_lastusedtime > 100000000000000 THEN s.item_lastusedtime / 1e9 WHEN s.item_lastusedtime > 0 THEN s.item_lastusedtime END AS last_opened, s.item_lastusedtime AS last_opened_raw
+    FROM server_items s
+    LEFT JOIN server_zones z ON s.zone_rowid = z.rowid
+    LEFT JOIN devices d ON s.version_device = d.key
+    ORDER BY s.rowid
+fields:
+  id:           { from: item_key, type: string, key: true }                                     # hex(item_id)
+  timestamp:    { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true, raw: modified_raw, magnitude: "CloudDocs keeps item times as seconds or nanoseconds in the same column depending on the sync client, without a schema marker; > 1e14 means nanoseconds" }     # version_mtime
+  created:      { from: created, type: datetime, format: unix_s, tz: utc, nullable: true, raw: created_raw, magnitude: "CloudDocs keeps item times as seconds or nanoseconds in the same column depending on the sync client, without a schema marker; > 1e14 means nanoseconds" }      # item_birthtime
+  last_opened:  { from: last_opened, type: datetime, format: unix_s, tz: utc, nullable: true, raw: last_opened_raw, magnitude: "CloudDocs keeps item times as seconds or nanoseconds in the same column depending on the sync client, without a schema marker; > 1e14 means nanoseconds" }  # item_lastusedtime
+  title:        { from: filename, type: string, nullable: true }                                # item_filename
+  version_name: { from: version_name, type: string, nullable: true }                            # version_name
+  folder:       { from: folder, type: string, nullable: true }                                  # rebuilt parent path
+  item_type:    { from: item_type, type: integer, nullable: true }                              # as stored
+  item_state:   { from: item_state, type: integer, nullable: true }                             # as stored
+  size:         { from: size, type: integer, nullable: true }                                   # version_size
+  zone:         { from: zone, type: string, nullable: true }                                    # server_zones.zone_name
+  device:       { from: device, type: string, nullable: true }                                  # devices.name
+views:
+  timeline: [timestamp, created, last_opened]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.CloudDocs/seed/private/var/mobile/Library/Application Support/CloudDocs/session/db/server.db
+ground_truth:
+  - truth/com.apple.CloudDocs/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/filesApp.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,1 @@
+{"artifact": "ios/pinterest/account", "match": {"account_id": "990000000000000001"}, "expect": {"username": "zorblaxq", "full_name": "Zorblax Quill", "email": "zorblax@example.com", "created_at": "Mon, 01 Jun 2025 12:00:00 +0000", "follower_count": 12, "pin_count": 78, "connected_to_instagram": true, "location": "Exampletown"}, "origin": "synthesized"}

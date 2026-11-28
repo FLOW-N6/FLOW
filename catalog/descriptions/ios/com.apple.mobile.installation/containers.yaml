@@ -1,0 +1,35 @@
+# Container manager metadata (.com.apple.mobile_container_manager.metadata.plist) at the root of every
+# container: maps the container directory (UUID) to the bundle or group identifier that owns it.
+# Covers app bundle, app data, app group, plugin and system containers; one row per file.
+# Structure from flowN6 inspect/sample of an iOS 18 test device. Content class is given as stored
+# (observed: 1 bundle, 2 app data, 7 app group).
+schema: 1
+id: ios/com.apple.mobile.installation/containers
+version: 1
+title: App containers
+status: tested
+app:
+  package: com.apple.mobile.installation
+  name: iOS app installation
+  versions: ["18.0"]
+platform: ios
+category: apps
+source:
+  kind: plist
+  path_glob: "**/.com.apple.mobile_container_manager.metadata.plist"
+  path: "$"
+fields:
+  container_uuid: { from: MCMMetadataUUID, type: string, key: true }                  # MCMMetadataUUID (= container directory name)
+  bundle_id:      { from: MCMMetadataIdentifier, type: string, nullable: true }       # MCMMetadataIdentifier (bundle or group id)
+  content_class:  { from: MCMMetadataContentClass, type: integer, nullable: true }    # MCMMetadataContentClass as stored
+  creator:        { from: MCMMetadataCreator, type: string, nullable: true }          # MCMMetadataCreator (app that created a group container)
+  protection_class: { from: 'MCMMetadataInfo["com.apple.MobileInstallation.ContentProtectionClass"]', type: integer, nullable: true } # data protection class
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/.com.apple.mobile_container_manager.metadata.plist"
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-0000000000c2/.com.apple.mobile_container_manager.metadata.plist"
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/containers/Bundle/Application/00000000-0000-4000-8000-0000000000b2/.com.apple.mobile_container_manager.metadata.plist"
+ground_truth:
+  - truth/com.apple.mobile.installation/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

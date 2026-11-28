@@ -1,0 +1,58 @@
+# locationd cache (root/Library/Caches/locationd/cache.plist), one row: CalibrationUDID (a device UDID) and
+# the last CarPlay vehicle connection (LastVehicleConnection or, newer, LastVehicleConnectionV2: a list whose
+# first value is the last connection time in Cocoa seconds, the third the connection type). The second value
+# is reported by the source as disconnection time, but which value is the disconnection is not established
+# there; it is kept as second_time. Unnamed list values stay in vehicle_connection.
+# Source: iLEAPP scripts/artifacts/carCD.py @ ecea871c (MIT), notes lines 10-22, path line 24, keys lines 56-74
+# (webkit_timestampsconv = Cocoa seconds, ilapfuncs.py 1920-1923).
+schema: 1
+id: ios/com.apple.locationd/cache_identifiers
+version: 1
+title: "locationd cache: UDID and last CarPlay connection"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "root/Library/Caches/locationd/cache.plist"   # carCD.py:24
+  path: "$"
+  variants:
+    - name: vehicle_v2                                     # carCD.py:64-70
+      requires: [LastVehicleConnectionV2]
+      map: { vehicle_connection: LastVehicleConnectionV2, connected: "LastVehicleConnectionV2[0]", second_time: "LastVehicleConnectionV2[1]", connection_type: "LastVehicleConnectionV2[2]" }
+    - name: vehicle_v1                                     # carCD.py:56-62
+      requires: [LastVehicleConnection]
+      map: { vehicle_connection: LastVehicleConnection, connected: "LastVehicleConnection[0]", second_time: "LastVehicleConnection[1]", connection_type: "LastVehicleConnection[2]" }
+    - name: no_vehicle
+      requires: [CalibrationUDID]
+fields:
+  calibration_udid:   { from: CalibrationUDID, type: string, key: true }                                    # carCD.py:72-74
+  connected:          { from: connected, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # carCD.py:60/68 first value
+  second_time:        { from: second_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # carCD.py:62/70 (meaning not established)
+  connection_type:    { from: connection_type, type: string, nullable: true }                                # carCD.py:58/66
+  vehicle_connection: { from: vehicle_connection, type: json, nullable: true }                               # whole list as stored
+views:
+  timeline: [connected]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.locationd/seed/private/var/root/Library/Caches/locationd/cache.plist
+  - fixtures/com.apple.locationd/seed_vehicle_v1/private/var/root/Library/Caches/locationd/cache.plist
+  - fixtures/com.apple.locationd/seed_no_vehicle/private/var/root/Library/Caches/locationd/cache.plist
+ground_truth:
+  - truth/com.apple.locationd/seed/truth.jsonl
+  - truth/com.apple.locationd/seed_vehicle_v1/truth.jsonl
+  - truth/com.apple.locationd/seed_no_vehicle/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/carCD.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

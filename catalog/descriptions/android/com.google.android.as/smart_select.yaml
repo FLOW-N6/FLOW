@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/smartselect.py (MIT).
+schema: 1
+id: android/com.google.android.as/smart_select
+version: 1
+title: Smart text selection fragments (Android System Intelligence)
+description: >-
+  LinkFragmentEntity table of Android System Intelligence's smartselect_db: text the device
+  recognised as a phone number, e-mail, one-time code or other entity, with the surrounding text
+  fragments, the source package and the widget type, decoded from the serializedFragment protobuf
+  (field 4 entity type, repeated field 5.1 fragments, 12 package, 15 widget). Field labels come from
+  observed data per the source. With three fragments they read pre-context, selection,
+  post-context; all fragments are listed in fragments. timestampMs is Unix ms; what the time marks
+  is not established.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.as
+  name: Android System Intelligence
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  # ALEAPP smartselect.py:19-21 ('*/com.google.android.as/databases/smartselect_db*').
+  path_glob: "**/com.google.android.as/databases/smartselect_db"
+  # ALEAPP smartselect.py:65-72.
+  query: |
+    SELECT id, timestampMs, serializedFragment AS fragment
+      FROM LinkFragmentEntity
+     ORDER BY timestampMs, id
+  # ALEAPP smartselect.py:52-63, 101 (protobuf with fixed field types).
+  decode: { fragment: protobuf }
+fields:
+  id:           { from: id, type: string, key: true }                                      # smartselect.py:67
+  timestamp:    { from: timestampMs, type: datetime, format: unix_ms, tz: utc }            # smartselect.py:68, notes (ms)
+  entity_type:  { from: fragment.4, type: string, nullable: true }                         # smartselect.py:106
+  pre_context:  { from: "fragment.5[0].1", type: string, nullable: true }                  # smartselect.py:113-121
+  selected_text: { from: "fragment.5[1].1", type: string, nullable: true }                 # smartselect.py:113-121
+  post_context: { from: "fragment.5[2].1", type: string, nullable: true }                  # smartselect.py:113-121
+  source_package: { from: fragment.12, type: string, nullable: true }                      # smartselect.py:126
+  widget_type:  { from: fragment.15, type: string, nullable: true }                        # smartselect.py:129
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.as/seed/data/data/com.google.android.as/databases/smartselect_db
+ground_truth:
+  - truth/com.google.android.as/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/smartselect.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

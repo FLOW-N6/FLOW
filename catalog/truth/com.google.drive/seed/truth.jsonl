@@ -1,0 +1,3 @@
+{"artifact": "windows/com.google.drive/cloud_files", "match": {"doc_id": "dKitePlan0002"}, "expect": {"name": "plan.docx", "cloud_path": "root/Kites/plan.docx", "timestamp": "2026-10-19T08:10:00Z", "size": 14060, "shared": true, "removed": false, "is_folder": "false", "owner_role": "owner"}, "origin": "synthesized"}
+{"artifact": "windows/com.google.drive/cloud_files", "match": {"doc_id": "dKiteOld00003"}, "expect": {"removed": true, "cloud_path": "root/old-draft.txt"}, "origin": "synthesized"}
+{"artifact": "windows/com.google.drive/account", "match": {}, "expect": {"email": "quorvin@example.org", "sync_root": "\\\\?\\C:\\Users\\quorvin\\Google Drive", "machine_name": "Lantern Laptop", "version": "3.40.8921.5350"}, "origin": "synthesized"}

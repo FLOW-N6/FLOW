@@ -1,0 +1,49 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/heart_rate_daily
+version: 1
+title: Fitbit daily heart rate summary
+description: >-
+  HEART_RATE_DAILY_SUMMARY of Fitbit's heart_rate_db: one row per day with average and resting
+  heart rate. DATE_TIME marks the start of the day (local midnight, stored as epoch milliseconds).
+  A value of 0 means no value for that day.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/heart_rate_db*'), file name at :171.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/heart_rate_db"
+  # Query from ALEAPP fitbit.py:175-181. Changes: _id added as key, time kept raw.
+  query: |
+    SELECT _id AS summary_id,
+           DATE_TIME AS date_time,
+           AVERAGE_HEART_RATE AS average_heart_rate,
+           RESTING_HEART_RATE AS resting_heart_rate
+      FROM HEART_RATE_DAILY_SUMMARY
+     ORDER BY DATE_TIME ASC, _id
+fields:
+  id:                 { from: summary_id, type: integer, key: true }                  # HEART_RATE_DAILY_SUMMARY._id
+  date:               { from: date_time, type: datetime, format: unix_ms, tz: utc }   # ALEAPP fitbit.py:177,186
+  average_heart_rate: { from: average_heart_rate, type: integer, nullable: true }     # ALEAPP fitbit.py:178
+  resting_heart_rate: { from: resting_heart_rate, type: integer, nullable: true }     # ALEAPP fitbit.py:179
+views:
+  timeline: [date]
+maps_to:
+  case: uco-observable:Observation
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/heart_rate_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

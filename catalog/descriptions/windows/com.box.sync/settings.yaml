@@ -1,0 +1,29 @@
+# Box Sync desktop client: configuration from item_status.db (table item_status_configuration), above
+# all the local sync folder (sync_root_sys_path). Shows that Box was used to sync files from this
+# computer.
+# Format knowledge: table and column names as found in the Box Sync database.
+schema: 1
+id: windows/com.box.sync/settings
+version: 1
+title: "Box Sync: settings and sync folder"
+status: tested
+app:
+  package: com.box.sync
+  name: Box Sync
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Box Sync/item_status.db"
+  query: "SELECT name, value FROM item_status_configuration ORDER BY name"
+fields:
+  name:  { from: name, type: string, key: true }
+  value: { from: value, type: string, nullable: true }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - fixtures/com.box.sync/seed/Users/quorvin/AppData/Local/Box Sync/item_status.db
+ground_truth:
+  - truth/com.box.sync/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

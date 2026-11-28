@@ -1,0 +1,6 @@
+{"artifact": "ios/com.tinyspeck.chatlyio/channels", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.tinyspeck.chatlyio/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.tinyspeck.chatlyio/users", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.tinyspeck.chatlyio/main_db_messages", "match": {"id": "1"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "sender": "Zorblax Quill", "sender_id": "U000000001", "chat": "general", "body": "Morning all", "channel_id": "C000000001"}, "origin": "synthesized"}
+{"artifact": "ios/com.tinyspeck.chatlyio/main_db_messages", "match": {"id": "2"}, "expect": {"chat": null, "channel_id": "D000000002", "file_id": "F000000001", "sender": "Mirelle Vantor"}, "origin": "synthesized"}
+{"artifact": "ios/com.tinyspeck.chatlyio/main_db_messages", "match": {"id": "3"}, "expect": {"sender": null, "body": "orphan user and channel"}, "origin": "synthesized"}

@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/installedappsVending.py (MIT).
+schema: 1
+id: android/com.android.vending/app_state
+version: 1
+title: Google Play app state (localappstate.db)
+description: >-
+  appstate table of the Play Store's localappstate.db: applications known to the Play Store with
+  first download and last update times, auto-update flag and account. Presence does not establish
+  that the app was still installed at extraction (installedappsVending.py:10-15). The
+  install_reason column (absent in older generations, :65-69) is not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.vending
+  name: Google Play Store
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  # ALEAPP installedappsVending.py:16 ('*/com.android.vending/databases/localappstate.db*').
+  path_glob: "**/com.android.vending/databases/localappstate.db"
+  # Query from ALEAPP installedappsVending.py:71-77 without install_reason; auto_update kept as stored.
+  query: |
+    SELECT package_name, title, first_download_ms, last_update_timestamp_ms, auto_update, account
+      FROM appstate
+fields:
+  package:       { from: package_name, type: string, key: true }                                         # ALEAPP installedappsVending.py:72
+  title:         { from: title, type: string, nullable: true }                                           # ALEAPP installedappsVending.py:72
+  first_download: { from: first_download_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP installedappsVending.py:72,82
+  last_updated:  { from: last_update_timestamp_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP installedappsVending.py:73,82
+  auto_update:   { from: auto_update, type: integer, nullable: true }                                    # ALEAPP installedappsVending.py:74 (0/1 as stored)
+  account:       { from: account, type: string, nullable: true }                                         # ALEAPP installedappsVending.py:75
+views:
+  timeline: [first_download, last_updated]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.android.vending/seed/data/data/com.android.vending/databases/localappstate.db
+ground_truth:
+  - truth/com.android.vending/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/installedappsVending.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<notification-policy version="1">
+<zen version="10" user="0">
+<allow calls="true" repeatCallers="true" messages="false" />
+</zen>
+<ranking version="3">
+<package name="com.example.chat" show_badge="true" uid="10140" />
+</ranking>
+<snoozed-notifications>
+<notification version="1" user-id="0" key="0|com.example.chat|1001|null|10140" time="1772460000000" />
+<context version="1" user-id="0" key="0|com.example.notes|7|null|10123" id="reminder_ctx" />
+</snoozed-notifications>
+</notification-policy>

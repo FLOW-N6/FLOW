@@ -1,0 +1,49 @@
+# Netflix "My List" titles from the app's GraphQL normalized cache Library/gqlData/<profile guid>-<app
+# version>-gql1.3.db, table records(key, record JSON): title records "UnifiedEntity:Video:<id>" (Show or Movie) with
+# isInPlaylist = true (the GraphQL name of My List). Only titles the app has cached are visible; there is no time
+# when a title was added. The profile is the file's QUERY_ROOT.currentProfile.
+# Structure from `flowN6 inspect` of an iOS 26.5 container (app 18.39-18.48); no third-party source.
+schema: 1
+id: ios/com.netflix.Netflix/my_list
+version: 1
+title: Netflix My List
+description: >-
+  Titles on the profile's My List as far as the app had them cached (isInPlaylist), with the profile the
+  cache file belongs to. No time is stored.
+status: tested
+app:
+  package: com.netflix.Netflix
+  name: Netflix
+  versions: ["18.39.0", "18.44.0", "18.48.1"]
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/gqlData/*-gql*.db"
+  query: |
+    SELECT CAST(json_extract(r.record, '$.videoId') AS TEXT) AS video_id,
+           json_extract(r.record, '$.__typename') AS kind,
+           json_extract(r.record, '$.title') AS title,
+           (SELECT json_extract(c.record, '$.guid') FROM records c WHERE c.key = 'QUERY_ROOT.currentProfile') AS profile_guid,
+           (SELECT json_extract(p.record, '$.name') FROM records p
+             WHERE p.key GLOB 'QUERY_ROOT.account.profiles.[0-9]*' AND p.key NOT GLOB 'QUERY_ROOT.account.profiles.*.*'
+               AND json_extract(p.record, '$.guid') =
+                   (SELECT json_extract(c.record, '$.guid') FROM records c WHERE c.key = 'QUERY_ROOT.currentProfile')
+             LIMIT 1) AS profile,
+           r.key AS cache_key
+    FROM records r
+    WHERE r.key GLOB 'UnifiedEntity:Video:*' AND r.key NOT GLOB 'UnifiedEntity:Video:*.*'
+      AND json_extract(r.record, '$.isInPlaylist') = 1
+    ORDER BY r.key
+fields:
+  id:           { from: video_id, type: string, key: true }        # Show/Movie.videoId
+  kind:         { from: kind, type: string, nullable: true }       # __typename (Show, Movie)
+  title:        { from: title, type: string, nullable: true }      # Show/Movie.title
+  profile_guid: { from: profile_guid, type: string, nullable: true }   # QUERY_ROOT.currentProfile.guid
+  profile:      { from: profile, type: string, nullable: true }    # name of that profile
+  cache_key:    { from: cache_key, type: string }                  # records.key
+fixtures:
+  - fixtures/com.netflix.Netflix/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000b1/Library/gqlData/QQQQTESTPROFILE0000000000A-18.48.1-gql1.3.db
+ground_truth:
+  - truth/com.netflix.Netflix/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,41 @@
+# Security log 4688: a process was created (only with process tracking audit enabled; the command line
+# only with the corresponding policy).
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/process_creation
+version: 1
+title: "Process creation (Security 4688)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Security.evtx"
+  where:
+    event_id: "^4688$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  process: { from: "data.NewProcessName", type: string }
+  command_line: { from: "data.CommandLine", type: string, nullable: true }
+  parent_process: { from: "data.ParentProcessName", type: string, nullable: true }
+  user: { from: "data.SubjectUserName", type: string, nullable: true }
+  domain: { from: "data.SubjectDomainName", type: string, nullable: true }
+  logon_id: { from: "data.SubjectLogonId", type: string, nullable: true }
+  process_id: { from: "data.NewProcessId", type: string, nullable: true }
+  parent_process_id: { from: "data.ProcessId", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

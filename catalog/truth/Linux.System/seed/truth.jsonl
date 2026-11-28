@@ -1,0 +1,8 @@
+{"artifact": "linux/Linux.System/users", "match": {"user": "quorvin"}, "expect": {"uid": 1000, "gid": 1000, "full_name": "Quorvin Kite,,,", "home": "/home/quorvin", "shell": "/bin/bash"}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/usb_devices", "match": {"log_file": "kern.log", "line": 2}, "expect": {"vendor_id": "abcd", "product_id": "1234", "time_text": "Oct 19 08:05:10", "port": "1-2", "host": "lantern", "year_assumed": true}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/usb_devices", "match": {"log_file": "syslog.2.gz", "line": 1}, "expect": {"vendor_id": "1a2b", "timestamp": "2026-10-19T07:10:00.123456Z", "year_assumed": false}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/auth_log", "match": {"line": 2}, "expect": {"process": "sshd", "pid": 2201, "message": "Accepted password for harbour from 192.0.2.77 port 51022 ssh2"}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/system_info", "match": {"file": "etc/hostname"}, "expect": {"hostname": "lantern-laptop"}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/system_info", "match": {"setting": "VERSION_ID"}, "expect": {"value": "21.10"}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/network_connections", "match": {"setting": "psk"}, "expect": {"value": "kites-and-lanterns", "connection": "HarbourWifi.nmconnection"}, "origin": "synthesized"}
+{"artifact": "linux/Linux.System/network_connections", "match": {"setting": "ssid"}, "expect": {"value": "HarbourWifi"}, "origin": "synthesized"}

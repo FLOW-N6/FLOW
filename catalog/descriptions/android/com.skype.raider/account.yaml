@@ -1,0 +1,59 @@
+# Written from the schemas observed on real devices (no ALEAPP module reads the Skype account).
+schema: 1
+id: android/com.skype.raider/account
+version: 1
+title: Skype account
+description: >-
+  The signed-in Skype account. rkstorage: React Native AsyncStorage of the newer app
+  (databases/RKStorage, table catalystLocalStorage, one key/value per setting): Skype id
+  (skypexSkypeId), sign-in name as typed (SigninName, e-mail or phone number), app state and the last
+  app launch as the JavaScript date string the app wrote (local time with offset, kept as text).
+  classic: Accounts of files/<account>/main.db of the older app (same format as Skype for Windows 6/7).
+status: tested
+app:
+  package: com.skype.raider
+  name: Skype
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "**/com.skype.raider/**/{RKStorage,main.db}"
+  variants:
+    - name: rkstorage
+      requires: { catalystLocalStorage: [key, value] }
+      query: |
+        SELECT s.value AS skype_id,
+               (SELECT value FROM catalystLocalStorage WHERE key = 'SigninName') AS signin_name,
+               NULL AS full_name, NULL AS emails, NULL AS phone, NULL AS profile_ms,
+               (SELECT value FROM catalystLocalStorage WHERE key = 'skypexAppStateKeyId') AS app_state,
+               (SELECT value FROM catalystLocalStorage WHERE key = 'skypexLastAppLaunchedTimeKeyId') AS last_launch
+          FROM catalystLocalStorage AS s
+         WHERE s.key = 'skypexSkypeId'
+    - name: classic
+      requires: { Accounts: [id, skypename, fullname, emails, phone_mobile, liveid_membername, profile_timestamp] }
+      query: |
+        SELECT skypename AS skype_id, liveid_membername AS signin_name, fullname AS full_name, emails,
+               phone_mobile AS phone,
+               CASE WHEN profile_timestamp > 0 THEN profile_timestamp * 1000 END AS profile_ms,
+               NULL AS app_state, NULL AS last_launch
+          FROM Accounts
+         WHERE skypename IS NOT NULL
+         ORDER BY id
+fields:
+  id:          { from: skype_id, type: string, key: true }                    # skypexSkypeId / Accounts.skypename
+  signin_name: { from: signin_name, type: string, nullable: true }            # SigninName / Accounts.liveid_membername
+  full_name:   { from: full_name, type: string, nullable: true }              # Accounts.fullname
+  emails:      { from: emails, type: string, nullable: true }                 # Accounts.emails
+  phone:       { from: phone, type: string, nullable: true }                  # Accounts.phone_mobile
+  profile_time: { from: profile_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # Accounts.profile_timestamp
+  app_state:   { from: app_state, type: string, nullable: true }              # skypexAppStateKeyId (e.g. SignedIn)
+  last_launch: { from: last_launch, type: string, nullable: true }            # skypexLastAppLaunchedTimeKeyId (JS date string)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.skype.raider/s4l/data/data/com.skype.raider/databases/RKStorage
+  - fixtures/com.skype.raider/classic/data/data/com.skype.raider/files/live#3aquorvin/main.db
+ground_truth:
+  - truth/com.skype.raider/s4l/truth.jsonl
+  - truth/com.skype.raider/classic/truth.jsonl

@@ -1,0 +1,32 @@
+# Local user accounts of a Linux system from /etc/passwd: name, UID, GID, full name (GECOS), home
+# directory and login shell. UIDs from 1000 are usually people; nologin/false shells are services.
+# Format knowledge: passwd(5).
+schema: 1
+id: linux/Linux.System/users
+version: 1
+title: "Linux user accounts (/etc/passwd)"
+status: tested
+app:
+  package: Linux.System
+  name: Linux
+  versions: []
+platform: linux
+category: accounts
+source:
+  kind: text
+  path_glob: "etc/passwd"
+  pattern: '^(?P<user>[^:#\s][^:]*):[^:]*:(?P<uid>\d+):(?P<gid>\d+):(?P<gecos>[^:]*):(?P<home>[^:]*):(?P<shell>[^:]*)$'
+fields:
+  user:      { from: user, type: string }
+  uid:       { from: uid, type: integer, key: true }
+  gid:       { from: gid, type: integer }
+  full_name: { from: gecos, type: string, nullable: true }
+  home:      { from: home, type: string, nullable: true }
+  shell:     { from: shell, type: string, nullable: true }
+maps_to:
+  case: uco-identity:Identity
+fixtures:
+  - fixtures/Linux.System/seed/etc/passwd
+ground_truth:
+  - truth/Linux.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

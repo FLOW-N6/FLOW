@@ -1,0 +1,62 @@
+# Ported from ALEAPP scripts/artifacts/WhatsApp.py (MIT): get_whatsapp_call_logs.
+schema: 1
+id: android/com.whatsapp/calls
+version: 3
+title: WhatsApp calls
+description: >-
+  Voice and video calls from msgstore.db call_log. The end time is not stored (ALEAPP derives it as
+  timestamp + duration). Partner names from wa.db are not joined; the partner jid is reported.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.whatsapp
+  name: WhatsApp
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.whatsapp/databases/msgstore.db"   # ALEAPP WhatsApp.py:38 paths
+  # Query adapted from ALEAPP WhatsApp.py:536-550 (without the wa.db join).
+  optional_columns:   # old msgstore.db (before ~2020) has none of these tables: then no calls
+    call_log: [_id, duration, from_me, group_jid_row_id, jid_row_id, timestamp, video_call]
+    jid: [_id, raw_string]
+    chat: [jid_row_id, subject]
+  query: |
+    SELECT
+      call_log._id AS call_id,
+      call_log.timestamp AS ts,
+      call_log.duration AS duration,
+      CASE WHEN call_log.from_me = 0 THEN 'Incoming' WHEN call_log.from_me = 1 THEN 'Outgoing' END AS direction,
+      CASE WHEN call_log.video_call = 0 THEN 'Audio' WHEN call_log.video_call = 1 THEN 'Video' END AS call_type,
+      jid.raw_string AS partner_jid,
+      chat.subject AS group_name
+    FROM call_log
+    LEFT JOIN jid ON jid._id = call_log.jid_row_id
+    LEFT JOIN chat ON chat.jid_row_id = call_log.group_jid_row_id
+    ORDER BY call_log.timestamp ASC
+fields:
+  id:          { from: call_id, type: integer, key: true }                  # call_log._id
+  timestamp:   { from: ts, type: datetime, format: unix_ms, tz: utc }       # WhatsApp.py:537 (timestamp/1000, unixepoch)
+  duration_s:  { from: duration, type: integer }                            # WhatsApp.py:538-539 (seconds)
+  direction:   { from: direction, type: string }                            # WhatsApp.py:541
+  call_type:   { from: call_type, type: string }                            # WhatsApp.py:544 (video_call)
+  partner_jid: { from: partner_jid, type: string, nullable: true }          # WhatsApp.py:543, 546 (jid.raw_string)
+  group_name:  { from: group_name, type: string, nullable: true }           # WhatsApp.py:540, 549 (chat.subject)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.whatsapp/seed/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/legacy/data/data/com.whatsapp/databases/msgstore.db
+ground_truth:
+  - truth/com.whatsapp/seed/truth.jsonl
+  - truth/com.whatsapp/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/WhatsApp.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

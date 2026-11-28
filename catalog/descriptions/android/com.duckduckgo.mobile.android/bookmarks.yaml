@@ -1,0 +1,75 @@
+# Ported from ALEAPP scripts/artifacts/DuckDuckGo.py (MIT), duckduckgo_bookmarks.
+schema: 1
+id: android/com.duckduckgo.mobile.android/bookmarks
+version: 1
+title: DuckDuckGo bookmarks
+description: >-
+  Bookmarks of the DuckDuckGo browser (entities of type BOOKMARK in app.db) with the folder path
+  rebuilt over relations, including deleted bookmarks (deleted = 1). lastModified is read as
+  ISO 8601 (ALEAPP strips 'T' and 'Z' and reports it as a datetime, DuckDuckGo.py:284, 292).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.duckduckgo.mobile.android
+  name: DuckDuckGo
+  versions: []
+platform: android
+category: browser_bookmarks
+source:
+  kind: sqlite
+  # ALEAPP DuckDuckGo.py:11 (*/com.duckduckgo.mobile.android/databases/app.db*).
+  path_glob: "**/com.duckduckgo.mobile.android/databases/app.db"
+  # Query from ALEAPP DuckDuckGo.py:241-289 (recursive folder path CTE); deleted kept raw,
+  # lastModified kept as stored instead of the SUBSTR/REPLACE text (line 284).
+  query: |
+    WITH RECURSIVE folder_paths AS (
+        SELECT entities.entityId AS folderId, entities.title AS path
+        FROM entities
+        WHERE entities.type = 'FOLDER'
+          AND entities.entityId NOT IN (SELECT entityId FROM relations)
+        UNION ALL
+        SELECT child.entityId AS folderId, folder_paths.path || ' > ' || child.title AS path
+        FROM entities AS child
+        JOIN relations ON child.entityId = relations.entityId
+        JOIN folder_paths ON relations.folderId = folder_paths.folderId
+        WHERE child.type = 'FOLDER'
+    ),
+    bookmark_locations AS (
+        SELECT entities.rowid AS rid, entities.entityId, entities.type, entities.title, entities.url,
+               entities.lastModified, entities.deleted, relations.folderId
+        FROM entities
+        LEFT JOIN relations ON entities.entityId = relations.entityId
+    )
+    SELECT bookmark_locations.entityId AS entity_id,
+           bookmark_locations.deleted AS deleted,
+           folder_paths.path AS folder_path,
+           bookmark_locations.title AS title,
+           bookmark_locations.url AS url,
+           bookmark_locations.lastModified AS last_modified
+    FROM bookmark_locations
+    LEFT JOIN folder_paths ON bookmark_locations.folderId = folder_paths.folderId
+    WHERE bookmark_locations.type LIKE 'BOOKMARK'
+    GROUP BY bookmark_locations.entityId
+    ORDER BY bookmark_locations.rid
+fields:
+  entity_id:     { from: entity_id, type: string, key: true }                                  # ALEAPP DuckDuckGo.py:276
+  deleted:       { from: deleted, type: integer }                                              # ALEAPP DuckDuckGo.py:277-280
+  folder_path:   { from: folder_path, type: string, nullable: true }                           # ALEAPP DuckDuckGo.py:241-258, 281
+  title:         { from: title, type: string }                                                 # ALEAPP DuckDuckGo.py:282
+  url:           { from: url, type: string, nullable: true }                                   # ALEAPP DuckDuckGo.py:283
+  last_modified: { from: last_modified, type: datetime, format: iso8601, tz: utc, nullable: true }  # ALEAPP DuckDuckGo.py:284, 292
+views:
+  timeline: [last_modified]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/com.duckduckgo.mobile.android/seed/data/data/com.duckduckgo.mobile.android/databases/app.db
+ground_truth:
+  - truth/com.duckduckgo.mobile.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/DuckDuckGo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,47 @@
+# TikTok: videos the account has seen in the feeds (AWEME_READ_RECORD of the Room database
+# databases/aweme_record). Described from the plain SQLite schema of the Android app (no ALEAPP
+# module covers it). READ_TIME / INSERT_TIME are Unix milliseconds (13 digits, values in the
+# acquisition period on a real Android 16 device).
+schema: 1
+id: android/com.zhiliaoapp.musically/watched_videos
+version: 1
+title: TikTok watched videos
+description: >-
+  One row per video (aweme) the app recorded as read, with the time it was shown, the feed page
+  type and scene as stored and the own account id. The aweme id is TikTok's video id. PAGE_TYPE,
+  SCENE and AWEME_TYPE are reported as stored (meaning not documented). Videos seen in the Following
+  feed are in the separate description following_feed_seen.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/aweme_record"
+  query: |
+    SELECT AWEME_ID || ':' || SCENE AS record_id, AWEME_ID, NULLIF(READ_TIME, 0) AS READ_TIME,
+           NULLIF(INSERT_TIME, 0) AS INSERT_TIME, PAGE_TYPE, SCENE, AWEME_TYPE, REPORTED, USER_ID
+      FROM AWEME_READ_RECORD
+     ORDER BY READ_TIME, AWEME_ID, SCENE
+fields:
+  id:         { from: record_id, type: string, key: true }                                         # PK (AWEME_ID, SCENE)
+  video_id:   { from: AWEME_ID, type: string }                                                     # AWEME_READ_RECORD.AWEME_ID
+  timestamp:  { from: READ_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true }        # READ_TIME, 13 digits → ms
+  inserted:   { from: INSERT_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true }      # INSERT_TIME, 13 digits → ms
+  page_type:  { from: PAGE_TYPE, type: integer, nullable: true }                                   # as stored
+  scene:      { from: SCENE, type: integer, nullable: true }                                       # as stored
+  video_type: { from: AWEME_TYPE, type: integer, nullable: true }                                  # AWEME_TYPE as stored
+  reported:   { from: REPORTED, type: boolean, nullable: true }                                    # sent to the server (0/1)
+  account:    { from: USER_ID, type: string, nullable: true }                                      # own account uid
+views:
+  timeline: [timestamp, inserted]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/aweme_record
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

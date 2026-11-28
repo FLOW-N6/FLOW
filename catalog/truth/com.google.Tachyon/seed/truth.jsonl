@@ -1,0 +1,5 @@
+{"artifact": "ios/com.google.Tachyon/calls", "match": {"id": "1"}, "expect": {"timestamp": "2026-01-01T20:40:00Z", "direction": "outgoing", "video_call": true, "duration_s": 125, "contact_name": "Zorblax Quill", "remote_user_id": "+99955501001", "local_user_id": "+99955500000"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Tachyon/calls", "match": {"id": "2"}, "expect": {"direction": "incoming", "video_call": false, "contact_name": "Mirelle Vantor"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Tachyon/calls", "match": {"id": "3"}, "expect": {"contact_name": null, "remote_user_id": "+99955509999"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Tachyon/contacts", "match": {"id": "+99955501001"}, "expect": {"name": "Zorblax Quill", "number_label": "mobile", "registered": "2026-01-01T00:00:00Z", "synced": "2026-01-01T01:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Tachyon/contacts", "match": {"id": "+99955501002"}, "expect": {"synced": null}, "origin": "synthesized"}

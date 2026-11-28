@@ -1,0 +1,43 @@
+# SIM / line entries under PersonalWallet in com.apple.commcenter.data.plist (one row per SIM entry).
+# Source: iLEAPP scripts/artifacts/simInfo.py @ 41ecc6b8 (MIT), function simInfoUUID, lines 99-118; 'ts' is Unix seconds (_ts 71-77).
+schema: 1
+id: ios/com.apple.commcenter/sim_wallet
+version: 1
+title: "SIM info (PersonalWallet)"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: sim
+source:
+  kind: plist
+  path_glob: "com.apple.commcenter.data.plist"   # simInfo.py:15 '*/com.apple.commcenter.data.plist'
+  path: "$.PersonalWallet.*.*"                    # simInfo.py:105-112 wallet.values() -> sim.values()
+fields:
+  entry_key:  { from: $key, type: string, key: true }                          # simInfo.py:111 key inside the SIM dictionary
+  timestamp:  { from: ts, type: datetime, format: unix_s, tz: utc, nullable: true } # simInfo.py:114, 71-77
+  mdn:        { from: mdn, type: string, nullable: true }        # simInfo.py:114 (phone number of the line)
+  esim:       { from: esim, type: boolean, nullable: true }      # simInfo.py:114
+  sim_type:   { from: type, type: string, nullable: true }       # simInfo.py:115
+  cb_id:      { from: cb_id, type: string, nullable: true }      # simInfo.py:115 (carrier bundle id)
+  label_id:   { from: label-id, type: string, nullable: true }   # simInfo.py:116
+  label_id_confirmed: { from: label-id-confirmed, type: boolean, nullable: true } # simInfo.py:116
+  cb_ver:     { from: cb_ver, type: string, nullable: true }     # simInfo.py:117
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Preferences/com.apple.commcenter.data.plist
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/simInfo.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,2 @@
+{"artifact": "android/com.android.providers.calendar/events", "match": {}, "expect_types": {"id": "integer", "start": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.android.providers.calendar/calendars", "match": {}, "expect_types": {"id": "integer", "account_name": "string", "account_type": "string"}, "origin": "seed"}

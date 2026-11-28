@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/deviceHealthServices_Battery.py (MIT), artifact Turbo_Bluetooth.
+schema: 1
+id: android/com.google.android.apps.turbo/bluetooth_battery
+version: 1
+title: Device Health Services Bluetooth device battery
+description: >-
+  battery_event joined to device_address in Device Health Services' bluetooth.db: battery and volume
+  level of connected Bluetooth devices with their address. The time_zone column is stored text; it
+  is not applied to the UTC timestamp. ALEAPP notes no registered image held a record (:41-44).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.turbo
+  name: Device Health Services
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP deviceHealthServices_Battery.py:45 ('*/com.google.android.apps.turbo/databases/bluetooth.db*'), name at :117.
+  path_glob: "**/com.google.android.apps.turbo/databases/bluetooth.db"
+  # Query from ALEAPP deviceHealthServices_Battery.py:123-133; battery_event.rowid added as key, time kept in ms.
+  query: |
+    SELECT battery_event.rowid AS row_id, timestamp_millis, bd_addr, device_identifier,
+           battery_level, volume_level, time_zone
+      FROM battery_event
+      JOIN device_address ON battery_event.device_idx = device_address.device_idx
+fields:
+  id:             { from: row_id, type: integer, key: true }                           # rowid (row identity)
+  timestamp:      { from: timestamp_millis, type: datetime, format: unix_ms, tz: utc }  # ALEAPP deviceHealthServices_Battery.py:125
+  bd_addr:        { from: bd_addr, type: string, nullable: true }                      # ALEAPP deviceHealthServices_Battery.py:126
+  device_id:      { from: device_identifier, type: string, nullable: true }            # ALEAPP deviceHealthServices_Battery.py:127
+  battery_level:  { from: battery_level, type: integer, nullable: true }               # ALEAPP deviceHealthServices_Battery.py:128
+  volume_level:   { from: volume_level, type: integer, nullable: true }                # ALEAPP deviceHealthServices_Battery.py:129
+  timezone:       { from: time_zone, type: string, nullable: true }                    # ALEAPP deviceHealthServices_Battery.py:130
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.turbo/seed/data/data/com.google.android.apps.turbo/databases/bluetooth.db
+ground_truth:
+  - truth/com.google.android.apps.turbo/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/deviceHealthServices_Battery.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

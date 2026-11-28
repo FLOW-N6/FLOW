@@ -1,0 +1,39 @@
+# Device Health Services battery_event.db (Room), table screen_events. Layout checked on a real Android 16 database:
+# _id (autoincrement PK), timestamp_millis (Unix ms, UTC), state (0/1), timezone (UTC offset of the device
+# at that moment in ms, e.g. 7200000 = +02:00, -14400000 = -04:00). The offset is reported, not applied:
+# timestamp_millis is already UTC.
+# state 1 = screen on, 0 = off: app foreground (activity resumed) events of the Settings battery usage database fall into state-1 periods.
+schema: 1
+id: android/com.google.android.apps.turbo/screen_events
+version: 1
+title: Screen on/off events (Device Health Services)
+description: >-
+  Screen switched on (on) or off (off) with the time (Unix ms, UTC) and the device's UTC offset at that moment, as logged by Device Health Services (battery_event.db). Shows when the device was in use.
+status: tested
+app:
+  package: com.google.android.apps.turbo
+  name: Device Health Services
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.turbo/databases/battery_event.db"
+  query: |
+    SELECT _id, timestamp_millis, state, timezone, timezone / 1000 AS utc_offset_s
+      FROM screen_events
+     ORDER BY timestamp_millis, _id
+fields:
+  id:           { from: _id, type: string, key: true }                                  # screen_events._id (autoincrement PK)
+  timestamp:    { from: timestamp_millis, type: datetime, format: unix_ms, tz: utc }    # screen_events.timestamp_millis, 13 digits -> ms
+  state:        { from: state, type: string, values: { 0: "off", 1: "on" } }              # screen_events.state (1 on, 0 off; see header)
+  utc_offset_s: { from: utc_offset_s, type: integer }                                   # screen_events.timezone / 1000 (device UTC offset in s)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.turbo/seed/data/data/com.google.android.apps.turbo/databases/battery_event.db
+ground_truth:
+  - truth/com.google.android.apps.turbo/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

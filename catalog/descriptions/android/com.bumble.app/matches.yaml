@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/bumble.py (MIT): get_bumble, Bumble - Matches.
+schema: 1
+id: android/com.bumble.app/matches
+version: 1
+title: Bumble matches
+description: >-
+  conversation_info of databases/ChatComDatabase: one row per match / conversation partner with name,
+  age, gender (raw code), mode (game_mode 0 Bumble Date, 1 Bumble Friends, 5 Bumble Bizz,
+  bumble.py:616-620), profile image and the encrypted user id. work, education, match_status and
+  last_message_status are columns of newer app versions (observed on a real device).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.bumble.app
+  name: Bumble
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP bumble.py:10 ('*/com.bumble.app/databases/ChatComDatabase*').
+  path_glob: "**/com.bumble.app/databases/ChatComDatabase"
+  optional_columns:
+    conversation_info: [encrypted_user_id, work, education, match_status, last_message_status]
+  # Query from ALEAPP bumble.py:611-626; newer columns added.
+  query: |
+    SELECT user_id, user_name, age, gender, game_mode, user_image_url, encrypted_user_id,
+           work, education, match_status, last_message_status
+      FROM conversation_info
+     ORDER BY user_id
+fields:
+  id:                  { from: user_id, type: string, key: true }                            # bumble.py:622
+  name:                { from: user_name, type: string, nullable: true }                     # bumble.py:613
+  age:                 { from: age, type: integer, nullable: true }                          # bumble.py:614
+  gender:              { from: gender, type: integer, nullable: true }                       # bumble.py:615 (raw code)
+  mode:                { from: game_mode, type: string, nullable: true, values: { 0: Bumble Date, 1: Bumble Friends, 5: Bumble Bizz } } # bumble.py:616-620
+  image_url:           { from: user_image_url, type: string, nullable: true }                # bumble.py:621
+  encrypted_user_id:   { from: encrypted_user_id, type: string, nullable: true }             # bumble.py:623
+  work:                { from: work, type: string, nullable: true }                          # conversation_info.work
+  education:           { from: education, type: string, nullable: true }                     # conversation_info.education
+  match_status:        { from: match_status, type: string, nullable: true }                  # conversation_info.match_status
+  last_message_status: { from: last_message_status, type: string, nullable: true }          # conversation_info.last_message_status
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.bumble.app/seed/data/data/com.bumble.app/databases/ChatComDatabase
+  - fixtures/com.bumble.app/legacy/data/data/com.bumble.app/databases/ChatComDatabase
+ground_truth:
+  - truth/com.bumble.app/seed/truth.jsonl
+  - truth/com.bumble.app/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/bumble.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

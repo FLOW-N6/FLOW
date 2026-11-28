@@ -1,0 +1,5 @@
+# begin common build properties
+ro.product.vendor.brand=examplebrand
+ro.product.vendor.manufacturer=Example Manufacturer
+ro.product.vendor.model=Example Phone 1
+ro.vendor.build.version.sdk=35

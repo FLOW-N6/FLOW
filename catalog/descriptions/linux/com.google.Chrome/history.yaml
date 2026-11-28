@@ -1,0 +1,79 @@
+# Google Chrome (linux) page visits from the Chromium History database, one row per visit.
+# Sources: Plaso plaso/parsers/sqlite_plugins/chrome_history.py @ ee5a0ab4 (Apache-2.0) lines 544-553
+# (urls x visits query), 600-615 (schema), 224-226 (visit_time as WebKit time);
+# iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT) lines 1095-1133 (visits LEFT JOIN urls, from_visit URL);
+# ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf (Apache-2.0) line 923 (path);
+# dfDateTime dfdatetime/webkit_time.py lines 10-30 (WebKit epoch 1601-01-01, microseconds).
+schema: 1
+id: linux/com.google.Chrome/history
+version: 1
+title: Google Chrome history visits
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: linux
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "home/*/.config/google-chrome/*/History"   # webbrowser.yaml:923 (profile directory '*', file 'History')
+  query: |
+    SELECT
+      visits.id AS visit_id,
+      visits.visit_time AS visit_time,
+      urls.url AS url,
+      urls.title AS title,
+      urls.visit_count AS visit_count,
+      urls.typed_count AS typed_count,
+      NULLIF(urls.last_visit_time, 0) AS last_visit_time,
+      urls.hidden AS hidden,
+      visits.transition AS transition,
+      visits.transition & 255 AS transition_core,
+      NULLIF(visits.visit_duration, 0) AS visit_duration_us,
+      from_urls.url AS from_url
+    FROM visits
+    LEFT JOIN urls ON visits.url = urls.id
+    LEFT JOIN visits AS from_visits ON visits.from_visit = from_visits.id
+    LEFT JOIN urls AS from_urls ON from_visits.url = from_urls.id
+fields:
+  id:              { from: visit_id, type: integer, key: true }              # chrome_history.py:549 visits.id AS visit_id
+  timestamp:       { from: visit_time, type: datetime, format: webkit_us, tz: utc }   # chrome_history.py:548, 224-226 (WebKitTime)
+  url:             { from: url, type: string }                               # chrome_history.py:547 urls.url
+  title:           { from: title, type: string, nullable: true }             # chrome_history.py:547 urls.title
+  visit_count:     { from: visit_count, type: integer }                      # chrome_history.py:547 urls.visit_count
+  typed_count:     { from: typed_count, type: integer }                      # chrome_history.py:548 urls.typed_count
+  last_visit_time: { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # chrome_history.py:548 urls.last_visit_time
+  hidden:          { from: hidden, type: boolean }                           # chrome_history.py:548, 216, 233
+  transition:      { from: transition, type: integer }                       # chrome_history.py:549, 217 (raw value incl. qualifier bits)
+  transition_core: { from: transition_core, type: integer }                  # chrome_history.py:229 (& core mask 0xff); names in chrome.py:1104-1117
+  visit_duration_us: { from: visit_duration_us, type: integer, nullable: true }  # chrome.py:1100-1103 visits.visit_duration (microseconds)
+  from_url:        { from: from_url, type: string, nullable: true }          # chrome.py:1129-1132 URL of visits.from_visit; chrome_history.py:220-223
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.google.Chrome/seed/home/quorvin/.config/google-chrome/Default/History
+ground_truth:
+  - truth/com.google.Chrome/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

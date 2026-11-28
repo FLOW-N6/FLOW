@@ -1,0 +1,48 @@
+# Snapchat: per-conversation "turn" state of the chat feed (files/valdi_cache/sqlite/<uuid>/turn_db,
+# tables Turn and TurnEvent). Described from the plain SQLite schema of the Android app. TurnEvent.type
+# names the last event of each kind per conversation (observed: MessageSend, MessageReceive, ViewSend,
+# ViewReceive); updatedAt / lastUpdatedAt are Unix milliseconds (13 digits). conversationId is the
+# client_conversation_id of arroyo.db – the file can name conversations no longer in arroyo.db.
+schema: 1
+id: android/com.snapchat.android/conversation_turns
+version: 1
+title: Snapchat conversation activity (turns)
+description: >-
+  One row per conversation and event kind: the last time a message was sent or received, or a snap
+  was viewed or had been viewed, in that conversation. Gives conversation activity even when the
+  messages themselves are gone. The conversation id matches arroyo_conversations / arroyo_messages.
+status: tested
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/files/valdi_cache/sqlite/*/turn_db"
+  query: |
+    SELECT e._id, e.type,
+           CASE e.type WHEN 'MessageSend' THEN 'outgoing' WHEN 'MessageReceive' THEN 'incoming' END AS direction,
+           NULLIF(e.updatedAt, 0) AS updated_at, t.conversationId,
+           NULLIF(t.lastUpdatedAt, 0) AS last_updated, NULLIF(t.secondToLastUpdatedAt, 0) AS previous_updated
+      FROM TurnEvent e
+      LEFT JOIN Turn t ON t._id = e.turnId
+     ORDER BY e.updatedAt, e._id
+fields:
+  id:               { from: _id, type: string, key: true }                                          # TurnEvent._id
+  event:            { from: type, type: string }                                                    # MessageSend / MessageReceive / ViewSend / ViewReceive
+  direction:        { from: direction, type: string, nullable: true }                               # only for MessageSend / MessageReceive (View* left open)
+  timestamp:        { from: updated_at, type: datetime, format: unix_ms, tz: utc, nullable: true }  # TurnEvent.updatedAt
+  conversation_id:  { from: conversationId, type: string, nullable: true }                          # Turn.conversationId
+  last_updated:     { from: last_updated, type: datetime, format: unix_ms, tz: utc, nullable: true }     # Turn.lastUpdatedAt
+  previous_updated: { from: previous_updated, type: datetime, format: unix_ms, tz: utc, nullable: true } # Turn.secondToLastUpdatedAt
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/files/valdi_cache/sqlite/00000000-0000-4000-8000-0000000000aa/turn_db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

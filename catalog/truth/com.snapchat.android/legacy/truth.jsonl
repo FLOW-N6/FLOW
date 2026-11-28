@@ -1,0 +1,2 @@
+{"artifact": "android/com.snapchat.android/arroyo_conversations", "match": {"id": "00000000-0000-4000-8000-00000000c0a1"}, "expect": {"title": "kitefriends", "message_count": 1, "streak_count": null, "streak_expiry": null, "last_updated": "2026-10-21T08:10:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.snapchat.android/arroyo_messages", "match": {"id": "00000000-0000-4000-8000-00000000c0a1:1"}, "expect": {"timestamp": "2026-10-21T08:08:20Z", "sender_id": null, "read_time": null, "server_message_id": 501, "state": "COMMITTED"}, "origin": "synthesized"}

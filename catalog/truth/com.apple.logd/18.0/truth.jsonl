@@ -1,0 +1,5 @@
+{"artifact": "ios/com.apple.logd/power_events", "match": {"line": 1}, "expect": {"timestamp": "2026-01-20T10:46:34Z", "event": "boot", "pid": 61}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.logd/power_events", "match": {"line": 5}, "expect": {"timestamp": "2026-01-21T00:44:03Z", "event": "power_off", "pid": 61, "message": "2026-01-20 16:44:03-0800 logd[61]: No userlevel firehose clients left"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.logd/power_events", "match": {"line": 8}, "expect": {"timestamp": "2026-01-21T21:48:42Z", "event": "power_off"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.logd/shutdown_log", "match": {"line": 4}, "expect": {"timestamp": "2026-01-21T00:44:03Z", "message": "All buffers flushed"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.logd/shutdown_log", "match": {"line": 7}, "expect": {"timestamp": "2026-01-21T21:48:42Z"}, "origin": "synthesized"}

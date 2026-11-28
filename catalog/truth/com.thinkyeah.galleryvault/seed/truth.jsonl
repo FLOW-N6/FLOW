@@ -1,0 +1,5 @@
+{"artifact": "android/com.thinkyeah.galleryvault/hidden_files", "match": {"id": 1}, "expect": {"name": "IMG_20261009_181500.jpg", "original_path": "/storage/emulated/0/DCIM/Camera/IMG_20261009_181500.jpg", "folder_name": "Camera", "mime_type": "image/jpeg", "added": "2026-10-10T09:05:00Z", "file_modified": "2026-10-09T18:15:00Z", "encrypt_state": 1, "in_recycle_bin": false}, "origin": "seed"}
+{"artifact": "android/com.thinkyeah.galleryvault/hidden_files", "match": {"id": 2}, "expect": {"file_size": 19629487, "file_type": 1, "uuid": "00000000-0000-4000-8000-0000000000a2"}, "origin": "seed"}
+{"artifact": "android/com.thinkyeah.galleryvault/hidden_files", "match": {"id": 3}, "expect": {"folder_name": "Harbour", "in_recycle_bin": true, "recycle_deleted": "1760087400000"}, "origin": "seed"}
+{"artifact": "android/com.thinkyeah.galleryvault/folders", "match": {"id": 2}, "expect": {"name": "Harbour", "file_count": 1, "profile_id": 1, "created": "2026-10-10T09:00:00Z"}, "origin": "seed"}
+{"artifact": "android/com.thinkyeah.galleryvault/folders", "match": {"id": 3}, "expect": {"name": "Camera", "profile_id": 2}, "origin": "seed"}

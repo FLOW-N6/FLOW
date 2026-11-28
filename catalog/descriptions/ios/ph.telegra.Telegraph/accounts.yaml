@@ -1,0 +1,39 @@
+# Telegram account roster from telegram-data/accounts-metadata/atomic-state (JSON).
+# Source: iLEAPP scripts/artifacts/telegramAccounts.py @ 41ecc6b8 (MIT), reader lines 500-543, notes 17-30.
+# Not covered: whether a record is the active one (root key currentRecordId, line 518, is outside the row
+# node), user id / datacenter / state date from the Postbox t0 table (custom binary encoding, lines
+# 475-497), and the accessChallengeData key names (513-517). The attribute list (sortOrder, environment,
+# lines 524-529) is exposed as JSON because the position of each attribute is not fixed.
+# Telegram messages and peers: see ios/ph.telegra.Telegraph/messages and ios/ph.telegra.Telegraph/peers.
+schema: 1
+id: ios/ph.telegra.Telegraph/accounts
+version: 1
+title: Telegram accounts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: ph.telegra.Telegraph
+  name: Telegram
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: json
+  path_glob: "telegram-data/accounts-metadata/atomic-state"   # telegramAccounts.py:32
+  path: "$.records[*]"                                        # telegramAccounts.py:520
+fields:
+  account_id: { from: id, type: string, key: true }           # telegramAccounts.py:521 record id (account-<id> folder)
+  attributes: { from: attributes, type: json, nullable: true } # telegramAccounts.py:524-529 sortOrder.order, environment.environment (0 = production)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/ph.telegra.Telegraph/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/telegram-data/accounts-metadata/atomic-state
+ground_truth:
+  - truth/ph.telegra.Telegraph/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/telegramAccounts.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

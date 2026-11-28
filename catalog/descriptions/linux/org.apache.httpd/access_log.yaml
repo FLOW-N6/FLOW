@@ -1,0 +1,42 @@
+# Web server access logs in Common/Combined Log Format (Apache httpd, Nginx and
+# others on Linux under /var/log/{apache2,httpd,nginx}): one row per request with client address, user (HTTP authentication), time
+# (with the server's UTC offset), method, URL incl. query string, protocol, status, size, referer and
+# user agent. Shows scanning, exploitation (command injection, SQL injection, uploaded web shells
+# called with parameters) and data theft from the server's point of view. POST bodies are not logged.
+# Format knowledge: Apache httpd documentation "Log Files" (Common and Combined Log Format).
+schema: 1
+id: linux/org.apache.httpd/access_log
+version: 1
+title: "Web server access log (Apache/Nginx)"
+status: tested
+app:
+  package: org.apache.httpd
+  name: Apache HTTP Server
+  versions: []
+platform: linux
+category: logs
+source:
+  kind: text
+  path_glob: "var/log/{apache2,httpd,nginx}/*access*"
+  pattern: '^(?P<client_ip>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]+)\] "(?:(?P<method>[A-Z]+) (?P<url>\S+)(?: (?P<protocol>[^"]*))?|[^"]*)" (?P<status>\d{3}) (?:(?P<size>\d+)|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: clf, tz: utc }
+  client_ip: { from: client_ip, type: string }
+  user:      { from: user, type: string, nullable: true }
+  method:    { from: method, type: string, nullable: true }
+  url:       { from: url, type: string, nullable: true }
+  protocol:  { from: protocol, type: string, nullable: true }
+  status:    { from: status, type: integer }
+  size:      { from: size, type: integer, nullable: true }
+  referer:   { from: referer, type: string, nullable: true }
+  agent:     { from: agent, type: string, nullable: true, label: "User agent" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/org.apache.httpd/seed/var/log/apache2/access.log
+ground_truth:
+  - truth/org.apache.httpd/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

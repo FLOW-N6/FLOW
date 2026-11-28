@@ -1,0 +1,7 @@
+# Copyright (c) 1993-2009 Microsoft Corp.
+# This is a sample HOSTS file
+#
+127.0.0.1       localhost
+::1             localhost
+10.20.30.40     intranet.example.invalid intranet
+198.51.100.7    updates.example.invalid        # gesperrte Update-Quelle umgeleitet

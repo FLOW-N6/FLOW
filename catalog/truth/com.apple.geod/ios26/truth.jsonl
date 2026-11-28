@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.geod/pd_place_cache", "match": {"request_key": "rq-example-26-1"}, "expect": {"timestamp": "2026-03-06T10:00:00Z", "expire_time": "2026-03-07T10:00:00Z", "pdplace_hash": "ph-example-0000000000026a"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.geod/pd_place_cache", "match": {"request_key": "rq-example-26-2"}, "expect": {"timestamp": "2026-03-06T11:00:00Z", "expire_time": null}, "origin": "synthesized"}

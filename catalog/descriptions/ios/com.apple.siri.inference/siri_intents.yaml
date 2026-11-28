@@ -1,0 +1,124 @@
+# Siri Remembers: app intents (messages, calls, media …) donated to Siri, one record per row of 'intents'
+# with domain, verb, app and the persons/media named in its parameters.
+# Source: iLEAPP scripts/artifacts/SiriRemembers.py @ ecea871c (MIT): tables and joins from _MESSAGES_QUERY (lines 125-474),
+# _CALLS_QUERY (476-556) and _MEDIA_QUERY (558-589); start_date = Unix seconds, direction 1 = sent/outgoing, 2 = received/incoming (notes 10-14, 34-38).
+# iLEAPP hides rows that duplicate a Siri-donated row; here every intent is kept and donated_by_siri is delivered (K10).
+# Parameter names: recipients/sender/contacts/speakableGroupName (tokens = display text), recipientHandles/senderHandle/
+# contactHandles (entities.uuid = handle such as a phone number).
+schema: 1
+requires: 5
+id: ios/com.apple.siri.inference/siri_intents
+version: 3
+title: "Siri Remembers: app intents"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.siri.inference
+  name: Siri
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/com.apple.siri.inference/siriremembers*.sqlite3"   # SiriRemembers.py paths '*/mobile/Library/com.apple.siri.inference/siriremembers*'
+  variants:
+    # iOS 26 (siriremembers2.sqlite3, GRDB): one table 'interactions' with domain, type (verb) and bundleId as text,
+    # entities linked via interactionEntities.parameter. Structure from `flowN6 inspect` of an iOS 26.3 database that held
+    # no interactions, so the column meanings below follow the older layout and are not yet confirmed on real rows:
+    # startDate is a GRDB date (text 'YYYY-MM-DD HH:MM:SS.SSS' UTC, converted to Unix seconds; a number is read as
+    # Unix seconds above 1e9, otherwise as Cocoa seconds like entities.createdAt), direction as INInteractionDirection,
+    # entities.fieldsTokens as display text and entities.id as handle.
+    - name: interactions
+      requires:
+        interactions: [rowid, id, domain, type, bundleId, isDonatedBySiri, direction, startDate, durationSeconds, fields]
+        entities: [rowid, id, type, fieldsTokens]
+        interactionEntities: [interactionRowid, entityRowid, parameter]
+      versions: ["26.3"]
+      query: |
+        SELECT i.rowid AS id, i.id AS uuid,
+               CASE WHEN typeof(i.startDate) = 'text'
+                    THEN strftime('%s', i.startDate) + (strftime('%f', i.startDate) - strftime('%S', i.startDate))
+                    WHEN i.startDate > 1000000000 THEN i.startDate
+                    ELSE i.startDate + 978307200 END AS start_date, i.startDate AS start_date_raw,
+               i.durationSeconds AS duration_seconds, i.direction AS direction_code,
+               CASE i.direction WHEN 1 THEN 'outgoing' WHEN 2 THEN 'incoming' END AS direction,
+               i.isDonatedBySiri AS donated_by_siri, NULL AS app_event_uuid,
+               i.domain AS domain, i.type AS verb, i.bundleId AS bundle_id,
+               (SELECT e.fieldsTokens FROM interactionEntities ie JOIN entities e ON e.rowid = ie.entityRowid
+                WHERE ie.interactionRowid = i.rowid AND ie.parameter IN ('recipients', 'contacts', 'speakableGroupName') ORDER BY e.rowid LIMIT 1) AS recipient,
+               (SELECT e.id FROM interactionEntities ie JOIN entities e ON e.rowid = ie.entityRowid
+                WHERE ie.interactionRowid = i.rowid AND ie.parameter IN ('recipientHandles', 'contactHandles') ORDER BY e.rowid LIMIT 1) AS recipient_id,
+               (SELECT e.fieldsTokens FROM interactionEntities ie JOIN entities e ON e.rowid = ie.entityRowid
+                WHERE ie.interactionRowid = i.rowid AND ie.parameter IN ('sender') ORDER BY e.rowid LIMIT 1) AS sender,
+               (SELECT e.id FROM interactionEntities ie JOIN entities e ON e.rowid = ie.entityRowid
+                WHERE ie.interactionRowid = i.rowid AND ie.parameter IN ('senderHandle') ORDER BY e.rowid LIMIT 1) AS sender_id,
+               NULL AS group_entity, NULL AS group_entity_type, i.fields AS parameters
+        FROM interactions i
+        ORDER BY i.rowid
+    # Older layout (siriremembers.sqlite3): intents with lookup tables (SiriRemembers.py queries).
+    - name: intents
+      requires:
+        intents: [id, uuid, start_date, duration_seconds, direction, donated_by_siri, dkevent_uuid, domain_id, verb_id, app_id, group_id]
+      query: |
+        SELECT i.id, i.uuid, i.start_date, i.duration_seconds, i.direction AS direction_code,
+               CASE i.direction WHEN 1 THEN 'outgoing' WHEN 2 THEN 'incoming' END AS direction,
+               i.donated_by_siri, substr(i.dkevent_uuid, instr(i.dkevent_uuid, ':') + 1) AS app_event_uuid,
+               d.name AS domain, v.name AS verb, a.bundle_id,
+               (SELECT e.tokens FROM intent_entities ie JOIN parameter_names p ON p.id = ie.parameter_name_id
+                  JOIN entities e ON e.id = ie.entity_id
+                WHERE ie.intent_id = i.id AND p.name IN ('recipients', 'contacts', 'speakableGroupName') ORDER BY ie.rowid LIMIT 1) AS recipient,
+               (SELECT e.uuid FROM intent_entities ie JOIN parameter_names p ON p.id = ie.parameter_name_id
+                  JOIN entities e ON e.id = ie.entity_id
+                WHERE ie.intent_id = i.id AND p.name IN ('recipientHandles', 'contactHandles') ORDER BY ie.rowid LIMIT 1) AS recipient_id,
+               (SELECT e.tokens FROM intent_entities ie JOIN parameter_names p ON p.id = ie.parameter_name_id
+                  JOIN entities e ON e.id = ie.entity_id
+                WHERE ie.intent_id = i.id AND p.name = 'sender' ORDER BY ie.rowid LIMIT 1) AS sender,
+               (SELECT e.uuid FROM intent_entities ie JOIN parameter_names p ON p.id = ie.parameter_name_id
+                  JOIN entities e ON e.id = ie.entity_id
+                WHERE ie.intent_id = i.id AND p.name = 'senderHandle' ORDER BY ie.rowid LIMIT 1) AS sender_id,
+               (SELECT e.tokens FROM group_entities ge JOIN entities e ON e.id = ge.entity_id
+                WHERE ge.group_id = i.group_id ORDER BY ge.rowid LIMIT 1) AS group_entity,
+               (SELECT t.name FROM group_entities ge JOIN entities e ON e.id = ge.entity_id JOIN entity_types t ON t.id = e.type_id
+                WHERE ge.group_id = i.group_id ORDER BY ge.rowid LIMIT 1) AS group_entity_type, NULL AS parameters
+        FROM intents i
+        LEFT JOIN domains d ON d.id = i.domain_id
+        LEFT JOIN verbs v ON v.id = i.verb_id
+        LEFT JOIN apps a ON a.id = i.app_id
+        ORDER BY i.id
+fields:
+  id:                { from: id, type: string, key: true }                                         # intents.id
+  intent_uuid:       { from: uuid, type: string, nullable: true }                                  # intents.uuid
+  timestamp:         { from: start_date, type: datetime, format: unix_s, tz: utc, nullable: true, raw: start_date_raw, magnitude: "interactions store startDate as ISO text, Unix or Cocoa seconds in the same column depending on the writer, without a schema marker; > 1e9 means Unix seconds" } # intents.start_date, Unix seconds
+  duration_s:        { from: duration_seconds, type: float, nullable: true }                       # intents.duration_seconds (calls)
+  domain:            { from: domain, type: string, nullable: true }                                # domains.name (Messages, Calls, Media …)
+  verb:              { from: verb, type: string, nullable: true }                                  # verbs.name
+  bundle_id:         { from: bundle_id, type: string, nullable: true }                             # apps.bundle_id
+  direction:         { from: direction, type: string, nullable: true }                             # intents.direction 1/2 (K6)
+  direction_code:    { from: direction_code, type: integer, nullable: true }                       # intents.direction as stored (0 = not established)
+  donated_by_siri:   { from: donated_by_siri, type: boolean, nullable: true }                      # intents.donated_by_siri
+  recipient:         { from: recipient, type: string, nullable: true }                             # entities.tokens of recipients/contacts/speakableGroupName
+  recipient_id:      { from: recipient_id, type: string, nullable: true }                          # entities.uuid of recipientHandles/contactHandles
+  sender:            { from: sender, type: string, nullable: true }                                # entities.tokens of sender
+  sender_id:         { from: sender_id, type: string, nullable: true }                             # entities.uuid of senderHandle
+  media:             { from: group_entity, type: string, nullable: true }                          # first entity of the intent's group (media title …)
+  media_entity_type: { from: group_entity_type, type: string, nullable: true }                     # entity_types.name
+  app_event_uuid:    { from: app_event_uuid, type: string, nullable: true }                        # dkevent_uuid after ':'
+  parameters:        { from: parameters, type: string, nullable: true }                            # interactions.fields as stored (iOS 26)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.siri.inference/seed/private/var/mobile/Library/com.apple.siri.inference/siriremembers.sqlite3
+  - fixtures/com.apple.siri.inference/ios26/private/var/mobile/Library/com.apple.siri.inference/siriremembers2.sqlite3
+ground_truth:
+  - truth/com.apple.siri.inference/seed/truth.jsonl
+  - truth/com.apple.siri.inference/ios26/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/SiriRemembers.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,45 @@
+# OpenPGP keys (RFC 4880/9580): public and secret keys in ASCII-armored files (.asc), binary
+# OpenPGP files (.gpg/.pgp) and GnuPG keyboxes (pubring.kbx). One row per key and user id, with the
+# long key id, the v4 fingerprint (SHA-1 over the public-key packet), algorithm and curve, the user
+# id and its email, the creation time and, from the self-signature, the expiry. Keys show who a
+# suspect can decrypt for or sign as; the matching secret key (and its passphrase) is what a
+# decryption needs.
+# Format knowledge: RFC 4880 / RFC 9580 (OpenPGP), GnuPG keybox format (public documentation). The
+# reader does not decrypt; it only reports the key material that is present.
+schema: 1
+id: windows/Crypto/openpgp_keys
+version: 1
+title: "OpenPGP keys (PGP/GnuPG)"
+status: tested
+app:
+  package: Crypto
+  name: Cryptography
+  versions: []
+platform: windows
+category: credentials
+source:
+  kind: crypto
+  path_glob: "**/*.{asc,gpg,pgp,kbx,txt}"
+  where:
+    format: "^openpgp_(public|secret)_key$"
+fields:
+  id:          { from: item_id, type: string, key: true }
+  key_id:      { from: key_id, type: string, nullable: true, label: "Key ID" }
+  fingerprint: { from: fingerprint, type: string, nullable: true }
+  algorithm:   { from: algorithm, type: string, nullable: true }
+  user_id:     { from: user_id, type: string, nullable: true, label: "User ID" }
+  email:       { from: email, type: string, nullable: true }
+  timestamp:   { from: created, type: datetime, format: unix_s, tz: utc, nullable: true, zero_null: true, label: "Key created" }
+  expires:     { from: expires, type: datetime, format: unix_s, tz: utc, nullable: true, zero_null: true, label: "Key expires" }
+  is_secret:   { from: is_secret, type: boolean, nullable: true, label: "Secret key present" }
+  summary:     { from: summary, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Crypto/seed/Users/quorvin/Downloads/quorvin_0xD21E80BA_public.asc
+  - fixtures/Crypto/seed/Users/quorvin/AppData/Roaming/gnupg/pubring.kbx
+ground_truth:
+  - truth/Crypto/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

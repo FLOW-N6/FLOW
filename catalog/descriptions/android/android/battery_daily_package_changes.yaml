@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/batterystats.py (MIT), artifact battery_stats_daily_package_changes.
+schema: 1
+id: android/android/battery_daily_package_changes
+version: 1
+title: App installs/updates per day (batterystats-daily.xml)
+description: >-
+  Package change records from data/system/batterystats-daily.xml: one row per upd element inside a
+  daily item, with the package name, version code as stored and the day window (start/end of the
+  item, Unix ms). AOSP notes every package add (fresh install or update) with its version code,
+  and a full uninstall as upd with version 0 (0 can also be an add with missing package info). A
+  row has no time of its own: the change happened within the day window. The battery level step
+  strings of the same file are not reported.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (BatteryStats)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: xml
+  # ALEAPP batterystats.py:77 ('*/system/batterystats-daily.xml').
+  path_glob: "**/system/batterystats-daily.xml"
+  # ALEAPP batterystats.py:106-107 (daily-items -> item), :189-193 (upd/rem children with pkg, ver).
+  path: '$["daily-items"].item[*]'
+  records: "$.upd[*]"
+fields:
+  package:      { from: "item.@pkg", type: string, key: true }                                  # batterystats.py:192 (pkg)
+  version_code: { from: "item.@ver", type: string, nullable: true }                             # batterystats.py:193 (ver as stored)
+  start:        { from: "@start", type: datetime, format: unix_ms, tz: utc, nullable: true }    # batterystats.py:189 (item start, ms)
+  end:          { from: "@end", type: datetime, format: unix_ms, tz: utc, nullable: true }      # batterystats.py:189 (item end, ms)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system/batterystats-daily.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/batterystats.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "windows/Microsoft.Windows.Network/hosts_file", "match": {"ip": "10.20.30.40"}, "expect": {"hosts": "intranet.example.invalid intranet"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Network/hosts_file", "match": {"ip": "198.51.100.7"}, "expect": {"hosts": "updates.example.invalid"}, "origin": "synthesized"}

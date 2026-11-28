@@ -1,0 +1,42 @@
+# DuckDuckGo individual page visits (ZPAGEVISITMANAGEDOBJECT joined to the history entry) from History.sqlite.
+# Source: iLEAPP scripts/artifacts/duckduckgo.py @ 41ecc6b8 (MIT), query lines 126-132.
+# Not covered: tab id (ZTABHISTORYMANAGEDOBJECT is missing in some versions, duckduckgo.py:115-124).
+schema: 1
+id: ios/com.duckduckgo.mobile.ios/page_visits
+version: 1
+title: DuckDuckGo page visits
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.duckduckgo.mobile.ios
+  name: DuckDuckGo
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/History.sqlite"   # duckduckgo.py:23 (file name is generic; the tables identify the app)
+  query: |
+    SELECT v.Z_PK AS pk, v.ZDATE AS visit_date, h.ZURL AS url, h.ZTITLE AS title
+    FROM ZPAGEVISITMANAGEDOBJECT v
+    LEFT JOIN ZBROWSINGHISTORYENTRYMANAGEDOBJECT h ON v.ZHISTORYENTRY = h.Z_PK
+fields:
+  id:         { from: pk, type: integer, key: true }                        # duckduckgo.py:128
+  visit_time: { from: visit_date, type: datetime, format: apple_cocoa_s, tz: utc }   # duckduckgo.py:127, 135
+  url:        { from: url, type: string, nullable: true }                   # duckduckgo.py:127, 129
+  title:      { from: title, type: string, nullable: true }                 # duckduckgo.py:127
+views:
+  timeline: [visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.duckduckgo.mobile.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/History.sqlite"
+ground_truth:
+  - truth/com.duckduckgo.mobile.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/duckduckgo.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

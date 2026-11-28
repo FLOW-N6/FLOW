@@ -1,0 +1,71 @@
+# Reminders from the newer store layout (table ZREMCDREMINDER, iOS 14+) in Container_v1/Stores/*.sqlite.
+# Source: iLEAPP scripts/artifacts/reminders.py @ 41ecc6b8 (MIT), _COLUMNS lines 96-108, query line 285.
+# Variant remcdobject: older layout in ZREMCDOBJECT (iOS 13) with numbered columns (reminders.py:223-257),
+# column names checked against a real iOS 13 schema; other numberings are not covered.
+schema: 1
+id: ios/com.apple.reminders/reminders
+version: 2
+title: Reminders
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.reminders
+  name: Reminders
+  versions: []
+platform: ios
+category: calendar
+source:
+  kind: sqlite
+  path_glob: "Container_v1/Stores/*.sqlite"   # reminders.py:59 '*/Container_v1/Stores/*.sqlite*'
+  variants:
+    - name: remcdreminder
+      requires:
+        ZREMCDREMINDER: [Z_PK, ZTITLE, ZNOTES, ZCOMPLETED]
+      versions: ["14", "18"]
+      query: |
+        SELECT Z_PK AS pk, ZCREATIONDATE AS creation_date, ZLASTMODIFIEDDATE AS last_modified_date,
+               ZDUEDATE AS due_date, ZCOMPLETIONDATE AS completion_date, ZTITLE AS title, ZNOTES AS notes,
+               ZCOMPLETED AS completed, ZFLAGGED AS flagged, ZMARKEDFORDELETION AS marked_for_deletion
+        FROM ZREMCDREMINDER
+    # iOS 13: all entities in ZREMCDOBJECT (single-table inheritance); reminders are the rows whose Z_ENT is
+    # the entity 'REMCDReminder' in Z_PRIMARYKEY. The reminder title is the numbered column ZTITLE1 (ZTITLE
+    # belongs to the alarm location trigger), as in reminders.py's older layout.
+    - name: remcdobject
+      requires:
+        ZREMCDOBJECT: [Z_PK, Z_ENT, ZTITLE1, ZNOTES, ZCOMPLETED, ZFLAGGED, ZMARKEDFORDELETION, ZDUEDATE, ZCOMPLETIONDATE]
+        Z_PRIMARYKEY: [Z_ENT, Z_NAME]
+      versions: ["13"]
+      query: |
+        SELECT Z_PK AS pk, ZCREATIONDATE AS creation_date, ZLASTMODIFIEDDATE AS last_modified_date,
+               ZDUEDATE AS due_date, ZCOMPLETIONDATE AS completion_date, ZTITLE1 AS title, ZNOTES AS notes,
+               ZCOMPLETED AS completed, ZFLAGGED AS flagged, ZMARKEDFORDELETION AS marked_for_deletion
+        FROM ZREMCDOBJECT
+        WHERE Z_ENT = (SELECT Z_ENT FROM Z_PRIMARYKEY WHERE Z_NAME = 'REMCDReminder')
+fields:
+  id:            { from: pk, type: integer, key: true }                  # ZREMCDREMINDER Core Data key (reminders.py:285)
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # reminders.py:99
+  modified:      { from: last_modified_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # reminders.py:100
+  due:           { from: due_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }            # reminders.py:101
+  completed_at:  { from: completion_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # reminders.py:102
+  title:         { from: title, type: string, nullable: true }           # reminders.py:103
+  notes:         { from: notes, type: string, nullable: true }           # reminders.py:104
+  completed:     { from: completed, type: boolean, nullable: true }      # reminders.py:105
+  flagged:       { from: flagged, type: boolean, nullable: true }        # reminders.py:106
+  marked_for_deletion: { from: marked_for_deletion, type: boolean, nullable: true } # reminders.py:107
+views:
+  timeline: [created, modified, due, completed_at]
+maps_to:
+  case: uco-observable:CalendarEntry
+fixtures:
+  - fixtures/com.apple.reminders/seed/private/var/mobile/Library/Reminders/Container_v1/Stores/Data-00000000-0000-4000-8000-000000000001.sqlite
+  - fixtures/com.apple.reminders/ios13/private/var/mobile/Library/Reminders/Container_v1/Stores/Data-00000000-0000-4000-8000-000000000002.sqlite
+ground_truth:
+  - truth/com.apple.reminders/seed/truth.jsonl
+  - truth/com.apple.reminders/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/reminders.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

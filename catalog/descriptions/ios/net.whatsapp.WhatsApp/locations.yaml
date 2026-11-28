@@ -1,0 +1,54 @@
+# WhatsApp shared locations: messages of type 5 with coordinates in the media item.
+# Source: iLEAPP scripts/artifacts/whatsApp.py @ 41ecc6b8 (MIT), query lines 438-457, filter 512-513.
+schema: 1
+id: ios/net.whatsapp.WhatsApp/locations
+version: 1
+title: WhatsApp shared locations
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ChatStorage.sqlite"   # whatsApp.py:102
+  query: |
+    SELECT
+      ZWAMESSAGE.Z_PK AS msg_id,
+      ZWAMESSAGE.ZMESSAGEDATE AS msg_date,
+      ZWAMESSAGE.ZISFROMME AS is_from_me,
+      ZWAMESSAGE.ZFROMJID AS from_jid,
+      ZWAMEDIAITEM.ZLATITUDE AS latitude,
+      ZWAMEDIAITEM.ZLONGITUDE AS longitude,
+      ZWACHATSESSION.ZCONTACTJID AS chat_jid
+    FROM ZWAMESSAGE
+    JOIN ZWAMEDIAITEM ON ZWAMESSAGE.Z_PK = ZWAMEDIAITEM.ZMESSAGE
+    LEFT JOIN ZWACHATSESSION ON ZWACHATSESSION.Z_PK = ZWAMESSAGE.ZCHATSESSION
+    WHERE ZWAMESSAGE.ZMESSAGETYPE = 5
+fields:
+  id:        { from: msg_id, type: integer, key: true }                     # whatsApp.py:454
+  timestamp: { from: msg_date, type: datetime, format: apple_cocoa_s, tz: utc }  # whatsApp.py:439, 481
+  from_me:   { from: is_from_me, type: boolean }                            # whatsApp.py:440
+  from_jid:  { from: from_jid, type: string, nullable: true }               # whatsApp.py:442
+  lat:       { from: latitude, type: float }                                # whatsApp.py:449, 513 (only for ZMESSAGETYPE 5)
+  lon:       { from: longitude, type: float }                               # whatsApp.py:448, 512
+  chat:      { from: chat_jid, type: string, nullable: true }               # whatsApp.py:453
+views:
+  map: { lat: lat, lon: lon, time: timestamp, label: chat }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/ChatStorage.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/whatsApp.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

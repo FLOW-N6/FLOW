@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/installedappsLibrary.py (MIT).
+schema: 1
+id: android/com.android.vending/library
+version: 1
+title: Google Play library (ownership)
+description: >-
+  ownership table of the Play Store's library.db: items owned by an account with purchase time.
+  A row does not establish that the item is an application or that it was installed on the
+  device (installedappsLibrary.py:4).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.vending
+  name: Google Play Store
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  # ALEAPP installedappsLibrary.py:11 ('*/com.android.vending/databases/library.db*').
+  path_glob: "**/com.android.vending/databases/library.db"
+  # Query from ALEAPP installedappsLibrary.py:55-58; rowid added as key.
+  query: |
+    SELECT rowid AS row_id, purchase_time, account, doc_id
+      FROM ownership
+fields:
+  id:            { from: row_id, type: integer, key: true }                                  # rowid (row identity)
+  purchase_time: { from: purchase_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP installedappsLibrary.py:56,63
+  account:       { from: account, type: string, nullable: true }                             # ALEAPP installedappsLibrary.py:56
+  doc_id:        { from: doc_id, type: string }                                              # ALEAPP installedappsLibrary.py:56
+views:
+  timeline: [purchase_time]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.android.vending/seed/data/data/com.android.vending/databases/library.db
+ground_truth:
+  - truth/com.android.vending/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/installedappsLibrary.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

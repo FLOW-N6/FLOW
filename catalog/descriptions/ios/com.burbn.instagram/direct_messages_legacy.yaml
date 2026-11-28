@@ -1,0 +1,62 @@
+# Instagram direct messages from the older DirectSQLiteDatabase/<user id>.db store (tables MESSAGES and
+# THREADS; each message is an NSKeyedArchiver archive in MESSAGES.ARCHIVE). Newer app versions keep
+# messages in the msys mailbox, see ios/com.burbn.instagram/messages.
+# Source: iLEAPP scripts/artifacts/instagramThreads.py @ ecea871c (MIT): path line 34, queries lines 152-165,
+# archive keys lines 186-245 (metadata senderPk/threadId/serverTimestamp, content string, threadActivity
+# voipTitle/videoCallId, first reaction, shared photo id/url).
+# instagramThreads.py marks a message as sent when senderPk equals THREADS.VIEWER_ID (lines 192-196); that
+# comparison needs the decoded archive and cannot be expressed here, so sender_id and viewer_id are both
+# delivered and no direction is derived (K6). Sender names from THREADS.METADATA (lines 104-131) are not
+# resolved.
+schema: 1
+id: ios/com.burbn.instagram/direct_messages_legacy
+version: 1
+title: Instagram direct messages (DirectSQLiteDatabase)
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.burbn.instagram
+  name: Instagram
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/DirectSQLiteDatabase/*.db"   # instagramThreads.py:34
+  query: |
+    SELECT m.message_id AS message_id, m.thread_id AS thread_id, t.viewer_id AS viewer_id, m.archive AS archive
+    FROM messages m
+    LEFT JOIN threads t ON t.thread_id = m.thread_id
+    ORDER BY m.rowid
+  decode: { archive: plist }
+fields:
+  id:               { from: message_id, type: string, key: true }                                                                                            # MESSAGES.MESSAGE_ID (line 157)
+  timestamp:        { from: 'archive["IGDirectPublishedMessageMetadata*metadata"]["NSDate*serverTimestamp"]', type: datetime, format: iso8601, tz: utc, nullable: true }  # line 199
+  sender_id:        { from: 'archive["IGDirectPublishedMessageMetadata*metadata"]["NSString*senderPk"]', type: string, nullable: true }                     # line 190
+  viewer_id:        { from: viewer_id, type: string, nullable: true }                                                                                        # THREADS.VIEWER_ID, own account (line 160, 192)
+  thread_id:        { from: thread_id, type: string, nullable: true }                                                                                        # MESSAGES.THREAD_ID (line 158)
+  body:             { from: 'archive["IGDirectPublishedMessageContent*content"]["NSString*string"]', type: string, nullable: true }                         # line 201
+  video_chat_title: { from: 'archive["IGDirectPublishedMessageContent*content"]["IGDirectThreadActivityAnnouncement*threadActivity"]["NSString*voipTitle"]', type: string, nullable: true }   # lines 203-206
+  video_chat_id:    { from: 'archive["IGDirectPublishedMessageContent*content"]["IGDirectThreadActivityAnnouncement*threadActivity"]["NSString*videoCallId"]', type: string, nullable: true } # line 207
+  reaction:         { from: 'archive["NSArray<IGDirectMessageReaction *>*reactions"][0].emojiUnicode', type: string, nullable: true }                       # first reaction (lines 209-212)
+  reaction_time:    { from: 'archive["NSArray<IGDirectMessageReaction *>*reactions"][0].serverTimestamp', type: datetime, format: iso8601, tz: utc, nullable: true } # line 213
+  reaction_user_id: { from: 'archive["NSArray<IGDirectMessageReaction *>*reactions"][0].userId', type: string, nullable: true }                             # line 215
+  shared_media_id:  { from: 'archive["IGDirectPublishedMessageContent*content"]["IGDirectPublishedMessageMedia*media"]["IGDirectPublishedMessagePermanentMedia*permanentMedia"]["IGPhoto*photo"].kIGPhotoMediaID', type: string, nullable: true }   # lines 219-224
+  shared_media_url: { from: 'archive["IGDirectPublishedMessageContent*content"]["IGDirectPublishedMessageMedia*media"]["IGDirectPublishedMessagePermanentMedia*permanentMedia"]["IGPhoto*photo"].imageVersions[0].url', type: string, nullable: true } # lines 225-232 (NSURL, resolved to text)
+views:
+  chat: { thread: thread_id, sender: sender_id, body: body, time: timestamp }
+  timeline: [timestamp, reaction_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - "fixtures/com.burbn.instagram/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000060/Library/Application Support/DirectSQLiteDatabase/1000000001.db"
+ground_truth:
+  - truth/com.burbn.instagram/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/instagramThreads.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

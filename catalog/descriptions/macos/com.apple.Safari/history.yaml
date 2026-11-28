@@ -1,0 +1,64 @@
+# Safari (macOS) page visits from History.db, one row per visit.
+# Sources: Plaso plaso/parsers/sqlite_plugins/safari.py @ ee5a0ab4 (Apache-2.0) lines 64-77 (history_items x
+# history_visits query), 94-118 (schema), 135-145 (fields; visit_time as Cocoa time via
+# plaso/parsers/sqlite_plugins/interface.py:69-87); ForensicArtifacts
+# artifacts/data/webbrowser.yaml @ f5344bbf line 1666 (path).
+schema: 1
+id: macos/com.apple.Safari/history
+version: 1
+title: Safari history visits
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.Safari
+  name: Safari
+  versions: []
+platform: macos
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Safari/History.db"   # webbrowser.yaml:1666
+  query: |
+    SELECT
+      history_visits.id AS visit_id,
+      history_visits.visit_time AS visit_time,
+      history_items.url AS url,
+      history_visits.title AS title,
+      history_items.visit_count AS visit_count,
+      history_visits.load_successful AS load_successful,
+      history_visits.http_non_get AS http_non_get,
+      history_visits.redirect_source AS redirect_source,
+      history_visits.redirect_destination AS redirect_destination
+    FROM history_visits
+    JOIN history_items ON history_items.id = history_visits.history_item
+fields:
+  id:                   { from: visit_id, type: integer, key: true }         # safari.py:68 history_visits.id AS visit_id
+  timestamp:            { from: visit_time, type: datetime, format: apple_cocoa_s, tz: utc }   # safari.py:69, 138-139 (CocoaTime)
+  url:                  { from: url, type: string }                          # safari.py:67, 144
+  title:                { from: title, type: string, nullable: true }        # safari.py:70, 143
+  visit_count:          { from: visit_count, type: integer }                 # safari.py:67-68, 145
+  load_successful:      { from: load_successful, type: boolean }             # safari.py:111 (schema)
+  http_non_get:         { from: http_non_get, type: boolean }                # safari.py:70, 135
+  redirect_source:      { from: redirect_source, type: integer, nullable: true }       # safari.py:71 (history_visits.id)
+  redirect_destination: { from: redirect_destination, type: integer, nullable: true }  # safari.py:69 (history_visits.id)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.Safari/seed/Users/quorvin/Library/Safari/History.db
+ground_truth:
+  - truth/com.apple.Safari/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/sqlite_plugins/safari.py
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/webbrowser.yaml

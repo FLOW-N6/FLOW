@@ -1,0 +1,56 @@
+# Files listed in the device's local backup snapshots (mobile/Library/Caches/Backup/snapshots/<snapshot uuid>/<domain>/<domain>.db,
+# table FileMetadata): one record per file or folder of a backup domain (AppDomain-<bundle>, HomeDomain, …) with size,
+# creation/modification/status-change times, mode and data protection class; asset size/type from Assets and symlink
+# targets from SymlinkTargets (both by inode). Structure from `flowN6 inspect` of an iOS 26.3 device; times ~1.78e9 -> Unix
+# seconds. Lists app files (also of apps whose data is gone) at snapshot time. The domain is the folder name of the database.
+schema: 1
+id: ios/com.apple.MobileBackup/snapshot_files
+version: 1
+title: "Backup snapshot: file list"
+status: tested
+app:
+  package: com.apple.MobileBackup
+  name: MobileBackup
+  versions: ["26.3"]
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/Backup/snapshots/*/*/*Domain*.db"
+  query: |
+    SELECT f.relativePath AS relative_path, f.inode, f.size, f.birth, f.modified, f.statusChanged AS status_changed,
+           f.userID AS user_id, f.groupID AS group_id, f.mode, f.flags, f.protectionClass AS protection_class,
+           a.assetSize AS asset_size, a.assetType AS asset_type, a.compressionMethod AS compression_method,
+           s.targetPath AS symlink_target
+    FROM FileMetadata f
+    LEFT JOIN Assets a ON a.inode = f.inode
+    LEFT JOIN SymlinkTargets s ON s.inode = f.inode
+    ORDER BY f.relativePath
+fields:
+  path:               { from: relative_path, type: string, key: true }                               # FileMetadata.relativePath (relative to the domain)
+  domain:             { from: $file.dir, type: string }                                              # folder of the database = backup domain
+  modified:           { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true }    # FileMetadata.modified
+  created:            { from: birth, type: datetime, format: unix_s, tz: utc, nullable: true }       # FileMetadata.birth
+  status_changed:     { from: status_changed, type: datetime, format: unix_s, tz: utc, nullable: true } # FileMetadata.statusChanged
+  size:               { from: size, type: integer, nullable: true }                                  # FileMetadata.size (bytes)
+  inode:              { from: inode, type: integer, nullable: true }                                 # FileMetadata.inode
+  mode:               { from: mode, type: integer, nullable: true }                                  # FileMetadata.mode (POSIX mode, decimal: 16877 dir, 33188 file)
+  flags:              { from: flags, type: integer, nullable: true }                                 # FileMetadata.flags
+  protection_class:   { from: protection_class, type: integer, nullable: true }                      # FileMetadata.protectionClass (data protection class)
+  user_id:            { from: user_id, type: integer, nullable: true }                               # FileMetadata.userID
+  group_id:           { from: group_id, type: integer, nullable: true }                              # FileMetadata.groupID
+  asset_size:         { from: asset_size, type: integer, nullable: true }                            # Assets.assetSize (stored/uploaded size)
+  asset_type:         { from: asset_type, type: integer, nullable: true }                            # Assets.assetType (code)
+  compression_method: { from: compression_method, type: integer, nullable: true }                    # Assets.compressionMethod (code)
+  symlink_target:     { from: symlink_target, type: string, nullable: true }                         # SymlinkTargets.targetPath
+  source_db:          { from: $file.path, type: string }                                             # path of the snapshot database (contains the snapshot UUID)
+views:
+  timeline: [modified, created, status_changed]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.MobileBackup/26.3/private/var/mobile/Library/Caches/Backup/snapshots/00000000-0000-4000-8000-0000000000b1/AppDomain-org.example.lanternnotes/AppDomain-org.example.lanternnotes.db
+  - fixtures/com.apple.MobileBackup/26.3/private/var/mobile/Library/Caches/Backup/snapshots/00000000-0000-4000-8000-0000000000b1/HomeDomain/HomeDomain.db
+ground_truth:
+  - truth/com.apple.MobileBackup/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

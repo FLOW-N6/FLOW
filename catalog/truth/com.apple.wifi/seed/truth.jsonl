@@ -1,0 +1,13 @@
+{"artifact": "ios/com.apple.wifi/known_networks", "match": {}, "expect_types": {"network_key": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.wifi/legacy_known_networks", "match": {}, "expect_types": {"index": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.wifi/dhcp_lease", "match": {"lease_file": "en0.plist"}, "expect": {"timestamp": "2026-10-23T06:45:00Z", "ip_address": "192.0.2.23", "lease_length_s": 86400, "router_ip_address": "192.0.2.1", "router_mac": "0x020000aabb01", "ssid": "ExampleNet"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/network_store_geotags", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "latitude": 0.5, "longitude": 0.5, "bssid": "02:00:00:00:00:01", "lower_band_ssid": "ExampleNet", "higher_band_ssid": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/network_store_geotags", "match": {"id": "2"}, "expect": {"higher_band_ssid": "ExampleNet-5G", "latitude": 0.25, "longitude": 0.75}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/network_store_geotags", "match": {"id": "3"}, "expect": {"latitude": null, "longitude": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/threebars_networks", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "latitude": 0.5, "longitude": 0.5, "ssid": "Example Cafe WiFi", "access_points": 2, "captive": true, "public": true, "tile_key": "777"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/threebars_networks", "match": {"id": "2"}, "expect": {"latitude": null, "longitude": null, "ssid": "Sample Station", "moving": true, "venue_group": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/threebars_access_points", "match": {"bssid": "02:00:00:00:0b:01"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "latitude": 0.5, "longitude": 0.5, "ssid": "Example Cafe WiFi", "tcp_good": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/threebars_access_points", "match": {"bssid": "02:00:00:00:0b:02"}, "expect": {"latitude": null, "edge": 1}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/dhcp_hotspot_leases", "match": {"line": 2}, "expect": {"name": "name", "value": "Example-Laptop"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/dhcp_hotspot_leases", "match": {"line": 4}, "expect": {"name": "hw_address", "value": "1,2:0:0:0:0:e1"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifi/dhcp_hotspot_leases", "match": {"line": 10}, "expect": {"name": "ip_address", "value": "172.20.10.3"}, "origin": "synthesized"}

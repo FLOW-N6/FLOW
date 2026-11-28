@@ -1,0 +1,50 @@
+# Find My family members (fmipcore FamilyMembers.data): Apple ID, name, phone number.
+# Source: iLEAPP scripts/artifacts/findMyCaches.py @ ecea871c (MIT), findMyFamilyMembersCache 371-384, keys from _account_row 316-320.
+# Up to iOS 17 the cache is JSON; on newer versions it is a binary plist with encryptedData (findMyCaches.py _load_json
+# 267-279) – such files are not JSON and end as a file error here, which only says the cache is encrypted.
+schema: 1
+id: ios/com.apple.findmy/family_members
+version: 2
+title: "Find My: family members (cache)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.findmy
+  name: Find My
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: json
+  path_glob: "mobile/Library/Caches/com.apple.findmy.fmipcore/FamilyMembers.data"
+  # Since iOS 17 the cache is a plist {signature, encryptedData}: ChaCha20-Poly1305 with the
+  # CryptoKit key of keychain entry FMIPDataManager; the plaintext is a plist with the same
+  # structure as the older JSON. Unencrypted files are read as before.
+  cipher:
+    kind: chachapoly_record
+    key:
+      keychain: { service: FMIPDataManager }
+      format: cryptokit_plist
+  path: "$[*]"
+fields:
+  id:           { from: identifier, type: string, key: true }            # identifier
+  account:      { from: appleId, type: string, nullable: true }          # appleId
+  first_name:   { from: firstName, type: string, nullable: true }
+  last_name:    { from: lastName, type: string, nullable: true }
+  phone_number: { from: "phoneNumber[0]", type: string, nullable: true } # phoneNumber (list)
+  is_hsa:       { from: isHSA, type: boolean, nullable: true }           # as stored
+  has_members:  { from: hasMembers, type: boolean, nullable: true }      # as stored
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.apple.findmy/seed/private/var/mobile/Library/Caches/com.apple.findmy.fmipcore/FamilyMembers.data
+ground_truth:
+  - truth/com.apple.findmy/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/findMyCaches.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

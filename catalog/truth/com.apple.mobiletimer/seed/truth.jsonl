@@ -1,0 +1,6 @@
+{"artifact": "ios/com.apple.mobiletimer/world_clock", "match": {"position": 0}, "expect": {"identifier": "example-city-1", "city": "Sample Harbour", "country": "Exampleland", "time_zone": "Europe/Zurich", "latitude": 0.5, "longitude": 0.25, "yahoo_code": "EX001"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobiletimer/world_clock", "match": {"position": 1}, "expect": {"city": "Fake Valley", "locale_code": "TE"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobiletimer/alarms", "match": {"title": "Wake up test"}, "expect": {"hour": 6, "minute": 45, "enabled": true, "repeat_schedule": 31, "fire_date": "2026-10-20T04:45:00Z", "sound_tone": "system:Arpeggio"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobiletimer/alarms", "match": {"is_sleep": true}, "expect": {"hour": 7, "bedtime_hour": 22, "bedtime_minute": 30, "keep_off_until": "2026-10-21T05:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobiletimer/alarms", "match": {"hour": 9}, "expect": {"enabled": false, "sound_media_item": "5999271", "title": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobiletimer/timers", "match": {"title": "Tea test"}, "expect": {"fire_date": "2026-10-18T15:04:00Z", "duration_s": 240.0, "sound_tone": "system:Radar"}, "origin": "synthesized"}

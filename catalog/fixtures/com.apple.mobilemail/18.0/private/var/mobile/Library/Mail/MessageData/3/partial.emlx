@@ -1,0 +1,19 @@
+230
+From: info@shop.example.com
+To: lumo.kiesel@example.org
+Subject: Ihre Bestellung 4711
+Date: Sun, 26 Oct 2025 04:46:33 +0000
+Message-ID: <3@mail.example.org>
+Content-Type: text/plain; charset=utf-8
+
+Versand erfolgt morgen.
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>date-received</key>
+	<integer>1761453993</integer>
+	<key>flags</key>
+	<integer>8590195713</integer>
+</dict>
+</plist>

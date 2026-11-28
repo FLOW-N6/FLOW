@@ -1,0 +1,62 @@
+# Ported from ALEAPP scripts/artifacts/googleIcingContacts.py (MIT), artifact gmsIcingContacts.
+schema: 1
+id: android/com.google.android.gms/icing_contacts
+version: 1
+title: Google Play services contacts index (icing)
+description: >-
+  contacts table of Google Play services' search index icing_contacts.db: a copy of the device
+  contacts with display name, organization, note, e-mail addresses, phone numbers and postal
+  address (as stored, lists in one text), times contacted and starred. Can hold contacts that are
+  no longer in the contacts provider. last_updated_timestamp and starred are missing in older
+  versions; last_updated_timestamp is read as Unix milliseconds.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP googleIcingContacts.py:13 ('*/com.google.android.gms/databases/icing_contacts.db*').
+  path_glob: "**/com.google.android.gms/databases/icing_contacts.db"
+  # ALEAPP googleIcingContacts.py:96-100 (both columns absent in older versions).
+  optional_columns:
+    contacts: [last_updated_timestamp, starred]
+  # ALEAPP googleIcingContacts.py:102-107.
+  query: |
+    SELECT contact_id, last_updated_timestamp, display_name, given_names, nickname, organization,
+           note, emails, phone_numbers, postal_address, times_contacted, starred, lookup_key
+      FROM contacts
+     ORDER BY contact_id
+fields:
+  id:              { from: contact_id, type: integer, key: true }                                                # googleIcingContacts.py:102
+  last_updated:    { from: last_updated_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # googleIcingContacts.py:97, 112
+  name:            { from: display_name, type: string, nullable: true }                                         # googleIcingContacts.py:102
+  given_names:     { from: given_names, type: string, nullable: true }                                          # googleIcingContacts.py:102
+  nickname:        { from: nickname, type: string, nullable: true }                                             # googleIcingContacts.py:102
+  organization:    { from: organization, type: string, nullable: true }                                         # googleIcingContacts.py:103
+  note:            { from: note, type: string, nullable: true }                                                 # googleIcingContacts.py:103
+  emails:          { from: emails, type: string, nullable: true }                                               # googleIcingContacts.py:103
+  phone_numbers:   { from: phone_numbers, type: string, nullable: true }                                        # googleIcingContacts.py:103
+  postal_address:  { from: postal_address, type: string, nullable: true }                                       # googleIcingContacts.py:103
+  times_contacted: { from: times_contacted, type: integer, nullable: true }                                     # googleIcingContacts.py:104
+  starred:         { from: starred, type: boolean, nullable: true }                                             # googleIcingContacts.py:104
+  lookup_key:      { from: lookup_key, type: string, nullable: true }                                           # googleIcingContacts.py:104
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/icing_contacts.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleIcingContacts.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,2 @@
+{"artifact": "ios/com.toyopagroup.picaboo/messages", "match": {}, "expect_types": {"conversation_id": "string", "client_message_id": "integer", "created": "datetime"}, "origin": "synthesized"}
+{"artifact": "ios/com.toyopagroup.picaboo/messages", "match": {"client_message_id": 1001}, "expect": {"conversation_id": "00000000-0000-4000-8000-000000000e01", "created": "2026-02-24T12:46:33Z", "sender_id": null, "content_type": null, "is_saved": null, "remote_media_count": null}, "origin": "synthesized"}

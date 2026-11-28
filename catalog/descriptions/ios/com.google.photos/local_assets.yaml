@@ -1,0 +1,44 @@
+# Photos of the device library that Google Photos has registered (Library/Application Support/store/photos-shared.db,
+# table LocalAssets): iOS asset identifier (PHAsset localIdentifier, matches ZUUID in Photos.sqlite), dedup key
+# (links to server_photos.local_dedup_key = backed up), size, caption, view/share counters.
+# localDedupKeyTimeMs is Unix ms (13 digits) - when the dedup key was computed. Structure from `flowN6 inspect`
+# of an iOS 26.3 device.
+schema: 1
+id: ios/com.google.photos/local_assets
+version: 1
+title: "Google Photos: Device photos registered"
+status: tested
+app:
+  package: com.google.photos
+  name: Google Photos
+  versions: ["26.3"]
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/store/photos-shared.db"
+  query: |
+    SELECT a.assetID AS asset_id, a.localDedupKeyTimeMs AS dedup_time_ms, a.localDedupKey AS local_dedup_key, a.size AS size,
+           a.caption AS caption, a.viewCount AS view_count, a.shareCount AS share_count, a.editListVersionId AS edit_version,
+           a.flags AS flags
+    FROM LocalAssets a
+    ORDER BY a.assetID
+fields:
+  id:              { from: asset_id, type: string, key: true }                                       # LocalAssets.assetID (PK, iOS local identifier)
+  timestamp:       { from: dedup_time_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # localDedupKeyTimeMs, 13 digits -> ms
+  local_dedup_key: { from: local_dedup_key, type: string, nullable: true }                           # localDedupKey (-> server_photos)
+  size:            { from: size, type: integer, nullable: true }                                     # size, bytes
+  caption:         { from: caption, type: string, nullable: true }                                   # caption
+  view_count:      { from: view_count, type: integer, nullable: true }                               # viewCount
+  share_count:     { from: share_count, type: integer, nullable: true }                              # shareCount
+  edit_version:    { from: edit_version, type: integer, nullable: true }                             # editListVersionId
+  flags:           { from: flags, type: integer, nullable: true }                                    # flags (bit field as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.photos/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/store/photos-shared.db
+ground_truth:
+  - truth/com.google.photos/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

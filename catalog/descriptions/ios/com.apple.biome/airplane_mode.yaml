@@ -1,0 +1,40 @@
+# Apple Biome, Stream Device.Wireless.AirplaneMode: SEGB v2, one record per entry (deleted ones too).
+# Field meanings from value ranges/types of the samples (iOS 18.0) and iLEAPP (format knowledge).
+schema: 1
+id: ios/com.apple.biome/airplane_mode
+version: 1
+title: "Biome: Airplane mode"
+status: tested
+app:
+  package: com.apple.biome
+  name: Apple Biome
+  versions: ["18.0"]
+platform: ios
+category: network
+source:
+  kind: segb
+  path_glob: "private/var/**/streams/restricted/Device.Wireless.AirplaneMode/local/*"
+  decode: { payload: protobuf }
+fields:
+  id:        { from: offset,  type: string, key: true }                                    # SEGB entry: offset of the payload in the file (only stable attribute, also for deleted ones)
+  timestamp: { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # SEGB v2 table: write time of the entry, ≈ 7.8e8 → Cocoa seconds
+  enabled: { from: payload.1, type: boolean, nullable: true }   # field 1, varint 0/1 (iLEAPP: 1 On, 0 Off)
+  deleted:   { from: deleted, type: boolean }                                            # SEGB state 3 = deleted (payload zeroed), kept (K3)
+  state:     { from: state,   type: string }                                             # SEGB state: written | deleted | unknown | state_<n>
+  crc_ok:    { from: crc_ok,  type: boolean }                                            # CRC32 of the payload matches
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.biome/18.0/private/var/mobile/Library/Biome/streams/restricted/Device.Wireless.AirplaneMode/local/815000000000008
+ground_truth:
+  - truth/com.apple.biome/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeDeviceStateStreams.py
+    commit: 522f32c49be309705189c4994c3d0b4e7de19a8f
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

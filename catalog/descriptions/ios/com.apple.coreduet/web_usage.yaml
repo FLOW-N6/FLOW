@@ -1,0 +1,68 @@
+# KnowledgeC stream '/app/webUsage' (Screen Time web usage: domain and page URL per browser session) from knowledgeC.db.
+# ZOBJECT joined to ZSTRUCTUREDMETADATA (Z_DKDIGITALHEALTHMETADATAKEY__*). Times Cocoa seconds (7.8e8 on iOS 18), UTC.
+schema: 1
+id: ios/com.apple.coreduet/web_usage
+version: 3
+title: "KnowledgeC: Web usage"
+description: >-
+  Visited web pages from Screen Time tracking (domain, URL, browser app, duration).
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  optional_columns:
+    ZSTRUCTUREDMETADATA: [Z_DKDIGITALHEALTHMETADATAKEY__SAFARIPROFILEID, Z_DKDIGITALHEALTHMETADATAKEY__ISUSAGETRUSTED]
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           (ZOBJECT.ZENDDATE - ZOBJECT.ZSTARTDATE) AS duration_s,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s,
+           ZOBJECT.ZVALUESTRING AS bundle_id,
+           M.Z_DKDIGITALHEALTHMETADATAKEY__WEBDOMAIN AS domain,
+           M.Z_DKDIGITALHEALTHMETADATAKEY__WEBPAGEURL AS url,
+           M.Z_DKDIGITALHEALTHMETADATAKEY__SAFARIPROFILEID AS safari_profile_id,
+           M.Z_DKDIGITALHEALTHMETADATAKEY__USAGETYPE AS usage_type,
+           M.Z_DKDIGITALHEALTHMETADATAKEY__ISUSAGETRUSTED AS usage_trusted,
+           ZSOURCE.ZDEVICEID AS device_id
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    LEFT JOIN ZSOURCE ON ZOBJECT.ZSOURCE = ZSOURCE.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/app/webUsage'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:            { from: pk, type: string, key: true }                                          # ZOBJECT.Z_PK
+  start:         { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }           # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  end:           { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE
+  duration_s:    { from: duration_s, type: float, nullable: true }                              # ZENDDATE - ZSTARTDATE
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s:  { from: utc_offset_s, type: integer, nullable: true }                          # ZOBJECT.ZSECONDSFROMGMT
+  bundle_id:     { from: bundle_id, type: string, nullable: true }                              # ZOBJECT.ZVALUESTRING (browser app)
+  domain:        { from: domain, type: string, nullable: true }                                 # ..__WEBDOMAIN
+  url:           { from: url, type: string, nullable: true }                                    # ..__WEBPAGEURL
+  safari_profile_id: { from: safari_profile_id, type: string, nullable: true }                  # ..__SAFARIPROFILEID
+  usage_type:    { from: usage_type, type: integer, nullable: true }                            # ..__USAGETYPE (code as stored)
+  usage_trusted: { from: usage_trusted, type: boolean, nullable: true }                         # ..__ISUSAGETRUSTED 0/1
+  device_id:     { from: device_id, type: string, nullable: true }                              # ZSOURCE.ZDEVICEID (NULL = this device)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

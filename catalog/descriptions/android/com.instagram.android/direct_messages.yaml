@@ -1,0 +1,81 @@
+# Ported from ALEAPP scripts/artifacts/instagram.py (MIT): instagramDirectMessages.
+schema: 1
+id: android/com.instagram.android/direct_messages
+version: 1
+title: Instagram direct messages
+description: >-
+  Rows of direct.db messages except video_call_event. Each row holds a JSON copy of the message;
+  sender id, content type and item id are read from it. Direction compares the JSON user_id with
+  the single user_id of the session table (ALEAPP derivation, not vendor-documented; blank when the
+  session table holds none or several). sender_username resolves the id against thread_info.recipients;
+  thread falls back to the thread id where thread_info has no thread_title (ALEAPP instead lists the
+  participants' usernames). Media URLs inside the JSON are not reported.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.instagram.android
+  name: Instagram
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.instagram.android/databases/direct.db"   # ALEAPP instagram.py:36
+  # Query from ALEAPP instagram.py:438-440; JSON fields from instagram.py:446-476, session id
+  # instagram.py:361-366, participants instagram.py:369-384, title instagram.py:403.
+  query: |
+    SELECT
+      m.rowid AS row_id,
+      m.timestamp AS ts,
+      CASE
+        WHEN (SELECT count(DISTINCT user_id) FROM session WHERE user_id IS NOT NULL) = 1
+             AND json_extract(m.message, '$.user_id') IS NOT NULL THEN
+          CASE WHEN CAST(json_extract(m.message, '$.user_id') AS TEXT) =
+                    (SELECT CAST(user_id AS TEXT) FROM session WHERE user_id IS NOT NULL LIMIT 1)
+               THEN 'Outgoing' ELSE 'Incoming' END
+      END AS direction,
+      CAST(json_extract(m.message, '$.user_id') AS TEXT) AS sender_id,
+      (SELECT json_extract(r.value, '$.username')
+         FROM threads AS t, json_each(t.thread_info, '$.recipients') AS r
+        WHERE t.thread_id = m.thread_id
+          AND CAST(COALESCE(json_extract(r.value, '$.pk'), json_extract(r.value, '$.pk_id')) AS TEXT)
+              = CAST(json_extract(m.message, '$.user_id') AS TEXT)
+        LIMIT 1) AS sender_username,
+      m.text AS text,
+      COALESCE((SELECT json_extract(t.thread_info, '$.thread_title') FROM threads AS t
+                 WHERE t.thread_id = m.thread_id), CAST(m.thread_id AS TEXT)) AS thread,
+      CAST(m.thread_id AS TEXT) AS thread_id,
+      m.message_type AS item_type,
+      json_extract(m.message, '$.content_type') AS content_type,
+      CAST(json_extract(m.message, '$.item_id') AS TEXT) AS item_id
+    FROM messages AS m
+    WHERE m.message_type != 'video_call_event'
+    ORDER BY m.timestamp
+fields:
+  id:              { from: row_id, type: integer, key: true }                   # messages rowid (row identity)
+  timestamp:       { from: ts, type: datetime, format: unix_us, tz: utc }       # instagram.py:453 (_us_to_utc; notes line 16 "epoch microseconds")
+  direction:       { from: direction, type: string, nullable: true }            # instagram.py:447-449
+  sender_id:       { from: sender_id, type: string, nullable: true }            # instagram.py:446
+  sender_username: { from: sender_username, type: string, nullable: true }      # instagram.py:456-457
+  body:            { from: text, type: string, nullable: true }                 # instagram.py:458
+  thread:          { from: thread, type: string }                               # instagram.py:459 (titles), 403
+  thread_id:       { from: thread_id, type: string }                            # instagram.py:465
+  item_type:       { from: item_type, type: string, nullable: true }            # instagram.py:460 (as stored)
+  content_type:    { from: content_type, type: string, nullable: true }         # instagram.py:461
+  item_id:         { from: item_id, type: string, nullable: true }              # instagram.py:466
+views:
+  chat: { thread: thread, sender: sender_id, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.instagram.android/seed/data/data/com.instagram.android/databases/direct.db
+ground_truth:
+  - truth/com.instagram.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/instagram.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

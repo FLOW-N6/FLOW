@@ -1,0 +1,77 @@
+# iCloud Drive items known to the device (CloudDocs client.db, table client_items): files and folders with times, size,
+# app library, originating device (server.db devices, attached), sharing, tags, favourite rank and trash state.
+# Source: iLEAPP scripts/artifacts/filesApp.py @ ecea871c (MIT), icloud_drive_stored_files query lines 496-519, tree
+# get_tree_structure 395-424 (path from the item_parent_id chain, 16-byte parent ids only); times Unix seconds, <= 0 = unset
+# (notes 82-88). item_sharing_options > 4 = shared (threshold without cited source); item_trash_put_back_path set = in
+# Recently Deleted (delivered as deleted, K3). A row lists the item; it does not show the content is on the device.
+schema: 1
+id: ios/com.apple.CloudDocs/icloud_drive_items
+version: 1
+title: "iCloud Drive: items (client)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CloudDocs
+  name: iCloud Drive
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/CloudDocs/session/db/client.db"   # filesApp.py:90-92
+  attach: { server: "server.db" }                                                   # filesApp.py:495 attach server.db
+  query: |
+    WITH RECURSIVE anc(item, parent, path, depth) AS (
+      SELECT item_id, item_parent_id, '', 0 FROM client_items
+      UNION ALL
+      SELECT anc.item, p.item_parent_id, p.item_filename || '/' || anc.path, anc.depth + 1
+      FROM anc JOIN client_items p ON p.item_id = anc.parent
+      WHERE length(anc.parent) = 16 AND anc.depth < 64
+    )
+    SELECT hex(c.item_id) AS item_key, c.item_filename AS filename,
+           (SELECT a2.path FROM anc a2 WHERE a2.item = c.item_id ORDER BY a2.depth DESC LIMIT 1) AS folder,
+           c.item_type, CASE WHEN c.item_birthtime > 0 THEN c.item_birthtime END AS created,
+           CASE WHEN c.version_mtime > 0 THEN c.version_mtime END AS modified,
+           CASE WHEN c.item_lastusedtime > 0 THEN c.item_lastusedtime END AS last_opened,
+           l.app_library_name AS app_library, c.item_hidden_ext AS hidden_extension, c.version_size AS size,
+           d.name AS device, c.item_sharing_options AS sharing_options, c.item_user_visible AS visible,
+           c.item_trash_put_back_path AS trash_put_back_path, c.item_trash_put_back_path IS NOT NULL AS in_trash,
+           c.item_finder_tags AS tags, c.item_favoriterank AS favorite_rank
+    FROM client_items c
+    LEFT JOIN app_libraries l ON c.app_library_rowid = l.rowid
+    LEFT JOIN server.devices d ON c.version_device = d.key
+    ORDER BY c.rowid
+fields:
+  id:                  { from: item_key, type: string, key: true }                                      # hex(item_id)
+  timestamp:           { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true }      # version_mtime
+  created:             { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }       # item_birthtime
+  last_opened:         { from: last_opened, type: datetime, format: unix_s, tz: utc, nullable: true }   # item_lastusedtime
+  title:               { from: filename, type: string, nullable: true }                                 # item_filename
+  folder:              { from: folder, type: string, nullable: true }                                   # rebuilt parent path
+  item_type:           { from: item_type, type: integer, nullable: true }                               # as stored
+  size:                { from: size, type: integer, nullable: true }                                    # version_size (NULL for folders)
+  app_library:         { from: app_library, type: string, nullable: true }                              # app_libraries.app_library_name
+  device:              { from: device, type: string, nullable: true }                                   # server.db devices.name
+  shared:              { from: sharing_options, type: integer, nullable: true }                         # item_sharing_options (> 4 = shared)
+  hidden_extension:    { from: hidden_extension, type: boolean, nullable: true }                        # item_hidden_ext
+  visible:             { from: visible, type: boolean, nullable: true }                                 # item_user_visible
+  tags:                { from: tags, type: string, nullable: true, binary_as_hex: true }                # item_finder_tags (as stored)
+  favorite_rank:       { from: favorite_rank, type: integer, nullable: true }                           # item_favoriterank (!= 0 = favourite)
+  trash_put_back_path: { from: trash_put_back_path, type: string, nullable: true }                      # original folder of a trashed item
+  deleted:             { from: in_trash, type: boolean }                                                # in Recently Deleted (K3)
+views:
+  timeline: [timestamp, created, last_opened]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.CloudDocs/seed/private/var/mobile/Library/Application Support/CloudDocs/session/db/client.db
+ground_truth:
+  - truth/com.apple.CloudDocs/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/filesApp.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,53 @@
+# KnowledgeC stream '/notification/usage' (notification received / opened / dismissed) from knowledgeC.db.
+# ZOBJECT.ZVALUESTRING is the event name, ZSTRUCTUREDMETADATA carries app and notification id. Cocoa seconds, UTC.
+schema: 1
+id: ios/com.apple.coreduet/notification_usage
+version: 1
+title: "KnowledgeC: Notification usage"
+description: >-
+  Notification events (received, opened, dismissed …) with app and notification ID.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: notifications
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s,
+           ZOBJECT.ZVALUESTRING AS event,
+           M.Z_DKNOTIFICATIONUSAGEMETADATAKEY__BUNDLEID AS bundle_id,
+           M.Z_DKNOTIFICATIONUSAGEMETADATAKEY__IDENTIFIER AS notification_id
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/notification/usage'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:              { from: pk, type: string, key: true }                                        # ZOBJECT.Z_PK
+  timestamp:       { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }         # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  end:             { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE
+  created:         { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s:    { from: utc_offset_s, type: integer, nullable: true }                        # ZOBJECT.ZSECONDSFROMGMT
+  event:           { from: event, type: string, nullable: true }                                # ZOBJECT.ZVALUESTRING (e.g. Receive, DefaultAction, Dismiss)
+  bundle_id:       { from: bundle_id, type: string, nullable: true }                            # Z_DKNOTIFICATIONUSAGEMETADATAKEY__BUNDLEID
+  notification_id: { from: notification_id, type: string, nullable: true }                      # Z_DKNOTIFICATIONUSAGEMETADATAKEY__IDENTIFIER
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

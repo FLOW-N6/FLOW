@@ -1,0 +1,11 @@
+[
+ {
+  "appleId": "kid@example.com",
+  "firstName": "Kit",
+  "lastName": "Sampleton",
+  "phoneNumber": null,
+  "identifier": "member-id-1",
+  "isHSA": true,
+  "hasMembers": false
+ }
+]

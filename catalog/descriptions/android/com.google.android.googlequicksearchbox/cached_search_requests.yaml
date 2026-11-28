@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/googleQuickSearchboxKeyValueCache.py (MIT), artifact quicksearch_cached_search_requests.
+schema: 1
+id: android/com.google.android.googlequicksearchbox/cached_search_requests
+version: 1
+title: Google app cached search requests
+description: >-
+  Rows of the Google app's SearchSuggestDataServiceCache and SearchResultsDataServiceCache databases
+  (cache/accounts/<n>/SqliteKeyValueCache:<Name>.db, colon replaced by an underscore in some
+  extractions): the request text (field 1 of request_data, protobuf), write and access time (Unix ms)
+  and the response size. A row shows that the app stored a response for that text at write time;
+  whether it was typed, pasted or dictated is not recorded (module notes). The account folder number
+  is part of database.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.googlequicksearchbox
+  name: Google app
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP googleQuickSearchboxKeyValueCache.py:43 ('*/com.google.android.googlequicksearchbox/cache/accounts/*/SqliteKeyValueCache*.db*'),
+  # restricted to the two search caches (_SEARCH_CACHES, :295-297); '?' = ':' or '_' (:286-288).
+  path_glob: "**/com.google.android.googlequicksearchbox/cache/accounts/*/SqliteKeyValueCache?Search{Suggest,Results}DataServiceCache.db"
+  # Query from ALEAPP googleQuickSearchboxKeyValueCache.py:289-290.
+  query: |
+    SELECT rowid AS row_id, request_data, length(response_data) AS response_size, write_ms, access_ms, invalid_flag
+      FROM cache_table
+     ORDER BY write_ms, rowid
+  decode: { request_data: protobuf }
+fields:
+  id:            { from: row_id, type: integer, key: true }                                        # rowid (row identity)
+  timestamp:     { from: write_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }       # module notes (write_ms, Unix ms)
+  accessed:      { from: access_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }      # module notes (access_ms, Unix ms)
+  query:         { from: "request_data.1", type: string, nullable: true }                           # module notes ('Request Text is field 1 of the request')
+  response_size: { from: response_size, type: integer, nullable: true }                             # module notes (size of response_data in bytes)
+  invalid_flag:  { from: invalid_flag, type: integer, nullable: true }                              # :289 (as stored)
+  cache:         { from: $file.name, type: string }                                                # cache name in the file name (:286-288)
+  database:      { from: $file.path, type: string }                                                # account folder number in the path
+views:
+  timeline: [timestamp, accessed]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.googlequicksearchbox/seed/data/data/com.google.android.googlequicksearchbox/cache/accounts/1/SqliteKeyValueCache_SearchSuggestDataServiceCache.db
+  - fixtures/com.google.android.googlequicksearchbox/seed/data/data/com.google.android.googlequicksearchbox/cache/accounts/1/SqliteKeyValueCache_SearchResultsDataServiceCache.db
+ground_truth:
+  - truth/com.google.android.googlequicksearchbox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleQuickSearchboxKeyValueCache.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

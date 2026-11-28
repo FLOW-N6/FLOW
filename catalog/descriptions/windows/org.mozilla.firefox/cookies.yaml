@@ -1,0 +1,66 @@
+# Firefox (windows) cookies from cookies.sqlite (moz_cookies).
+# Sources: Plaso plaso/parsers/sqlite_plugins/firefox_cookies.py @ ee5a0ab4 (Apache-2.0) lines 213-230
+# (schema 10+ query without baseDomain), 86-127 (fields; lastAccessed/creationTime POSIX microseconds,
+# expiry POSIX seconds); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf lines 1241, 1243 (path).
+schema: 1
+requires: 5
+id: windows/org.mozilla.firefox/cookies
+version: 3
+title: Firefox cookies
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Mozilla Firefox
+  versions: []
+platform: windows
+category: browser_cookies
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/*/Mozilla/Firefox/Profiles/*/cookies.sqlite"   # webbrowser.yaml:1241, 1243
+  query: |
+    SELECT
+      id AS cookie_id,
+      host AS host,
+      name AS name,
+      value AS value,
+      path AS path,
+      -- Seconds up to cookies schema 15, milliseconds from schema 16 (Firefox 142); > 1e11 s would be after the year 5000.
+      CASE WHEN expiry > 100000000000 THEN expiry / 1000 ELSE NULLIF(expiry, 0) END AS expiry, expiry AS expiry_raw,
+      NULLIF(lastAccessed, 0) AS last_accessed,
+      NULLIF(creationTime, 0) AS creation_time,
+      isSecure AS is_secure,
+      isHttpOnly AS is_httponly
+    FROM moz_cookies
+fields:
+  id:          { from: cookie_id, type: integer, key: true }    # firefox_cookies.py:215, 113 moz_cookies.id
+  host:        { from: host, type: string }                     # firefox_cookies.py:215, 89
+  name:        { from: name, type: string }                     # firefox_cookies.py:215, 87
+  value:       { from: value, type: string, nullable: true }    # firefox_cookies.py:215, 86
+  path:        { from: path, type: string }                     # firefox_cookies.py:215, 99
+  expires:     { from: expiry, type: datetime, format: unix_s, tz: utc, nullable: true, raw: expiry_raw, magnitude: "Firefox stores seconds up to cookies schema 15 and milliseconds from schema 16 in the same column; the file keeps no reliable schema marker after migration, so the unit follows the size (> 1e11 s would be after the year 5000)" }   # firefox_cookies.py:216, 126-127 (PosixTime, seconds; milliseconds normalized in the query)
+  last_access: { from: last_accessed, type: datetime, format: unix_us, tz: utc, nullable: true }   # firefox_cookies.py:216, 103-104
+  created:     { from: creation_time, type: datetime, format: unix_us, tz: utc, nullable: true }   # firefox_cookies.py:216, 107-108
+  secure:      { from: is_secure, type: boolean }               # firefox_cookies.py:216, 93
+  httponly:    { from: is_httponly, type: boolean }             # firefox_cookies.py:216, 112
+views:
+  timeline: [created, last_access, expires]
+maps_to:
+  case: uco-observable:BrowserCookie
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/Users/quorvin/AppData/Roaming/Mozilla/Firefox/Profiles/q1w2e3r4.default-release/cookies.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/firefox_cookies.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

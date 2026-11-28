@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/googlePhotos.py (MIT), artifact get_googlePhotos_trash.
+schema: 1
+id: android/com.google.android.apps.photos/trash
+version: 2
+title: Google Photos local trash
+description: >-
+  `local` table of Google Photos' local_trash.db: items moved to the app's trash, with original
+  path and the file name under files/trash_files/ where the trashed copy is kept.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.photos
+  name: Google Photos
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP googlePhotos.py:158 ('*/com.google.android.apps.photos/databases/local_trash.db*'), file name at :388.
+  path_glob: "**/com.google.android.apps.photos/databases/local_trash.db"
+  # Query from ALEAPP googlePhotos.py:395-397; deleted_time kept raw, is_video as stored, _id added as key.
+  optional_columns:
+    local: [media_store_id, is_video, content_uri, trash_file_name]
+  query: |
+    SELECT _id, deleted_time, local_path, content_uri, trash_file_name, media_store_id, is_video
+      FROM local
+fields:
+  id:              { from: _id, type: integer, key: true }                              # local._id
+  deleted:         { from: deleted_time, type: datetime, format: unix_ms, tz: utc }      # ALEAPP googlePhotos.py:395
+  local_path:      { from: local_path, type: string, nullable: true }                   # ALEAPP googlePhotos.py:395
+  content_uri:     { from: content_uri, type: string, nullable: true }                  # ALEAPP googlePhotos.py:395
+  trash_file:      { from: trash_file_name, type: media_ref, nullable: true }           # ALEAPP googlePhotos.py:395,403 (files/trash_files/<name>)
+  media_store_id:  { from: media_store_id, type: integer, nullable: true }              # ALEAPP googlePhotos.py:389,395
+  is_video:        { from: is_video, type: boolean, nullable: true }                    # ALEAPP googlePhotos.py:396
+views:
+  gallery: { media: trash_file, time: deleted }
+  timeline: [deleted]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.photos/seed/data/data/com.google.android.apps.photos/databases/local_trash.db
+ground_truth:
+  - truth/com.google.android.apps.photos/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlePhotos.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

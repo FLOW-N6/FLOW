@@ -1,0 +1,67 @@
+# Ported from ALEAPP scripts/artifacts/Cello.py (MIT).
+schema: 1
+id: android/com.google.android.apps.docs/cello_items
+version: 1
+title: Google Drive files (cello.db)
+description: >-
+  items table of the Google Drive app's per-account cello.db (app_cello/<account>/cello.db): file and
+  folder titles, MIME type, created / modified / shared-with-me / modified-by-me / viewed-by-me times
+  (read as Unix ms; unit not sourced, Cello.py notes), quota bytes, folder/owner/trashed flags and the
+  offlineStatus property (1 = available offline) with the blob key of the offline copy. The account
+  folder name is kept in database.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.docs
+  name: Google Drive
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  # ALEAPP Cello.py:20 ('*/com.google.android.apps.docs/app_cello/*/cello.db*'), name filter :62.
+  path_glob: "**/com.google.android.apps.docs/app_cello/*/cello.db"
+  # Query from ALEAPP Cello.py:71-82 (items with the offlineStatus and content_metadata blobKey properties).
+  query: |
+    SELECT stable_id, title, mime_type,
+           NULLIF(created_date, 0) AS created_date, NULLIF(modified_date, 0) AS modified_date,
+           NULLIF(shared_with_me_date, 0) AS shared_with_me_date, NULLIF(modified_by_me_date, 0) AS modified_by_me_date,
+           NULLIF(viewed_by_me_date, 0) AS viewed_by_me_date, Quota_bytes, is_folder, is_owner, trashed,
+           (SELECT value FROM item_properties
+             WHERE key = 'offlineStatus' AND item_stable_id = stable_id) AS offline_status,
+           (SELECT json_extract(value, '$.blobKey') FROM item_properties
+             WHERE key LIKE 'com.google.android.apps.docs:content_metadata%' AND item_stable_id = stable_id) AS blob_key
+      FROM items
+     ORDER BY stable_id
+fields:
+  id:             { from: stable_id, type: string, key: true }                                              # items.stable_id (Cello.py:77-79 join key)
+  title:          { from: title, type: string, nullable: true }                                             # Cello.py:71
+  mime_type:      { from: mime_type, type: string, nullable: true }                                         # Cello.py:73
+  created:        { from: created_date, type: datetime, format: unix_ms, tz: utc, nullable: true }          # Cello.py:71
+  modified:       { from: modified_date, type: datetime, format: unix_ms, tz: utc, nullable: true }         # Cello.py:71
+  shared_with_me: { from: shared_with_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }   # Cello.py:71
+  modified_by_me: { from: modified_by_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }   # Cello.py:71
+  viewed_by_me:   { from: viewed_by_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true }     # Cello.py:72
+  quota_bytes:    { from: Quota_bytes, type: integer, nullable: true }                                      # Cello.py:73
+  is_folder:      { from: is_folder, type: boolean, nullable: true }                                        # Cello.py:74
+  is_owner:       { from: is_owner, type: boolean, nullable: true }                                         # Cello.py:75
+  trashed:        { from: trashed, type: boolean, nullable: true }                                          # Cello.py:76
+  offline_status: { from: offline_status, type: string, nullable: true }                                    # Cello.py:77-78,90 (1 = offline)
+  blob_key:       { from: blob_key, type: string, nullable: true }                                          # Cello.py:79-80 (offline copy in files/shiny_blobs/blobs)
+  database:       { from: $file.path, type: string }                                                       # account folder in the path
+views:
+  timeline: [viewed_by_me, modified, created, shared_with_me, modified_by_me]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.docs/seed/data/data/com.google.android.apps.docs/app_cello/quorvin@example.com/cello.db
+ground_truth:
+  - truth/com.google.android.apps.docs/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Cello.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

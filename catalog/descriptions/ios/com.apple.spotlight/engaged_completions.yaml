@@ -1,0 +1,47 @@
+# Spotlight engaged completions: rows of completion_cache_engagement in EngagedCompletions/Cache.db (parsecd).
+# Source: iLEAPP scripts/artifacts/parsecdCache.py @ ecea871c (MIT), query lines 62-72; engagement_date is Cocoa seconds.
+# Some completions are bundle IDs; whether an engagement means the app was opened is not established (description line 6-10).
+schema: 1
+id: ios/com.apple.spotlight/engaged_completions
+version: 1
+title: "Spotlight: engaged search completions"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.spotlight
+  name: Spotlight
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "**/EngagedCompletions/Cache.db"   # parsecdCache.py paths '**/EngagedCompletions/Cache.db*'
+  optional_columns:
+    completion_cache_engagement: [score]          # parsecdCache.py:62-64 (column missing on some versions)
+  query: |
+    SELECT rowid AS row_id, engagement_date, input, completion, transformed, score
+    FROM completion_cache_engagement
+    ORDER BY engagement_date, rowid
+fields:
+  id:          { from: row_id, type: string, key: true }                                         # rowid
+  timestamp:   { from: engagement_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # parsecdCache.py:68, 77 Cocoa seconds
+  input:       { from: input, type: string, nullable: true }                                     # parsecdCache.py:69 typed text
+  completion:  { from: completion, type: string, nullable: true }                                # parsecdCache.py:70
+  transformed: { from: transformed, type: string, nullable: true }                               # parsecdCache.py:71
+  score:       { from: score, type: float, nullable: true }                                      # parsecdCache.py:72
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.spotlight/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000041/EngagedCompletions/Cache.db
+ground_truth:
+  - truth/com.apple.spotlight/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/parsecdCache.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

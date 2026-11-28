@@ -1,0 +1,75 @@
+# Pixel Launcher home screen layout: table favorites of launcher[_<cols>_by_<rows>].db (one database per
+# grid size, e.g. launcher_4_by_6.db; launcher.db on older versions). Layout checked on a real Android 16
+# database; the table is AOSP Launcher3's (LauncherSettings.Favorites, branch android16-qpr2-release).
+# itemType: ITEM_TYPE_* (0 application, 1 shortcut (deprecated), 2 folder, 4 widget, 5 custom widget,
+# 6 deep shortcut, 10 app pair). container: CONTAINER_DESKTOP -100, CONTAINER_HOTSEAT -101, a positive value
+# is the _id of the folder the item is in (its title is joined as `folder`). screen/cellX/cellY/spanX/spanY
+# are the page and grid position; rank orders items inside folders and the hotseat. `modified` is "the time of
+# the last update to this row" (LauncherSettings); Unix ms on real data (2026 values), 0 = never set.
+# component/package are cut from the intent URI (component=...;) or the widget provider.
+schema: 1
+id: android/com.google.android.apps.nexuslauncher/home_screen_items
+version: 1
+title: Home screen apps, folders and widgets (Pixel Launcher)
+description: >-
+  What the user placed on the home screen and in the dock (hotseat) of the Pixel Launcher: apps,
+  folders (with the apps inside them), widgets and app shortcuts, with label, app package and component,
+  page and grid position, folder name, widget provider and the time the item was last changed
+  (Unix ms, UTC). Icons stored with an item are kept as images.
+status: tested
+app:
+  package: com.google.android.apps.nexuslauncher
+  name: Pixel Launcher
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.nexuslauncher/databases/launcher*.db"
+  query: |
+    SELECT f._id, f.modified, f.title, f.itemType, f.container, f.screen, f.cellX, f.cellY, f.spanX, f.spanY, f.rank,
+           f.appWidgetId, f.appWidgetProvider, f.intent, f.restored, f.profileId, f.icon,
+           p.title AS folder,
+           CASE WHEN instr(f.intent, 'component=') > 0 THEN
+             substr(f.intent, instr(f.intent, 'component=') + 10,
+                    instr(substr(f.intent, instr(f.intent, 'component=') + 10) || ';', ';') - 1) END AS component,
+           CASE WHEN instr(f.intent, 'component=') > 0 THEN
+                  substr(f.intent, instr(f.intent, 'component=') + 10,
+                         instr(substr(f.intent, instr(f.intent, 'component=') + 10) || '/', '/') - 1)
+                WHEN instr(f.appWidgetProvider, '/') > 0 THEN
+                  substr(f.appWidgetProvider, 1, instr(f.appWidgetProvider, '/') - 1) END AS package
+      FROM favorites f
+      LEFT JOIN favorites p ON p._id = f.container AND p.itemType = 2
+     ORDER BY f._id
+fields:
+  id:          { from: _id, type: string, key: true }                                            # favorites._id (PK)
+  modified:    { from: modified, type: datetime, format: unix_ms, tz: utc, nullable: true }      # favorites.modified (ms, 0 = not set)
+  title:       { from: title, type: string, nullable: true }                                     # favorites.title (label shown)
+  item_type:   { from: itemType, type: string, nullable: true,                                   # favorites.itemType, Launcher3 ITEM_TYPE_*
+    values: { 0: application, 1: shortcut, 2: folder, 4: widget, 5: custom_widget, 6: deep_shortcut, 10: app_pair } }
+  package:     { from: package, type: string, nullable: true }                                   # from intent component or widget provider
+  component:   { from: component, type: string, nullable: true }                                 # intent component=... (package/activity)
+  container:   { from: container, type: string, nullable: true,                                  # favorites.container, Launcher3 CONTAINER_*
+    values: { -100: desktop, -101: hotseat } }
+  folder:      { from: folder, type: string, nullable: true }                                    # title of the folder (container = folder _id)
+  screen:      { from: screen, type: integer, nullable: true }                                   # favorites.screen (home screen page)
+  cell_x:      { from: cellX, type: integer, nullable: true }                                    # favorites.cellX
+  cell_y:      { from: cellY, type: integer, nullable: true }                                    # favorites.cellY
+  span_x:      { from: spanX, type: integer, nullable: true }                                    # favorites.spanX
+  span_y:      { from: spanY, type: integer, nullable: true }                                    # favorites.spanY
+  rank:        { from: rank, type: integer, nullable: true }                                     # favorites.rank (order in folder/hotseat)
+  widget_provider: { from: appWidgetProvider, type: string, nullable: true }                     # favorites.appWidgetProvider
+  widget_id:   { from: appWidgetId, type: integer, nullable: true }                              # favorites.appWidgetId (-1 = no widget)
+  intent:      { from: intent, type: string, nullable: true }                                    # favorites.intent (intent URI as stored)
+  restored:    { from: restored, type: boolean, nullable: true }                                 # favorites.restored (restored from backup, not yet bound)
+  profile_id:  { from: profileId, type: integer, nullable: true }                                # favorites.profileId (user profile, work profile != 0)
+  icon:        { from: icon, type: blob, nullable: true }                                        # favorites.icon (PNG)
+views:
+  timeline: [modified]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.apps.nexuslauncher/seed/data/data/com.google.android.apps.nexuslauncher/databases/launcher_4_by_6.db
+ground_truth:
+  - truth/com.google.android.apps.nexuslauncher/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

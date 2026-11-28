@@ -1,0 +1,46 @@
+# Brave bookmarks (ZBOOKMARK) from Brave.sqlite.
+# Source: iLEAPP scripts/artifacts/brave.py @ 41ecc6b8 (MIT), lines 374-392.
+schema: 1
+id: ios/com.brave.ios.browser/bookmarks
+version: 1
+title: Brave bookmarks
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.ios.browser
+  name: Brave
+  versions: []
+platform: ios
+category: browser_bookmarks
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Brave.sqlite"   # brave.py:29
+  query: |
+    SELECT Z_PK AS pk, ZCREATED AS created, ZLASTVISITED AS last_visited, ZTITLE AS title, ZCUSTOMTITLE AS custom_title,
+      ZURL AS url, ZVISITS AS visits, ZISFAVORITE AS is_favorite, ZISFOLDER AS is_folder
+    FROM ZBOOKMARK
+fields:
+  id:           { from: pk, type: integer, key: true }                      # brave.py:381 ZBOOKMARK
+  created:      { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # brave.py:382, 385
+  last_visited: { from: last_visited, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # brave.py:382, 385
+  title:        { from: title, type: string, nullable: true }               # brave.py:382
+  custom_title: { from: custom_title, type: string, nullable: true }        # brave.py:382
+  url:          { from: url, type: string, nullable: true }                 # brave.py:382
+  visits:       { from: visits, type: integer, nullable: true }             # brave.py:382
+  is_favorite:  { from: is_favorite, type: boolean, nullable: true }        # brave.py:383
+  is_folder:    { from: is_folder, type: boolean, nullable: true }          # brave.py:383
+views:
+  timeline: [created, last_visited]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - "fixtures/com.brave.ios.browser/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Brave.sqlite"
+ground_truth:
+  - truth/com.brave.ios.browser/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/brave.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

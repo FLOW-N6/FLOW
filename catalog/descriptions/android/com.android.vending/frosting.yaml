@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/frosting.py (MIT).
+schema: 1
+id: android/com.android.vending/frosting
+version: 2
+title: Google Play app updates (frosting.db)
+description: >-
+  frosting table of the Play Store's frosting.db: package name, APK path and last_updated
+  (Unix milliseconds, 0 = none). What last_updated marks is not established (frosting.py:4).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.vending
+  name: Google Play Store
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  # ALEAPP frosting.py:15 ('*/com.android.vending/databases/frosting.db*').
+  path_glob: "**/com.android.vending/databases/frosting.db"
+  # Query from ALEAPP frosting.py:45-54; 0 mapped to NULL like ALEAPP's CASE (:47-50), kept in ms.
+  query: |
+    SELECT pk,
+           CASE last_updated WHEN 0 THEN NULL ELSE last_updated END AS last_updated,
+           apk_path
+      FROM frosting
+      WHERE pk IS NOT NULL
+fields:
+  package:      { from: pk, type: string, key: true }                                         # ALEAPP frosting.py:51,61
+  last_updated: { from: last_updated, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP frosting.py:47-50
+  apk_path:     { from: apk_path, type: string, nullable: true }                              # ALEAPP frosting.py:52
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.android.vending/seed/data/data/com.android.vending/databases/frosting.db
+ground_truth:
+  - truth/com.android.vending/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/frosting.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

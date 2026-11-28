@@ -1,0 +1,1 @@
+{"artifact": "android/com.google.android.keep/notes", "match": {}, "expect_types": {"id": "integer", "created": "datetime"}, "origin": "seed"}

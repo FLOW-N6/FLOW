@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/wifiConfigstore2.py and wifiProfiles.py (MIT).
+schema: 1
+id: android/android/wifi_config_store
+version: 1
+title: Saved Wi-Fi networks (WifiConfigStore.xml)
+description: >-
+  Saved Wi-Fi networks from WifiConfigStore.xml (data/misc/wifi up to Android 10, Wi-Fi APEX
+  data/misc/apexdata/com.android.wifi from Android 11; ABX is read too). The file stores every
+  setting as an element with a name attribute, which a description cannot pivot, so there is one
+  row per selected setting of a network: setting (name), value (text, e.g. SSID or pre-shared key)
+  or value_attr (value attribute of boolean/int/long elements), with config_key (the first element
+  of WifiConfiguration: quoted SSID plus security type) naming the network. Time settings
+  (ConnectChoiceTimeStamp, LastConnectedTime …, Unix ms) stay text in value_attr. CreationTime is stored as text without a year.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (Wi-Fi service)
+  versions: []
+platform: android
+category: network
+source:
+  kind: xml
+  # ALEAPP wifiConfigstore2.py:17 and wifiProfiles.py:16 paths
+  # ('*/misc/wifi/WifiConfigStore.xml', '*/misc**/apexdata/com.android.wifi/WifiConfigStore.xml').
+  path_glob: "**/misc/**/WifiConfigStore.xml"
+  # ALEAPP wifiProfiles.py:82 (root.iter('Network')); children WifiConfiguration/NetworkStatus/IpConfiguration.
+  path: "$.WifiConfigStoreData.NetworkList[*].Network[*]"
+  # ALEAPP wifiConfigstore2.py:92-99 (every descendant element with a name attribute). source.where acts
+  # before records split, so all elements of a network are kept (ALEAPP reports a subset, lines 41-48).
+  records: "$.*[*].*[*]"
+fields:
+  setting:     { from: "item.@name", type: string, nullable: true }                  # element name attribute (wifiConfigstore2.py:93)
+  value:       { from: "item.#text", type: string, nullable: true }               # element text (wifiConfigstore2.py:97, 'text')
+  value_attr:  { from: "item.@value", type: string, nullable: true }              # value attribute (wifiConfigstore2.py:96, booleans/ints/longs)
+  config_key:  { from: "WifiConfiguration[0].string[0].#text", type: string, nullable: true }  # ConfigKey, first element (wifiProfiles.py:91-93)
+maps_to:
+  case: uco-observable:WirelessNetworkConnection
+fixtures:
+  - fixtures/android/seed/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wifiConfigstore2.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wifiProfiles.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,56 @@
+# Google Drive "Backup and Sync" (2017–2021 desktop client): files and folders in the user's Google
+# Drive as the client last knew them (snapshot.db, cloud_entry), with the full path in the cloud
+# rebuilt from cloud_relations, modification time, size, MD5, shared flag and "removed" (deleted in
+# the cloud, still known to the client). Lists cloud content even when it was never downloaded or has
+# been deleted locally since. Newer "Drive for desktop" (DriveFS) uses a different database.
+# Format knowledge: public descriptions of the Backup and Sync snapshot.db schema; table and column
+# names as found in the database.
+schema: 1
+id: windows/com.google.drive/cloud_files
+version: 1
+title: "Google Drive (Backup and Sync): files in the cloud"
+status: tested
+app:
+  package: com.google.drive
+  name: Google Drive (Backup and Sync)
+  versions: []
+platform: windows
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Google/Drive/user_default/snapshot.db"
+  query: |
+    WITH RECURSIVE tree(doc_id, path, depth) AS (
+      SELECT c.doc_id, c.filename, 0 FROM cloud_entry c
+       WHERE NOT EXISTS (SELECT 1 FROM cloud_relations r WHERE r.child_doc_id = c.doc_id)
+      UNION ALL
+      SELECT r.child_doc_id, tree.path || '/' || c.filename, tree.depth + 1
+        FROM tree JOIN cloud_relations r ON r.parent_doc_id = tree.doc_id
+        JOIN cloud_entry c ON c.doc_id = r.child_doc_id
+       WHERE tree.depth < 64
+    )
+    SELECT c.doc_id, c.filename, (SELECT MIN(t.path) FROM tree t WHERE t.doc_id = c.doc_id) AS cloud_path,
+           NULLIF(c.modified, 0) AS modified, NULLIF(c.created, 0) AS created, c.size, c.checksum,
+           c.shared, c.removed, c.doc_type, c.acl_role, c.resource_type
+      FROM cloud_entry c WHERE c.doc_id <> 'root' ORDER BY c.doc_id
+fields:
+  doc_id:     { from: doc_id, type: string, key: true }
+  name:       { from: filename, type: string, nullable: true }
+  cloud_path: { from: cloud_path, type: string, nullable: true }
+  timestamp:  { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Modified" }
+  created:    { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }
+  size:       { from: size, type: integer, nullable: true }
+  md5:        { from: checksum, type: string, nullable: true }
+  shared:     { from: shared, type: boolean, nullable: true }
+  removed:    { from: removed, type: boolean, nullable: true, label: "Removed in the cloud" }
+  is_folder:  { from: doc_type, type: string, nullable: true, values: { 0: "true", 1: "false" } }
+  owner_role: { from: acl_role, type: string, nullable: true, values: { 0: owner, 1: writer, 2: reader } }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.drive/seed/Users/quorvin/AppData/Local/Google/Drive/user_default/snapshot.db
+ground_truth:
+  - truth/com.google.drive/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

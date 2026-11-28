@@ -1,0 +1,39 @@
+FFmpeg in FLOW
+==============
+
+ffmpeg.exe next to the FLOW programs is FFmpeg @FFMPEG_VERSION@ (https://ffmpeg.org), compiled
+without changes from the official source release. FLOW runs it as a separate program, never linked
+into FLOW itself, for:
+  - thumbnails of videos and HEIC/HEIF pictures,
+  - the filmstrip of videos,
+  - decoding audio for transcription,
+  - video frames for FLOW Identify.
+Without ffmpeg.exe FLOW still works; only these functions are missing.
+
+Licence
+  This software uses code of FFmpeg licensed under the GNU Lesser General Public License
+  version 2.1 or later (LGPLv2.1+). Its complete source code is in source/
+  (ffmpeg-@FFMPEG_VERSION@.tar.xz) and at https://ffmpeg.org/releases/ffmpeg-@FFMPEG_VERSION@.tar.xz.
+  Licence texts: COPYING.LGPLv2.1 and LICENSE.md (FFmpeg) in this folder.
+
+  The build contains no GPL or "nonfree" parts (configured without --enable-gpl,
+  --enable-nonfree and --enable-version3). The only external library is zlib @ZLIB_VERSION@
+  (zlib licence, zlib-LICENSE.txt; source in source/zlib-@ZLIB_VERSION@.tar.gz).
+
+  How it was built (configure line, compiler versions): BUILD.txt. The build is reproduced with
+  source/build-ffmpeg.sh inside the build environment described by source/Dockerfile.
+  Changes to the FFmpeg and zlib sources: none.
+
+  You may replace ffmpeg.exe with any other FFmpeg build, for example a newer or a self-compiled
+  one. FLOW records the ffmpeg version in every case it processes.
+
+  This software is based in part on the work of the Independent JPEG Group.
+
+  FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project. FLOW is not
+  affiliated with or endorsed by the FFmpeg project.
+
+Patents
+  FFmpeg contains decoders for formats such as H.264, HEVC (H.265) and AAC. In some countries
+  these formats are covered by patents. The licences above grant no patent rights. Whether a
+  patent licence is needed depends on the country and on the kind of use; this note is not
+  legal advice.

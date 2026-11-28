@@ -1,0 +1,39 @@
+# WhatsApp group participants from ChatStorage.sqlite: ZWAGROUPMEMBER joined to the group's ZWACHATSESSION.
+# One row per member entry (also former members: ZISACTIVE = 0). Structure from `flowN6 inspect` of an iOS 26.3
+# device. The message description resolves the sender of group messages through the same table.
+schema: 1
+id: ios/net.whatsapp.WhatsApp/group_members
+version: 1
+title: "WhatsApp: Group members"
+status: tested
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: ["26.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ChatStorage.sqlite"
+  query: |
+    SELECT g.Z_PK AS member_pk, g.ZMEMBERJID AS member_jid, NULLIF(g.ZCONTACTNAME, '') AS contact_name, NULLIF(g.ZFIRSTNAME, '') AS first_name,
+           g.ZISADMIN AS is_admin, g.ZISACTIVE AS is_active, s.ZCONTACTJID AS group_jid, s.ZPARTNERNAME AS group_name
+    FROM ZWAGROUPMEMBER g
+    LEFT JOIN ZWACHATSESSION s ON s.Z_PK = g.ZCHATSESSION
+    ORDER BY g.Z_PK
+fields:
+  id:         { from: member_pk, type: string, key: true }          # ZWAGROUPMEMBER.Z_PK
+  member_jid: { from: member_jid, type: string, nullable: true }    # ZWAGROUPMEMBER.ZMEMBERJID (member's WhatsApp ID)
+  name:       { from: contact_name, type: string, nullable: true }  # ZWAGROUPMEMBER.ZCONTACTNAME (address-book name; '' -> NULL)
+  first_name: { from: first_name, type: string, nullable: true }    # ZWAGROUPMEMBER.ZFIRSTNAME
+  admin:      { from: is_admin, type: boolean, nullable: true }     # ZWAGROUPMEMBER.ZISADMIN
+  active:     { from: is_active, type: boolean, nullable: true }    # ZWAGROUPMEMBER.ZISACTIVE (0 = left/removed)
+  chat:       { from: group_jid, type: string, nullable: true }     # ZWACHATSESSION.ZCONTACTJID (group JID, = messages.chat)
+  chat_name:  { from: group_name, type: string, nullable: true }    # ZWACHATSESSION.ZPARTNERNAME (group subject)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/26.3/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000061/ChatStorage.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

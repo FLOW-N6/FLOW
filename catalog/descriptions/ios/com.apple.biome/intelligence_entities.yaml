@@ -1,0 +1,117 @@
+# Knowledge-graph triples of the Biome database IntelligencePlatform.Entity (table EntityCentricSubgraph).
+# Source: iLEAPP scripts/artifacts/biomeIntelligenceEntity.py @ ecea871c (MIT), query lines 53-55. Predicate codes are
+# undocumented and kept as stored; objects include names, bundle IDs, phone numbers (notes 13-22). The table is absent on
+# some iOS versions. Variant entity_tables: iOS 26 layout with one table per entity type (persons, places, apps,
+# flight reservations, sports teams, holidays); persons can include names, e-mail addresses and phone numbers.
+schema: 1
+id: ios/com.apple.biome/intelligence_entities
+version: 2
+title: "Biome: Intelligence Platform entity facts"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.biome
+  name: Biome
+  versions: []
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Biome/databases/IntelligencePlatform.Entity/IntelligencePlatform.Entity.sqlite3"   # biomeIntelligenceEntity.py:31
+  variants:
+    # iOS 26: one table per entity type (software, Person, Location, FlightReservations, SportsTeams, HolidayEvent),
+    # each keyed by 'subject' with a <Type>Changes table holding the last update (Cocoa seconds, ~8.1e8).
+    # Structure from `flowN6 inspect` of an iOS 26.3 store; one row per entity, details of the type as JSON.
+    - name: entity_tables
+      requires:
+        software: [subject, identifier, name, bundleIdentifier, applicationIdentifier, publishedBy]
+        SoftwareChanges: [subject, updatedTimestamp]
+        Person: [subject, identifier, fullName, names, aliases, dateOfBirth, isCurrentUser, contactIdentifier, employer, url, personRelationship, emailAddresses, phoneNumbers]
+        PersonChanges: [subject, updatedTimestamp]
+        Location: [subject, identifier, name, addressString, latitude, longitude, address]
+        LocationChanges: [subject, updatedTimestamp]
+        FlightReservations: [subject, identifier, title, flightNumber, carrierCode, departureAirportCode, departureTime, arrivalAirportCode, arrivalTime, passengerNames]
+        FlightReservationChanges: [subject, updatedTimestamp]
+        SportsTeams: [subject, identifier, isA, name, leagueName]
+        HolidayEvent: [subject, identifier, isA, name, alternateIds, occurances]
+      versions: ["26.3"]
+      query: |
+        SELECT 'software:' || e.subject AS row_id, CAST(e.subject AS TEXT) AS subject, NULL AS predicate,
+               NULL AS relationship_id, NULL AS relationship_predicate, NULL AS object, 'software' AS entity_type,
+               e.identifier AS identifier, e.name AS name, NULL AS latitude, NULL AS longitude, c.updatedTimestamp AS updated,
+               json_object('bundle_id', e.bundleIdentifier, 'application_id', e.applicationIdentifier,
+                           'published_by', e.publishedBy) AS details
+        FROM software e LEFT JOIN SoftwareChanges c ON c.subject = e.subject
+        UNION ALL
+        SELECT 'person:' || e.subject, CAST(e.subject AS TEXT), NULL, NULL, NULL, NULL, 'person',
+               e.identifier, e.fullName, NULL, NULL, c.updatedTimestamp,
+               json_object('names', e.names, 'aliases', e.aliases, 'date_of_birth', e.dateOfBirth,
+                           'is_current_user', e.isCurrentUser, 'contact_identifier', e.contactIdentifier,
+                           'employer', e.employer, 'url', e.url, 'relationship', e.personRelationship,
+                           'email_addresses', e.emailAddresses, 'phone_numbers', e.phoneNumbers)
+        FROM Person e LEFT JOIN PersonChanges c ON c.subject = e.subject
+        UNION ALL
+        SELECT 'location:' || e.subject, CAST(e.subject AS TEXT), NULL, NULL, NULL, NULL, 'location',
+               e.identifier, COALESCE(e.name, e.addressString), e.latitude, e.longitude, c.updatedTimestamp,
+               json_object('address_string', e.addressString, 'address', e.address)
+        FROM Location e LEFT JOIN LocationChanges c ON c.subject = e.subject
+        UNION ALL
+        SELECT 'flight:' || e.subject, CAST(e.subject AS TEXT), NULL, NULL, NULL, NULL, 'flight_reservation',
+               e.identifier, e.title, NULL, NULL, c.updatedTimestamp,
+               json_object('flight_number', e.flightNumber, 'carrier_code', e.carrierCode,
+                           'departure_airport', e.departureAirportCode, 'departure_time', e.departureTime,
+                           'arrival_airport', e.arrivalAirportCode, 'arrival_time', e.arrivalTime,
+                           'passenger_names', e.passengerNames)
+        FROM FlightReservations e LEFT JOIN FlightReservationChanges c ON c.subject = e.subject
+        UNION ALL
+        SELECT 'sports_team:' || e.subject, CAST(e.subject AS TEXT), NULL, NULL, NULL, NULL, 'sports_team',
+               e.identifier, e.name, NULL, NULL, NULL,
+               json_object('is_a', e.isA, 'league', e.leagueName)
+        FROM SportsTeams e
+        UNION ALL
+        SELECT 'holiday:' || e.subject, CAST(e.subject AS TEXT), NULL, NULL, NULL, NULL, 'holiday_event',
+               e.identifier, e.name, NULL, NULL, NULL,
+               json_object('is_a', e.isA, 'alternate_ids', e.alternateIds, 'occurrences', e.occurances)
+        FROM HolidayEvent e
+        ORDER BY 1
+    # Older layout: knowledge-graph triples in EntityCentricSubgraph (biomeIntelligenceEntity.py:53-55).
+    - name: entity_centric_subgraph
+      requires:
+        EntityCentricSubgraph: [subject, predicate, relationshipId, relationshipPredicate, object]
+      query: |
+        SELECT rowid AS row_id, subject, predicate, relationshipId AS relationship_id,
+               relationshipPredicate AS relationship_predicate, object, NULL AS entity_type, NULL AS identifier,
+               NULL AS name, NULL AS latitude, NULL AS longitude, NULL AS updated, NULL AS details
+        FROM EntityCentricSubgraph
+        ORDER BY rowid
+fields:
+  id:                     { from: row_id, type: string, key: true }                    # rowid; entity_tables: <type>:<subject>
+  subject:                { from: subject, type: string, nullable: true }              # biomeIntelligenceEntity.py:54 subject ID
+  predicate:              { from: predicate, type: integer, nullable: true }           # predicate code (as stored)
+  relationship_id:        { from: relationship_id, type: string, nullable: true }      # relationshipId
+  relationship_predicate: { from: relationship_predicate, type: integer, nullable: true } # relationshipPredicate
+  object:                 { from: object, type: string, nullable: true }               # object value
+  entity_type:            { from: entity_type, type: string, nullable: true }          # entity_tables: source table (software, person, …)
+  identifier:             { from: identifier, type: string, nullable: true }           # <table>.identifier (entity ID)
+  name:                   { from: name, type: string, nullable: true }                 # name / fullName / title (HolidayEvent, SportsTeams: JSON language map as stored)
+  latitude:               { from: latitude, type: float, nullable: true }              # Location.latitude
+  longitude:              { from: longitude, type: float, nullable: true }             # Location.longitude
+  updated:                { from: updated, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # <Type>Changes.updatedTimestamp, Cocoa s (~8.1e8)
+  details:                { from: details, type: json, nullable: true }                # remaining columns of the entity table (JSON text columns kept as text)
+views:
+  timeline: [updated]
+  map: { lat: latitude, lon: longitude, label: name }
+fixtures:
+  - fixtures/com.apple.biome/seed/private/var/mobile/Library/Biome/databases/IntelligencePlatform.Entity/IntelligencePlatform.Entity.sqlite3
+  - fixtures/com.apple.biome/ios26/private/var/mobile/Library/Biome/databases/IntelligencePlatform.Entity/IntelligencePlatform.Entity.sqlite3
+ground_truth:
+  - truth/com.apple.biome/seed/truth.jsonl
+  - truth/com.apple.biome/ios26/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeIntelligenceEntity.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

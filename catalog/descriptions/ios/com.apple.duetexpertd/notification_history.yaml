@@ -1,0 +1,90 @@
+# Notification history of DuetExpertCenter (notificationAndSuggestionDB.db, table notifications): delivering app,
+# urgency, delivery method and latest outcome. No body text, only its length.
+# Source: iLEAPP scripts/artifacts/duetNotificationSuggestions.py @ ecea871c (MIT), duetNotifications query lines 73-95;
+# timestamps Cocoa seconds (98-99). Codes are Apple-internal and kept as stored (notes 12-15).
+schema: 1
+id: ios/com.apple.duetexpertd/notification_history
+version: 2
+title: "Notification history (DuetExpertCenter)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.duetexpertd
+  name: DuetExpertCenter
+  versions: []
+platform: ios
+category: notifications
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db"   # duetNotificationSuggestions.py paths
+  optional_columns:
+    notifications: [numExpansions, notificationBodyLength, receivedMode, rawIdentifier, notificationTitleLength, isSummarized]   # duetNotificationSuggestions.py:68
+  variants:
+    # iOS 26: notifications is a WITHOUT ROWID table keyed by uuid (no rowid); uuid is the record key.
+    # Structure from `flowN6 inspect` of an iOS 26.3 database.
+    - name: without_rowid
+      requires:
+        notifications: [uuid, receiveTimestamp, bundleId]
+      when: SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notifications' AND upper(sql) LIKE '%WITHOUT ROWID%')
+      versions: ["26.3"]
+      query: |
+        SELECT uuid AS row_id, uuid, receiveTimestamp AS received, bundleId AS bundle_id, isMessage AS is_message,
+               isGroupMessage AS is_group_message, urgency, deliveryMethod AS delivery_method, deliveryReason AS delivery_reason,
+               latestOutcome AS latest_outcome, latestOutcomeTimestamp AS latest_outcome_time, isProminent AS is_prominent,
+               isActive AS is_active, numExpansions AS expansions, notificationBodyLength AS body_length, threadId AS thread_id,
+               contactId AS contact_id, receivedMode AS received_mode, rawIdentifier AS raw_identifier,
+               notificationTitleLength AS title_length, isSummarized AS is_summarized
+        FROM notifications
+        ORDER BY receiveTimestamp, uuid
+    - name: rowid
+      requires:
+        notifications: [uuid, receiveTimestamp, bundleId]
+      query: |
+        SELECT rowid AS row_id, uuid, receiveTimestamp AS received, bundleId AS bundle_id, isMessage AS is_message,
+               isGroupMessage AS is_group_message, urgency, deliveryMethod AS delivery_method, deliveryReason AS delivery_reason,
+               latestOutcome AS latest_outcome, latestOutcomeTimestamp AS latest_outcome_time, isProminent AS is_prominent,
+               isActive AS is_active, numExpansions AS expansions, notificationBodyLength AS body_length, threadId AS thread_id,
+               contactId AS contact_id, receivedMode AS received_mode, rawIdentifier AS raw_identifier,
+               notificationTitleLength AS title_length, isSummarized AS is_summarized
+        FROM notifications
+        ORDER BY receiveTimestamp, rowid
+fields:
+  id:                  { from: row_id, type: string, key: true }                                                 # rowid; without_rowid: uuid
+  uuid:                { from: uuid, type: string, nullable: true }                                              # notifications.uuid
+  timestamp:           { from: received, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }        # receiveTimestamp, Cocoa s
+  latest_outcome_time: { from: latest_outcome_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # latestOutcomeTimestamp
+  bundle_id:           { from: bundle_id, type: string, nullable: true }                                         # bundleId
+  is_message:          { from: is_message, type: boolean, nullable: true }                                       # isMessage
+  is_group_message:    { from: is_group_message, type: boolean, nullable: true }                                 # isGroupMessage
+  urgency:             { from: urgency, type: integer, nullable: true }                                          # code as stored
+  delivery_method:     { from: delivery_method, type: integer, nullable: true }                                  # code as stored
+  delivery_reason:     { from: delivery_reason, type: integer, nullable: true }                                  # code as stored
+  latest_outcome:      { from: latest_outcome, type: integer, nullable: true }                                   # code as stored
+  is_prominent:        { from: is_prominent, type: boolean, nullable: true }                                     # isProminent
+  is_active:           { from: is_active, type: boolean, nullable: true }                                        # isActive
+  expansions:          { from: expansions, type: integer, nullable: true }                                       # numExpansions (optional)
+  body_length:         { from: body_length, type: integer, nullable: true }                                      # notificationBodyLength (optional)
+  thread_id:           { from: thread_id, type: string, nullable: true }                                         # threadId
+  contact_id:          { from: contact_id, type: string, nullable: true }                                        # contactId
+  received_mode:       { from: received_mode, type: integer, nullable: true }                                    # receivedMode (optional)
+  raw_identifier:      { from: raw_identifier, type: string, nullable: true }                                    # rawIdentifier (optional)
+  title_length:        { from: title_length, type: integer, nullable: true }                                     # notificationTitleLength (optional, iOS 26)
+  is_summarized:       { from: is_summarized, type: boolean, nullable: true }                                    # isSummarized (optional, iOS 26)
+views:
+  timeline: [timestamp, latest_outcome_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.duetexpertd/seed/private/var/mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db
+  - fixtures/com.apple.duetexpertd/ios26/private/var/mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db
+ground_truth:
+  - truth/com.apple.duetexpertd/seed/truth.jsonl
+  - truth/com.apple.duetexpertd/ios26/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/duetNotificationSuggestions.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

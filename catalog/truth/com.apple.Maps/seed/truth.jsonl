@@ -1,0 +1,1 @@
+{"artifact": "ios/com.apple.Maps/last_camera", "match": {}, "expect": {"latitude": 0.40625, "longitude": 0.59375, "field_3": 1500.0}, "origin": "synthesized"}

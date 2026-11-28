@@ -1,0 +1,190 @@
+/* AI enrichment (ADR 0071): transcripts, translations, AI services in FLOW. Enriched values use the
+   enriched colour of the theme (--enriched, --enriched-bg, --enriched-border). */
+
+.ai-label {
+  font-size: 11px;
+}
+
+.ai-transcript,
+.ai-translation {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-left: 2px dashed var(--enriched-border, var(--enriched));
+  border-radius: 0 6px 6px 0;
+  background: var(--enriched-bg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ai-translation--compact,
+.message-viewer__bubble .ai-transcript {
+  font-size: 12.5px;
+}
+
+.ai-transcript--empty {
+  padding: 3px 8px;
+  background: none;
+}
+
+.ai-transcript__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-transcript__text,
+.ai-translation__text,
+.message-viewer__bubble .ai-transcript__text,
+.message-viewer__bubble .ai-translation__text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-translation .ai-translation__text {
+  font-style: italic;
+}
+
+.ai-transcript .ai-translation {
+  margin-top: 6px;
+  margin-left: 0;
+}
+
+.ai-segments {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-segment {
+  display: grid;
+  grid-template-columns: 3.4em 1fr;
+  gap: 6px;
+}
+
+.ai-segment--flagged span:last-child {
+  text-decoration: underline dotted var(--error);
+}
+
+.ai-segment__time {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-surface-variant);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+button.ai-segment__time {
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.ai-flags {
+  margin: 4px 0 0;
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+}
+
+/* FLOW › Settings › AI services */
+.ai-dialog {
+  width: min(920px, 100%);
+}
+
+.ai-dialog .agent-settings__grid {
+  grid-template-columns: 150px 1fr;
+}
+
+.ai-dialog__msg {
+  margin: 0 16px 8px;
+}
+
+.ai-dialog__foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.ai-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.ai-provider {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.ai-provider > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-provider--on {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+.ai-provider input {
+  margin-top: 2px;
+}
+
+.ai-models td {
+  vertical-align: top;
+}
+
+.ai-model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ai-nowrap {
+  white-space: nowrap;
+}
+
+.agent-settings__row input.ai-short,
+input.ai-short {
+  flex: 0 0 80px;
+  width: 80px;
+}
+
+.ai-badge {
+  margin-left: 6px;
+}
+
+/* Viewer › AI enrichment … */
+.ai-enrich {
+  width: min(640px, 100%);
+}
+
+.ai-enrich__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-enrich__log {
+  max-height: 200px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-container, rgba(0, 0, 0, 0.04));
+  font-size: 11.5px;
+  white-space: pre-wrap;
+}

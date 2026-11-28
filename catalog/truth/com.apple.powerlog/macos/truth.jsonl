@@ -1,0 +1,8 @@
+{"artifact": "macos/com.apple.powerlog/frontmost_app", "match": {"id": 3}, "expect": {"bundle_id": "com.example.kitenotes", "app_type": 1, "asn": 9303, "timestamp": "2026-10-20T09:01:37Z", "raw_timestamp": "2026-10-20T09:01:35Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/frontmost_app", "match": {"id": 1}, "expect": {"bundle_id": "com.apple.loginwindow", "app_type": 3}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/app_lifecycle", "match": {"id": 3}, "expect": {"bundle_id": "com.example.kitenotes", "event": 2, "pid": 812, "timestamp": "2026-10-20T09:06:42Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/network_usage", "match": {"id": 1}, "expect": {"process": "com.example.kitenotes", "wifi_in": 52000, "wifi_out": 3100, "end": "2026-10-20T09:30:02Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/network_usage", "match": {"id": 2}, "expect": {"process": "syncd", "bundle_id": null, "wired_in": 1200}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/sleep_wake", "match": {"id": 1}, "expect": {"trigger": "Idle Sleep", "state": 1, "sleep_uuid": "00000000-0000-4000-8000-0000000000a1", "timestamp": "2026-10-20T09:33:22Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/sleep_wake", "match": {"id": 2}, "expect": {"trigger": null, "wake_type": 1}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.powerlog/timezone", "match": {"id": 1}, "expect": {"tz_name": "Europe/Zurich", "utc_offset_s": 3600, "dst": false}, "origin": "synthesized"}

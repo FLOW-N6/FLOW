@@ -1,0 +1,49 @@
+# ChromeOS (ADR 0058): same Chrome profile files as on Windows; the signed-in user's profile is
+# the directory …/mount/user/ of the (decrypted) stateful volume.
+# Search terms from search-result URLs in the Google Chrome history (urls table). The keyword_search_terms
+# table (windows/com.google.Chrome/keyword_searches) only holds searches typed into the address bar with the default
+# engine; searches entered on a search engine's own page, on another engine or inside a site
+# (shop, video portal) appear only as result URLs. One row per such URL with the decoded term, its
+# last visit and visit count. Rule: the URL is a result page (/search?, DuckDuckGo /?, YouTube
+# /results?, Amazon /s?, Baidu /s?) and carries a query parameter q, p, query, text, wd,
+# search_query or k.
+# Format knowledge: Chromium History schema (urls) and the query parameters of common engines.
+schema: 1
+id: chromeos/com.google.Chrome/url_searches
+version: 1
+title: "Google Chrome: searches from result URLs"
+status: tested
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: chromeos
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mount/user/History"
+  query: |
+    SELECT id, url, title, visit_count, NULLIF(last_visit_time, 0) AS last_visit_time
+    FROM urls
+    WHERE url LIKE '%/search?%' OR url LIKE '%/search/?%' OR url LIKE '%duckduckgo.com/?%'
+       OR url LIKE '%/results?search_query=%' OR url LIKE '%amazon.%/s?%' OR url LIKE '%baidu.com/s?%'
+    ORDER BY id
+  records: "$.url"
+  pattern: '[?&](?:q|p|query|text|wd|search_query|k)=(?P<term>[^&#]+)'
+  decode: { item_term: url }
+fields:
+  id:          { from: id, type: string, key: true }
+  term:        { from: item_term, type: string }
+  timestamp:   { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Last visit" }
+  visit_count: { from: visit_count, type: integer, nullable: true }
+  title:       { from: title, type: string, nullable: true }
+  url:         { from: url, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.google.Chrome/seed/home/.shadow/0a1b2c3d/mount/user/History"
+ground_truth:
+  - truth/com.google.Chrome/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

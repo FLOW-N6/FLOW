@@ -1,0 +1,3 @@
+{"artifact": "linux/Unix.Shell/history", "match": {"command": "sudo mount /dev/sdb1 /media/kite"}, "expect": {"timestamp": "2026-10-19T08:00:00Z", "shell": "bash", "line": 3, "user_home": "quorvin"}, "origin": "synthesized"}
+{"artifact": "linux/Unix.Shell/history", "match": {"command": "ssh harbour@192.0.2.10"}, "expect": {"timestamp": "2026-10-19T08:01:40Z", "duration": 2, "shell": "zsh"}, "origin": "synthesized"}
+{"artifact": "macos/Unix.Shell/history", "match": {"command": "git status"}, "expect": {"timestamp": "2026-10-19T08:03:20Z", "shell": "fish"}, "origin": "synthesized"}

@@ -1,0 +1,5 @@
+{"artifact": "ios/com.apple.geod/pd_place_cache", "match": {"request_key": "req-example-1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "expire_time": "2026-11-23T10:00:00Z", "pdplace_hash": "4242"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.geod/pd_place_cache", "match": {"request_key": "req-example-2"}, "expect": {"timestamp": "2026-10-24T10:01:00Z", "expire_time": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.geod/app_counts", "match": {"id": "mkcount:1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "bundle_id": "com.example.navigation", "count_type": 3, "table_name": "mkcount"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.geod/app_counts", "match": {"id": "mkcount:2"}, "expect": {"timestamp": null, "created_text": "2026-10-24T11:30:00Z", "bundle_id": "com.example.taxi"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.geod/app_counts", "match": {"id": "dailycounts:1"}, "expect": {"created_text": "2026-10-23T05:00:00Z", "bundle_id": "com.example.weather", "table_name": "dailycounts"}, "origin": "synthesized"}

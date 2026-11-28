@@ -1,0 +1,66 @@
+# Contacts of the Messenger mailbox the Facebook app keeps itself (msys table contacts in
+# Shared/AppGroup/<uuid>/cask/+<user id>/FBMessagingMailboxCaskStore/<n>/fb-msys-<user id>.db, also the older
+# Data/.../FBMessagingMailboxCaskStore/1fb-msys-<id>.db). The table caches people the account can message, including
+# the own account (is_self: id = _user_info.facebook_user_id). Structure from `flowN6 inspect` of an iOS 26.5 app
+# group container; codes (contact_type, friendship_status, contact_viewer_relationship, blocked_by_viewer_status) are
+# returned as stored. last_updated_timestamp_ms is Unix ms (empty on the device examined).
+schema: 1
+id: ios/com.facebook.Facebook/contacts
+version: 1
+title: Facebook app Messenger contacts (msys)
+description: >-
+  One row per contact in the msys mailbox of the Facebook app: name, user name, phone/e-mail when the app cached them,
+  relationship and block codes as stored, and whether the row is the own account.
+status: tested
+app:
+  package: com.facebook.Facebook
+  name: Facebook
+  versions: ["26.5"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/**/FBMessagingMailboxCaskStore/**/*fb-msys-*.db"
+  query: |
+    SELECT CAST(c.id AS TEXT) AS contact_id,
+           c.name AS name,
+           c.first_name AS first_name,
+           c.last_name AS last_name,
+           c.username AS username,
+           c.phone_number AS phone,
+           c.email_address AS email,
+           c.profile_picture_url AS picture_url,
+           c.is_messenger_user AS is_messenger_user,
+           c.contact_type AS contact_type,
+           c.friendship_status AS friendship_status,
+           c.contact_viewer_relationship AS relationship,
+           c.blocked_by_viewer_status AS blocked_status,
+           c.last_updated_timestamp_ms AS updated_ms,
+           (c.id = (SELECT u.facebook_user_id FROM _user_info u ORDER BY u.rowid LIMIT 1)) AS is_self,
+           (SELECT CAST(u.facebook_user_id AS TEXT) FROM _user_info u ORDER BY u.rowid LIMIT 1) AS account
+    FROM contacts c
+    ORDER BY c.id
+fields:
+  id:                { from: contact_id, type: string, key: true }                                  # contacts.id (Facebook user id)
+  name:              { from: name, type: string, nullable: true }                                   # contacts.name
+  first_name:        { from: first_name, type: string, nullable: true }                             # contacts.first_name
+  last_name:         { from: last_name, type: string, nullable: true }                              # contacts.last_name
+  username:          { from: username, type: string, nullable: true }                               # contacts.username
+  phone:             { from: phone, type: string, nullable: true }                                  # contacts.phone_number
+  email:             { from: email, type: string, nullable: true }                                  # contacts.email_address
+  picture_url:       { from: picture_url, type: string, nullable: true }                            # contacts.profile_picture_url (remote, signed)
+  is_messenger_user: { from: is_messenger_user, type: boolean, nullable: true }                     # contacts.is_messenger_user
+  contact_type:      { from: contact_type, type: integer, nullable: true }                          # contacts.contact_type (code as stored)
+  friendship_status: { from: friendship_status, type: integer, nullable: true }                     # contacts.friendship_status (code as stored, 0-5 seen)
+  relationship:      { from: relationship, type: integer, nullable: true }                          # contacts.contact_viewer_relationship (code as stored, 1-2 seen)
+  blocked_status:    { from: blocked_status, type: integer, nullable: true }                        # contacts.blocked_by_viewer_status (0 = not blocked)
+  updated:           { from: updated_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # contacts.last_updated_timestamp_ms
+  is_self:           { from: is_self, type: boolean, nullable: true }                               # id = _user_info.facebook_user_id
+  account:           { from: account, type: string, nullable: true }                                # _user_info.facebook_user_id (own account)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.facebook.Facebook/26.5/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-0000000000a2/cask/+100000000000021/FBMessagingMailboxCaskStore/2/fb-msys-100000000000021.db
+ground_truth:
+  - truth/com.facebook.Facebook/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

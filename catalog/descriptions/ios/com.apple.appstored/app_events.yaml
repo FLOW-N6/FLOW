@@ -1,0 +1,52 @@
+# App Store usage events (AMDSQLite.db.0, table AMDAppStoreUsageEvents): install/update, uninstall and open per app (adamId).
+# Source: iLEAPP scripts/artifacts/AMDSQLiteDB.py @ ecea871c (MIT), query lines 135-153; type 0 = install/update,
+# 1 = uninstall, 2 = open, 3 not determined (notes 10-12). 'time' is a Unix time whose unit iLEAPP derives from the
+# magnitude (convert_unix_ts_to_utc); the same is done here: more than 11 digits -> milliseconds. App names are resolved
+# by iLEAPP from storeUser.db in another folder; here adamId is kept.
+schema: 1
+requires: 5
+id: ios/com.apple.appstored/app_events
+version: 2
+title: "App Store: app install, uninstall and open events"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.appstored
+  name: App Store
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/PluginKitPlugin/*/Documents/AMDSQLite.db.0"   # AMDSQLiteDB.py:20
+  query: |
+    SELECT rowid AS row_id, CASE WHEN abs(time) >= 100000000000 THEN time / 1000.0 ELSE time END AS time_s, time AS time_raw,
+           type, CASE type WHEN 0 THEN 'install_update' WHEN 1 THEN 'uninstall' WHEN 2 THEN 'open' END AS action,
+           adamId AS adam_id, appVersion AS app_version, foregroundDuration AS foreground_duration, userId AS user_id
+    FROM AMDAppStoreUsageEvents ORDER BY rowid
+fields:
+  id:                  { from: row_id, type: string, key: true }                                 # rowid
+  timestamp:           { from: time_s, type: datetime, format: unix_s, tz: utc, nullable: true, raw: time_raw, magnitude: "AMDSQLite rows hold seconds or milliseconds in the same column depending on the writer, without a schema marker; >= 1e11 means milliseconds" } # time (ms or s, by magnitude)
+  time_raw:            { from: time_raw, type: integer, nullable: true }                         # time as stored
+  action:              { from: action, type: string, nullable: true }                            # type 0/1/2 (AMDSQLiteDB.py:139-144)
+  action_code:         { from: type, type: integer, nullable: true }                             # type as stored
+  adam_id:             { from: adam_id, type: string, nullable: true }                           # App Store item ID
+  app_version:         { from: app_version, type: string, nullable: true }                       # appVersion
+  foreground_duration: { from: foreground_duration, type: float, nullable: true }                # foregroundDuration (as stored)
+  user_id:             { from: user_id, type: string, nullable: true }                           # userId
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.appstored/seed/private/var/mobile/Containers/Data/PluginKitPlugin/00000000-0000-4000-8000-000000000051/Documents/AMDSQLite.db.0
+ground_truth:
+  - truth/com.apple.appstored/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/AMDSQLiteDB.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

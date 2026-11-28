@@ -1,0 +1,64 @@
+# Kik messages from kik.sqlite (ZKIKMESSAGE with user and attachment).
+# Source: iLEAPP scripts/artifacts/kikMessages.py @ 41ecc6b8 (MIT), query lines 116-130, mapping 132-147.
+# ZTYPE meaning per kikMessages.py:10-15: 1 received, 2 sent, 3/4 group housekeeping.
+schema: 1
+id: ios/com.kik.chat/messages
+version: 2
+title: Kik messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.kik.chat
+  name: Kik
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/kik.sqlite"   # kikMessages.py:18
+  query: |
+    SELECT
+      ZKIKMESSAGE.Z_PK AS pk,
+      ZKIKMESSAGE.ZTIMESTAMP AS ts,
+      NULLIF(ZKIKMESSAGE.ZRECEIVEDTIMESTAMP, 0) AS received_ts,
+      ZKIKMESSAGE.ZBODY AS body,
+      ZKIKMESSAGE.ZTYPE AS msg_type,
+      CASE ZKIKMESSAGE.ZTYPE WHEN 2 THEN 1 ELSE 0 END AS from_me,
+      ZKIKMESSAGE.ZUSER AS user_pk,
+      ZKIKUSER.ZDISPLAYNAME AS display_name,
+      ZKIKUSER.ZUSERNAME AS username,
+      CASE WHEN ZKIKMESSAGE.ZTYPE = 2 THEN NULL ELSE ZKIKUSER.ZUSERNAME END AS sender,
+      CASE WHEN ZKIKMESSAGE.ZTYPE = 2 THEN ZKIKUSER.ZUSERNAME END AS recipient,
+      ZKIKATTACHMENT.ZCONTENT AS attachment
+    FROM ZKIKMESSAGE
+    LEFT JOIN ZKIKUSER ON ZKIKMESSAGE.ZUSER = ZKIKUSER.Z_PK
+    LEFT JOIN ZKIKATTACHMENT ON ZKIKMESSAGE.Z_PK = ZKIKATTACHMENT.ZMESSAGE
+fields:
+  id:            { from: pk, type: integer, key: true }                      # kikMessages.py:127 ZKIKMESSAGE primary key
+  timestamp:     { from: ts, type: datetime, format: apple_cocoa_s, tz: utc } # kikMessages.py:118 (+978307200 = Cocoa seconds)
+  received_time: { from: received_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # kikMessages.py:117
+  body:          { from: body, type: string, nullable: true }                # kikMessages.py:119
+  type:          { from: msg_type, type: integer }                           # kikMessages.py:120-122
+  from_me:       { from: from_me, type: boolean }                            # kikMessages.py:121 (ZTYPE 2 = Sent)
+  user_id:       { from: user_pk, type: integer, nullable: true }            # kikMessages.py:123
+  display_name:  { from: display_name, type: string, nullable: true }        # kikMessages.py:124
+  username:      { from: username, type: string, nullable: true }            # kikMessages.py:125
+  sender:        { from: sender, type: string, nullable: true }              # username, NULL for a sent message (written by the owner)
+  recipient:     { from: recipient, type: string, nullable: true }           # username of a sent message
+  attachment:    { from: attachment, type: media_ref, nullable: true }       # kikMessages.py:126, 134-135 content id in content_manager/data_cache
+views:
+  chat: { thread: username, sender: sender, recipient: recipient, body: body, time: timestamp, direction: from_me, media: attachment }   # kikMessages.py:33-40 data_views
+  timeline: [timestamp, received_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.kik.chat/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/cores/private/0000000000000000000000000000000a/kik.sqlite
+ground_truth:
+  - truth/com.kik.chat/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/kikMessages.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

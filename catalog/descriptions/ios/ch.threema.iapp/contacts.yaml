@@ -1,0 +1,41 @@
+# Threema known users (ZCONTACT) from ThreemaData.sqlite.
+# Source: iLEAPP scripts/artifacts/Threema.py @ 41ecc6b8 (MIT), query lines 257-266.
+schema: 1
+id: ios/ch.threema.iapp/contacts
+version: 1
+title: Threema contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: ch.threema.iapp
+  name: Threema
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ThreemaData.sqlite"   # Threema.py:49
+  query: |
+    SELECT Z_PK AS pk, ZCNCONTACTID AS cid, ZIDENTITY AS identity, ZFIRSTNAME AS first_name,
+      ZLASTNAME AS last_name, ZPUBLICNICKNAME AS nickname
+    FROM ZCONTACT
+fields:
+  id:         { from: pk, type: integer, key: true }                        # Threema.py:265 ZCONTACT primary key
+  identity:   { from: identity, type: string }                              # Threema.py:260 8-character Threema ID
+  first_name: { from: first_name, type: string, nullable: true }            # Threema.py:261
+  last_name:  { from: last_name, type: string, nullable: true }             # Threema.py:262
+  nickname:   { from: nickname, type: string, nullable: true }              # Threema.py:263
+  contact_id: { from: cid, type: string, nullable: true }                   # Threema.py:259 link to iOS address book
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/ch.threema.iapp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/ThreemaData.sqlite
+ground_truth:
+  - truth/ch.threema.iapp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Threema.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

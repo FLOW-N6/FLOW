@@ -1,0 +1,52 @@
+# Viber address book contacts (ZABCONTACT with numbers) from Contacts.data.
+# Source: iLEAPP scripts/artifacts/viber.py @ 41ecc6b8 (MIT), query lines 235-256 (first half of the UNION;
+# the second half adds numbers without contact, not covered).
+schema: 1
+id: ios/com.viber/contacts
+version: 1
+title: Viber contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber
+  name: Viber
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/com.viber/database/Contacts.data"   # viber.py:45
+  query: |
+    SELECT
+      ZABCONTACT.Z_PK AS contact_pk,
+      ZABCONTACTNUMBER.Z_PK AS number_pk,
+      ZABCONTACT.ZMAINNAME AS main_name,
+      ZABCONTACT.ZPREFIXNAME AS prefix_name,
+      ZABCONTACT.ZSUFFIXNAME AS suffix_name,
+      ZABCONTACTNUMBER.ZPHONE AS phone,
+      ZABCONTACTNUMBER.ZCANONIZEDPHONENUM AS canonized_phone,
+      ZABCONTACT.ZCONTACTID AS contact_id
+    FROM ZABCONTACT
+    LEFT JOIN ZABCONTACTNUMBER ON ZABCONTACT.Z_PK = ZABCONTACTNUMBER.ZCONTACT
+fields:
+  id:              { from: contact_pk, type: integer, key: true }           # viber.py:243 ZABCONTACT (one row per contact x number)
+  number_id:       { from: number_pk, type: integer, nullable: true }       # viber.py:244 ZABCONTACTNUMBER
+  name:            { from: main_name, type: string, nullable: true }        # viber.py:237
+  prefix:          { from: prefix_name, type: string, nullable: true }      # viber.py:238
+  suffix:          { from: suffix_name, type: string, nullable: true }      # viber.py:239
+  phone:           { from: phone, type: string, nullable: true }            # viber.py:240
+  canonized_phone: { from: canonized_phone, type: string, nullable: true }  # viber.py:241
+  contact_id:      { from: contact_id, type: string, nullable: true }       # viber.py:242
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.viber/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/com.viber/database/Contacts.data
+ground_truth:
+  - truth/com.viber/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/viber.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

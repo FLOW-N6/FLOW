@@ -1,0 +1,46 @@
+# Instagram story reel media cache: Library/Caches/com.burbn.instagram.storiesreelmediacache-<user id>/<hash>,
+# an NSKeyedArchiver plist whose root is a list of cached story media items (one row per item).
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# taken_at is Unix seconds (1.765e9). device_timestamp is a client value, mostly Unix microseconds (1.765e15)
+# but not always 16 digits on the test device, so it is kept as an integer.
+# Newer app versions (iOS 26 device) store dateReceivedFromServer as Unix seconds and mediaType as a number.
+# The media itself is not in this file (only CDN URLs); the user name is the posting account.
+schema: 1
+id: ios/com.burbn.instagram/stories_cache
+version: 2
+title: Instagram cached stories
+status: tested
+app:
+  package: com.burbn.instagram
+  name: Instagram
+  versions: ["18.0"]
+platform: ios
+category: social
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.burbn.instagram.storiesreelmediacache-*/*"
+  path: "$[*]"
+fields:
+  id:               { from: pk, type: string, key: true }                                                   # pk "<media id>_<user id>"
+  taken_at:         { from: taken_at, type: datetime, format: unix_s, tz: utc, nullable: true }             # taken_at, 1.765e9 -> s
+  device_timestamp: { from: device_timestamp, type: integer, nullable: true }                              # device_timestamp as stored (client value, mostly us, not always 16 digits)
+  received:         { from: dateReceivedFromServer, type: datetime, format: unix_s, tz: utc, nullable: true } # dateReceivedFromServer: NSDate (absolute date, format not applied) or, in newer versions, Unix seconds (1.79e9)
+  username:         { from: user.userName, type: string, nullable: true }                                   # user.userName (posting account)
+  user_id:          { from: user.pk, type: string, nullable: true }                                         # user.pk
+  media_type:       { from: mediaType, type: string, nullable: true, values: {1: image, 2: video, 8: carousel} } # mediaType: text (image/video) or, in newer versions, the numeric media type code
+  original_media_type: { from: original_media_type, type: integer, nullable: true }                         # original_media_type as stored
+  caption:          { from: caption.text, type: string, nullable: true }                                    # caption.text (NULL when no caption)
+  url:              { from: "image_versions2.candidates[0].url", type: string, nullable: true }             # image_versions2.candidates[0].url (CDN)
+  width:            { from: "image_versions2.candidates[0].width", type: integer, nullable: true }          # candidates[0].width
+  height:           { from: "image_versions2.candidates[0].height", type: integer, nullable: true }         # candidates[0].height
+views:
+  timeline: [taken_at, received]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.burbn.instagram/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000006/Library/Caches/com.burbn.instagram.storiesreelmediacache-1000000002/0123456789abcdef0123456789abcdef
+  - fixtures/com.burbn.instagram/26/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000026/Library/Caches/com.burbn.instagram.storiesreelmediacache-1000000260/fedcba9876543210fedcba9876543210
+ground_truth:
+  - truth/com.burbn.instagram/18.0/truth.jsonl
+  - truth/com.burbn.instagram/26/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,65 @@
+# Cellular identifiers kept by CommCenter in wireless/Library/Preferences/com.apple.commcenter.plist and
+# com.apple.commcenter.device_specific_nobackup.plist (one row per file, the plist root): phone numbers,
+# IMEI(s), MEID and last known ICCID, plus account/eSIM timestamps. All keys stay in values.
+# Sources (iLEAPP @ ecea871c, MIT): celWireless.py lines 11-12 (both paths), 49-58 (ReportedPhoneNumber,
+# CDMANetworkPhoneNumberICCID, imei, LastKnownICCID, meid); imeiImsi.py lines 122-128 (LastKnownICCI,
+# PhoneNumber); deviceDatam.py lines 11-13, 50-64 (imeis; AccountCreationTimestamp and
+# kEuiccTicketPrefetchTimestamp as Cocoa seconds – the source notes no vendor documentation of the unit).
+schema: 1
+id: ios/com.apple.commcenter/device_identifiers
+version: 1
+title: "CommCenter: phone number, IMEI, ICCID"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: sim
+source:
+  kind: plist
+  path_glob: "wireless/Library/Preferences/com.apple.commcenter{,.device_specific_nobackup}.plist"   # celWireless.py:11-12
+  path: "$"
+fields:
+  file:                  { from: $file.name, type: string, key: true }                          # which of the two files
+  reported_phone_number: { from: ReportedPhoneNumber, type: string, nullable: true }             # celWireless.py:49, deviceDatam.py:63
+  phone_number:          { from: PhoneNumber, type: string, nullable: true }                     # imeiImsi.py:126
+  imei:                  { from: imei, type: string, nullable: true }                            # celWireless.py:53
+  imeis:                 { from: imeis, type: json, nullable: true }                             # deviceDatam.py:61 (list)
+  meid:                  { from: meid, type: string, nullable: true }                            # celWireless.py:57
+  last_known_iccid:      { from: LastKnownICCID, type: string, nullable: true }                  # celWireless.py:55
+  last_known_icci:       { from: LastKnownICCI, type: string, nullable: true }                   # imeiImsi.py:122 (key spelled this way)
+  cdma_phone_number_iccid: { from: CDMANetworkPhoneNumberICCID, type: string, nullable: true }   # celWireless.py:51
+  account_created:       { from: AccountCreationTimestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }    # deviceDatam.py:51, 12-13
+  euicc_ticket_prefetch: { from: kEuiccTicketPrefetchTimestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # deviceDatam.py:52, 12-13
+  values:                { from: ".", type: json }                                               # celWireless.py:47-48 every key
+views:
+  timeline: [account_created, euicc_ticket_prefetch]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Preferences/com.apple.commcenter.plist
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Preferences/com.apple.commcenter.device_specific_nobackup.plist
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/celWireless.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/deviceDatam.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/imeiImsi.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

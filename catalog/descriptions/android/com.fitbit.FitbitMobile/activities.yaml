@@ -1,0 +1,107 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/activities
+version: 1
+title: Fitbit activity log entries
+description: >-
+  ACTIVITY_LOG_ENTRY of Fitbit's activity_db: logged and auto-recognized activities (runs, walks,
+  workouts) with distance, steps, calories, heart rate and heart-rate zone minutes. DURATION and
+  ACTIVE_DURATION are seconds (ALEAPP divides DURATION by 60 for minutes, fitbit.py:78). The zone
+  columns hold the app's JSON text as stored. details_id links to exercise_db EXERCISE_EVENT.SESSION_ID
+  (GPS track, see exercise_gps). START_TIME is kept raw: observed values are below one day in
+  milliseconds, i.e. a time of day, not an epoch.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/activity_db*'), file name at :60.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/activity_db"
+  # Query from ALEAPP fitbit.py:64-95. Changes: _id added as key; times kept raw (ALEAPP
+  # datetime(../1000)); DURATION/60 dropped (derivable); DETAILS_ID, START_TIME, CALORIES_ON_SERVER added.
+  query: |
+    SELECT _id AS entry_id,
+           LOG_DATE AS log_date,
+           TIME_CREATED AS time_created,
+           START_TIME AS start_time_raw,
+           NAME AS name,
+           LOG_TYPE AS log_type,
+           ACTIVE_DURATION AS active_duration_s,
+           SPEED AS speed,
+           PACE AS pace,
+           ELEVATION_GAIN AS elevation_gain,
+           AVERAGE_HEART_RATE AS average_heart_rate,
+           DISTANCE AS distance,
+           DISTANCE_UNIT AS distance_unit,
+           DURATION AS duration_s,
+           STEPS AS steps,
+           DETAILS_TYPE AS details_type,
+           DETAILS_ID AS details_id,
+           CALORIES AS calories,
+           CALORIES_ON_SERVER AS calories_on_server,
+           MANUAL_CALORIES_POPULATED AS manual_calories,
+           SOURCE_NAME AS source_name,
+           SOURCE_TYPE AS source_type,
+           HAS_GPS AS has_gps,
+           SWIM_LENGTHS AS swim_lengths,
+           POOL_LENGTH AS pool_length,
+           POOL_LENGTH_UNIT AS pool_length_unit,
+           VERY_ACTIVE_MINUTES AS very_active_minutes,
+           MODERATELY_ACTIVE_MINUTES AS moderately_active_minutes,
+           FAT_BURN_HEART_RATE_ZONE AS fat_burn_zone,
+           CARDIO_HEART_RATE_ZONE AS cardio_zone,
+           PEAK_HEART_RATE_ZONE AS peak_zone
+      FROM ACTIVITY_LOG_ENTRY
+     ORDER BY LOG_DATE ASC, _id
+fields:
+  id:                  { from: entry_id, type: integer, key: true }                                  # ACTIVITY_LOG_ENTRY._id
+  log_date:            { from: log_date, type: datetime, format: unix_ms, tz: utc }                  # ALEAPP fitbit.py:66,101
+  time_created:        { from: time_created, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:67,102
+  start_time_raw:      { from: start_time_raw, type: integer, nullable: true }                       # not in ALEAPP (time of day, ms)
+  name:                { from: name, type: string }                                                  # ALEAPP fitbit.py:68
+  log_type:            { from: log_type, type: string, nullable: true }                              # ALEAPP fitbit.py:69
+  active_duration_s:   { from: active_duration_s, type: integer, nullable: true }                    # ALEAPP fitbit.py:70
+  speed:               { from: speed, type: float, nullable: true }                                  # ALEAPP fitbit.py:71
+  pace:                { from: pace, type: float, nullable: true }                                   # ALEAPP fitbit.py:72
+  elevation_gain:      { from: elevation_gain, type: float, nullable: true }                         # ALEAPP fitbit.py:73
+  average_heart_rate:  { from: average_heart_rate, type: integer, nullable: true }                   # ALEAPP fitbit.py:74
+  distance:            { from: distance, type: float, nullable: true }                               # ALEAPP fitbit.py:75
+  distance_unit:       { from: distance_unit, type: string, nullable: true }                         # ALEAPP fitbit.py:76
+  duration_s:          { from: duration_s, type: integer, nullable: true }                           # ALEAPP fitbit.py:77-78
+  steps:               { from: steps, type: integer, nullable: true }                                # ALEAPP fitbit.py:79
+  details_type:        { from: details_type, type: string, nullable: true }                          # ALEAPP fitbit.py:80
+  details_id:          { from: details_id, type: string, nullable: true }                            # not in ALEAPP (= EXERCISE_EVENT.SESSION_ID)
+  calories:            { from: calories, type: integer, nullable: true }                             # ALEAPP fitbit.py:81 (-1 = not set locally)
+  calories_on_server:  { from: calories_on_server, type: integer, nullable: true }                   # not in ALEAPP
+  manual_calories:     { from: manual_calories, type: boolean, nullable: true }                      # ALEAPP fitbit.py:82
+  source_name:         { from: source_name, type: string, nullable: true }                           # ALEAPP fitbit.py:83
+  source_type:         { from: source_type, type: string, nullable: true }                           # ALEAPP fitbit.py:84
+  has_gps:             { from: has_gps, type: boolean, nullable: true }                              # ALEAPP fitbit.py:85
+  swim_lengths:        { from: swim_lengths, type: integer, nullable: true }                         # ALEAPP fitbit.py:86
+  pool_length:         { from: pool_length, type: float, nullable: true }                            # ALEAPP fitbit.py:87
+  pool_length_unit:    { from: pool_length_unit, type: string, nullable: true }                      # ALEAPP fitbit.py:88
+  very_active_minutes: { from: very_active_minutes, type: integer, nullable: true }                  # ALEAPP fitbit.py:89
+  moderately_active_minutes: { from: moderately_active_minutes, type: integer, nullable: true }      # ALEAPP fitbit.py:90
+  fat_burn_zone:       { from: fat_burn_zone, type: string, nullable: true }                         # ALEAPP fitbit.py:91 (JSON text)
+  cardio_zone:         { from: cardio_zone, type: string, nullable: true }                           # ALEAPP fitbit.py:92 (JSON text)
+  peak_zone:           { from: peak_zone, type: string, nullable: true }                             # ALEAPP fitbit.py:93 (JSON text)
+views:
+  timeline: [log_date]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/activity_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,15 @@
+# Example of an own importer (ADR 0089): invoices from an Excel workbook (sheet "Rechnungen").
+# Excel stores dates as numbers: `format: ole_date`.
+title: "Rechnungen"
+category: other
+source:
+  kind: table
+  path_glob: "**/rechnungen*.xlsx"
+  table: Rechnungen
+fields:
+  timestamp: { from: Datum, type: datetime, format: ole_date, tz: utc }
+  kunde:     { from: Kunde, type: string }
+  betrag:    { from: Betrag, type: float, nullable: true }
+  bezahlt:   { from: Bezahlt, type: boolean, nullable: true }
+views:
+  timeline: [timestamp]

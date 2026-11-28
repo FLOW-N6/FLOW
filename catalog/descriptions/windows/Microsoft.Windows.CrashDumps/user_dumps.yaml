@@ -1,0 +1,46 @@
+# Application crash dumps (user-mode minidumps "MDMP"): Windows Error Reporting
+# (AppData\Local\CrashDumps, ProgramData\Microsoft\Windows\WER), Chrome/Edge/Electron Crashpad
+# reports, ProcDump and others. One row per dump with the crashed program (path of the main module),
+# process ID and start, crash time, exception code and address, and Windows build. A dump also proves
+# that a program ran — including tools that were deleted afterwards — and often holds memory
+# contents (URLs, credentials) for further analysis.
+# Format knowledge: MINIDUMP_HEADER/DIRECTORY and stream structures as documented by Microsoft
+# (minidumpapiset.h).
+schema: 1
+id: windows/Microsoft.Windows.CrashDumps/user_dumps
+version: 1
+title: "Application crash dumps (minidumps)"
+status: tested
+app:
+  package: Microsoft.Windows.CrashDumps
+  name: Windows Error Reporting
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: crashdump
+  path_glob: "**/*.{dmp,DMP,mdmp,hdmp}"
+  where:
+    dump_type: "^user$"
+fields:
+  id:                { from: format, type: string, key: true }
+  timestamp:         { from: time_unix, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Crash time" }
+  program:           { from: process_name, type: string, nullable: true }
+  program_path:      { from: process, type: string, nullable: true }
+  process_id:        { from: process_id, type: integer, nullable: true }
+  process_started:   { from: process_created, type: datetime, format: unix_s, tz: utc, nullable: true }
+  exception_code:    { from: exception_code, type: string, nullable: true }
+  exception_name:    { from: exception_name, type: string, nullable: true }
+  exception_address: { from: exception_address, type: string, nullable: true }
+  os_build:          { from: os_build, type: integer, nullable: true }
+  modules:           { from: modules, type: integer, nullable: true }
+  dump_file:         { from: $file.name, type: string }
+views:
+  timeline: [timestamp, process_started]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.CrashDumps/seed/Users/quorvin/AppData/Local/CrashDumps/kites.exe.4242.dmp
+ground_truth:
+  - truth/Microsoft.Windows.CrashDumps/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

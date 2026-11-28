@@ -1,0 +1,64 @@
+# macOS TCC (Transparency, Consent, Control) privacy permissions, table access (system and per-user TCC.db).
+# Sources: Plaso plaso/parsers/sqlite_plugins/macos_tcc.py @ ee5a0ab4 (Apache-2.0) lines 62-85 (query, schema),
+# 114-151 (fields; last_modified as POSIX seconds); iLEAPP scripts/artifacts/tcc.py @ 41ecc6b8 (MIT) lines 11,
+# 116-145 (auth_value 0 denied / 2 allowed / 3 limited on newer schemas); ForensicArtifacts
+# artifacts/data/macos.yaml @ f5344bbf lines 973-974 (paths).
+# Schema note: macOS 11+ stores auth_value; older schemas store 'allowed' (Plaso line 65) and are not covered.
+schema: 1
+id: macos/com.apple.tccd/access
+version: 1
+title: TCC privacy permissions
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.tccd
+  name: TCC
+  versions: []
+platform: macos
+category: apps
+source:
+  kind: sqlite
+  path_glob: "Library/Application Support/com.apple.TCC/TCC.db"   # macos.yaml:973-974 (suffix match covers / and Users/*/)
+  query: |
+    SELECT
+      access.rowid AS row_id,
+      access.service AS service,
+      access.client AS client,
+      access.client_type AS client_type,
+      access.auth_value AS auth_value,
+      access.auth_reason AS auth_reason,
+      NULLIF(access.last_modified, 0) AS last_modified
+    FROM access
+fields:
+  id:            { from: row_id, type: integer, key: true }        # SQLite rowid (composite primary key, macos_tcc.py:81-82)
+  service:       { from: service, type: string }                   # macos_tcc.py:65, 151 (e.g. kTCCServiceCamera)
+  client:        { from: client, type: string }                    # macos_tcc.py:65, 145 (bundle id or path)
+  client_type:   { from: client_type, type: integer }              # macos_tcc.py:76 (0 bundle id, 1 path)
+  auth_value:    { from: auth_value, type: integer }               # tcc.py:119-125 (0 not allowed, 2 allowed, 3 limited)
+  auth_reason:   { from: auth_reason, type: integer, nullable: true }   # TCC.db access schema (format knowledge, tcc.py:11)
+  last_modified: { from: last_modified, type: datetime, format: unix_s, tz: utc, nullable: true }   # macos_tcc.py:65, 114-130, 146-147 (PosixTime)
+views:
+  timeline: [last_modified]
+fixtures:
+  - fixtures/com.apple.tccd/seed/Library/Application Support/com.apple.TCC/TCC.db
+ground_truth:
+  - truth/com.apple.tccd/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/sqlite_plugins/macos_tcc.py
+    what: format knowledge only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tcc.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/macos.yaml

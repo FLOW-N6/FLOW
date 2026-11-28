@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/googleDialer.py (MIT), artifact googleDialerPhoneLookupHistory.
+schema: 1
+id: android/com.google.android.dialer/phone_lookup_history
+version: 1
+title: Google Phone caller-ID lookup history
+description: >-
+  PhoneLookupHistory table of phone_lookup_history.db (Google Phone, also Google Messages): caller-ID
+  information cached per phone number. phone_lookup_info is the AOSP Dialer PhoneLookupInfo protobuf
+  (googleDialer.py:31-36): 1.1 = contact (1 name, 5 number label, 7 lookup URI) from the device
+  contacts, 7.1 = carrier CNAP name, 13.1 = text whose meaning is not established. Undecoded fields
+  stay visible in phone_lookup_info_raw.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.dialer
+  name: Google Phone
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP googleDialer.py:44-45 (dialer and messaging databases/phone_lookup_history.db*).
+  path_glob: "**/{com.google.android.dialer,com.google.android.apps.messaging}/databases/phone_lookup_history.db"
+  # Query from ALEAPP googleDialer.py:205-209.
+  query: |
+    SELECT normalized_number, phone_lookup_info, last_modified
+      FROM PhoneLookupHistory
+     ORDER BY normalized_number
+  decode: { phone_lookup_info: protobuf }
+fields:
+  number:        { from: normalized_number, type: string, key: true }                                  # googleDialer.py:206 (normalized_number, PK)
+  timestamp:     { from: last_modified, type: datetime, format: unix_ms, tz: utc, nullable: true }     # googleDialer.py:206,227 (_ms_to_utc)
+  contact_name:  { from: "phone_lookup_info.1.1[0].1", type: string, nullable: true }                   # googleDialer.py:218 (1.1.1)
+  number_label:  { from: "phone_lookup_info.1.1[0].5", type: string, nullable: true }                   # googleDialer.py:219 (1.1.5)
+  lookup_uri:    { from: "phone_lookup_info.1.1[0].7", type: string, nullable: true }                   # googleDialer.py:220 (1.1.7)
+  cnap_name:     { from: "phone_lookup_info.7.1", type: string, nullable: true }                        # googleDialer.py:221 (7.1)
+  field_13_1:    { from: "phone_lookup_info.13.1", type: string, nullable: true }                       # googleDialer.py:222 (meaning not established)
+  database:      { from: $file.path, type: string }                                                    # dialer or messaging copy
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.android.dialer/seed/data/data/com.google.android.dialer/databases/phone_lookup_history.db
+ground_truth:
+  - truth/com.google.android.dialer/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleDialer.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,56 @@
+# File system metadata and MACB timestamps for every file in a Linux (ext4, XFS, Btrfs, F2FS) image, one row per file.
+# Sources: Plaso plaso/parsers/filestat.py @ ee5a0ab4 (Apache-2.0) lines 12-47 (stat event data: access,
+# change, creation, modification time, size, inode) and 140-179 (values taken from the file entry);
+# dfDateTime dfdatetime/posix_time.py @ 246670ce (Apache-2.0) lines 10-32 (POSIX epoch 1970-01-01, seconds).
+# The engine's file source delivers the time values as Unix seconds (docs/description-format.md, "file").
+# Note: ext2/ext3 and some other file systems have no birth time, so btime is nullable.
+# ctime is nullable: zip archives and directory images on Windows do not carry a change time.
+# mtime is nullable: deleted files known by name only and carved files (ADR 0028) carry no times.
+schema: 1
+id: chromeos/filesystem/timestamps
+version: 4
+title: File system timestamps (chromeos)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: chromeos
+category: filesystem
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image (filestat.py:140-179 runs on every file entry)
+fields:
+  path:      { from: path, type: string, key: true }        # filestat.py:165-167 relative path (filename)
+  name:      { from: name, type: string }                   # filestat.py:161-163 display name
+  extension: { from: extension, type: string, nullable: true }   # derived from the name
+  size:      { from: size, type: integer }                  # filestat.py:28, 164 file_size
+  recorded_size: { from: recorded_size, type: integer, nullable: true }   # size from the file system record when the content is lost (deleted, clusters reused; size is then 0)
+  mtime:     { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }   # filestat.py:36-37, 169 modification_time
+  ctime:     { from: ctime, type: datetime, format: unix_s, tz: utc, nullable: true }   # filestat.py:21-22, 159 change_time (metadata change)
+  atime:     { from: atime, type: datetime, format: unix_s, tz: utc, nullable: true }   # filestat.py:16-17, 154 access_time (often disabled or coarse)
+  btime:     { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }   # filestat.py:23-24, 158 creation_time
+  inode:     { from: inode, type: integer, nullable: true } # filestat.py:32, 175 inode
+  sha256:    { from: sha256, type: string }                 # computed by the engine from the content
+views:
+  timeline: [mtime, ctime, atime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/home/quorvin/notes/harbor.txt
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/filestat.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: dfDateTime
+    url: https://github.com/log2timeline/dfdatetime
+    path: dfdatetime/posix_time.py
+    commit: 246670ceccc636dc2e101797e6df6d7c51099522
+    license: Apache-2.0
+    what: format knowledge only

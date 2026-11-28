@@ -1,0 +1,40 @@
+# Operating-system install / rollback completion history (installHistory.db, table logs).
+# Source: iLEAPP scripts/artifacts/installHistory.py @ 41ecc6b8 (MIT), query lines 78-82, operation types 50-53.
+# 'date' is text 'yyyy-MM-dd HH:mm:ss' with no zone (installHistory.py:10-14), so it is kept as a string, not a datetime.
+schema: 1
+id: ios/com.apple.SoftwareUpdateServices/install_history
+version: 1
+title: "iOS install history"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.SoftwareUpdateServices
+  name: Software Update
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "containers/Data/System/*/history/installHistory.db"   # installHistory.py:33 '*/private/var/containers/Data/System/*/history/installHistory.db*'
+  query: |
+    SELECT id AS record_id, date AS date_text, operationType AS operation_type, name AS update_name, build AS build
+    FROM logs
+fields:
+  id:             { from: record_id, type: integer, key: true }          # installHistory.py:79
+  date_text:      { from: date_text, type: string, nullable: true }      # installHistory.py:79 (as stored, no offset)
+  operation_type: { from: operation_type, type: integer, nullable: true } # installHistory.py:79, 50-53 (303 rollback, 304 install completed)
+  update_name:    { from: update_name, type: string, nullable: true }    # installHistory.py:79
+  build:          { from: build, type: string, nullable: true }          # installHistory.py:79
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.SoftwareUpdateServices/seed/private/var/containers/Data/System/00000000-0000-4000-8000-000000000001/history/installHistory.db
+ground_truth:
+  - truth/com.apple.SoftwareUpdateServices/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/installHistory.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

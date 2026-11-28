@@ -1,0 +1,99 @@
+# Foursquare Swarm check-ins (manual and automatic/passive) from Library/Caches/foursquare.sqlite, table
+# ZFSCHECKIN with venue (ZFSVENUE) and user (ZFSUSER).
+# Source: iLEAPP scripts/artifacts/foursquareSwarm.py @ ecea871c (MIT): path line 103, query lines 1770-1825
+# (ZCREATEDAT Core Data time, ZTIMEZONEOFFSET minutes, check-in type rule lines 1777-1786, status labels
+# lines 1787-1795, visibility ZVISIBILITY else ZPRIVATE), venue coordinates ZGEOLAT/ZGEOLONG, venueless
+# (passive) coordinates ZVENUELESSLAT/ZVENUELESSLNG. Check-ins of other users (friends) are included.
+# Differences: latitude/longitude are the venue's coordinates, else the venueless ones; status kept as stored;
+# the with-friends and nearby-venue lists (Core Data join tables) and ZENTITIES are not covered.
+schema: 1
+requires: 5
+id: ios/com.foursquare.robin/checkins
+version: 1
+title: Swarm check-ins
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.foursquare.robin
+  name: Foursquare Swarm
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/foursquare.sqlite"   # foursquareSwarm.py:103
+  optional_columns:
+    ZFSCHECKIN: [ZEDITED, ZISAUTOMATIC, ZPASSIVESTOPID, ZCHECKINTYPE, ZCHECKINSTATUS, ZTIMEZONEOFFSET, ZVISIBILITY, ZPRIVATE,
+                 ZCHECKINSHORTURL, ZLIKE, ZISMAYOR, ZSHOUT, ZVENUELESSLAT, ZVENUELESSLNG, ZVENUELESSLOCATIONNAME,
+                 ZCONTEXTUALLOCATIONNAME, ZSOURCENAME, ZMONGOID]
+    ZFSVENUE: [ZADDRESS, ZCITY, ZSTATE, ZCOUNTRY, ZPOSTALCODE, ZCANONICALURL]
+    ZFSUSER: [ZRELATIONSHIP]
+  query: |
+    SELECT
+      CI.Z_PK AS pk, CI.ZMONGOID AS uid, CI.ZCREATEDAT AS created,
+      CASE
+        WHEN CI.ZISAUTOMATIC = 1 THEN 'automatic'
+        WHEN CI.ZPASSIVESTOPID IS NOT NULL THEN 'passive'
+        WHEN lower(CI.ZCHECKINTYPE) = 'passive' THEN 'passive'
+        WHEN lower(CI.ZCHECKINTYPE) = 'checkin' THEN 'manual'
+        ELSE CI.ZCHECKINTYPE END AS checkin_type,
+      CI.ZCHECKINSTATUS AS checkin_status, CI.ZEDITED AS edited, CI.ZTIMEZONEOFFSET AS tz_offset_min,
+      coalesce(CI.ZVISIBILITY, CASE CI.ZPRIVATE WHEN 1 THEN 'private' WHEN 0 THEN 'public' END) AS visibility,
+      NULLIF(trim(coalesce(U.ZFIRSTNAME, '') || ' ' || coalesce(U.ZLASTNAME, '')), '') AS user_name,
+      U.ZRELATIONSHIP AS relationship,
+      V.ZNAME AS venue, V.ZADDRESS AS address, V.ZCITY AS city, V.ZSTATE AS state, V.ZCOUNTRY AS country,
+      V.ZPOSTALCODE AS postal_code, V.ZCANONICALURL AS venue_url,
+      CASE WHEN V.ZGEOLAT IS NOT NULL AND V.ZGEOLONG IS NOT NULL THEN V.ZGEOLAT
+           WHEN CI.ZVENUELESSLAT IS NOT NULL AND CI.ZVENUELESSLNG IS NOT NULL THEN CI.ZVENUELESSLAT END AS lat,
+      CASE WHEN V.ZGEOLAT IS NOT NULL AND V.ZGEOLONG IS NOT NULL THEN V.ZGEOLONG
+           WHEN CI.ZVENUELESSLAT IS NOT NULL AND CI.ZVENUELESSLNG IS NOT NULL THEN CI.ZVENUELESSLNG END AS lon,
+      CI.ZVENUELESSLOCATIONNAME AS venueless_name, CI.ZCONTEXTUALLOCATIONNAME AS contextual_location,
+      CI.ZSHOUT AS shout, CI.ZLIKE AS liked, CI.ZISMAYOR AS is_mayor, CI.ZCHECKINSHORTURL AS checkin_url,
+      CI.ZPASSIVESTOPID AS passive_stop_id, CI.ZSOURCENAME AS source_app
+    FROM ZFSCHECKIN AS CI
+    LEFT JOIN ZFSVENUE AS V ON CI.ZVENUE = V.Z_PK
+    LEFT JOIN ZFSUSER AS U ON CI.ZUSER = U.Z_PK
+    ORDER BY CI.ZCREATEDAT, CI.Z_PK
+fields:
+  id:                  { from: uid, type: string, nullable: true }                                    # ZFSCHECKIN.ZMONGOID (server check-in id)
+  pk:                  { from: pk, type: string, key: true }                                          # ZFSCHECKIN.Z_PK
+  timestamp:           { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZCREATEDAT (foursquareSwarm.py:1775)
+  checkin_type:        { from: checkin_type, type: string, nullable: true }                           # manual/automatic/passive (foursquareSwarm.py:1777-1786)
+  checkin_status:      { from: checkin_status, type: integer, nullable: true }                        # ZCHECKINSTATUS as stored (0..3, labels unconfirmed)
+  edited:              { from: edited, type: boolean, nullable: true }                                # ZEDITED
+  tz_offset_min:       { from: tz_offset_min, type: integer, nullable: true }                         # ZTIMEZONEOFFSET (minutes)
+  visibility:          { from: visibility, type: string, nullable: true }                             # ZVISIBILITY else ZPRIVATE (foursquareSwarm.py:1803)
+  user:                { from: user_name, type: string, nullable: true }                              # ZFSUSER first + last name
+  relationship:        { from: relationship, type: string, nullable: true }                           # ZFSUSER.ZRELATIONSHIP (self, friend, ...)
+  venue:               { from: venue, type: string, nullable: true }                                  # ZFSVENUE.ZNAME
+  location:            { from: venueless_name, type: string, nullable: true }                         # ZVENUELESSLOCATIONNAME (passive stops)
+  address:             { from: address, type: string, nullable: true }                                # ZFSVENUE.ZADDRESS
+  city:                { from: city, type: string, nullable: true }                                   # ZFSVENUE.ZCITY
+  state:               { from: state, type: string, nullable: true }                                  # ZFSVENUE.ZSTATE
+  country:             { from: country, type: string, nullable: true }                                # ZFSVENUE.ZCOUNTRY
+  postal_code:         { from: postal_code, type: string, nullable: true }                            # ZFSVENUE.ZPOSTALCODE
+  venue_url:           { from: venue_url, type: string, nullable: true }                              # ZFSVENUE.ZCANONICALURL
+  latitude:            { from: lat, type: float, nullable: true }                                     # ZFSVENUE.ZGEOLAT, else ZVENUELESSLAT
+  longitude:           { from: lon, type: float, nullable: true }                                     # ZFSVENUE.ZGEOLONG, else ZVENUELESSLNG
+  contextual_location: { from: contextual_location, type: string, nullable: true }                    # ZCONTEXTUALLOCATIONNAME
+  shout:               { from: shout, type: string, nullable: true }                                  # ZSHOUT (comment)
+  liked:               { from: liked, type: boolean, nullable: true }                                 # ZLIKE
+  is_mayor:            { from: is_mayor, type: boolean, nullable: true }                              # ZISMAYOR
+  checkin_url:         { from: checkin_url, type: string, nullable: true }                            # ZCHECKINSHORTURL
+  passive_stop_id:     { from: passive_stop_id, type: string, nullable: true }                        # ZPASSIVESTOPID
+  source_app:          { from: source_app, type: string, nullable: true }                             # ZSOURCENAME
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: venue, subject: device }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.foursquare.robin/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000073/Library/Caches/foursquare.sqlite
+ground_truth:
+  - truth/com.foursquare.robin/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/foursquareSwarm.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

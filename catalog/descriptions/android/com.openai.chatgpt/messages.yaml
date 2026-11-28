@@ -1,0 +1,141 @@
+# Ported from ALEAPP scripts/artifacts/chatgpt.py (conversations, MIT) and chatgpt2.py (message chunks, MIT).
+schema: 1
+id: android/com.openai.chatgpt/messages
+version: 1
+title: ChatGPT messages
+description: >-
+  Messages of the ChatGPT app, one row per message node of databases/<user>_conversations.db with the
+  conversation title. Current app versions store each node as JSON split over DBMessageChunk rows
+  (BLOB, joined in chunkIndex order, chatgpt2.py:52-80); older versions keep it in
+  DBMessage.messageNode (chatgpt.py:101-137). role is User, Assistant, System, ImageGen (current) or
+  user/assistant/system (older); User counts as outgoing. Hidden System nodes have empty text and no
+  time. Generated images appear as image_asset (a sediment:// or file-service pointer; the image file
+  itself is not stored in the database). Account, subscription and custom-instruction data in
+  files/datastore/*.preferences_pb (chatgpt.py:173-360) are not covered.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.openai.chatgpt
+  name: ChatGPT
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP chatgpt.py:11 ('**/com.openai.chatgpt/databases/*.*', file name test :43) and
+  # chatgpt2.py:12 ('*/data/data/com.openai.chatgpt/databases/*conversations.db*').
+  path_glob: "**/com.openai.chatgpt/databases/*_conversations.db"
+  variants:
+    - name: chunks
+      # chatgpt2.py:42-114: conversations by id, chunks grouped by messageId, sorted by chunkIndex,
+      # joined and parsed as JSON. created_date/modification_date :86-102, text :104-106 (content.content.content),
+      # conversation_id :111. Further keys (role, model, flags) as in chatgpt.py:106-135, observed in this layout.
+      requires: { DBMessageChunk: [messageId, chunkIndex, chunk], DBMessage: [id, conversationId] }
+      query: |
+        WITH msg AS (
+          SELECT m.id AS message_id,
+                 m.conversationId AS conversation_id,
+                 (SELECT group_concat(t.part, '')
+                    FROM (SELECT CAST(c.chunk AS TEXT) AS part
+                            FROM DBMessageChunk AS c
+                           WHERE c.messageId = m.id
+                           ORDER BY c.chunkIndex) AS t) AS node
+            FROM DBMessage AS m
+        )
+        SELECT msg.message_id,
+               msg.conversation_id,
+               json_extract(conv.conversation, '$.title') AS conversation_title,
+               json_extract(msg.node, '$.content.role') AS role,
+               CASE WHEN json_extract(msg.node, '$.content.role') IS NULL THEN NULL
+                    WHEN lower(json_extract(msg.node, '$.content.role')) = 'user' THEN 'Outgoing'
+                    ELSE 'Incoming' END AS direction,
+               json_extract(msg.node, '$.content.content.content') AS body,
+               json_extract(msg.node, '$.content.content.type') AS content_type,
+               json_extract(msg.node, '$.content.content.parts[0].content.asset_pointer') AS image_asset,
+               json_extract(msg.node, '$.content.created_date') AS created,
+               json_extract(msg.node, '$.content.modification_date') AS modified,
+               json_extract(msg.node, '$.content.model') AS model,
+               json_extract(msg.node, '$.content.recipient') AS recipient,
+               json_extract(msg.node, '$.parent') AS parent_id,
+               json_extract(msg.node, '$.content.is_complete') AS is_complete,
+               json_extract(msg.node, '$.content.is_blocked') AS is_blocked,
+               json_extract(msg.node, '$.content.is_flagged') AS is_flagged,
+               json_extract(msg.node, '$.content.is_interrupted') AS is_interrupted,
+               json_extract(msg.node, '$.content.is_user_system_message') AS is_user_system_message,
+               json_extract(msg.node, '$.content.is_visually_hidden_in_conversation') AS is_hidden
+          FROM msg
+          LEFT JOIN DBConversation AS conv ON conv.id = msg.conversation_id
+         WHERE json_valid(msg.node)
+         ORDER BY created IS NULL, created, msg.message_id
+    - name: message_node
+      # chatgpt.py:101-137 (DBMessage.messageNode joined with DBConversation); date :108, :153-160.
+      requires: { DBMessage: [id, conversationId, messageNode] }
+      query: |
+        SELECT DBMessage.id AS message_id,
+               DBMessage.conversationId AS conversation_id,
+               json_extract(DBConversation.conversation, '$.title') AS conversation_title,
+               json_extract(DBMessage.messageNode, '$.content.role') AS role,
+               CASE WHEN json_extract(DBMessage.messageNode, '$.content.role') IS NULL THEN NULL
+                    WHEN lower(json_extract(DBMessage.messageNode, '$.content.role')) = 'user' THEN 'Outgoing'
+                    ELSE 'Incoming' END AS direction,
+               json_extract(DBMessage.messageNode, '$.content.content.content') AS body,
+               NULL AS content_type,
+               NULL AS image_asset,
+               json_extract(DBMessage.messageNode, '$.content.date') AS created,
+               NULL AS modified,
+               json_extract(DBMessage.messageNode, '$.content.model') AS model,
+               NULL AS recipient,
+               NULL AS parent_id,
+               json_extract(DBMessage.messageNode, '$.content.is_complete') AS is_complete,
+               json_extract(DBMessage.messageNode, '$.content.is_blocked') AS is_blocked,
+               json_extract(DBMessage.messageNode, '$.content.is_flagged') AS is_flagged,
+               json_extract(DBMessage.messageNode, '$.content.is_interrupted') AS is_interrupted,
+               json_extract(DBMessage.messageNode, '$.content.is_user_system_message') AS is_user_system_message,
+               NULL AS is_hidden
+          FROM DBMessage
+          LEFT JOIN DBConversation ON DBMessage.conversationId = DBConversation.id
+         ORDER BY created IS NULL, created, DBMessage.id
+fields:
+  id:                     { from: message_id, type: string, key: true }                               # chatgpt.py:103; chatgpt2.py:53 (messageId)
+  conversation_id:        { from: conversation_id, type: string }                                     # chatgpt.py:104; chatgpt2.py:111
+  conversation_title:     { from: conversation_title, type: string, nullable: true }                  # chatgpt.py:105; chatgpt2.py:42-49
+  role:                   { from: role, type: string, nullable: true }                                # chatgpt.py:106
+  direction:              { from: direction, type: string, nullable: true }                           # derived from role (User = outgoing)
+  body:                   { from: body, type: string, nullable: true }                                # chatgpt.py:107; chatgpt2.py:104-106
+  content_type:           { from: content_type, type: string, nullable: true }                        # content.content.type (chunk layout)
+  image_asset:            { from: image_asset, type: string, nullable: true }                         # content.content.parts[0].content.asset_pointer (chunk layout)
+  created:                { from: created, type: datetime, format: iso8601, tz: utc, nullable: true } # chatgpt.py:108, 153-160; chatgpt2.py:86-94
+  modified:               { from: modified, type: datetime, format: iso8601, tz: utc, nullable: true } # chatgpt2.py:96-102
+  model:                  { from: model, type: string, nullable: true }                               # chatgpt.py:111
+  recipient:              { from: recipient, type: string, nullable: true }                           # content.recipient (chunk layout)
+  parent_id:              { from: parent_id, type: string, nullable: true }                           # node parent (chunk layout)
+  is_complete:            { from: is_complete, type: boolean, nullable: true }                        # chatgpt.py:112-115
+  is_blocked:             { from: is_blocked, type: boolean, nullable: true }                         # chatgpt.py:116-119
+  is_flagged:             { from: is_flagged, type: boolean, nullable: true }                         # chatgpt.py:120-123
+  is_interrupted:         { from: is_interrupted, type: boolean, nullable: true }                     # chatgpt.py:124-127
+  is_user_system_message: { from: is_user_system_message, type: boolean, nullable: true }             # chatgpt.py:128-131
+  is_hidden:              { from: is_hidden, type: boolean, nullable: true }                          # content.is_visually_hidden_in_conversation (chunk layout)
+views:
+  chat: { thread: conversation_id, sender: role, body: body, time: created, direction: direction }
+  timeline: [created, modified]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.openai.chatgpt/seed/data/data/com.openai.chatgpt/databases/user-QuorvinTest00000000000001__00000000-0000-4000-8000-0000000000a1_conversations.db
+  - fixtures/com.openai.chatgpt/legacy/data/data/com.openai.chatgpt/databases/user-QuorvinTest00000000000001__00000000-0000-4000-8000-0000000000a1_conversations.db
+ground_truth:
+  - truth/com.openai.chatgpt/seed/truth.jsonl
+  - truth/com.openai.chatgpt/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chatgpt.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chatgpt2.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

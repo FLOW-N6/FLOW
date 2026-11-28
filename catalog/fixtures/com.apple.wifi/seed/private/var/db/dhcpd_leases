@@ -1,0 +1,14 @@
+{
+	name=Example-Laptop
+	ip_address=172.20.10.2
+	hw_address=1,2:0:0:0:0:e1
+	identifier=1,2:0:0:0:0:e1
+	lease=0x6a1b2c3d
+}
+{
+	name=Sample-Tablet
+	ip_address=172.20.10.3
+	hw_address=1,2:0:0:0:0:e2
+	identifier=1,2:0:0:0:0:e2
+	lease=0x6a1b2d00
+}

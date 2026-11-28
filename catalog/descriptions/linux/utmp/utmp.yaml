@@ -1,0 +1,65 @@
+# Linux utmp (currently logged-in sessions): glibc utmp records, 384 bytes each, parsed with catalog/formats/linux/glibc_utmp.ksy.
+# Sources: Kaitai Struct gallery log/glibc_utmp.ksy @ f38fd7de (CC0-1.0) (record layout, adapted copy in
+# catalog/formats/linux/glibc_utmp.ksy); Plaso plaso/parsers/utmp.yaml @ ee5a0ab4 (Apache-2.0) lines 43-83 and
+# plaso/parsers/utmp.py (cross-check of the layout and of timestamp = seconds + microseconds);
+# ForensicArtifacts artifacts/data/linux.yaml @ f5344bbf lines 725 (/var/run/utmp; 'run/utmp' also matches /run/utmp) (path).
+# Rotated files (e.g. utmp.1) and compressed rotations are not matched.
+schema: 1
+id: linux/utmp/utmp
+version: 1
+title: Login records (utmp)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: utmp
+  name: glibc utmp/wtmp/btmp
+  versions: []
+platform: linux
+category: logs
+source:
+  kind: binary
+  path_glob: "run/utmp"   # linux.yaml:725 (/var/run/utmp; 'run/utmp' also matches /run/utmp)
+  ksy: formats/linux/glibc_utmp.ksy
+  records: "$.records[*]"   # glibc_utmp.ksy seq.records (repeat: eos)
+  where:
+    ut_type: "^(run_level|boot_time|new_time|old_time|init_process|login_process|user_process|dead_process|accounting)$"   # empty slots carry no information
+fields:
+  index:       { from: $index, type: integer, key: true }       # record number in the file
+  type:        { from: ut_type, type: string }                  # glibc_utmp.ksy types.record.ut_type + enums.entry_type; utmp.yaml:48-49
+  pid:         { from: pid, type: integer }                     # glibc_utmp.ksy pid; utmp.yaml:50-51
+  terminal:    { from: line, type: string, nullable: true }     # glibc_utmp.ksy line (32 bytes); utmp.yaml:52-55
+  terminal_id: { from: id, type: string, nullable: true }       # glibc_utmp.ksy id (4 bytes); utmp.yaml:56-57
+  user:        { from: user, type: string, nullable: true }     # glibc_utmp.ksy user (32 bytes); utmp.yaml:58-61
+  host:        { from: host, type: string, nullable: true }     # glibc_utmp.ksy host (256 bytes); utmp.yaml:62-65
+  exit:        { from: exit, type: integer }                    # glibc_utmp.ksy exit (termination + exit status); utmp.yaml:66-69
+  session:     { from: session, type: integer }                 # glibc_utmp.ksy session; utmp.yaml:70-71
+  timestamp:   { from: tv.sec, type: datetime, format: unix_s, tz: utc, nullable: true }   # glibc_utmp.ksy timeval.sec; utmp.yaml:72-73
+  usec:        { from: tv.usec, type: integer }                 # glibc_utmp.ksy timeval.usec; utmp.yaml:74-75
+  address:     { from: addr_v6, type: blob }                    # glibc_utmp.ksy addr_v6 (16 bytes, IPv4 in the first 4); utmp.yaml:76-79
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/utmp/seed/var/run/utmp
+ground_truth:
+  - truth/utmp/seed/truth.jsonl
+derived_from:
+  - project: KaitaiStructFormats
+    url: https://github.com/kaitai-io/kaitai_struct_formats
+    path: log/glibc_utmp.ksy
+    commit: f38fd7de89aa6cc171624ba08a0647e06e2ade47
+    license: CC0-1.0
+    what: format knowledge only
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/utmp.yaml
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/linux.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

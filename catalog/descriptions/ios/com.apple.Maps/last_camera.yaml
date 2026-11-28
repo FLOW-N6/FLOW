@@ -1,0 +1,40 @@
+# Last map camera position of Apple Maps: protobuf in '__internal__LastActivityCamera' of com.apple.Maps.plist.
+# Source: iLEAPP scripts/artifacts/appleMapsApplication.py @ ecea871c (MIT), lines 53-64: field 1 = latitude (double),
+# field 2 = longitude (double); fields 3-5 unnamed. Interpretation from observed value ranges (notes line 9); on recent
+# iOS versions the key is usually absent. The camera position is where the map was looking, not necessarily the device.
+schema: 1
+id: ios/com.apple.Maps/last_camera
+version: 1
+title: "Maps: last map camera position"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.Maps
+  name: Maps
+  versions: []
+platform: ios
+category: location
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Preferences/com.apple.Maps.plist"   # appleMapsApplication.py:11
+  path: "$"
+  decode: { __internal__LastActivityCamera: protobuf }                                           # appleMapsApplication.py:60-63
+fields:
+  source_file: { from: $file.path, type: string, key: true }                                  # one record per plist
+  latitude:    { from: __internal__LastActivityCamera.1, type: float, nullable: true }         # appleMapsApplication.py:53 field 1 double
+  longitude:   { from: __internal__LastActivityCamera.2, type: float, nullable: true }         # appleMapsApplication.py:54 field 2 double
+  field_3:     { from: __internal__LastActivityCamera.3, type: float, nullable: true }         # appleMapsApplication.py:55 double, unnamed
+views:
+  map: { lat: latitude, lon: longitude }
+fixtures:
+  - fixtures/com.apple.Maps/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000032/Library/Preferences/com.apple.Maps.plist
+ground_truth:
+  - truth/com.apple.Maps/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleMapsApplication.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

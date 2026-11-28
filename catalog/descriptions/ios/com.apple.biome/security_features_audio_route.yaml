@@ -1,0 +1,45 @@
+# Biome database ApplePay.Security.Features: derived table ("MatView") from Biome streams.
+# Reads the current table rows incl. WAL. Older rows superseded by WAL or the freelist are
+# not reachable via SELECT (that would need SQLite recovery in the engine).
+schema: 1
+id: ios/com.apple.biome/security_features_audio_route
+version: 1
+title: "Biome DB Security Features: Audio routes per day"
+status: tested
+app:
+  package: com.apple.biome
+  name: Apple Biome
+  versions: ["18.0"]
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "private/var/mobile/Library/Biome/databases/ApplePay.Security.Features/ApplePay.Security.Features.sqlite3"
+  query: |
+    SELECT rowid AS row_id, date AS day, type AS route_type, external, routeChangeReason AS route_change_reason,
+           audioRouteCount AS route_count
+    FROM AudioRouteMatView
+    ORDER BY date, rowid
+fields:
+  id: { from: row_id, type: string, key: true }   # rowid of the table (no ID column of its own)
+  date:                { from: day,                 type: datetime, format: unix_s, tz: utc, nullable: true } # date REAL, start of day ≈ 1.76e9 → Unix seconds (aggregate per day)
+  route_type:          { from: route_type,          type: integer, nullable: true }   # type INTEGER, raw
+  external:            { from: external,            type: boolean, nullable: true }   # external INTEGER 0/1
+  route_change_reason: { from: route_change_reason, type: integer, nullable: true }   # routeChangeReason INTEGER, raw
+  route_count:         { from: route_count,         type: integer, nullable: true }   # audioRouteCount INTEGER, count per day
+views:
+  timeline: [date]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.biome/18.0/private/var/mobile/Library/Biome/databases/ApplePay.Security.Features/ApplePay.Security.Features.sqlite3
+ground_truth:
+  - truth/com.apple.biome/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeApplePaySecurity.py
+    commit: 522f32c49be309705189c4994c3d0b4e7de19a8f
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

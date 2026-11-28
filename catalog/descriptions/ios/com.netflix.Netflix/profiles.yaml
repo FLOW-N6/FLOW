@@ -1,0 +1,60 @@
+# Netflix profiles of the account from the app's GraphQL normalized cache Library/gqlData/<profile guid>-<app
+# version>-gql1.3.db (one file per profile used on the device and app version; older versions' files stay behind).
+# Table records(key, record JSON); profiles are the records under "QUERY_ROOT.account.profiles.<n>" (__typename
+# Profile), the maturity label is resolved through the maturityRating reference, and "QUERY_ROOT.currentProfile"
+# names the profile the file belongs to (current = true). createdAt is ISO 8601 UTC.
+# Structure from `flowN6 inspect` of an iOS 26.5 container (app 18.39-18.48); no third-party source.
+schema: 1
+id: ios/com.netflix.Netflix/profiles
+version: 1
+title: Netflix profiles
+description: >-
+  Profiles of the Netflix account as cached by the app: name, kids profile, account owner, creation time,
+  language, PIN lock, maturity label and whether the cache file belongs to this profile.
+status: tested
+app:
+  package: com.netflix.Netflix
+  name: Netflix
+  versions: ["18.39.0", "18.44.0", "18.48.1"]
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/gqlData/*-gql*.db"
+  query: |
+    SELECT json_extract(p.record, '$.guid') AS guid,
+           json_extract(p.record, '$.name') AS name,
+           json_extract(p.record, '$.isKids') AS is_kids,
+           json_extract(p.record, '$.isAccountOwner') AS is_owner,
+           json_extract(p.record, '$.createdAt') AS created,
+           json_extract(p.record, '$.primaryLanguage') AS language,
+           json_extract(p.record, '$.isPinLocked') AS pin_locked,
+           json_extract(m.record, '$.labels[0]') AS maturity,
+           (json_extract(p.record, '$.guid') =
+              (SELECT json_extract(c.record, '$.guid') FROM records c WHERE c.key = 'QUERY_ROOT.currentProfile')) AS is_current,
+           p.key AS cache_key
+    FROM records p
+    LEFT JOIN records m ON m.key = json_extract(p.record, '$.maturityRating."$reference"')
+    WHERE p.key GLOB 'QUERY_ROOT.account.profiles.[0-9]*' AND p.key NOT GLOB 'QUERY_ROOT.account.profiles.*.*'
+      AND json_extract(p.record, '$.__typename') = 'Profile'
+    ORDER BY p.key
+fields:
+  id:            { from: guid, type: string, key: true }                                  # Profile.guid (26 characters)
+  name:          { from: name, type: string, nullable: true }                             # Profile.name
+  kids:          { from: is_kids, type: boolean, nullable: true }                         # Profile.isKids
+  account_owner: { from: is_owner, type: boolean, nullable: true }                        # Profile.isAccountOwner
+  created:       { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }   # Profile.createdAt, ISO 8601 UTC
+  language:      { from: language, type: string, nullable: true }                         # Profile.primaryLanguage (BCP 47)
+  pin_locked:    { from: pin_locked, type: boolean, nullable: true }                      # Profile.isPinLocked
+  maturity:      { from: maturity, type: string, nullable: true }                         # maturityRating -> labels[0]
+  current:       { from: is_current, type: boolean, nullable: true }                      # guid = QUERY_ROOT.currentProfile.guid
+  cache_key:     { from: cache_key, type: string }                                        # records.key
+views:
+  timeline: [created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.netflix.Netflix/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000b1/Library/gqlData/QQQQTESTPROFILE0000000000A-18.48.1-gql1.3.db
+ground_truth:
+  - truth/com.netflix.Netflix/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

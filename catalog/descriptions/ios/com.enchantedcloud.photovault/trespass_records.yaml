@@ -1,0 +1,55 @@
+# Private Photo Vault trespass (break-in) records from PPVCoreData.sqlite (Core Data table ZTRESSPASSRECORD,
+# spelled as in the store): date, login type, device name, coordinates and photo file names.
+# Source: iLEAPP scripts/artifacts/privatePhotoVault.py @ ecea871c (MIT): path line 94, notes lines 78-93,
+# columns lines 262-276. ZDATE read as Core Data seconds; the module notes the table was empty on all tested
+# images, so the event that writes a row is not established.
+schema: 1
+id: ios/com.enchantedcloud.photovault/trespass_records
+version: 1
+title: Private Photo Vault trespass records
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.enchantedcloud.photovault
+  name: Private Photo Vault
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/PPVCoreData.sqlite"   # privatePhotoVault.py:94
+  query: |
+    SELECT Z_PK AS pk, ZDATE AS ts, ZLOGINTYPE AS login_type, ZDEVICENAME AS device_name,
+           CASE WHEN ZLATITUDE IS NOT NULL AND ZLONGITUDE IS NOT NULL THEN ZLATITUDE END AS lat,
+           CASE WHEN ZLATITUDE IS NOT NULL AND ZLONGITUDE IS NOT NULL THEN ZLONGITUDE END AS lon,
+           ZFILENAME AS photo_file, ZTHUMBFILENAME AS thumb_file, ZISENCRYPTED AS encrypted,
+           ZSYNCID AS sync_id, ZUDID AS udid
+    FROM ZTRESSPASSRECORD
+    ORDER BY ZDATE, Z_PK
+fields:
+  id:          { from: pk, type: string, key: true }                                         # ZTRESSPASSRECORD.Z_PK
+  timestamp:   { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZDATE (line 271)
+  login_type:  { from: login_type, type: string, nullable: true }                            # ZLOGINTYPE as stored (line 271)
+  device_name: { from: device_name, type: string, nullable: true }                           # ZDEVICENAME (line 271)
+  latitude:    { from: lat, type: float, nullable: true }                                    # ZLATITUDE (line 272)
+  longitude:   { from: lon, type: float, nullable: true }                                    # ZLONGITUDE (line 272)
+  photo_file:  { from: photo_file, type: string, nullable: true }                            # ZFILENAME (line 272)
+  thumb_file:  { from: thumb_file, type: string, nullable: true }                            # ZTHUMBFILENAME (line 272)
+  encrypted:   { from: encrypted, type: boolean, nullable: true }                            # ZISENCRYPTED (line 273)
+  sync_id:     { from: sync_id, type: string, nullable: true }                               # ZSYNCID (line 273)
+  udid:        { from: udid, type: string, nullable: true }                                  # ZUDID (line 273)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: device_name }
+  timeline: [timestamp]
+fixtures:
+  - "fixtures/com.enchantedcloud.photovault/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000061/Library/Application Support/PPVCoreData.sqlite"
+ground_truth:
+  - truth/com.enchantedcloud.photovault/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/privatePhotoVault.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

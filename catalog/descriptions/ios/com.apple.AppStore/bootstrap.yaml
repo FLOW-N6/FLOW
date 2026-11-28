@@ -1,0 +1,41 @@
+# App Store preferences (mobile/Library/Preferences/com.apple.AppStore.plist), one row: lastBootstrapDate and
+# lastBootstrapTimeZone (what event they record is not established by the source); all keys in values.
+# Source: iLEAPP scripts/artifacts/timezoneInfo.py @ ecea871c (MIT), description lines 5-8, path line 15,
+# keys lines 65-74.
+schema: 1
+id: ios/com.apple.AppStore/bootstrap
+version: 1
+title: "App Store: last bootstrap and time zone"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.AppStore
+  name: App Store
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.AppStore.plist"   # timezoneInfo.py:15
+  path: "$"
+fields:
+  source_file:         { from: $file.path, type: string, key: true }                                            # single row per file
+  last_bootstrap:      { from: lastBootstrapDate, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # timezoneInfo.py:69-73 (plist date, or Cocoa seconds as real on some versions)
+  last_bootstrap_tz:   { from: lastBootstrapTimeZone, type: string, nullable: true }                         # timezoneInfo.py:65-67
+  values:              { from: ".", type: json }                                                             # every key (timezoneInfo.py:74-75)
+views:
+  timeline: [last_bootstrap]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.AppStore/seed/private/var/mobile/Library/Preferences/com.apple.AppStore.plist
+ground_truth:
+  - truth/com.apple.AppStore/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/timezoneInfo.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

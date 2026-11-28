@@ -1,0 +1,85 @@
+# Zangi messages from the Core Data store zangidb_<own number>.sqlite in the app group container.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# Own Zangi number = ZUSER.ZNUMBER (single row), peer = ZCONVERSATION.ZUID; both are also the
+# folder names of received/sent files: <own>/<peer>/file/<sender>/<fileName>.<fileType>
+# next to the database. File name and type of a file message (ZTYPE 9) are in the JSON in ZMESSAGEINFO.
+schema: 1
+id: ios/com.interactive.zangi/messages
+version: 1
+title: Zangi messages
+description: >-
+  One row per ZZANGIMESSAGE. Direction from ZISRECEIVED (1 incoming, 0 outgoing). Message type
+  (ZTYPE) and delivery status (ZSTATUS) are given as stored codes; ZTYPE 9 carries a file whose
+  path is built relative to the database (own/peer/file/sender/name.type).
+status: tested
+app:
+  package: com.interactive.zangi
+  name: Zangi
+  versions: ["18.0"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/zangidb_*.sqlite"
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZMESSAGEID AS message_id,
+      m.ZMESSAGETIME AS message_time,
+      m.ZMESSAGE AS body,
+      m.ZTYPE AS message_type,
+      m.ZSTATUS AS status,
+      CASE m.ZISRECEIVED WHEN 1 THEN 'incoming' WHEN 0 THEN 'outgoing' END AS direction,
+      CASE m.ZISRECEIVED WHEN 1 THEN CAST(c.ZUID AS TEXT) WHEN 0 THEN u.ZNUMBER END AS sender_id,
+      CASE m.ZISRECEIVED WHEN 1 THEN u.ZNUMBER WHEN 0 THEN CAST(c.ZUID AS TEXT) END AS recipient_id,
+      CAST(c.ZUID AS TEXT) AS chat,
+      n.ZNUMBER AS peer_number,
+      p.ZNAME AS peer_name,
+      u.ZNUMBER AS account,
+      CASE WHEN m.ZTYPE = 9 AND json_valid(m.ZMESSAGEINFO)
+           THEN json_extract(m.ZMESSAGEINFO, '$.fileName') || '.' || json_extract(m.ZMESSAGEINFO, '$.fileType') END AS file_name,
+      CASE WHEN m.ZTYPE = 9 AND json_valid(m.ZMESSAGEINFO)
+           THEN json_extract(m.ZMESSAGEINFO, '$.fileSize') END AS file_size,
+      CASE WHEN m.ZTYPE = 9 AND json_valid(m.ZMESSAGEINFO) AND m.ZISRECEIVED IN (0, 1)
+           THEN u.ZNUMBER || '/' || CAST(c.ZUID AS TEXT) || '/file/'
+                || CASE m.ZISRECEIVED WHEN 1 THEN CAST(c.ZUID AS TEXT) ELSE u.ZNUMBER END || '/'
+                || json_extract(m.ZMESSAGEINFO, '$.fileName') || '.' || json_extract(m.ZMESSAGEINFO, '$.fileType') END AS media,
+      m.ZFILEREMOTEPATH AS file_remote_path,
+      m.ZISEDITED AS edited,
+      m.ZHIDDEN AS hidden
+    FROM ZZANGIMESSAGE m
+    LEFT JOIN ZCONVERSATION c ON c.Z_PK = m.ZCONVERSATION
+    LEFT JOIN ZZNUMBER n ON n.Z_PK = c.ZMEMBER
+    LEFT JOIN ZCONTACTNUMBERPROFILE p ON p.ZCONTACTNUMBER = n.ZCONTACTNUMBEROBJECT
+    LEFT JOIN ZUSER u ON u.Z_PK = (SELECT MIN(Z_PK) FROM ZUSER)
+    ORDER BY m.ZMESSAGETIME, m.Z_PK
+fields:
+  id:               { from: pk, type: string, key: true }                                       # ZZANGIMESSAGE.Z_PK
+  message_id:       { from: message_id, type: string, nullable: true }                          # ZZANGIMESSAGE.ZMESSAGEID (app message id)
+  timestamp:        { from: message_time, type: datetime, format: apple_cocoa_s, tz: utc }      # ZMESSAGETIME, range 7.87e8 -> Cocoa seconds
+  body:             { from: body, type: string, nullable: true }                                # ZMESSAGE (file messages: file name without type)
+  message_type:     { from: message_type, type: integer, nullable: true }                       # ZTYPE as stored (0 text, 9 file observed)
+  status:           { from: status, type: integer, nullable: true }                             # ZSTATUS as stored
+  direction:        { from: direction, type: string, nullable: true }                           # ZISRECEIVED 1/0
+  sender_id:        { from: sender_id, type: string, nullable: true }                           # ZCONVERSATION.ZUID or ZUSER.ZNUMBER
+  recipient_id:     { from: recipient_id, type: string, nullable: true }                        # the other side
+  chat:             { from: chat, type: string, nullable: true }                                # ZCONVERSATION.ZUID (peer Zangi number)
+  peer_number:      { from: peer_number, type: string, nullable: true }                         # ZZNUMBER.ZNUMBER of ZCONVERSATION.ZMEMBER
+  peer_name:        { from: peer_name, type: string, nullable: true }                           # ZCONTACTNUMBERPROFILE.ZNAME
+  account:          { from: account, type: string, nullable: true }                             # ZUSER.ZNUMBER (own Zangi number)
+  file_name:        { from: file_name, type: string, nullable: true }                           # ZMESSAGEINFO $.fileName + '.' + $.fileType
+  file_size:        { from: file_size, type: integer, nullable: true }                          # ZMESSAGEINFO $.fileSize (bytes)
+  media:            { from: media, type: media_ref, nullable: true }                            # own/peer/file/sender/name.type next to the db
+  file_remote_path: { from: file_remote_path, type: string, nullable: true }                    # ZFILEREMOTEPATH
+  edited:           { from: edited, type: boolean, nullable: true }                             # ZISEDITED
+  hidden:           { from: hidden, type: boolean, nullable: true }                             # ZHIDDEN
+views:
+  chat:     { thread: chat, sender: sender_id, body: body, time: timestamp, direction: direction, recipient: recipient_id, media: media }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.interactive.zangi/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/zangidb_9990000101.sqlite
+ground_truth:
+  - truth/com.interactive.zangi/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

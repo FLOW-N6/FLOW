@@ -1,0 +1,145 @@
+# macOS Photos library (~/Pictures/<name>.photoslibrary/database/Photos.sqlite) – same Core Data schema
+# as on iOS; originals lie in <library>/originals/. Photos library assets from Photos.sqlite. Three layouts, told apart by their tables and columns:
+# ZASSET with ZIMPORTEDBYBUNDLEIDENTIFIER (iLEAPP: iOS 15-26), ZASSET with ZCREATORBUNDLEID (iOS 14),
+# ZGENERICASSET with ZCREATORBUNDLEID (iOS 11-13). None of them is checked against real files yet.
+# Sources: iLEAPP scripts/artifacts/Ph001BasicAssetData.py @ 41ecc6b8 (MIT), iOS 18+ query lines 850-915, and the
+#          branches of the same file for iOS 11-13, 14, 15, 16-17 (column names of the bundle attribute, tables);
+#          iLEAPP scripts/artifacts/Ph005HasLocations.py (same commit), location columns lines 814-822, 893-894,
+#          branches iOS 11-13 and 14 (zAsset.ZLATITUDE, ZLONGITUDE).
+# Dates: Cocoa seconds (DateTime(x + 978307200, 'UNIXEPOCH'), Ph001:852-860). No location = -180.0 (Ph005:893-894) -> NULL.
+schema: 1
+id: macos/com.apple.mobileslideshow/assets
+version: 2
+title: Photos library assets (macOS)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobileslideshow
+  name: Photos
+  versions: []
+platform: macos
+category: media
+source:
+  kind: sqlite
+  path_glob: "Users/*/Pictures/*.photoslibrary/database/Photos.sqlite"   # Ph001BasicAssetData.py:18 '*/PhotoData/Photos.sqlite*'
+  variants:
+    - name: imported_by_bundle   # iLEAPP branches iOS 15-26
+      requires:
+        ZASSET: [Z_PK, ZUUID, ZLATITUDE]
+        ZADDITIONALASSETATTRIBUTES: [ZIMPORTEDBYBUNDLEIDENTIFIER]
+      query: |
+        SELECT
+          zAsset.Z_PK AS pk,
+          zAsset.ZUUID AS uuid,
+          zAsset.ZDATECREATED AS date_created,
+          zAsset.ZADDEDDATE AS added_date,
+          zAsset.ZMODIFICATIONDATE AS modification_date,
+          zAsset.ZLASTSHAREDDATE AS last_shared_date,
+          zAsset.ZTRASHEDDATE AS trashed_date,
+          zAddAssetAttr.ZTIMEZONENAME AS timezone_name,
+          zAsset.ZDIRECTORY AS directory,
+          zAsset.ZFILENAME AS filename,
+          zAsset.ZDIRECTORY || '/' || zAsset.ZFILENAME AS media_path,
+          zAddAssetAttr.ZORIGINALFILENAME AS original_filename,
+          zAddAssetAttr.ZIMPORTEDBYBUNDLEIDENTIFIER AS imported_by_bundle,
+          NULL AS creator_bundle,
+          zAsset.ZSAVEDASSETTYPE AS saved_asset_type,
+          NULLIF(zAsset.ZLATITUDE, -180.0) AS latitude,
+          NULLIF(zAsset.ZLONGITUDE, -180.0) AS longitude
+        FROM ZASSET zAsset
+        LEFT JOIN ZADDITIONALASSETATTRIBUTES zAddAssetAttr ON zAddAssetAttr.Z_PK = zAsset.ZADDITIONALATTRIBUTES
+    - name: creator_bundle       # iLEAPP branch iOS 14
+      requires:
+        ZASSET: [Z_PK, ZUUID, ZLATITUDE]
+        ZADDITIONALASSETATTRIBUTES: [ZCREATORBUNDLEID]
+      query: |
+        SELECT
+          zAsset.Z_PK AS pk,
+          zAsset.ZUUID AS uuid,
+          zAsset.ZDATECREATED AS date_created,
+          zAsset.ZADDEDDATE AS added_date,
+          zAsset.ZMODIFICATIONDATE AS modification_date,
+          zAsset.ZLASTSHAREDDATE AS last_shared_date,
+          zAsset.ZTRASHEDDATE AS trashed_date,
+          zAddAssetAttr.ZTIMEZONENAME AS timezone_name,
+          zAsset.ZDIRECTORY AS directory,
+          zAsset.ZFILENAME AS filename,
+          zAsset.ZDIRECTORY || '/' || zAsset.ZFILENAME AS media_path,
+          zAddAssetAttr.ZORIGINALFILENAME AS original_filename,
+          NULL AS imported_by_bundle,
+          zAddAssetAttr.ZCREATORBUNDLEID AS creator_bundle,
+          zAsset.ZSAVEDASSETTYPE AS saved_asset_type,
+          NULLIF(zAsset.ZLATITUDE, -180.0) AS latitude,
+          NULLIF(zAsset.ZLONGITUDE, -180.0) AS longitude
+        FROM ZASSET zAsset
+        LEFT JOIN ZADDITIONALASSETATTRIBUTES zAddAssetAttr ON zAddAssetAttr.Z_PK = zAsset.ZADDITIONALATTRIBUTES
+    - name: generic_asset        # iLEAPP branch iOS 11-13
+      requires:
+        ZGENERICASSET: [Z_PK, ZUUID, ZLATITUDE]
+        ZADDITIONALASSETATTRIBUTES: [ZCREATORBUNDLEID]
+      query: |
+        SELECT
+          zAsset.Z_PK AS pk,
+          zAsset.ZUUID AS uuid,
+          zAsset.ZDATECREATED AS date_created,
+          zAsset.ZADDEDDATE AS added_date,
+          zAsset.ZMODIFICATIONDATE AS modification_date,
+          zAsset.ZLASTSHAREDDATE AS last_shared_date,
+          zAsset.ZTRASHEDDATE AS trashed_date,
+          zAddAssetAttr.ZTIMEZONENAME AS timezone_name,
+          zAsset.ZDIRECTORY AS directory,
+          zAsset.ZFILENAME AS filename,
+          zAsset.ZDIRECTORY || '/' || zAsset.ZFILENAME AS media_path,
+          zAddAssetAttr.ZORIGINALFILENAME AS original_filename,
+          NULL AS imported_by_bundle,
+          zAddAssetAttr.ZCREATORBUNDLEID AS creator_bundle,
+          zAsset.ZSAVEDASSETTYPE AS saved_asset_type,
+          NULLIF(zAsset.ZLATITUDE, -180.0) AS latitude,
+          NULLIF(zAsset.ZLONGITUDE, -180.0) AS longitude
+        FROM ZGENERICASSET zAsset
+        LEFT JOIN ZADDITIONALASSETATTRIBUTES zAddAssetAttr ON zAddAssetAttr.Z_PK = zAsset.ZADDITIONALATTRIBUTES
+fields:
+  id:                { from: pk, type: integer, key: true }                  # Ph001BasicAssetData.py:908 zAsset.Z_PK
+  uuid:              { from: uuid, type: string }                            # Ph001BasicAssetData.py:910 zAsset.ZUUID
+  created:           { from: date_created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # Ph001BasicAssetData.py:852
+  added:             { from: added_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }         # Ph001BasicAssetData.py:854
+  modified:          { from: modification_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # Ph001BasicAssetData.py:858
+  last_shared:       { from: last_shared_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # Ph001BasicAssetData.py:859
+  trashed:           { from: trashed_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # Ph001BasicAssetData.py:860
+  timezone_name:     { from: timezone_name, type: string, nullable: true }   # Ph001BasicAssetData.py:856 zAddAssetAttr.ZTIMEZONENAME
+  directory:         { from: directory, type: string, nullable: true }       # Ph001BasicAssetData.py:861 (e.g. DCIM/100APPLE)
+  filename:          { from: filename, type: string, nullable: true }        # Ph001BasicAssetData.py:862
+  media:             { from: media_path, type: media_ref, nullable: true }   # Ph001BasicAssetData.py:861-862, relative to Media/
+  original_filename: { from: original_filename, type: string, nullable: true } # Ph001BasicAssetData.py:863
+  imported_by_bundle: { from: imported_by_bundle, type: string, nullable: true } # Ph001BasicAssetData.py:866
+  creator_bundle:    { from: creator_bundle, type: string, nullable: true }  # Ph001BasicAssetData.py iOS 11-13 and 14 branches, zAddAssetAttr.ZCREATORBUNDLEID
+  saved_asset_type:  { from: saved_asset_type, type: integer, nullable: true } # Ph001BasicAssetData.py:868-880 (3 camera roll/local, 6 iCloud Photo Library, ...)
+  latitude:          { from: latitude, type: float, nullable: true }         # Ph005HasLocations.py:814-817, 893
+  longitude:         { from: longitude, type: float, nullable: true }        # Ph005HasLocations.py:819-822, 894
+views:
+  gallery: { media: media, time: created }
+  map: { lat: latitude, lon: longitude, time: created, label: filename }
+  timeline: [created, added, modified, last_shared, trashed]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.mobileslideshow/seed/Users/quorvin/Pictures/Photos Library.photoslibrary/database/Photos.sqlite
+  - fixtures/com.apple.mobileslideshow/seed-ios14/Users/quorvin/Pictures/Photos Library.photoslibrary/database/Photos.sqlite
+  - fixtures/com.apple.mobileslideshow/seed-ios11/Users/quorvin/Pictures/Photos Library.photoslibrary/database/Photos.sqlite
+ground_truth:
+  - truth/com.apple.mobileslideshow/seed/truth.jsonl
+  - truth/com.apple.mobileslideshow/seed-ios14/truth.jsonl
+  - truth/com.apple.mobileslideshow/seed-ios11/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Ph001BasicAssetData.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Ph005HasLocations.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

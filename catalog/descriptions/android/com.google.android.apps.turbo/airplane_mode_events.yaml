@@ -1,0 +1,39 @@
+# Device Health Services battery_event.db (Room), table airplane_events. Layout checked on a real Android 16 database:
+# _id (autoincrement PK), timestamp_millis (Unix ms, UTC), state (0/1), timezone (UTC offset of the device
+# at that moment in ms, e.g. 7200000 = +02:00, -14400000 = -04:00). The offset is reported, not applied:
+# timestamp_millis is already UTC.
+# state is reported as stored (0/1); its meaning (1 = enabled) is not confirmed by a source.
+schema: 1
+id: android/com.google.android.apps.turbo/airplane_mode_events
+version: 1
+title: Airplane mode changes (Device Health Services)
+description: >-
+  Airplane mode state changes logged by Device Health Services (battery_event.db): time (Unix ms, UTC), state as stored (0/1) and the device's UTC offset at that moment. That 1 means airplane mode switched on is not confirmed by a source; read the sequence of values.
+status: tested
+app:
+  package: com.google.android.apps.turbo
+  name: Device Health Services
+  versions: []
+platform: android
+category: network
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.turbo/databases/battery_event.db"
+  query: |
+    SELECT _id, timestamp_millis, state, timezone, timezone / 1000 AS utc_offset_s
+      FROM airplane_events
+     ORDER BY timestamp_millis, _id
+fields:
+  id:           { from: _id, type: string, key: true }                                  # airplane_events._id (autoincrement PK)
+  timestamp:    { from: timestamp_millis, type: datetime, format: unix_ms, tz: utc }    # airplane_events.timestamp_millis, 13 digits -> ms
+  state:        { from: state, type: integer }                                        # airplane_events.state (0/1, as stored)
+  utc_offset_s: { from: utc_offset_s, type: integer }                                   # airplane_events.timezone / 1000 (device UTC offset in s)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.turbo/seed/data/data/com.google.android.apps.turbo/databases/battery_event.db
+ground_truth:
+  - truth/com.google.android.apps.turbo/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

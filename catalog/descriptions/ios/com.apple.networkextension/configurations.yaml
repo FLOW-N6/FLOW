@@ -1,0 +1,53 @@
+# VPN, content filter, DNS proxy and similar configurations (com.apple.networkextension.plist, NSKeyedArchiver archive:
+# a list of dictionaries, one dictionary keyed by configuration UUID; plus version/index entries).
+# Source: iLEAPP scripts/artifacts/sdl_network_extension.py @ ecea871c (MIT), _configurations 110-127 (entries holding
+# Name and Identifier), ne_configurations 144-161, service keys VPN, AppVPN, AlwaysOnVPN, ContentFilter, DNSProxy,
+# DNSSettings, AppPush, Relay, Hotspot, URLFilter (notes 15-17). iLEAPP reads the copy in a sysdiagnose; the device file
+# under /private/var/preferences has the same name. The service settings are kept as JSON.
+schema: 1
+id: ios/com.apple.networkextension/configurations
+version: 1
+title: "Network extensions: VPN and filter configurations"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.networkextension
+  name: Network Extension
+  versions: []
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "preferences/com.apple.networkextension.plist"   # sdl_network_extension.py:32 '*/com.apple.networkextension.plist'
+  path: "$[*].*"
+  where: { Identifier: "." }                                   # only configuration entries (_configurations 125)
+fields:
+  id:               { from: Identifier, type: string, key: true }          # configuration UUID
+  title:            { from: Name, type: string, nullable: true }           # Name
+  grade:            { from: Grade, type: integer, nullable: true }         # as stored
+  application:      { from: Application, type: string, nullable: true }    # providing app bundle ID
+  application_name: { from: ApplicationName, type: string, nullable: true }
+  vpn:              { from: VPN, type: json, nullable: true }
+  app_vpn:          { from: AppVPN, type: json, nullable: true }
+  always_on_vpn:    { from: AlwaysOnVPN, type: json, nullable: true }
+  content_filter:   { from: ContentFilter, type: json, nullable: true }
+  dns_proxy:        { from: DNSProxy, type: json, nullable: true }
+  dns_settings:     { from: DNSSettings, type: json, nullable: true }
+  relay:            { from: Relay, type: json, nullable: true }
+  hotspot:          { from: Hotspot, type: json, nullable: true }
+  url_filter:       { from: URLFilter, type: json, nullable: true }
+  path_rules_enabled: { from: PathController.Enabled, type: boolean, nullable: true }
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/com.apple.networkextension/seed/private/var/preferences/com.apple.networkextension.plist
+ground_truth:
+  - truth/com.apple.networkextension/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/sdl_network_extension.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

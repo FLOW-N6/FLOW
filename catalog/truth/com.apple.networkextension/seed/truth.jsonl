@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.networkextension/configurations", "match": {"id": "00000000-0000-4000-8000-0000000000C1"}, "expect": {"title": "Example VPN", "grade": 1, "application": "com.example.vpn", "path_rules_enabled": true, "content_filter": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.networkextension/configurations", "match": {"id": "00000000-0000-4000-8000-0000000000C2"}, "expect": {"title": "com.example.contentfilter", "grade": 2, "vpn": null}, "origin": "synthesized"}

@@ -1,0 +1,43 @@
+# Snapchat Spotlight (public short videos) fetched and watched on the device:
+# Documents/user_scoped/<hash>/databases/spotlight_usage.sqlite, table SpotlightUsage, one row per Spotlight snap.
+# All time columns are Unix seconds with fractions (~1.79e9); watchedTimeStamp is set once the snap was played.
+# Structure from `flowN6 inspect` of an iOS 26.3 device.
+schema: 1
+id: ios/com.toyopagroup.picaboo/spotlight_views
+version: 1
+title: "Snapchat: Spotlight snaps viewed"
+status: tested
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: ["26.3"]
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/user_scoped/*/databases/spotlight_usage.sqlite"
+  query: |
+    SELECT u.id AS snap_id, u.metadataFetchedTimeStamp AS metadata_fetched, u.mediaFetchedTimeStamp AS media_fetched,
+           u.watchedTimeStamp AS watched, u.mediaEvictedTimeStamp AS media_evicted, u.metadataEvictedTimeStamp AS metadata_evicted,
+           u.snapPaginationId AS pagination_id, u.storyPosition AS story_position, u.fetchSource AS fetch_source
+    FROM SpotlightUsage u
+    ORDER BY u.metadataFetchedTimeStamp, u.id
+fields:
+  id:               { from: snap_id, type: string, key: true }                                         # SpotlightUsage.id (Spotlight snap id)
+  metadata_fetched: { from: metadata_fetched, type: datetime, format: unix_s, tz: utc, nullable: true } # metadataFetchedTimeStamp, ~1.79e9 -> s
+  watched:          { from: watched, type: datetime, format: unix_s, tz: utc, nullable: true }          # watchedTimeStamp (played)
+  media_fetched:    { from: media_fetched, type: datetime, format: unix_s, tz: utc, nullable: true }    # mediaFetchedTimeStamp
+  media_evicted:    { from: media_evicted, type: datetime, format: unix_s, tz: utc, nullable: true }    # mediaEvictedTimeStamp
+  metadata_evicted: { from: metadata_evicted, type: datetime, format: unix_s, tz: utc, nullable: true } # metadataEvictedTimeStamp
+  pagination_id:    { from: pagination_id, type: string, nullable: true }                               # snapPaginationId
+  story_position:   { from: story_position, type: integer, nullable: true }                             # storyPosition
+  fetch_source:     { from: fetch_source, type: integer, nullable: true }                               # fetchSource (code as stored)
+views:
+  timeline: [watched, metadata_fetched, media_fetched]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/user_scoped/0000000000000000000000000000000000000000000000000000000000000001/databases/spotlight_usage.sqlite
+ground_truth:
+  - truth/com.toyopagroup.picaboo/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

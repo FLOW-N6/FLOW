@@ -1,0 +1,5 @@
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 902}, "expect": {"direction": "Incoming", "body": "wind looks good", "sender": "99912345601@s.whatsapp.test", "message_type": "Text", "timestamp": "2026-10-21T08:00:10Z", "received": "2026-10-21T08:00:11Z"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 903}, "expect": {"direction": "Outgoing", "sender": "Self", "message_type": "Picture", "media_size": 81920}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 904}, "expect": {"thread": "Kite Club", "sender": "99912345602@s.whatsapp.test", "body": "meet at noon"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 905}, "expect": {"message_type": "Static Location"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/locations", "match": {"id": 905}, "expect": {"latitude": 0.25, "longitude": 0.75, "direction": "Outgoing", "timestamp": "2026-10-21T08:00:40Z"}, "origin": "synthesized"}

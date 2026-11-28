@@ -1,0 +1,33 @@
+# AESCrypt files (.aes): files encrypted with AES Crypt, recognised by the "AES" magic and version
+# byte. One row per file with the format version and, from the CREATED_BY extension, the tool that
+# wrote it (e.g. "aescrypt (Windows GUI) 3.10"). The content stays encrypted; the row flags that a
+# password-protected container is present and which tool made it.
+# Format knowledge: AES Crypt file format (public documentation).
+schema: 1
+id: windows/Crypto/aescrypt_files
+version: 1
+title: "AESCrypt encrypted files"
+status: tested
+app:
+  package: Crypto
+  name: Cryptography
+  versions: []
+platform: windows
+category: device_info
+source:
+  kind: crypto
+  path_glob: "**/*.aes"
+  where:
+    format: "^aescrypt$"
+fields:
+  id:      { from: item_id, type: string, key: true }
+  version: { from: version, type: integer, nullable: true }
+  tool:    { from: tool, type: string, nullable: true, label: "Created by" }
+  summary: { from: summary, type: string, nullable: true }
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Crypto/seed/Users/quorvin/Documents/notes.txt.aes
+ground_truth:
+  - truth/Crypto/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

@@ -1,0 +1,7 @@
+# Bundled SQLite (libsqlite3-sys, feature `bundled`):
+# - SQLITE_MAX_MMAP_SIZE: default is 2 GiB; larger case files would only be partially mapped
+#   (`PRAGMA mmap_size` in the viewer, crates/flown6-view/src/pool.rs).
+# - SQLITE_DEFAULT_MEMSTATUS=0: otherwise the memory statistics run through a global mutex and
+#   parallel queries and workers slow each other down; FLOW does not use them.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_MAX_MMAP_SIZE=1099511627776 -DSQLITE_DEFAULT_MEMSTATUS=0"

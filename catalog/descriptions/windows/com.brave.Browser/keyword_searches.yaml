@@ -1,0 +1,80 @@
+# Brave (windows) search terms typed into keyword search engines (History, keyword_search_terms).
+# Sources: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT) lines 1432-1441 (keyword_search_terms x urls);
+# Plaso plaso/parsers/sqlite_plugins/chrome_history.py @ ee5a0ab4 (Apache-2.0) lines 743-747 (table schema),
+# 600-605 (urls.last_visit_time); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf line 951 (lists %%users.appdata%%; 'AppData/*' covers Local and Roaming) (path).
+schema: 1
+id: windows/com.brave.Browser/keyword_searches
+version: 2
+title: Brave keyword search terms
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.Browser
+  name: Brave
+  versions: []
+platform: windows
+category: searches
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/*/BraveSoftware/Brave-Browser/User Data/*/History"   # webbrowser.yaml:951 (lists %%users.appdata%%; 'AppData/*' covers Local and Roaming)
+  variants:
+    - name: normalized_term
+      requires: { keyword_search_terms: [normalized_term] }
+      query: |
+        SELECT
+          keyword_search_terms.url_id AS url_id,
+          keyword_search_terms.keyword_id AS keyword_id,
+          keyword_search_terms.term AS term,
+          keyword_search_terms.normalized_term AS normalized_term,
+          urls.url AS url,
+          NULLIF(urls.last_visit_time, 0) AS last_visit_time
+        FROM keyword_search_terms
+        JOIN urls ON keyword_search_terms.url_id = urls.id
+    - name: lower_term                       # until 2018 (History schema 38, lower_term)
+      requires: { keyword_search_terms: [lower_term] }
+      query: |
+        SELECT
+          keyword_search_terms.url_id AS url_id,
+          keyword_search_terms.keyword_id AS keyword_id,
+          keyword_search_terms.term AS term,
+          keyword_search_terms.lower_term AS normalized_term,
+          urls.url AS url,
+          NULLIF(urls.last_visit_time, 0) AS last_visit_time
+        FROM keyword_search_terms
+        JOIN urls ON keyword_search_terms.url_id = urls.id
+fields:
+  url_id:          { from: url_id, type: integer, key: true }    # chrome.py:1434 url_id
+  keyword_id:      { from: keyword_id, type: integer }           # chrome_history.py:744 keyword_id (search engine row in Web Data)
+  term:            { from: term, type: string }                  # chrome.py:1435 term
+  normalized_term: { from: normalized_term, type: string }       # Chromium History schema: normalized search term (replaces lower_term of older DBs; checked on Edge 149)
+  url:             { from: url, type: string }                   # chrome.py:1437 urls.url
+  last_visit_time: { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # chrome.py:1438 (1601 epoch, microseconds)
+views:
+  timeline: [last_visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.brave.Browser/seed/Users/quorvin/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/History
+  - "fixtures/com.brave.Browser/v2018/Users/quorvin/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/History"
+ground_truth:
+  - truth/com.brave.Browser/seed/truth.jsonl
+  - truth/com.brave.Browser/v2018/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,68 @@
+# Wi-Fi association samples of the microlocation daemon milod (mobile/Library/com.apple.milod/milo.db, ZULASSOCIATEDSTATEMO):
+# whether the device was associated with an access point (MAC/BSSID, band, channel) at a location of interest such as "home"
+# (iOS 26: ZLOI -> ZULLOIMO.ZLOITYPE; iOS 18: ZLOIID/ZLOITYPE on the row). Structure from `flowN6 inspect` of
+# iOS 18 and 26.3 devices; ZTIMESTAMP ~8.1e8 -> Cocoa seconds.
+# ZMACADDRESS is stored as 12 hex digits; `bssid` adds the colons, `mac_raw` keeps the stored text.
+schema: 1
+id: ios/com.apple.milod/wifi_association
+version: 2
+title: "milod: Wi-Fi association at places of interest"
+status: tested
+app:
+  package: com.apple.milod
+  name: milod
+  versions: ["18.0", "26.3"]
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/com.apple.milod/milo.db"
+  variants:
+    - name: loi_link                         # iOS 26: row points to ZULLOIMO via ZLOI
+      requires: { ZULASSOCIATEDSTATEMO: [Z_PK, ZTIMESTAMP, ZMACADDRESS, ZLOI], ZULLOIMO: [Z_PK, ZLOITYPE, ZLOIID] }
+      versions: ["26.3"]
+      query: |
+        SELECT a.Z_PK AS pk, a.ZTIMESTAMP AS ts, a.ZMACADDRESS AS mac_raw,
+               CASE WHEN length(a.ZMACADDRESS) = 12 THEN lower(substr(a.ZMACADDRESS, 1, 2) || ':' || substr(a.ZMACADDRESS, 3, 2) || ':' ||
+                    substr(a.ZMACADDRESS, 5, 2) || ':' || substr(a.ZMACADDRESS, 7, 2) || ':' || substr(a.ZMACADDRESS, 9, 2) || ':' ||
+                    substr(a.ZMACADDRESS, 11, 2)) END AS bssid,
+               a.ZISASSOCIATED AS associated, a.ZBAND AS band, a.ZCHANNEL AS channel,
+               l.ZLOITYPE AS loi_type, l.ZLOIID AS loi_id, l.ZLASTSEENTIMESTAMP AS loi_last_seen
+        FROM ZULASSOCIATEDSTATEMO a
+        LEFT JOIN ZULLOIMO l ON l.Z_PK = a.ZLOI
+        ORDER BY a.Z_PK
+    - name: loi_inline                       # iOS 18: ZLOIID/ZLOITYPE on the row itself, no ZLOI
+      requires: { ZULASSOCIATEDSTATEMO: [Z_PK, ZTIMESTAMP, ZMACADDRESS, ZLOIID, ZLOITYPE] }
+      versions: ["18.0"]
+      query: |
+        SELECT a.Z_PK AS pk, a.ZTIMESTAMP AS ts, a.ZMACADDRESS AS mac_raw,
+               CASE WHEN length(a.ZMACADDRESS) = 12 THEN lower(substr(a.ZMACADDRESS, 1, 2) || ':' || substr(a.ZMACADDRESS, 3, 2) || ':' ||
+                    substr(a.ZMACADDRESS, 5, 2) || ':' || substr(a.ZMACADDRESS, 7, 2) || ':' || substr(a.ZMACADDRESS, 9, 2) || ':' ||
+                    substr(a.ZMACADDRESS, 11, 2)) END AS bssid,
+               a.ZISASSOCIATED AS associated, a.ZBAND AS band, a.ZCHANNEL AS channel,
+               a.ZLOITYPE AS loi_type, a.ZLOIID AS loi_id,
+               (SELECT max(l.ZLASTSEENTIMESTAMP) FROM ZULLOIMO l WHERE l.ZLOIID = a.ZLOIID) AS loi_last_seen
+        FROM ZULASSOCIATEDSTATEMO a
+        ORDER BY a.Z_PK
+fields:
+  id:            { from: pk, type: string, key: true }                                                # ZULASSOCIATEDSTATEMO.Z_PK
+  timestamp:     { from: ts, type: datetime, format: apple_cocoa_s, tz: utc }                         # ZTIMESTAMP, Cocoa seconds
+  bssid:         { from: bssid, type: string, nullable: true }                                        # ZMACADDRESS with colons
+  mac_raw:       { from: mac_raw, type: string, nullable: true }                                      # ZMACADDRESS as stored
+  associated:    { from: associated, type: boolean, nullable: true }                                  # ZISASSOCIATED
+  band:          { from: band, type: integer, nullable: true }                                        # ZBAND (code as stored)
+  channel:       { from: channel, type: integer, nullable: true }                                     # ZCHANNEL (0 when not associated)
+  loi_type:      { from: loi_type, type: string, nullable: true }                                     # ZULLOIMO.ZLOITYPE ("home", …)
+  loi_id:        { from: loi_id, type: string, nullable: true }                                       # ZULLOIMO.ZLOIID (UUID)
+  loi_last_seen: { from: loi_last_seen, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZULLOIMO.ZLASTSEENTIMESTAMP
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.milod/18.0/private/var/mobile/Library/com.apple.milod/milo.db
+  - fixtures/com.apple.milod/26.3/private/var/mobile/Library/com.apple.milod/milo.db
+ground_truth:
+  - truth/com.apple.milod/18.0/truth.jsonl
+  - truth/com.apple.milod/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,61 @@
+# Google DocumentsUI ("Files" system picker): last folder shown to each app that opened the picker.
+# No ALEAPP module exists (ALEAPP commit ffd4b191810fcb4c41e8568ef16dc682f0a2d336 has none for
+# documentsui); described from the plain SQLite table. Schema checked against real lastAccess.db files
+# (user_version 6, Android 10-15): lastAccessed(package_name TEXT NOT NULL PRIMARY KEY, stack BLOB,
+# timestamp INTEGER, external INTEGER NOT NULL); timestamp observed as Unix milliseconds.
+# `stack` is a serialized AOSP DocumentStack (java.io.DataOutputStream, big endian): stack version,
+# RootInfo (authority, root id, title, document id, ...) and one DocumentInfo per folder level
+# (authority, document id, MIME type, display name, last modified, ...). Strings are written as
+# flag byte 0x01 + 2-byte length + modified UTF-8. The query walks the blob and lists these strings in
+# order (`stack_strings`): root first, the last display name is the folder the app saw last. Checked
+# on real blobs of stack/RootInfo versions 2/3 and 2/4 (external storage, downloads, media roots,
+# "Recent" pseudo root).
+schema: 1
+id: android/com.google.android.documentsui/last_accessed
+version: 1
+title: Files picker (DocumentsUI) last accessed folder per app
+description: >-
+  One row per app that used the Android system file picker: the time of the last access, whether the
+  request came from outside (external) and the folder stack the picker was showing (root, document ids
+  and folder names in `stack_strings`, raw blob in `stack`).
+status: tested
+app:
+  package: com.google.android.documentsui
+  name: Files (DocumentsUI)
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.documentsui/databases/lastAccess.db"
+  query: |
+    SELECT package_name, timestamp, external, stack,
+           (WITH RECURSIVE walk(pos, s) AS (
+              SELECT 1, NULL
+              UNION ALL
+              SELECT CASE WHEN substr(stack, pos, 1) = X'01' AND be_int(stack, pos + 1, 2) > 0
+                               AND pos + 2 + be_int(stack, pos + 1, 2) <= length(stack)
+                               AND instr(substr(stack, pos + 3, be_int(stack, pos + 1, 2)), X'00') = 0
+                          THEN pos + 3 + be_int(stack, pos + 1, 2) ELSE pos + 1 END,
+                     CASE WHEN substr(stack, pos, 1) = X'01' AND be_int(stack, pos + 1, 2) > 0
+                               AND pos + 2 + be_int(stack, pos + 1, 2) <= length(stack)
+                               AND instr(substr(stack, pos + 3, be_int(stack, pos + 1, 2)), X'00') = 0
+                          THEN CAST(substr(stack, pos + 3, be_int(stack, pos + 1, 2)) AS TEXT) END
+                FROM walk WHERE pos <= length(stack) - 3)
+            SELECT group_concat(s, ' | ') FROM walk WHERE s IS NOT NULL) AS stack_strings
+      FROM lastAccessed
+fields:
+  package:       { from: package_name, type: string, key: true }                                # lastAccessed.package_name (calling app, primary key)
+  timestamp:     { from: timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # lastAccessed.timestamp
+  external:      { from: external, type: integer }                                              # lastAccessed.external (1 = picker opened for another app's request), as stored
+  stack_strings: { from: stack_strings, type: string, nullable: true }                          # strings of the DocumentStack blob, ' | '-separated, in stored order
+  stack:         { from: stack, type: blob, nullable: true }                                    # lastAccessed.stack as stored
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.documentsui/seed/data/data/com.google.android.documentsui/databases/lastAccess.db
+ground_truth:
+  - truth/com.google.android.documentsui/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

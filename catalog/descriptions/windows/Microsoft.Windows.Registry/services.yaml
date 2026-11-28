@@ -1,0 +1,41 @@
+# Services and drivers from the current ControlSet (SYSTEM\CurrentControlSet\Services). Start: 0 boot,
+# 1 system, 2 automatic, 3 manual, 4 disabled. Type: 1/2 driver, 16/32 own/shared process.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/services
+version: 1
+title: "Services and drivers"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SYSTEM"
+  key: "CurrentControlSet/Services/*"
+  rows: keys
+  where:
+    values.ImagePath: "."
+fields:
+  id: { from: key_name, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  service: { from: key_name, type: string }
+  image_path: { from: values.ImagePath, type: string, nullable: true }
+  start: { from: values.Start, type: integer, nullable: true }
+  service_type: { from: values.Type, type: integer, nullable: true }
+  display_name: { from: values.DisplayName, type: string, nullable: true }
+  account: { from: values.ObjectName, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SYSTEM
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

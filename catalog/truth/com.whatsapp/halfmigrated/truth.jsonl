@@ -1,0 +1,4 @@
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 912}, "expect": {"direction": "Incoming", "body": "tide turns at six", "sender": "99912345603@s.whatsapp.test", "message_type": "Text", "timestamp": "2026-10-21T08:00:50Z", "received": "2026-10-21T08:00:51Z"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 913}, "expect": {"direction": "Outgoing", "sender": "Self", "body": "see you there", "timestamp": "2026-10-21T08:01:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/messages", "match": {"id": 914}, "expect": {"thread": "Harbour Crew", "sender": "99912345604@s.whatsapp.test", "body": "boat is ready"}, "origin": "synthesized"}
+{"artifact": "android/com.whatsapp/locations", "match": {"id": 915}, "expect": {"direction": "Outgoing", "chat_jid": "99912345603@s.whatsapp.test", "latitude": 0.5, "longitude": 0.25, "timestamp": "2026-10-21T08:01:20Z"}, "origin": "synthesized"}

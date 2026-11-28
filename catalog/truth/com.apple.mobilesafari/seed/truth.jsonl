@@ -1,0 +1,7 @@
+{"artifact": "ios/com.apple.mobilesafari/bookmarks", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/cloud_tabs", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/downloads", "match": {}, "expect_types": {"id": "string", "url": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/history", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime", "url": "string", "history_item": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/recent_searches", "match": {}, "expect_types": {"index": "integer", "term": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/tabs", "match": {}, "expect_types": {"id": "integer", "url": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.mobilesafari/tabs_browserstate", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

@@ -1,0 +1,3 @@
+{"artifact": "linux/utmp/btmp", "match": {}, "expect_types": {"index": "integer", "type": "string", "pid": "integer", "exit": "integer", "session": "integer", "timestamp": "datetime", "usec": "integer", "address": "blob"}, "origin": "seed"}
+{"artifact": "linux/utmp/utmp", "match": {}, "expect_types": {"index": "integer", "type": "string", "pid": "integer", "exit": "integer", "session": "integer", "timestamp": "datetime", "usec": "integer", "address": "blob"}, "origin": "seed"}
+{"artifact": "linux/utmp/wtmp", "match": {}, "expect_types": {"index": "integer", "type": "string", "pid": "integer", "exit": "integer", "session": "integer", "timestamp": "datetime", "usec": "integer", "address": "blob"}, "origin": "seed"}

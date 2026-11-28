@@ -1,0 +1,60 @@
+# Visits detected by routined (ZRTVISITMO in Cache.sqlite).
+# Source: iLEAPP scripts/artifacts/routinedVisits.py @ 41ecc6b8 (MIT), function routinedCacheVisits, query lines 106-110; _utc 89-92 (Cocoa, <=0 -> none).
+schema: 1
+requires: 5
+id: ios/com.apple.routined/visits
+version: 3
+title: "Routined: Visits"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cache.sqlite"   # routinedVisits.py:24 '*/Library/Caches/com.apple.routined/Cache.sqlite*'
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    ZRTVISITMO: [ZSOURCE]
+  query: |
+    SELECT Z_PK AS pk,
+           NULLIF(ZENTRYDATE, 0) AS entry_date, NULLIF(ZEXITDATE, 0) AS exit_date,
+           NULLIF(ZDETECTIONDATE, 0) AS detection_date, NULLIF(ZLOCATIONDATE, 0) AS location_date,
+           ZLOCATIONLATITUDE AS latitude, ZLOCATIONLONGITUDE AS longitude, ZLOCATIONUNCERTAINTY AS uncertainty,
+           ZCONFIDENCE AS confidence, ZDATAPOINTCOUNT AS data_point_count, ZTYPE AS visit_type, ZSOURCE AS visit_source
+    FROM ZRTVISITMO
+fields:
+  id:             { from: pk, type: integer, key: true }                                     # ZRTVISITMO Core Data key (routinedVisits.py:109)
+  entry:          { from: entry_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # routinedVisits.py:106, 114
+  exit:           { from: exit_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # routinedVisits.py:106
+  detected:       { from: detection_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # routinedVisits.py:106
+  location_time:  { from: location_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # routinedVisits.py:106
+  latitude:       { from: latitude, type: float, nullable: true }        # routinedVisits.py:107
+  longitude:      { from: longitude, type: float, nullable: true }       # routinedVisits.py:107
+  uncertainty:    { from: uncertainty, type: float, nullable: true }     # routinedVisits.py:107 (as stored)
+  confidence:     { from: confidence, type: float, nullable: true }      # routinedVisits.py:107 (as stored)
+  data_point_count: { from: data_point_count, type: integer, nullable: true } # routinedVisits.py:108
+  visit_type:     { from: visit_type, type: integer, nullable: true }    # routinedVisits.py:108 ZTYPE (as stored)
+  visit_source:   { from: visit_source, type: integer, nullable: true }  # routinedVisits.py:108 ZSOURCE (as stored)
+views:
+  map: { lat: latitude, lon: longitude, time: entry, subject: device }
+  timeline: [entry, exit]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.routined/seed/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+ground_truth:
+  - truth/com.apple.routined/seed/truth.jsonl
+  - truth/com.apple.routined/18.0/truth.jsonl
+  - truth/com.apple.routined/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/routinedVisits.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,5 @@
+{"artifact": "ios/com.toyopagroup.picaboo/memories", "match": {}, "expect_types": {"id": "integer", "snap_id": "string", "created": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.toyopagroup.picaboo/messages", "match": {}, "expect_types": {"conversation_id": "string", "client_message_id": "integer", "created": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.toyopagroup.picaboo/snapchatters", "match": {"user_id": "a1b2c3d4-0000-4000-8000-000000000101"}, "expect": {"username": "zorblax_q", "mutable_username": "zorblax_q", "legacy_username": "zorblax_old"}, "origin": "synthesized"}
+{"artifact": "ios/com.toyopagroup.picaboo/snapchatters", "match": {"user_id": "a1b2c3d4-0000-4000-8000-000000000102"}, "expect": {"username": "mirelle_v"}, "origin": "synthesized"}
+{"artifact": "ios/com.toyopagroup.picaboo/snapchatters", "match": {"user_id": "a1b2c3d4-0000-4000-8000-000000000201"}, "expect": {"username": "quillon_t", "legacy_username": null}, "origin": "synthesized"}

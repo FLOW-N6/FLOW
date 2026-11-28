@@ -1,0 +1,39 @@
+# Weekly update PRs for the pinned GitHub Actions (full commit SHAs), the Rust workspace and the
+# npm projects (web/, agent/). Minor and patch updates are grouped into one PR per ecosystem;
+# major updates come one by one. Every update goes through CI and review like any other change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule: { interval: weekly }
+    groups:
+      desktop-cargo-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /agent
+    schedule: { interval: weekly }
+    groups:
+      agent-minor-patch:
+        update-types: [minor, patch]

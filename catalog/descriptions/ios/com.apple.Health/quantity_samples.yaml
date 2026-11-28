@@ -1,0 +1,74 @@
+# HealthKit quantity samples (samples + quantity_samples) from healthdb_secure.sqlite, all data types except
+# those with their own description (5 heart rate, 7 steps, 8 walking/running distance).
+# data_type codes named here (others stay NULL in quantity_type): 9 basal energy (kcal), 10 active energy (kcal),
+# 12 flights climbed, 182 walking double support (fraction), 187 walking speed (m/s), 188 walking step length (m),
+# 194 walking asymmetry (fraction). Value ranges on an iOS 18 device fit these meanings.
+# Times are Cocoa seconds (7.85e8 on iOS 18), UTC; data_provenances.tz_name is the recording zone.
+schema: 1
+id: ios/com.apple.Health/quantity_samples
+version: 1
+title: "Health: Activity and mobility samples"
+description: >-
+  Measurements from Health (active energy, resting energy, flights climbed, walking speed, step length,
+  walking asymmetry …), one record per sample with type code, value, time span and recording device.
+status: tested
+app:
+  package: com.apple.Health
+  name: Health
+  versions: ["18.0"]
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Health/healthdb_secure.sqlite"
+  query: |
+    SELECT samples.data_id AS data_id, samples.start_date AS start_date, samples.end_date AS end_date,
+           (samples.end_date - samples.start_date) AS duration_s, samples.data_type AS data_type,
+           CASE samples.data_type
+             WHEN 9 THEN 'basal_energy_burned' WHEN 10 THEN 'active_energy_burned'
+             WHEN 12 THEN 'flights_climbed' WHEN 182 THEN 'walking_double_support_percentage'
+             WHEN 187 THEN 'walking_speed' WHEN 188 THEN 'walking_step_length'
+             WHEN 194 THEN 'walking_asymmetry_percentage' END AS quantity_type,
+           quantity_samples.quantity AS quantity, quantity_samples.original_quantity AS original_quantity,
+           unit_strings.unit_string AS original_unit,
+           objects.creation_date AS creation_date,
+           data_provenances.origin_product_type AS device, data_provenances.origin_build AS origin_build,
+           data_provenances.source_version AS source_version, data_provenances.tz_name AS tz_name
+    FROM samples
+    JOIN quantity_samples ON quantity_samples.data_id = samples.data_id
+    LEFT JOIN objects ON objects.data_id = samples.data_id
+    LEFT JOIN data_provenances ON data_provenances.ROWID = objects.provenance
+    LEFT JOIN unit_strings ON unit_strings.ROWID = quantity_samples.original_unit
+    WHERE samples.data_type NOT IN (5, 7, 8)
+    ORDER BY samples.data_id
+fields:
+  id:            { from: data_id, type: string, key: true }                                     # samples.data_id
+  start:         { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }           # samples.start_date, 7.85e8 → Cocoa s
+  end:           { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # samples.end_date
+  duration_s:    { from: duration_s, type: float, nullable: true }                              # end_date - start_date
+  data_type:     { from: data_type, type: integer }                                             # samples.data_type (HealthKit type code)
+  quantity_type: { from: quantity_type, type: string, nullable: true }                          # name for known codes, else NULL
+  quantity:      { from: quantity, type: float, nullable: true }                                # quantity_samples.quantity (canonical unit)
+  original_quantity: { from: original_quantity, type: float, nullable: true }                   # quantity_samples.original_quantity
+  original_unit: { from: original_unit, type: string, nullable: true }                          # unit_strings.unit_string via original_unit
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # objects.creation_date
+  device:        { from: device, type: string, nullable: true }                                 # data_provenances.origin_product_type
+  origin_build:  { from: origin_build, type: string, nullable: true }                           # data_provenances.origin_build
+  source_version: { from: source_version, type: string, nullable: true }                        # data_provenances.source_version
+  tz_name:       { from: tz_name, type: string, nullable: true }                                # data_provenances.tz_name (Olson name)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.Health/18.0/private/var/mobile/Library/Health/healthdb_secure.sqlite
+ground_truth:
+  - truth/com.apple.Health/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/health.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

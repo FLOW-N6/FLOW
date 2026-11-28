@@ -1,0 +1,75 @@
+# Samsung Internet (Chromium-based, read by the same ALEAPP code as Chrome; app_sbrowser at chrome.py:229).
+# Ported from ALEAPP scripts/artifacts/chrome.py (MIT), get_chromeDownloads;
+# schema cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_history.py (Apache-2.0).
+schema: 1
+id: android/com.sec.android.app.sbrowser/downloads
+version: 1
+title: Samsung Internet downloads
+description: >-
+  Rows of the downloads table of Samsung Internet's History database. Requires the columns last_access_time
+  and tab_url (Chromium History schema >= 65); ALEAPP falls back to blanks for older schemas
+  (chrome.py:396-397), which a single query cannot do. A stored 0 time is returned as NULL.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.sec.android.app.sbrowser
+  name: Samsung Internet
+  versions: []
+platform: android
+category: browser_downloads
+source:
+  kind: sqlite
+  # ALEAPP chrome.py:118 (*/app_sbrowser/Default/History*), file name History only at chrome.py:224.
+  path_glob: "**/com.sec.android.app.sbrowser/app_sbrowser/Default/History"
+  # Query from ALEAPP chrome.py:399-412; id and mime_type added (Plaso chrome_history.py:1179-1192),
+  # `opened` kept raw, zero times mapped to NULL.
+  query: |
+    SELECT id,
+           start_time,
+           NULLIF(end_time, 0) AS end_time,
+           NULLIF(last_access_time, 0) AS last_access_time,
+           tab_url,
+           target_path,
+           state,
+           danger_type,
+           interrupt_reason,
+           opened,
+           received_bytes,
+           total_bytes,
+           mime_type
+    FROM downloads
+fields:
+  id:               { from: id, type: integer, key: true }                                              # Plaso chrome_history.py:1180
+  start_time:       { from: start_time, type: datetime, format: webkit_us, tz: utc }                    # ALEAPP chrome.py:401, 420
+  end_time:         { from: end_time, type: datetime, format: webkit_us, tz: utc, nullable: true }      # ALEAPP chrome.py:402, 420
+  last_access_time: { from: last_access_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # ALEAPP chrome.py:403, 420
+  tab_url:          { from: tab_url, type: string, nullable: true }                                     # ALEAPP chrome.py:404 (page the download started from, notes line 106)
+  target_path:      { from: target_path, type: media_ref }                                              # ALEAPP chrome.py:405
+  state:            { from: state, type: integer }                                                      # ALEAPP chrome.py:406 (as stored)
+  danger_type:      { from: danger_type, type: integer }                                                # ALEAPP chrome.py:407 (as stored)
+  interrupt_reason: { from: interrupt_reason, type: integer }                                           # ALEAPP chrome.py:408 (as stored)
+  opened:           { from: opened, type: integer }                                                     # ALEAPP chrome.py:409
+  received_bytes:   { from: received_bytes, type: integer }                                             # ALEAPP chrome.py:410
+  total_bytes:      { from: total_bytes, type: integer }                                                # ALEAPP chrome.py:411
+  mime_type:        { from: mime_type, type: string, nullable: true }                                   # Plaso chrome_history.py:1192
+views:
+  timeline: [start_time, end_time, last_access_time]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.sec.android.app.sbrowser/seed/data/data/com.sec.android.app.sbrowser/app_sbrowser/Default/History
+ground_truth:
+  - truth/com.sec.android.app.sbrowser/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

@@ -1,0 +1,61 @@
+# KnowledgeC stream '/media/nowPlaying' with now-playing metadata (ZSTRUCTUREDMETADATA).
+# Source: iLEAPP scripts/artifacts/knowledgeC.py @ 41ecc6b8 (MIT), function knowledgeC_MediaPlaying, query lines 511-535.
+# Not covered: output device ids (blob, _output_device_ids 556-600), AirPlay video flag (version dependent, 528).
+schema: 1
+id: ios/com.apple.coreduet/media_playing
+version: 1
+title: "KnowledgeC: Media playing"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"   # knowledgeC.py:103
+  query: |
+    SELECT
+      ZOBJECT.Z_PK AS pk,
+      ZOBJECT.ZSTARTDATE AS start_date,
+      ZOBJECT.ZENDDATE AS end_date,
+      ZOBJECT.ZCREATIONDATE AS creation_date,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__PLAYING AS playing_state,
+      ZOBJECT.ZVALUESTRING AS bundle_id,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__ARTIST AS artist,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__ALBUM AS album,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__TITLE AS title,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__GENRE AS genre,
+      ZSTRUCTUREDMETADATA.Z_DKNOWPLAYINGMETADATAKEY__DURATION AS media_duration
+    FROM ZOBJECT
+    LEFT OUTER JOIN ZSTRUCTUREDMETADATA ON ZOBJECT.ZSTRUCTUREDMETADATA = ZSTRUCTUREDMETADATA.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/media/nowPlaying' AND ZOBJECT.ZVALUESTRING != ''
+fields:
+  id:          { from: pk, type: integer, key: true }                                      # knowledgeC.py:535 ZOBJECT.Z_PK
+  start:       { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }        # knowledgeC.py:513
+  end:         { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # knowledgeC.py:514
+  added:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # knowledgeC.py:531
+  playing_state: { from: playing_state, type: integer, nullable: true }   # knowledgeC.py:515-522 0 stop, 1 play, 2 pause, 3 loading, 4 interruption
+  bundle_id:   { from: bundle_id, type: string }                         # knowledgeC.py:524
+  artist:      { from: artist, type: string, nullable: true }            # knowledgeC.py:525
+  album:       { from: album, type: string, nullable: true }             # knowledgeC.py:526
+  title:       { from: title, type: string, nullable: true }             # knowledgeC.py:527
+  genre:       { from: genre, type: string, nullable: true }             # knowledgeC.py:528
+  duration_s:  { from: media_duration, type: float, nullable: true }     # knowledgeC.py:529 (seconds)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/seed/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

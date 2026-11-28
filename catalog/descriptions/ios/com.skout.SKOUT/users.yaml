@@ -1,0 +1,58 @@
+# Skout users cached by the app (Core Data table ZSKCACHEDUSER in SKOUT/SKCache.sqlite), with profile and
+# last known location from the NSKeyedArchiver blob ZSKOUTUSER.
+# Source: iLEAPP scripts/artifacts/skout.py @ ecea871c (MIT): paths line 89, columns and blob keys lines
+# 307-325. ZTIMESTAMP and lastSeen are Core Data seconds (lines 318). The location is the other user's
+# location as shown by the app, not the device's.
+schema: 1
+id: ios/com.skout.SKOUT/users
+version: 1
+title: Skout cached users
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.skout.SKOUT
+  name: Skout
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/SKOUT/SKCache.sqlite"   # skout.py:89
+  query: |
+    SELECT Z_PK AS pk, ZSKOUTUSERID AS user_id, ZSKOUTUSERNAME AS username, ZTIMESTAMP AS ts, ZSKOUTUSER AS user
+    FROM ZSKCACHEDUSER
+    ORDER BY Z_PK
+  decode: { user: plist }
+fields:
+  id:              { from: pk, type: string, key: true }                                                   # ZSKCACHEDUSER.Z_PK
+  user_id:         { from: user_id, type: string, nullable: true }                                         # ZSKOUTUSERID (line 320)
+  username:        { from: username, type: string, nullable: true }                                        # ZSKOUTUSERNAME (line 321)
+  name:            { from: user.firstname, type: string, nullable: true }                                  # blob firstname (line 321)
+  age:             { from: user.age, type: string, nullable: true }                                        # blob age as stored (line 322)
+  gender:          { from: user.gender, type: string, nullable: true }                                     # blob gender as stored (line 322)
+  cached:          { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }            # ZTIMESTAMP (line 318)
+  last_seen:       { from: user.lastSeen, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # blob lastSeen (line 318)
+  city:            { from: user.userLocation.city, type: string, nullable: true }                          # blob userLocation.city (line 324)
+  country:         { from: user.userLocation.country, type: string, nullable: true }                       # blob userLocation.country (line 325)
+  latitude:        { from: user.userLocation.latitude, type: float, nullable: true }                       # blob userLocation.latitude (line 325)
+  longitude:       { from: user.userLocation.longitude, type: float, nullable: true }                      # blob userLocation.longitude (line 325)
+  picture_url:     { from: user.pictureUrl, type: string, nullable: true }                                 # blob pictureUrl (line 314)
+  friend_status:   { from: user.friendStatus, type: string, nullable: true }                               # blob friendStatus as stored (line 326)
+  blocked_status:  { from: user.blockedStatus, type: string, nullable: true }                              # blob blockedStatus as stored (line 327)
+views:
+  map: { lat: latitude, lon: longitude, time: cached, label: name }
+  timeline: [cached, last_seen]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - "fixtures/com.skout.SKOUT/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000054/Library/Application Support/SKOUT/SKCache.sqlite"
+ground_truth:
+  - truth/com.skout.SKOUT/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/skout.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

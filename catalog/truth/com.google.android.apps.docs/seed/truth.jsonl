@@ -1,0 +1,4 @@
+{"artifact": "android/com.google.android.apps.docs/doclist", "match": {"title": "Budget plan"}, "expect": {"owner": "quorvin@example.com", "kind": "spreadsheet", "opened": "2026-03-02T10:01:00Z", "size": 2048}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.docs/doclist", "match": {"title": "Trip photos"}, "expect": {"opened": null, "kind": "folder", "created": "2026-02-28T10:00:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.docs/cello_items", "match": {"id": "10"}, "expect": {"title": "Meeting notes.docx", "offline_status": "1", "blob_key": "blob-0001", "viewed_by_me": "2026-03-02T10:02:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.docs/cello_items", "match": {"id": "11"}, "expect": {"trashed": true, "is_folder": true, "shared_with_me": "2026-02-28T10:00:00Z"}, "origin": "synthesized"}

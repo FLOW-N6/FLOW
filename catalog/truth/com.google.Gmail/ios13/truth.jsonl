@@ -1,0 +1,3 @@
+{"artifact": "ios/com.google.Gmail/attachments", "match": {"id": "1001"}, "expect": {"file_name": "Unterlagen_Montag.pdf", "message_id": "msg-f:1850000000000000002", "thread_id": "thread-f:1850000000000000002", "is_synced": true, "synced": null}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Gmail/attachments", "match": {"id": "1002"}, "expect": {"file_name": "Tabelle.ods", "cache_key": "cache-key-0002", "attachment_hash": "0a1b2c3d_0002", "synced": null}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Gmail/attachments", "match": {"id": "1003"}, "expect": {"file_name": "Notiz & Plan.docx", "message_id": "msg-f:1850000000000000003", "cache_key": null, "is_synced": false, "synced": null}, "origin": "synthesized"}

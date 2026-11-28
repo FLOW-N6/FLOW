@@ -1,0 +1,6 @@
+{"artifact": "macos/com.brave.Browser/login_data", "match": {"id": 5}, "expect": {"username": "kitefan", "last_used": "2026-10-19T08:30:00Z", "password_modified": "2026-10-17T10:00:00Z", "date_synced": null, "times_used": 2}, "origin": "synthesized"}
+{"artifact": "windows/com.brave.Browser/login_data", "match": {"id": 5}, "expect": {"username": "kitefan", "last_used": "2026-10-19T08:30:00Z", "password_modified": "2026-10-17T10:00:00Z", "date_synced": null, "times_used": 2}, "origin": "synthesized"}
+{"artifact": "linux/com.brave.Browser/login_data", "match": {"id": 5}, "expect": {"username": "kitefan", "last_used": "2026-10-19T08:30:00Z", "password_modified": "2026-10-17T10:00:00Z", "date_synced": null, "times_used": 2}, "origin": "synthesized"}
+{"artifact": "macos/com.brave.Browser/top_sites", "match": {"url": "https://shop.example.org/"}, "expect": {"rank": 0, "title": "Kite Shop", "redirects": null}, "origin": "synthesized"}
+{"artifact": "windows/com.brave.Browser/top_sites", "match": {"url": "https://shop.example.org/"}, "expect": {"rank": 0, "title": "Kite Shop", "redirects": null}, "origin": "synthesized"}
+{"artifact": "linux/com.brave.Browser/top_sites", "match": {"url": "https://shop.example.org/"}, "expect": {"rank": 0, "title": "Kite Shop", "redirects": null}, "origin": "synthesized"}

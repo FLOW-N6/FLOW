@@ -1,0 +1,534 @@
+/* Arrangement of work area and viewer stacked, directory tree of the file system,
+   "Source" tab and scrollable viewer contents. Loaded after the other styles. */
+
+/* ── Table and viewer stacked ── */
+:root .analysis-layout.layout--stacked,
+:root .viewer-layout.layout--stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(120px, 1fr) var(--viewer-resizer-width) minmax(0, var(--viewer-panel-height, 44%));
+  gap: 0;
+}
+
+:root .analysis-layout.layout--stacked.layout--stacked-collapsed,
+:root .viewer-layout.layout--stacked.layout--stacked-collapsed {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* Viewer above the table (timeline: plot on top, table below). The DOM order stays, only the rows swap. */
+:root .viewer-layout.layout--stacked.layout--stacked-viewer-first,
+:root .analysis-layout.layout--stacked.layout--stacked-viewer-first {
+  grid-template-rows: minmax(0, var(--viewer-panel-height, 44%)) var(--viewer-resizer-width) minmax(120px, 1fr);
+}
+
+:root .viewer-layout.layout--stacked.layout--stacked-viewer-first.layout--stacked-collapsed,
+:root .analysis-layout.layout--stacked.layout--stacked-viewer-first.layout--stacked-collapsed {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.layout--stacked-viewer-first > .workspace-surface--viewer,
+.layout--stacked-viewer-first > .stack-bar {
+  grid-row: 1;
+}
+
+.layout--stacked-viewer-first:not(.layout--stacked-collapsed) > .stack-resizer {
+  grid-row: 2;
+}
+
+.layout--stacked-viewer-first:not(.layout--stacked-collapsed) > .workspace-surface--main {
+  grid-row: 3;
+}
+
+.layout--stacked-viewer-first.layout--stacked-collapsed > .workspace-surface--main {
+  grid-row: 2;
+}
+
+.layout--stacked-viewer-first > .stack-bar {
+  padding: 0 0 4px;
+}
+
+.layout--stacked-viewer-first > .stack-bar .stack-bar__button:not(.stack-bar__button--icon) svg {
+  transform: rotate(180deg);
+}
+
+.layout--stacked > .workspace-surface {
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The narrow arrangement must not reserve an empty second row of at least
+   320 px for a collapsed viewer. The open button stays reachable. */
+@media (max-width: 1100px) {
+  .analysis-layout--collapsed:not(.layout--stacked):not(.analysis-layout--geo-tabs),
+  .viewer-layout--collapsed:not(.layout--stacked) {
+    grid-template-rows: minmax(0, 1fr) 32px;
+    overflow: hidden;
+  }
+
+  :is(.analysis-layout--collapsed, .viewer-layout--collapsed):not(.layout--stacked) > .viewer-pane--collapsed {
+    display: none;
+  }
+
+  :is(.analysis-layout--collapsed, .viewer-layout--collapsed):not(.layout--stacked) > .viewer-resizer {
+    display: block;
+    cursor: default;
+  }
+
+  :is(.analysis-layout--collapsed, .viewer-layout--collapsed):not(.layout--stacked) > .viewer-resizer .viewer-resizer__toggle {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+  }
+
+  :is(.analysis-layout--collapsed, .viewer-layout--collapsed):not(.layout--stacked) .viewer-resizer__toggle-icon {
+    transform: rotate(90deg);
+  }
+}
+
+.stack-resizer {
+  position: relative;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.stack-resizer::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  bottom: -5px;
+}
+
+.stack-resizer::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 3px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: var(--outline-variant);
+}
+
+.stack-resizer:hover::before {
+  background: var(--accent, var(--primary));
+}
+
+.stack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0 0;
+}
+
+.stack-bar__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stack-bar__button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.stack-bar__button--icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.stack-bar__button:hover:not(:disabled) {
+  color: var(--accent, var(--primary));
+  border-color: color-mix(in srgb, var(--accent, var(--primary)) 28%, var(--outline));
+}
+
+.stack-bar__button:focus-visible {
+  outline: 2px solid var(--accent, var(--primary));
+  outline-offset: 1px;
+}
+
+.stack-bar__button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.viewer-window-button[data-layout-switch] svg,
+.workspace-toolbar__icon[data-layout-switch] svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ── Case details at the case name in the header ── */
+.topbar__case {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.topbar__case:hover {
+  color: var(--accent, var(--primary));
+}
+
+.topbar__case:focus-visible {
+  outline: 2px solid var(--accent, var(--primary));
+  outline-offset: 2px;
+}
+
+.topbar__case-info {
+  padding: 12px 14px;
+  overflow: auto;
+  z-index: 60;
+}
+
+/* ── Directory tree (file system) ── */
+.dir-tree {
+  overflow: auto;
+  padding: 4px 6px 12px;
+}
+
+.dir-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dir-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  border-radius: 6px;
+}
+
+.dir-tree__row:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.dir-tree__row--active {
+  background: var(--nav-active-bg, color-mix(in srgb, var(--primary) 14%, transparent));
+}
+
+.dir-tree__caret {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.dir-tree__caret svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
+}
+
+.dir-tree__caret--open svg {
+  transform: rotate(90deg);
+}
+
+.dir-tree__caret--none {
+  cursor: default;
+}
+
+.dir-tree__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 2px;
+  border: 0;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dir-tree__name > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dir-tree__name > em {
+  font-style: normal;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface-variant);
+}
+
+/* Tree panel of the file system: names are never cut off. Deep levels make the tree wider than the
+   panel; it then scrolls sideways (by itself on expanding, see `reveal` in DirTree.tsx), while the
+   file count stays at the right edge of the panel. The count covers the name passing under it: the
+   panel colour is handed down (`inherit`), the hover/selection tint lies on top as an image. */
+.dir-tree-panel .dir-tree {
+  padding-right: 0;
+}
+.dir-tree-panel :is(.dir-tree, .dir-tree__content, ul, li, .dir-tree__row, .dir-tree__count) {
+  background-color: inherit;
+}
+.dir-tree__content {
+  width: max-content;
+  min-width: 100%;
+}
+.dir-tree-panel .dir-tree__row {
+  --dir-tree-tint: transparent;
+  background-image: linear-gradient(var(--dir-tree-tint), var(--dir-tree-tint));
+}
+.dir-tree-panel .dir-tree__row:hover {
+  --dir-tree-tint: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.dir-tree-panel .dir-tree__row--active {
+  --dir-tree-tint: var(--nav-active-bg, color-mix(in srgb, var(--primary) 14%, transparent));
+}
+.dir-tree-panel .dir-tree__name {
+  flex: 1 0 auto;
+  padding-right: 12px;
+}
+.dir-tree-panel .dir-tree__name > span {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.dir-tree-panel .dir-tree__count {
+  position: sticky;
+  right: 0;
+  margin-right: 0;
+  padding-right: 10px;
+  border-radius: 0 6px 6px 0;
+  background-image: linear-gradient(var(--dir-tree-tint), var(--dir-tree-tint));
+}
+.dir-tree-panel .dir-tree__count:hover {
+  background-image: linear-gradient(color-mix(in srgb, var(--primary) 14%, transparent), color-mix(in srgb, var(--primary) 14%, transparent));
+}
+.dir-tree-panel .dir-tree__count--active {
+  background-color: var(--accent, var(--primary));
+  background-image: none;
+}
+
+/* File count: separate button, lists all files below (recursively). */
+.dir-tree__count {
+  flex: 0 0 auto;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.dir-tree__count:hover {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--accent, var(--primary));
+}
+
+.dir-tree__count--active {
+  background: var(--accent, var(--primary));
+  color: var(--on-primary, #fff);
+}
+
+.dir-tree__count:focus-visible {
+  outline: 2px solid var(--accent, var(--primary));
+  outline-offset: -2px;
+}
+
+.dir-tree__name--gone > span {
+  font-style: italic;
+}
+.dir-tree__name--outside > span {
+  color: var(--on-surface-variant);
+}
+
+.dir-tree__row--active .dir-tree__name {
+  font-weight: 600;
+  color: var(--accent, var(--primary));
+}
+
+.dir-tree__caret:focus-visible,
+.dir-tree__name:focus-visible {
+  outline: 2px solid var(--accent, var(--primary));
+  outline-offset: -2px;
+}
+
+.dir-tree__note {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+/* ── Folder filter (ADR 0069): tree in the filter panel and chip in the top bar ── */
+.folder-filter__tree {
+  max-height: min(56vh, 520px);
+  margin: 2px -6px 0;
+  padding: 2px 0 6px;
+  border-top: 1px solid var(--outline-variant, transparent);
+}
+
+.folder-filter__check {
+  flex: 0 0 auto;
+  margin: 0 2px 0 0;
+  accent-color: var(--accent, var(--primary));
+}
+
+.folder-filter__count {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+
+.folder-filter__count--records {
+  color: var(--accent, var(--primary));
+  font-weight: 600;
+}
+
+.folder-filter__count--stale,
+.folder-filter__count--pending {
+  opacity: 0.45;
+  font-weight: 400;
+}
+
+/* No matching record below the folder: greyed out, not hidden (the tree does not jump). */
+.folder-filter__row--empty .dir-tree__name > span,
+.folder-filter__row--empty .folder-filter__count {
+  color: var(--on-surface-variant);
+  opacity: 0.55;
+}
+
+.folder-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  height: 30px;
+  margin-left: 6px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--accent, var(--primary)) 14%, transparent);
+  color: var(--accent, var(--primary));
+  font-size: 12.5px;
+}
+
+.folder-chip--exclude {
+  background: color-mix(in srgb, var(--error, #b3261e) 12%, transparent);
+  color: var(--error, #b3261e);
+}
+
+.folder-chip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folder-chip__label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-chip__remove {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.folder-chip__remove:hover,
+.folder-chip__label:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.folder-chip__label:hover {
+  border-radius: 15px 0 0 15px;
+}
+
+.folder-chip button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.files__to-data {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ── „Source“ tab in the viewer ── */
+.wb-source.wb-source--tab {
+  height: 100%;
+  border-top: 0;
+}
+
+.wb-source--tab .wb-source__grid {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-content: start;
+  padding: 12px 16px;
+}
+
+.wb-source--tab .wb-source__pre {
+  flex: 0 1 auto;
+  max-height: 320px;
+}
+
+/* ── Viewer contents are scrollable ──
+   The content area clipped everything taller than itself (details, hex, text, preview with
+   several media). It now scrolls itself; views with their own height (raw data, SQLite, image stage)
+   fill it as before and scroll internally. */
+.viewer-frame__body {
+  overflow: auto;
+}
+
+/* Hex: navigation stays put, the excerpt scrolls. */
+.viewer-frame__body > .hex-view {
+  height: 100%;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.viewer-frame__body > .hex-view > .hex-view__dump {
+  flex: 1 1 auto;
+  min-height: 120px;
+}

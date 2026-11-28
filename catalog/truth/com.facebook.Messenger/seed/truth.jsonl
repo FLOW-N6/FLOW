@@ -1,0 +1,2 @@
+{"artifact": "ios/com.facebook.Messenger/contacts", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.facebook.Messenger/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime", "from_me": "boolean"}, "origin": "seed"}

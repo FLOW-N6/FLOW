@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/tikTok.py (MIT): get_tikTok.
+schema: 1
+id: android/com.zhiliaoapp.musically/messages
+version: 1
+title: TikTok direct messages
+description: >-
+  msg table of the per-account <uid>_im.db. Text, GIF name and URL are read from the JSON in content.
+  Direction (sender equals the uid in the file name) and nicknames (from db_im_contact / db_im_xx,
+  other files) are not joined. Message type, deleted and read_status are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP tikTok.py:36 (*/com.zhiliaoapp.musically/*_im.db*), file name <digits>_im.db (tikTok.py:278).
+  path_glob: "**/com.zhiliaoapp.musically/**/*[0-9]_im.db"
+  # Query from ALEAPP tikTok.py:374-376; JSON paths tikTok.py:386-390 (_json_field, tikTok.py:337-347).
+  query: |
+    SELECT msg.rowid AS row_id,
+           created_time,
+           sender,
+           CASE WHEN json_valid(content) THEN json_extract(content, '$.text') END AS text,
+           CASE WHEN json_valid(content) THEN json_extract(content, '$.display_name') END AS gif_name,
+           CASE WHEN json_valid(content) THEN json_extract(content, '$.url.url_list[0]') END AS gif_url,
+           type, deleted, read_status, conversation_id
+      FROM msg
+     ORDER BY created_time
+fields:
+  id:              { from: row_id, type: integer, key: true }                          # msg rowid (row identity)
+  timestamp:       { from: created_time, type: datetime, format: unix_ms, tz: utc }    # tikTok.py:383 (_ms_to_utc)
+  sender:          { from: sender, type: integer, nullable: true }                     # tikTok.py:387 (UID)
+  body:            { from: text, type: string, nullable: true }                        # tikTok.py:386 (content.text)
+  gif_name:        { from: gif_name, type: string, nullable: true }                    # tikTok.py:389 (content.display_name)
+  gif_url:         { from: gif_url, type: string, nullable: true }                     # tikTok.py:390 (content.url.url_list[0])
+  message_type:    { from: type, type: integer, nullable: true }                       # tikTok.py:391 (as stored)
+  deleted:         { from: deleted, type: integer, nullable: true }                    # tikTok.py:392 (as stored)
+  read_status:     { from: read_status, type: integer, nullable: true }                # tikTok.py:393 (as stored)
+  conversation_id: { from: conversation_id, type: string }                             # tikTok.py:394
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/6900000000000000001_im.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/tikTok.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

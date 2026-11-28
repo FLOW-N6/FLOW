@@ -1,0 +1,35 @@
+# Location Services master switch and last system version from com.apple.locationd.plist.
+# Source: iLEAPP scripts/artifacts/appleLocationd.py @ ecea871c (MIT), lines 49-55: LocationServicesEnabledIn8.0
+# (Location Services enabled), LastSystemVersion.
+schema: 1
+id: ios/com.apple.locationd/location_settings
+version: 1
+title: "Location Services: settings"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.locationd.plist"   # appleLocationd.py paths
+  path: "$"
+fields:
+  source_file:                { from: $file.path, type: string, key: true }                                   # one record per plist
+  location_services_enabled:  { from: '["LocationServicesEnabledIn8.0"]', type: boolean, nullable: true }     # appleLocationd.py:49
+  last_system_version:        { from: LastSystemVersion, type: string, nullable: true }                       # appleLocationd.py:53
+fixtures:
+  - fixtures/com.apple.locationd/seed/private/var/mobile/Library/Preferences/com.apple.locationd.plist
+ground_truth:
+  - truth/com.apple.locationd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleLocationd.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

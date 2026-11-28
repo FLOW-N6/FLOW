@@ -1,0 +1,7 @@
+{"artifact": "ios/mega.ios/chat_messages", "match": {"id": "9000000000000001:7000000000000001"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "direction": "incoming", "sender": "mirelle@example.org", "body": "Hi there, file is uploaded.", "chat": "9000000000000001"}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/chat_messages", "match": {"id": "9000000000000001:7000000000000002"}, "expect": {"direction": "outgoing", "sender": "zorblax@example.com", "body": "Thanks!"}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/chat_messages", "match": {"id": "9000000000000001:7000000000000003"}, "expect": {"body": "https://maps.example.com/?q=0.5,0.25", "latitude": 0.5, "longitude": 0.25, "message_type": 104}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/chat_messages", "match": {"id": "9000000000000001:7000000000000004"}, "expect": {"body": null, "encrypted": true}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/cloud_files", "match": {"id": "102"}, "expect": {"name": "notes.txt", "node_type": "file", "size": 1234, "created": "2025-12-31T16:53:20Z", "modified": "2025-12-31T14:06:40Z", "parent_handle": "101", "in_rubbish": false, "favourite": true}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/cloud_files", "match": {"id": "103"}, "expect": {"in_rubbish": true, "is_version": false}, "origin": "synthesized"}
+{"artifact": "ios/mega.ios/cloud_files", "match": {"id": "101"}, "expect": {"node_type": "folder", "share_type": 8}, "origin": "synthesized"}

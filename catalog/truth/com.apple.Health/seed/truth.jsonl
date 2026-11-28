@@ -1,0 +1,12 @@
+{"artifact": "ios/com.apple.Health/distance_walking_running", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "end": "datetime", "distance": "float", "duration_s": "float"}, "origin": "seed"}
+{"artifact": "ios/com.apple.Health/heart_rate", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "end": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.apple.Health/steps", "match": {}, "expect_types": {"id": "integer", "start": "datetime", "end": "datetime", "steps": "float", "duration_s": "float"}, "origin": "seed"}
+{"artifact": "ios/com.apple.Health/workouts", "match": {}, "expect_types": {"id": "integer", "workout_id": "integer", "start": "datetime", "activity_type": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.Health/device_context", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "product_type": "Watch0,0", "os_name": "watchOS", "os_version": "11.0"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/device_context", "match": {"id": "2"}, "expect": {"timestamp": "2026-10-24T10:01:00Z", "product_type": "iPhone00,0"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/device_history", "match": {"id": "Watch0,0|22A000"}, "expect": {"start": "2026-10-24T10:00:00Z", "end": "2026-10-24T12:00:00Z", "samples": 2, "source_id": "5"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/device_history", "match": {"id": "iPhone00,0|22A100"}, "expect": {"start": "2026-10-24T10:01:40Z", "end": "2026-10-24T10:03:20Z", "samples": 2}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/device_history", "match": {"id": "UnknownDevice|"}, "expect": {"samples": 1, "os_build": ""}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/medical_id", "match": {"key": "HKMedicalIDDataNameKey"}, "expect": {"value": "Zorblat Testperson"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/medical_id", "match": {"key": "HKMedicalIDDataHeightKey"}, "expect": {"quantity": 180.0, "unit": "cm"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.Health/medical_id", "match": {"key": "HKMedicalIDDataIsOrganDonorKey"}, "expect": {"value": "1"}, "origin": "synthesized"}

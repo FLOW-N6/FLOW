@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/userDict.py (MIT).
+# Schema checked against real user_dict.db files (user_version 2, Android 10-15): words(_id, word,
+# frequency, locale, appid, shortcut) in every observed generation.
+schema: 1
+id: android/com.android.providers.userdictionary/user_dictionary
+version: 2
+title: User dictionary
+description: >-
+  Words the user added to the Android personal dictionary (user_dict.db, table words), with
+  frequency, locale (NULL = all languages), owning app id and optional shortcut.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.userdictionary
+  name: User Dictionary
+  versions: []
+platform: android
+category: dictionary
+source:
+  kind: sqlite
+  # ALEAPP userDict.py:46 (*/com.android.providers.userdictionary/databases/user_dict.db*).
+  path_glob: "**/com.android.providers.userdictionary/databases/user_dict.db"
+  # Query from ALEAPP userDict.py:12-20; _id added as key.
+  query: |
+    SELECT _id, word, frequency, locale, appid, shortcut
+      FROM words
+fields:
+  id:        { from: _id, type: integer, key: true }              # words._id (row identity)
+  word:      { from: word, type: string }                         # ALEAPP userDict.py:14, header 'Word' line 28
+  frequency: { from: frequency, type: integer, nullable: true }   # ALEAPP userDict.py:15
+  locale:    { from: locale, type: string, nullable: true }       # ALEAPP userDict.py:16 (NULL = all locales)
+  app_id:    { from: appid, type: integer, nullable: true }       # ALEAPP userDict.py:17
+  shortcut:  { from: shortcut, type: string, nullable: true }     # ALEAPP userDict.py:18
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.android.providers.userdictionary/seed/data/data/com.android.providers.userdictionary/databases/user_dict.db
+  - fixtures/com.android.providers.userdictionary/synth/data/data/com.android.providers.userdictionary/databases/user_dict.db
+ground_truth:
+  - truth/com.android.providers.userdictionary/seed/truth.jsonl
+  - truth/com.android.providers.userdictionary/synth/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/userDict.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,38 @@
+# TikTok: authors the app classifies as frequently watched / interacted with (following_hvr_user) and
+# its list of frequent authors of the Following feed (following_frequent_user_new), both in the Room
+# database databases/following_business.db. Described from the plain SQLite schema of the Android app.
+schema: 1
+id: android/com.zhiliaoapp.musically/frequent_authors
+version: 1
+title: TikTok frequently watched authors
+description: >-
+  Authors (user ids) the app marks as frequently watched or frequently interacted with
+  (following_hvr_user). Names are not in this file; the id matches IM_USER_BASE_INFO.UID of the
+  contacts description. The second list, following_frequent_user_new, is in following_frequent_authors.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: social
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/following_business.db"
+  query: |
+    SELECT id, author_id, frequently_watch, frequently_interact, uid
+      FROM following_hvr_user
+     ORDER BY id
+fields:
+  id:                  { from: id, type: string, key: true }                  # following_hvr_user.id (PK)
+  author_id:           { from: author_id, type: string }                      # TikTok user id of the author
+  frequently_watched:  { from: frequently_watch, type: boolean, nullable: true }
+  frequently_interact: { from: frequently_interact, type: boolean, nullable: true }
+  account:             { from: uid, type: string, nullable: true }             # own account uid
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/following_business.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,54 @@
+# Contact details that Siri Suggestions (suggestd) found in messages and mail ("Maybe: <name>" suggestions):
+# one record per row of contactDetails in mobile/Library/Suggestions/entities.db, joined to its entity (the person).
+# Structure from `flowN6 inspect` of an iOS 26.3 entities.db. Times are Unix seconds (REAL, ~1.79e9).
+# entity.tags is a "|<TAG>:<value>|..." list; the value after "IBID:" is the bundle id of the app the detail was
+# found in (observed: messaging apps). detail_type and entity_type are kept as stored codes (type 0 held phone
+# numbers, type 4 identifiers like addresses/handles on the test data; no official mapping).
+schema: 1
+id: ios/com.apple.suggestions/contact_details
+version: 1
+title: "Siri Suggestions: contacts found in messages"
+status: tested
+app:
+  package: com.apple.suggestions
+  name: Siri Suggestions (suggestd)
+  versions: ["26.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Suggestions/entities.db"
+  query: |
+    SELECT d.id AS detail_id, d.value AS value, d.type AS detail_type, d.label AS label,
+           d.entityId AS entity_id, e.title AS name, e.entityType AS entity_type,
+           e.creationTimestamp AS created, e.lastSeenTimestamp AS last_seen,
+           CASE WHEN instr(e.tags, '|IBID:') > 0 THEN
+             substr(e.tags, instr(e.tags, '|IBID:') + 6,
+                    instr(substr(e.tags, instr(e.tags, '|IBID:') + 6) || '|', '|') - 1) END AS source_bundle,
+           x.extractionType AS extraction_type, x.confidence AS confidence
+    FROM contactDetails d
+    LEFT JOIN entity e ON e.id = d.entityId
+    LEFT JOIN extractionInfos x ON x.id = d.extractionInfoId
+    ORDER BY d.id
+fields:
+  id:              { from: detail_id, type: string, key: true }                                  # contactDetails.id (PK)
+  value:           { from: value, type: string }                                                 # contactDetails.value (phone, address or handle as stored)
+  detail_type:     { from: detail_type, type: integer }                                          # contactDetails.type (code as stored)
+  label:           { from: label, type: string, nullable: true }                                 # contactDetails.label
+  entity_id:       { from: entity_id, type: string }                                             # contactDetails.entityId -> entity.id
+  name:            { from: name, type: string, nullable: true }                                  # entity.title (name of the suggested contact)
+  entity_type:     { from: entity_type, type: integer, nullable: true }                          # entity.entityType (code; 4 = contact on the test data)
+  created:         { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }    # entity.creationTimestamp, ~1.79e9 -> Unix s
+  last_seen:       { from: last_seen, type: datetime, format: unix_s, tz: utc, nullable: true }  # entity.lastSeenTimestamp
+  source_bundle:   { from: source_bundle, type: string, nullable: true }                         # entity.tags "IBID:" value (app the detail came from)
+  extraction_type: { from: extraction_type, type: integer, nullable: true }                      # extractionInfos.extractionType (code as stored)
+  confidence:      { from: confidence, type: float, nullable: true }                             # extractionInfos.confidence
+views:
+  timeline: [created, last_seen]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.suggestions/26.3/private/var/mobile/Library/Suggestions/entities.db
+ground_truth:
+  - truth/com.apple.suggestions/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

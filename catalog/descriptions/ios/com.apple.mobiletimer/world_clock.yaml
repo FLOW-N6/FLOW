@@ -1,0 +1,43 @@
+# World Clock cities from com.apple.mobiletimer.plist (list 'cities', each entry a dictionary 'city').
+# Source: iLEAPP scripts/artifacts/appleWorldClock.py @ ecea871c (MIT), keys lines 46-57.
+# A world clock city is a user choice, not a place the device was at; coordinates are the city's.
+schema: 1
+id: ios/com.apple.mobiletimer/world_clock
+version: 1
+title: "Clock: world clock cities"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobiletimer
+  name: Clock
+  versions: []
+platform: ios
+category: other
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.mobiletimer.plist"   # appleWorldClock.py paths '*/mobile/Library/Preferences/com.apple.mobiletimer.plist'
+  path: "$.cities[*]"                                                   # appleWorldClock.py:46-47
+fields:
+  position:     { from: $index, type: integer, key: true }                              # list position (only stable attribute)
+  identifier:   { from: city.identifier, type: string, nullable: true }                  # appleWorldClock.py:50
+  city:         { from: city.unlocalizedName, type: string, nullable: true }             # appleWorldClock.py:53
+  country:      { from: city.unlocalizedCountryName, type: string, nullable: true }      # appleWorldClock.py:51
+  locale_code:  { from: city.localeCode, type: string, nullable: true }                  # appleWorldClock.py:52
+  time_zone:    { from: city.timeZone, type: string, nullable: true }                    # appleWorldClock.py:54
+  latitude:     { from: city.latitude, type: float, nullable: true }                     # appleWorldClock.py:56
+  longitude:    { from: city.longitude, type: float, nullable: true }                    # appleWorldClock.py:55
+  yahoo_code:   { from: city.yahooCode, type: string, nullable: true }                   # appleWorldClock.py:57
+views:
+  map: { lat: latitude, lon: longitude, label: city }
+fixtures:
+  - fixtures/com.apple.mobiletimer/seed/private/var/mobile/Library/Preferences/com.apple.mobiletimer.plist
+ground_truth:
+  - truth/com.apple.mobiletimer/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleWorldClock.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

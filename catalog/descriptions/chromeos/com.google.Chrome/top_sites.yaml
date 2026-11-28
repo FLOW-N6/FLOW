@@ -1,0 +1,43 @@
+# Google Chrome: most visited sites as shown on the new-tab page ("Top Sites", table top_sites) with rank
+# (0 = most visited), title and redirect chain.
+# Format knowledge: Chromium profile databases (table and column names as in the Chromium source).
+schema: 1
+id: chromeos/com.google.Chrome/top_sites
+version: 2
+title: "Google Chrome: top sites"
+status: tested
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: chromeos
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mount/user/Top Sites"
+  variants:
+    - name: redirects                         # until about 2023
+      requires: { top_sites: [redirects] }
+      query: "SELECT url, url_rank, title, redirects FROM top_sites ORDER BY url_rank"
+    - name: no_redirects                      # newer Chrome: top_sites(url, url_rank, title)
+      requires: { top_sites: [url, url_rank] }
+      query: "SELECT url, url_rank, title, NULL AS redirects FROM top_sites ORDER BY url_rank"
+    - name: thumbnails                        # before ~2019: table thumbnails (same columns)
+      requires: { thumbnails: [url, url_rank] }
+      query: "SELECT url, url_rank, title, redirects FROM thumbnails ORDER BY url_rank"
+fields:
+  url:       { from: url, type: string }
+  rank:      { from: url_rank, type: integer, key: true, label: "Rank (0 = most visited)" }
+  title:     { from: title, type: string, nullable: true }
+  redirects: { from: redirects, type: string, nullable: true }
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.google.Chrome/v2021/home/.shadow/0a1b2c3d/mount/user/Top Sites"
+  - "fixtures/com.google.Chrome/v2025/home/.shadow/0a1b2c3d/mount/user/Top Sites"
+  - "fixtures/com.google.Chrome/v2018ts/home/.shadow/0a1b2c3d/mount/user/Top Sites"
+ground_truth:
+  - truth/com.google.Chrome/v2021/truth.jsonl
+  - truth/com.google.Chrome/v2025/truth.jsonl
+  - truth/com.google.Chrome/v2018ts/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,1 @@
+{"artifact": "android/com.samsung.android.forest/usage_events", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "event_type": "integer", "event_type_label": "string"}, "origin": "seed"}

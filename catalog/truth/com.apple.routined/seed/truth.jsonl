@@ -1,0 +1,5 @@
+{"artifact": "ios/com.apple.routined/cache_locations", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "latitude": "float", "longitude": "float"}, "origin": "seed"}
+{"artifact": "ios/com.apple.routined/learned_visits", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.routined/vehicle_events", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.routined/vehicles", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.routined/visits", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

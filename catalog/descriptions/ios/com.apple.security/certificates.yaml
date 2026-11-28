@@ -1,0 +1,43 @@
+# Certificates (class cert) from a decrypted keychain dump (see generic_passwords.yaml). Subject,
+# issuer and the certificate itself are DER and appear as 0x… hex.
+schema: 1
+id: ios/com.apple.security/certificates
+version: 1
+title: "Keychain: certificates"
+status: tested
+app:
+  package: com.apple.security
+  name: Keychain
+  versions: ["18.0"]
+platform: ios
+category: credentials
+source:
+  kind: plist
+  path_glob: "*keychain{,_v2}.plist"
+  path: "$.cert[*]"
+fields:
+  id:            { from: rowid, type: string, key: true }
+  label:         { from: labl, type: string, nullable: true, binary_as_hex: true }
+  subject:       { from: subj, type: string, nullable: true, binary_as_hex: true }        # DER-encoded name
+  issuer:        { from: issr, type: string, nullable: true, binary_as_hex: true }        # DER-encoded name
+  serial_number: { from: slnr, type: string, nullable: true, binary_as_hex: true }
+  subject_key_id: { from: skid, type: string, nullable: true, binary_as_hex: true }
+  public_key_hash: { from: pkhh, type: string, nullable: true, binary_as_hex: true }
+  certificate_type: { from: ctyp, type: integer, nullable: true }
+  certificate_encoding: { from: cenc, type: integer, nullable: true }
+  certificate:   { from: v_Data, type: string, nullable: true, binary_as_hex: true }      # DER certificate
+  access_group:  { from: agrp, type: string, nullable: true, binary_as_hex: true }
+  accessible:    { from: pdmn, type: string, nullable: true }
+  protection_class: { from: clas, type: integer, nullable: true }
+  created:       { from: cdat, type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:      { from: mdat, type: datetime, format: iso8601, tz: utc, nullable: true }
+  synchronizable: { from: sync, type: boolean, nullable: true }
+  deleted:       { from: tomb, type: boolean, nullable: true }
+  uuid:          { from: UUID, type: string, nullable: true, binary_as_hex: true }
+views:
+  timeline: [created, modified]
+fixtures:
+  - fixtures/com.apple.security/18.0/device_keychain.plist
+ground_truth:
+  - truth/com.apple.security/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

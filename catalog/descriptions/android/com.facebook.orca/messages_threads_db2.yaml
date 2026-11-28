@@ -1,0 +1,67 @@
+# Ported from ALEAPP scripts/artifacts/FacebookMessenger.py (MIT): get_fb_threads_chats.
+schema: 1
+id: android/com.facebook.orca/messages_threads_db2
+version: 1
+title: Messenger messages (threads_db2)
+description: >-
+  Messages of the older threads_db2 store. Sender name/id come from the JSON in messages.sender;
+  only the first attachment and share are reported. Admin messages (generic_admin_message_extensible_data)
+  and msg_type -1 are excluded as in ALEAPP. Reactions are not joined (one row per message).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.orca
+  name: Facebook Messenger
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP FacebookMessenger.py:164 (*/*threads_db2), file name must end in threads_db2 (line 583).
+  path_glob: "**/databases/threads_db2"
+  # Query from ALEAPP FacebookMessenger.py:539-558 (primary query, without the reaction join).
+  query: |
+    SELECT
+      messages.msg_id AS msg_id,
+      NULLIF(messages.timestamp_ms, 0) AS timestamp_ms,
+      json_extract(messages.sender, '$.name') AS sender_name,
+      substr(json_extract(messages.sender, '$.user_key'), 10) AS sender_id,
+      messages.thread_key AS thread_key,
+      messages.text AS text,
+      messages.snippet AS snippet,
+      json_extract(messages.attachments, '$[0].filename') AS attachment_name,
+      json_extract(messages.shares, '$[0].name') AS share_name,
+      json_extract(messages.shares, '$[0].description') AS share_description,
+      json_extract(messages.shares, '$[0].href') AS share_link
+    FROM messages, threads
+    WHERE messages.thread_key = threads.thread_key
+      AND generic_admin_message_extensible_data IS NULL AND msg_type != -1
+    ORDER BY messages.thread_key, messages.timestamp_ms
+fields:
+  id:                { from: msg_id, type: string, key: true }                                         # FacebookMessenger.py:553
+  timestamp:         { from: timestamp_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # FacebookMessenger.py:540-541 (0 = not set)
+  sender_name:       { from: sender_name, type: string, nullable: true }                               # FacebookMessenger.py:542
+  sender_id:         { from: sender_id, type: string, nullable: true }                                 # FacebookMessenger.py:543 (user_key without "FACEBOOK:")
+  thread:            { from: thread_key, type: string }                                                # FacebookMessenger.py:544
+  body:              { from: text, type: string, nullable: true }                                      # FacebookMessenger.py:545
+  snippet:           { from: snippet, type: string, nullable: true }                                   # FacebookMessenger.py:546
+  attachment_name:   { from: attachment_name, type: string, nullable: true }                           # FacebookMessenger.py:547
+  share_name:        { from: share_name, type: string, nullable: true }                                # FacebookMessenger.py:548
+  share_description: { from: share_description, type: string, nullable: true }                         # FacebookMessenger.py:549
+  share_link:        { from: share_link, type: string, nullable: true }                                # FacebookMessenger.py:550
+views:
+  chat: { thread: thread, sender: sender_name, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.facebook.orca/seed/data/data/com.facebook.orca/databases/threads_db2
+ground_truth:
+  - truth/com.facebook.orca/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FacebookMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

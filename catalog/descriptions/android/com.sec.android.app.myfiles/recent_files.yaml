@@ -1,0 +1,49 @@
+# Ported from ALEAPP scripts/artifacts/smyFiles.py (MIT).
+schema: 1
+id: android/com.sec.android.app.myfiles/recent_files
+version: 1
+title: My Files - recent files
+description: >-
+  Rows of recent_files in the Samsung My Files database (MyFiles*.db, newer schema with m-prefixed columns).
+  mDate is Unix milliseconds. The legacy myfiles.db layout (date/name/size/_data) is not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.sec.android.app.myfiles
+  name: Samsung My Files
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  # ALEAPP smyFiles.py:39 (first path: */com.sec.android.app.myfiles/databases/MyFiles*.db*).
+  path_glob: "**/com.sec.android.app.myfiles/databases/MyFiles*.db"
+  # Query from ALEAPP smyFiles.py:112-113; rowid added as key.
+  query: |
+    SELECT rowid AS row_id, mDate, mName, mFullPath, mIsHidden, mTrashed, _source, _description, _from_s_browser
+      FROM recent_files
+fields:
+  id:             { from: row_id, type: integer, key: true }                         # recent_files row identity
+  timestamp:      { from: mDate, type: datetime, format: unix_ms, tz: utc }          # ALEAPP smyFiles.py:112, _ms_to_utc line 50-53, used line 115
+  name:           { from: mName, type: string, nullable: true }                      # ALEAPP smyFiles.py:112
+  full_path:      { from: mFullPath, type: media_ref, nullable: true }               # ALEAPP smyFiles.py:112
+  is_hidden:      { from: mIsHidden, type: integer, nullable: true }                 # ALEAPP smyFiles.py:112
+  trashed:        { from: mTrashed, type: integer, nullable: true }                  # ALEAPP smyFiles.py:112
+  source_url:     { from: _source, type: string, nullable: true }                    # ALEAPP smyFiles.py:112 ('Source')
+  description:    { from: _description, type: string, nullable: true }               # ALEAPP smyFiles.py:112
+  from_s_browser: { from: _from_s_browser, type: integer, nullable: true }           # ALEAPP smyFiles.py:112
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.sec.android.app.myfiles/seed/data/data/com.sec.android.app.myfiles/databases/MyFiles.db
+ground_truth:
+  - truth/com.sec.android.app.myfiles/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/smyFiles.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

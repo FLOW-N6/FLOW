@@ -1,0 +1,44 @@
+# Written from the schema of app_data/callhistory.db observed on a real device (ALEAPP textnow.py reads
+# databases/textnow_data.db only).
+schema: 1
+id: android/com.enflick.android.TextNow/call_history
+version: 1
+title: TextNow call history (app_data)
+description: >-
+  Calls of app_data/callhistory.db, kept by some app versions next to databases/textnow_data.db:
+  CallRecords with callee (number or user name), title (display name), direction, duration, result
+  and contact id, plus the key/value pairs of CallRecordAttributes for the record. callDate is a REAL
+  value whose epoch could not be confirmed on real data (the observed database had no rows); it is
+  reported unconverted (call_date_raw), as are the direction and result codes.
+status: tested
+app:
+  package: com.enflick.android.TextNow
+  name: TextNow
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.enflick.android.TextNow/app_data/callhistory.db"
+  query: |
+    SELECT c.recordId AS record_id, c.callee, c.title, c.callDate AS call_date, c.direction, c.duration,
+           c.result, c.contactId AS contact_id,
+           (SELECT group_concat(a."key" || '=' || a.value, '; ') FROM CallRecordAttributes AS a WHERE a.recordId = c.recordId) AS attributes
+      FROM CallRecords AS c
+     ORDER BY c.callDate, c.recordId
+fields:
+  id:            { from: record_id, type: integer, key: true }               # CallRecords.recordId
+  callee:        { from: callee, type: string, nullable: true }              # CallRecords.callee
+  title:         { from: title, type: string, nullable: true }               # CallRecords.title
+  call_date_raw: { from: call_date, type: float, nullable: true }            # CallRecords.callDate (REAL, epoch unconfirmed)
+  direction:     { from: direction, type: integer, nullable: true }          # CallRecords.direction (raw)
+  duration:      { from: duration, type: integer, nullable: true }           # CallRecords.duration (unit unconfirmed)
+  result:        { from: result, type: integer, nullable: true }             # CallRecords.result (raw)
+  contact_id:    { from: contact_id, type: integer, nullable: true }         # CallRecords.contactId
+  attributes:    { from: attributes, type: string, nullable: true }          # CallRecordAttributes key=value
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.enflick.android.TextNow/app_data/data/data/com.enflick.android.TextNow/app_data/callhistory.db
+ground_truth:
+  - truth/com.enflick.android.TextNow/app_data/truth.jsonl

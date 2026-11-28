@@ -1,0 +1,9 @@
+{"artifact": "android/com.google.android.dialer/annotated_call_log", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.google.android.dialer/cached_number_contacts", "match": {}, "expect_types": {"id": "integer", "number": "string"}, "origin": "seed"}
+{"artifact": "android/com.google.android.dialer/phone_lookup_history", "match": {"number": "+9995550101"}, "expect": {"contact_name": "Zorvin Example", "number_label": "Mobile", "timestamp": "2026-03-02T10:01:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/phone_lookup_history", "match": {"number": "+9995550102"}, "expect": {"cnap_name": "EXAMPLE CNAP", "field_13_1": "Exampleville", "contact_name": null}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/stir_shaken", "match": {"id": "1772442904000"}, "expect": {"timestamp": "2026-03-02T09:15:04Z", "status": "STIR_SHAKEN_VERIFIED"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/stir_shaken", "match": {"id": "1772476800000"}, "expect": {"timestamp": "2026-03-02T18:40:00Z", "status": "STIR_SHAKEN_FAILED"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/stir_shaken", "match": {"id": "1772704800000"}, "expect": {"timestamp": "2026-03-05T10:00:00Z", "status": "STIR_SHAKEN_UNKNOWN"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/spam_calls", "match": {"id": "1772442904000"}, "expect": {"timestamp": "2026-03-02T09:15:04Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.dialer/spam_calls", "match": {"id": "1772476800000"}, "expect": {"timestamp": "2026-03-02T18:40:00Z", "spam_status_raw": {"1": 1772476800000, "4": 0, "13": {"1": 0}}}, "origin": "synthesized"}

@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<sessions>
+    <session sessionId="101" userId="0" installerPackageName="com.android.packageinstaller" installInitiatingPackageName="com.example.files" installerUid="10045" createdMillis="1772748040000" updatedMillis="1772748060000" committedMillis="1772748058000" sessionStageDir="/data/app/vmdl101.tmp" prepared="true" committed="true" mode="1" installLocation="1" sizeBytes="7340032" appPackageName="org.example.sideload" appLabel="Sideload Demo" />
+    <session sessionId="102" userId="0" installerPackageName="com.android.vending" installInitiatingPackageName="com.android.vending" installerUid="10098" createdMillis="1775099650000" updatedMillis="1775099700000" committedMillis="1775099695000" sessionStageDir="/data/app/vmdl102.tmp" prepared="true" committed="true" mode="2" installLocation="1" sizeBytes="31457280" appPackageName="com.example.chat" appLabel="Example Chat" />
+</sessions>

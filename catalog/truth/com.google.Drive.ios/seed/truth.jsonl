@@ -1,0 +1,4 @@
+{"artifact": "ios/com.google.Drive/items", "match": {"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz000001"}, "expect": {"title": "Trip plan", "created": "2026-01-01T00:00:00Z", "modified": "2026-01-01T01:00:00Z", "viewed_by_me": "2026-01-01T02:00:00Z", "shared_with_me": null, "starred": true, "is_owner": true, "offline_status": "2"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Drive/items", "match": {"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz000002"}, "expect": {"trashed": true, "trashed_date": "2026-01-01T20:40:00Z", "size": 2048, "mime_type": "application/pdf"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Drive/image_fetcher_cache", "match": {"id": "https://lh3.example.com/d/CCCC0001=s220"}, "expect": {"cache": "main-cache"}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Drive/image_fetcher_cache", "match": {"id": "https://lh3.example.com/d/CCCC0002=s220"}, "expect": {"cache": "main-cache"}, "origin": "synthesized"}

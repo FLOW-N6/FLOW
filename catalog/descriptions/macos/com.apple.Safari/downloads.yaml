@@ -1,0 +1,50 @@
+# Safari (macOS) downloads from Downloads.plist (key DownloadHistory, one dict per download).
+# Sources: Plaso plaso/parsers/plist_plugins/safari_downloads.py @ ee5a0ab4 (Apache-2.0) lines 43-45 (file name,
+# key), 56-74 (entry keys; dates are plist dates, read via plist_plugins/interface.py:774-789);
+# ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf line 1602 (path).
+schema: 1
+id: macos/com.apple.Safari/downloads
+version: 1
+title: Safari downloads
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.Safari
+  name: Safari
+  versions: []
+platform: macos
+category: browser_downloads
+source:
+  kind: plist
+  path_glob: "Users/*/Library/Safari/Downloads.plist"   # webbrowser.yaml:1602
+  path: "$.DownloadHistory[*]"                         # safari_downloads.py:45, 56
+fields:
+  index:          { from: $index, type: integer, key: true }      # position in DownloadHistory (no identifier key is parsed by the source)
+  url:            { from: DownloadEntryURL, type: string }         # safari_downloads.py:74
+  path:           { from: DownloadEntryPath, type: string, nullable: true }   # safari_downloads.py:61
+  started:        { from: DownloadEntryDateAddedKey, type: datetime, format: iso8601, tz: utc, nullable: true }    # safari_downloads.py:68-70
+  finished:       { from: DownloadEntryDateFinishedKey, type: datetime, format: iso8601, tz: utc, nullable: true } # safari_downloads.py:58-60
+  received_bytes: { from: DownloadEntryProgressBytesSoFar, type: integer, nullable: true }   # safari_downloads.py:62-64
+  total_bytes:    { from: DownloadEntryProgressTotalToLoad, type: integer, nullable: true }  # safari_downloads.py:71-73
+  remove_when_done: { from: DownloadEntryRemoveWhenDoneKey, type: boolean, nullable: true }  # safari_downloads.py:65-67
+views:
+  timeline: [started, finished]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.Safari/seed/Users/quorvin/Library/Safari/Downloads.plist
+ground_truth:
+  - truth/com.apple.Safari/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/plist_plugins/safari_downloads.py
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/webbrowser.yaml

@@ -1,0 +1,57 @@
+# Google Duo / Google Meet call history from the DataStore SQLite database (table call_history,
+# contact name from table contact).
+# Source: iLEAPP scripts/artifacts/googleDuo.py @ ecea871c (MIT): path line 36, query lines 109-119.
+# call_history_timestamp is read as Unix seconds (googleDuo.py:110), call_history_duration as seconds
+# (line 114); is_outgoing_call 1 = outgoing, 0 = incoming (line 115); is_video_call 1 = video (line 116).
+schema: 1
+id: ios/com.google.Tachyon/calls
+version: 1
+title: Google Meet (Duo) calls
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.Tachyon
+  name: Google Meet (formerly Google Duo)
+  versions: []
+platform: ios
+category: calls
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/DataStore"   # googleDuo.py:36 '*/Application Support/DataStore*'
+  query: |
+    SELECT
+      h.rowid AS call_rowid,
+      h.call_history_timestamp AS ts,
+      h.call_history_local_user_id AS local_user_id,
+      h.call_history_other_user_id AS remote_user_id,
+      (SELECT c.contact_name FROM contact c WHERE c.contact_id = h.call_history_other_user_id LIMIT 1) AS contact_name,
+      h.call_history_duration AS duration,
+      CASE h.call_history_is_outgoing_call WHEN 1 THEN 'outgoing' WHEN 0 THEN 'incoming' END AS direction,
+      h.call_history_is_video_call AS is_video
+    FROM call_history h
+    ORDER BY h.call_history_timestamp, h.rowid
+fields:
+  id:             { from: call_rowid, type: string, key: true }                                 # call_history rowid (table has no documented id column)
+  timestamp:      { from: ts, type: datetime, format: unix_s, tz: utc, nullable: true }         # call_history_timestamp (googleDuo.py:110)
+  local_user_id:  { from: local_user_id, type: string, nullable: true }                         # call_history_local_user_id (googleDuo.py:111)
+  remote_user_id: { from: remote_user_id, type: string, nullable: true }                        # call_history_other_user_id (googleDuo.py:112)
+  contact_name:   { from: contact_name, type: string, nullable: true }                          # contact.contact_name via contact_id (googleDuo.py:113, 118)
+  duration_s:     { from: duration, type: integer, nullable: true }                             # call_history_duration, seconds (googleDuo.py:114)
+  direction:      { from: direction, type: string, nullable: true }                             # call_history_is_outgoing_call (googleDuo.py:115)
+  video_call:     { from: is_video, type: boolean, nullable: true }                             # call_history_is_video_call (googleDuo.py:116)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - "fixtures/com.google.Tachyon/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000051/Library/Application Support/DataStore"
+ground_truth:
+  - truth/com.google.Tachyon/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleDuo.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

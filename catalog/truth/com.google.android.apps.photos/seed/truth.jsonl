@@ -1,0 +1,3 @@
+{"artifact": "android/com.google.android.apps.photos/local_media", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.photos/remote_media", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.photos/trash", "match": {}, "expect_types": {"id": "integer", "deleted": "datetime"}, "origin": "seed"}

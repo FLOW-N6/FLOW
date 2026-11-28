@@ -1,0 +1,51 @@
+# Viber calls (ZRECENT with the recents line) from Contacts.data.
+# Source: iLEAPP scripts/artifacts/viber.py @ 41ecc6b8 (MIT), ZRECENT/ZRECENTSLINE subquery lines 447-458,
+# call types 279-287, date conversion 316/804. Covers all ZRECENT rows (viber_call_remnants, 270-321,
+# reports only the rows without message and line).
+schema: 1
+id: ios/com.viber/calls
+version: 1
+title: Viber calls
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber
+  name: Viber
+  versions: []
+platform: ios
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.viber/database/Contacts.data"   # viber.py:67
+  query: |
+    SELECT
+      ZRECENT.Z_PK AS pk,
+      ZRECENT.ZDATE AS call_date,
+      ZRECENT.ZCALLTYPE AS call_type,
+      ZRECENT.ZDURATION AS duration,
+      ZRECENT.ZCALLLOGMESSAGE AS message_id,
+      ZRECENTSLINE.ZPHONENUMBER AS phone
+    FROM ZRECENT
+    LEFT JOIN ZRECENTSLINE ON ZRECENT.ZRECENTSLINE = ZRECENTSLINE.Z_PK
+fields:
+  id:         { from: pk, type: integer, key: true }                        # viber.py:456 ZRECENT
+  timestamp:  { from: call_date, type: datetime, format: apple_cocoa_s, tz: utc }   # viber.py:277, 316
+  call_type:  { from: call_type, type: string, nullable: true }             # viber.py:279-287 (missed, incoming, outgoing_viber, ..._with_video)
+  duration_s: { from: duration, type: float, nullable: true }               # viber.py:288
+  message_id: { from: message_id, type: integer, nullable: true }           # viber.py:450, 458 ZCALLLOGMESSAGE -> ZVIBERMESSAGE
+  phone:      { from: phone, type: string, nullable: true }                 # viber.py:455 ZRECENTSLINE.ZPHONENUMBER
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.viber/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/com.viber/database/Contacts.data
+ground_truth:
+  - truth/com.viber/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/viber.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

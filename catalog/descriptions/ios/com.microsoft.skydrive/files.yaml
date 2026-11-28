@@ -1,0 +1,100 @@
+# OneDrive files and folders from QTMetadata.db (table items) in the app group, with the account of the drive.
+# Source: iLEAPP scripts/artifacts/oneDrive.py @ ecea871c (MIT): path line 26 ('*/DatabaseQ[Tt]/QTMetadata.db*'),
+# items query lines 178-187, drives lines 165-172, notes lines 13-17: timestamps are Unix milliseconds,
+# zero and negative values are not events (mapped to NULL here); item type, deleted state, sharing level,
+# vault type and hash type are undocumented codes kept as stored. Columns are read null-if-absent by the
+# source (null_absent_columns), so all but the core columns are optional here.
+# Not covered: the folder path (parentRid walk); the tables permission_entity and stream_cache.
+schema: 1
+id: ios/com.microsoft.skydrive/files
+version: 1
+title: OneDrive files
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.microsoft.skydrive
+  name: Microsoft OneDrive
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/OneDrive/DatabaseQ[Tt]/QTMetadata.db"   # oneDrive.py:26
+  optional_columns:
+    items: [resourceId, parentRid, driveId, extension, size, itemType, iconType, itemDate, creationDate, modifiedDateOnClient,
+            lastAccess, dateTaken, dateShared, deletedDateTime, deletedState, sharingLevelValue, vaultType, isOffline,
+            ownerName, ownerCid, sharedByDisplayName, sharedByEmail, fileHash, fileHashType, latitude, longitude,
+            altitude, cameraMake, cameraModel]
+    drives: [accountId, drivePath]
+  query: |
+    SELECT
+      i._id AS item_pk, i.resourceId AS resource_id, i.parentRid AS parent_rid, i.name AS name, i.extension AS extension,
+      i.size AS size, i.itemType AS item_type, i.iconType AS icon_type,
+      CASE WHEN i.itemDate > 0 THEN i.itemDate END AS item_date,
+      CASE WHEN i.creationDate > 0 THEN i.creationDate END AS creation_date,
+      CASE WHEN i.modifiedDateOnClient > 0 THEN i.modifiedDateOnClient END AS modified_on_client,
+      CASE WHEN i.lastAccess > 0 THEN i.lastAccess END AS last_access,
+      CASE WHEN i.dateTaken > 0 THEN i.dateTaken END AS date_taken,
+      CASE WHEN i.dateShared > 0 THEN i.dateShared END AS date_shared,
+      CASE WHEN i.deletedDateTime > 0 THEN i.deletedDateTime END AS deleted_at,
+      i.deletedState AS deleted_state, i.sharingLevelValue AS sharing_level, i.vaultType AS vault_type,
+      i.isOffline AS is_offline, i.ownerName AS owner_name, i.ownerCid AS owner_cid,
+      i.sharedByDisplayName AS shared_by_name, i.sharedByEmail AS shared_by_email,
+      i.fileHash AS file_hash, i.fileHashType AS file_hash_type,
+      CASE WHEN i.latitude IS NOT NULL AND i.longitude IS NOT NULL THEN i.latitude END AS lat,
+      CASE WHEN i.latitude IS NOT NULL AND i.longitude IS NOT NULL THEN i.longitude END AS lon,
+      i.altitude AS altitude, i.cameraMake AS camera_make, i.cameraModel AS camera_model,
+      d.accountId AS account_id, d.drivePath AS drive_path
+    FROM items i
+    LEFT JOIN drives d ON d._id = i.driveId
+    ORDER BY i._id
+fields:
+  id:                 { from: item_pk, type: string, key: true }                                         # items._id (row key; resourceId may be NULL)
+  resource_id:        { from: resource_id, type: string, nullable: true }                                # items.resourceId (cloud item id)
+  parent_resource_id: { from: parent_rid, type: string, nullable: true }                                 # items.parentRid
+  name:               { from: name, type: string, nullable: true }                                       # items.name
+  extension:          { from: extension, type: string, nullable: true }                                  # items.extension
+  size:               { from: size, type: integer, nullable: true }                                      # items.size (bytes)
+  item_type:          { from: item_type, type: integer, nullable: true }                                 # items.itemType as stored
+  icon_type:          { from: icon_type, type: string, nullable: true }                                  # items.iconType as stored
+  timestamp:          { from: item_date, type: datetime, format: unix_ms, tz: utc, nullable: true }      # items.itemDate
+  created:            { from: creation_date, type: datetime, format: unix_ms, tz: utc, nullable: true }  # items.creationDate
+  modified_on_client: { from: modified_on_client, type: datetime, format: unix_ms, tz: utc, nullable: true } # items.modifiedDateOnClient
+  last_access:        { from: last_access, type: datetime, format: unix_ms, tz: utc, nullable: true }    # items.lastAccess
+  date_taken:         { from: date_taken, type: datetime, format: unix_ms, tz: utc, nullable: true }     # items.dateTaken
+  date_shared:        { from: date_shared, type: datetime, format: unix_ms, tz: utc, nullable: true }    # items.dateShared
+  deleted_at:         { from: deleted_at, type: datetime, format: unix_ms, tz: utc, nullable: true }     # items.deletedDateTime
+  deleted_state:      { from: deleted_state, type: integer, nullable: true }                             # items.deletedState as stored
+  sharing_level:      { from: sharing_level, type: integer, nullable: true }                             # items.sharingLevelValue as stored
+  vault_type:         { from: vault_type, type: integer, nullable: true }                                # items.vaultType as stored (Personal Vault)
+  offline:            { from: is_offline, type: boolean, nullable: true }                                # items.isOffline
+  owner_name:         { from: owner_name, type: string, nullable: true }                                 # items.ownerName
+  owner_cid:          { from: owner_cid, type: string, nullable: true }                                  # items.ownerCid
+  shared_by_name:     { from: shared_by_name, type: string, nullable: true }                             # items.sharedByDisplayName
+  shared_by_email:    { from: shared_by_email, type: string, nullable: true }                            # items.sharedByEmail
+  file_hash:          { from: file_hash, type: string, nullable: true }                                  # items.fileHash
+  file_hash_type:     { from: file_hash_type, type: integer, nullable: true }                            # items.fileHashType as stored
+  latitude:           { from: lat, type: float, nullable: true }                                         # items.latitude (only as a pair)
+  longitude:          { from: lon, type: float, nullable: true }                                         # items.longitude
+  altitude:           { from: altitude, type: float, nullable: true }                                    # items.altitude
+  camera_make:        { from: camera_make, type: string, nullable: true }                                # items.cameraMake
+  camera_model:       { from: camera_model, type: string, nullable: true }                               # items.cameraModel
+  account:            { from: account_id, type: string, nullable: true }                                 # drives.accountId via items.driveId
+  drive_path:         { from: drive_path, type: string, nullable: true }                                 # drives.drivePath
+views:
+  map: { lat: latitude, lon: longitude, time: date_taken, label: name }
+  timeline: [timestamp, created, modified_on_client, last_access, date_taken, date_shared, deleted_at]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.microsoft.skydrive/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000052/OneDrive/DatabaseQT/QTMetadata.db
+ground_truth:
+  - truth/com.microsoft.skydrive/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/oneDrive.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

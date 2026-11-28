@@ -1,0 +1,77 @@
+# Ported from ALEAPP scripts/artifacts/bumble.py (MIT): get_bumble, Bumble - Chat Messages.
+schema: 1
+id: android/com.bumble.app/messages
+version: 1
+title: Bumble chat messages
+description: >-
+  Messages of databases/ChatComDatabase (table message), one row per message with the match's name
+  from conversation_info (conversation_id is the other user's id). payload is JSON: text for TEXT
+  messages, url for GIF and other media (bumble.py:572-573); the whole payload is kept. is_incoming
+  gives the direction (bumble.py:575-578). ALEAPP names the local user from the settings file
+  files/c2V0dGluZ3M= (protobuf, bumble.py:533-547; not present under that name on the observed device), which is not read here; outgoing messages carry
+  the local user's id only. status, reply_to_id and is_liked are columns of newer app versions.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.bumble.app
+  name: Bumble
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP bumble.py:10 ('*/com.bumble.app/databases/ChatComDatabase*').
+  path_glob: "**/com.bumble.app/databases/ChatComDatabase"
+  optional_columns:
+    message: [status, reply_to_id, is_liked]
+  # Query from ALEAPP bumble.py:566-584; _id added as key, raw times kept, payload kept, status,
+  # reply_to_id and is_liked added (observed on a real device).
+  query: |
+    SELECT m._id AS row_id, m.id AS message_id, m.conversation_id, ci.user_name AS conversation_name,
+           m.sender_id, m.recipient_id,
+           CASE m.is_incoming WHEN 1 THEN COALESCE(ci.user_name, m.sender_id) ELSE m.sender_id END AS sender,
+           m.created_timestamp, m.modified_timestamp,
+           json_extract(m.payload, '$.text') AS text,
+           json_extract(m.payload, '$.url') AS url,
+           m.payload_type, m.payload,
+           CASE m.is_incoming WHEN 0 THEN 'Outgoing' WHEN 1 THEN 'Incoming' END AS direction,
+           m.status, m.reply_to_id, m.is_liked
+      FROM message AS m
+      LEFT JOIN conversation_info AS ci ON ci.user_id = m.conversation_id
+     ORDER BY m.created_timestamp, m._id
+fields:
+  id:                { from: row_id, type: integer, key: true }                              # message._id
+  message_id:        { from: message_id, type: string, nullable: true }                      # bumble.py:580 (message.id)
+  thread:            { from: conversation_id, type: string }                                 # bumble.py:579
+  thread_name:       { from: conversation_name, type: string, nullable: true }               # bumble.py:581-583 (conversation_info.user_name)
+  sender_id:         { from: sender_id, type: string, nullable: true }                       # bumble.py:570
+  recipient_id:      { from: recipient_id, type: string, nullable: true }                    # bumble.py:571
+  sender:            { from: sender, type: string, nullable: true }                          # match name for incoming, else sender_id
+  timestamp:         { from: created_timestamp, type: datetime, format: unix_ms, tz: utc }   # bumble.py:568 (/1000)
+  modified:          { from: modified_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true } # bumble.py:569
+  body:              { from: text, type: string, nullable: true }                            # bumble.py:572 (payload $.text)
+  url:               { from: url, type: string, nullable: true }                             # bumble.py:573 (payload $.url)
+  payload_type:      { from: payload_type, type: string, nullable: true }                    # bumble.py:574 (TEXT, GIF …)
+  payload:           { from: payload, type: string, nullable: true }                         # message.payload (JSON, as stored)
+  direction:         { from: direction, type: string, nullable: true }                       # bumble.py:575-578
+  status:            { from: status, type: string, nullable: true }                          # message.status (e.g. ON_SERVER)
+  reply_to_id:       { from: reply_to_id, type: string, nullable: true }                     # message.reply_to_id
+  liked:             { from: is_liked, type: boolean, nullable: true }                       # message.is_liked
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp, modified]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.bumble.app/seed/data/data/com.bumble.app/databases/ChatComDatabase
+  - fixtures/com.bumble.app/legacy/data/data/com.bumble.app/databases/ChatComDatabase
+ground_truth:
+  - truth/com.bumble.app/seed/truth.jsonl
+  - truth/com.bumble.app/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/bumble.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,1 @@
+{"artifact": "windows/com.dropbox.Dropbox/account", "match": {"account_type": "personal"}, "expect": {"sync_root": "C:\\Users\\quorvin\\Dropbox", "is_team": false, "subscription_type": "Basic", "host": "11122233344"}, "origin": "synthesized"}

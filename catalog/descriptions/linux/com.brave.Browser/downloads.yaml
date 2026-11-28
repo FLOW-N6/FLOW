@@ -1,0 +1,117 @@
+# Brave (linux) downloads from the Chromium History database, one row per download.
+# Sources: Plaso plaso/parsers/sqlite_plugins/chrome_history.py @ ee5a0ab4 (Apache-2.0) lines 554-565
+# (downloads x downloads_url_chains), 725-742 (current schema), 1270-1287 (fields, WebKit times);
+# iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT) lines 1280-1367 (last_access_time, tab_url, state/danger codes);
+# ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf (Apache-2.0) line 899 (path).
+# Plaso returns one row per URL-chain entry; this description returns one row per download with the
+# first (chain_index 0) and the last URL of the redirect chain.
+schema: 1
+id: linux/com.brave.Browser/downloads
+version: 1
+title: Brave downloads
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.Browser
+  name: Brave
+  versions: []
+platform: linux
+category: browser_downloads
+source:
+  kind: sqlite
+  path_glob: "home/*/.config/BraveSoftware/Brave-Browser/*/History"   # webbrowser.yaml:899
+  variants:
+    - name: last_access_time
+      requires: { downloads: [last_access_time] }
+      query: |
+        SELECT
+          downloads.id AS download_id,
+          downloads.guid AS guid,
+          NULLIF(downloads.start_time, 0) AS start_time,
+          NULLIF(downloads.end_time, 0) AS end_time,
+          NULLIF(downloads.last_access_time, 0) AS last_access_time,
+          downloads.target_path AS target_path,
+          downloads.current_path AS current_path,
+          (SELECT c.url FROM downloads_url_chains c WHERE c.id = downloads.id ORDER BY c.chain_index ASC LIMIT 1) AS url,
+          (SELECT c.url FROM downloads_url_chains c WHERE c.id = downloads.id ORDER BY c.chain_index DESC LIMIT 1) AS final_url,
+          downloads.tab_url AS tab_url,
+          downloads.referrer AS referrer,
+          downloads.mime_type AS mime_type,
+          downloads.received_bytes AS received_bytes,
+          downloads.total_bytes AS total_bytes,
+          downloads.state AS state,
+          downloads.danger_type AS danger_type,
+          downloads.interrupt_reason AS interrupt_reason,
+          downloads.opened AS opened
+        FROM downloads
+    - name: no_last_access                       # until 2017 (History schema 32)
+      requires: { downloads: [start_time, end_time] }
+      query: |
+        SELECT
+          downloads.id AS download_id,
+          downloads.guid AS guid,
+          NULLIF(downloads.start_time, 0) AS start_time,
+          NULLIF(downloads.end_time, 0) AS end_time,
+          NULL AS last_access_time,
+          downloads.target_path AS target_path,
+          downloads.current_path AS current_path,
+          (SELECT c.url FROM downloads_url_chains c WHERE c.id = downloads.id ORDER BY c.chain_index ASC LIMIT 1) AS url,
+          (SELECT c.url FROM downloads_url_chains c WHERE c.id = downloads.id ORDER BY c.chain_index DESC LIMIT 1) AS final_url,
+          downloads.tab_url AS tab_url,
+          downloads.referrer AS referrer,
+          downloads.mime_type AS mime_type,
+          downloads.received_bytes AS received_bytes,
+          downloads.total_bytes AS total_bytes,
+          downloads.state AS state,
+          downloads.danger_type AS danger_type,
+          downloads.interrupt_reason AS interrupt_reason,
+          downloads.opened AS opened
+        FROM downloads
+fields:
+  id:               { from: download_id, type: integer, key: true }      # chrome_history.py:556 downloads.id
+  guid:             { from: guid, type: string, nullable: true }         # chrome_history.py:725 downloads.guid
+  start_time:       { from: start_time, type: datetime, format: webkit_us, tz: utc, nullable: true }   # chrome_history.py:1282-1283 (WebKitTime)
+  end_time:         { from: end_time, type: datetime, format: webkit_us, tz: utc, nullable: true }     # chrome_history.py:1271-1272 (WebKitTime)
+  last_access_time: { from: last_access_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # chrome.py:1281-1287
+  target_path:      { from: target_path, type: string }                  # chrome_history.py:557, 1274
+  current_path:     { from: current_path, type: string, nullable: true } # chrome_history.py:726
+  url:              { from: url, type: string, nullable: true }          # chrome_history.py:557-562 downloads_url_chains.url (chain start)
+  final_url:        { from: final_url, type: string, nullable: true }    # chrome_history.py:739-741 downloads_url_chains (chain_index max)
+  tab_url:          { from: tab_url, type: string, nullable: true }      # chrome.py:1304; chrome_history.py:732
+  referrer:         { from: referrer, type: string, nullable: true }     # chrome_history.py:731
+  mime_type:        { from: mime_type, type: string, nullable: true }    # chrome_history.py:735
+  received_bytes:   { from: received_bytes, type: integer }              # chrome_history.py:558, 1281
+  total_bytes:      { from: total_bytes, type: integer }                 # chrome_history.py:558, 1286
+  state:            { from: state, type: integer }                       # chrome_history.py:559, 1285; codes chrome.py:1306-1312
+  danger_type:      { from: danger_type, type: integer }                 # chrome_history.py:559, 1270; codes chrome.py:1313-1333
+  interrupt_reason: { from: interrupt_reason, type: integer }            # chrome_history.py:560, 1277; codes chrome.py:1334-1363
+  opened:           { from: opened, type: boolean }                      # chrome_history.py:560, 1279
+views:
+  timeline: [start_time, end_time, last_access_time]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.brave.Browser/seed/home/quorvin/.config/BraveSoftware/Brave-Browser/Default/History
+  - "fixtures/com.brave.Browser/v2017/home/quorvin/.config/BraveSoftware/Brave-Browser/Default/History"
+ground_truth:
+  - truth/com.brave.Browser/seed/truth.jsonl
+  - truth/com.brave.Browser/v2017/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

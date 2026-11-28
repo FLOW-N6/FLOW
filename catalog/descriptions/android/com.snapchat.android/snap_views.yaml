@@ -1,0 +1,53 @@
+# Snapchat: playback log of Discover / Spotlight / story snaps (simple_db_helper.db, table PlaybackSnapView).
+# Described from the plain SQLite schema of the Android app; the schema's own column comments say:
+# viewStartTimestampMillis = "timestamp of view", viewDurationMillis = "Milliseconds of the snap the user
+# has watched", isFullyViewed = 0 "if some seek points remain unviewed". Title, publisher name and
+# creator are looked up in DiscoverStorySnap of the same file (rawSnapId = snapId) where still cached.
+schema: 1
+id: android/com.snapchat.android/snap_views
+version: 1
+title: Snapchat viewed Discover/Spotlight snaps
+description: >-
+  One row per snap the user watched in Discover, Spotlight or stories, with start of viewing, how long
+  it was watched, whether it was watched fully and the snap's expiry. Title, display name and creator
+  id come from the cached DiscoverStorySnap row if it is still present. type is reported as stored.
+status: tested
+app:
+  package: com.snapchat.android
+  name: Snapchat
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.snapchat.android/databases/simple_db_helper.db"
+  query: |
+    SELECT p._id, p.type, p.snapId, p.storyId, NULLIF(p.viewStartTimestampMillis, 0) AS view_start,
+           p.viewDurationMillis, p.isFullyViewed,
+           NULLIF(p.snapExpirationTimestampMillis, 0) AS expires,
+           (SELECT d.title FROM DiscoverStorySnap d WHERE d.rawSnapId = p.snapId ORDER BY d._id LIMIT 1) AS title,
+           (SELECT d.displayName FROM DiscoverStorySnap d WHERE d.rawSnapId = p.snapId ORDER BY d._id LIMIT 1) AS display_name,
+           (SELECT d.creatorUserId FROM DiscoverStorySnap d WHERE d.rawSnapId = p.snapId ORDER BY d._id LIMIT 1) AS creator_id
+      FROM PlaybackSnapView p
+     ORDER BY p.viewStartTimestampMillis, p._id
+fields:
+  id:            { from: _id, type: string, key: true }                                         # PlaybackSnapView._id
+  timestamp:     { from: view_start, type: datetime, format: unix_ms, tz: utc, nullable: true } # viewStartTimestampMillis
+  duration_ms:   { from: viewDurationMillis, type: integer, nullable: true }                    # watched milliseconds
+  fully_viewed:  { from: isFullyViewed, type: boolean, nullable: true }
+  expires:       { from: expires, type: datetime, format: unix_ms, tz: utc, nullable: true }    # snapExpirationTimestampMillis
+  snap_id:       { from: snapId, type: string }
+  story_id:      { from: storyId, type: string, nullable: true }
+  snap_type:     { from: type, type: integer, nullable: true }                                  # as stored
+  title:         { from: title, type: string, nullable: true }                                  # DiscoverStorySnap.title
+  display_name:  { from: display_name, type: string, nullable: true }                           # DiscoverStorySnap.displayName
+  creator_id:    { from: creator_id, type: string, nullable: true }                             # DiscoverStorySnap.creatorUserId
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.snapchat.android/seed/data/data/com.snapchat.android/databases/simple_db_helper.db
+ground_truth:
+  - truth/com.snapchat.android/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,10 @@
+{"artifact": "ios/com.apple.appstored/app_events", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "action": "install_update", "adam_id": "100000001", "app_version": "1.2.0"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/app_events", "match": {"id": "2"}, "expect": {"timestamp": "2026-10-24T10:10:00Z", "action": "open", "foreground_duration": 125.5}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/app_events", "match": {"id": "3"}, "expect": {"timestamp": "2026-10-24T12:00:00Z", "action": "uninstall", "adam_id": "100000002"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/storage_capacity", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z", "available_gb": 41.5, "total_gb": 128.0}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/app_installs", "match": {"id": "101"}, "expect": {"bundle_id": "com.example.chat", "timestamp": "2026-08-02T10:11:20Z", "install_finished": "2026-08-02T10:12:05Z", "purchase_date": "2026-08-02T10:11:12Z", "account": "zorblat@example.com", "account_dsid": "12345678901", "version": "4.2.0"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/app_installs", "match": {"id": "102"}, "expect": {"bundle_id": "com.example.notes", "install_finished": null, "redownload": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/current_apps", "match": {"id": "1"}, "expect": {"bundle_id": "com.example.chat", "timestamp": "2026-08-02T10:12:05Z", "system_app": false}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/current_apps", "match": {"id": "2"}, "expect": {"bundle_id": "com.example.weather", "system_app": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/purchase_history", "match": {"id": "1"}, "expect": {"timestamp": "2026-08-02T10:11:12Z", "bundle_id": "com.example.chat", "account": "zorblat@example.com", "hidden": false}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.appstored/purchase_history", "match": {"id": "2"}, "expect": {"bundle_id": "com.example.game", "hidden": true, "long_title": null}, "origin": "synthesized"}

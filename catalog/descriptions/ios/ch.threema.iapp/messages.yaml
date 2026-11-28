@@ -1,0 +1,72 @@
+# Threema messages from ThreemaData.sqlite (ZMESSAGE with conversation and sender contact).
+# Source: iLEAPP scripts/artifacts/Threema.py @ 41ecc6b8 (MIT), query lines 71-173.
+# Not covered: attachment blobs (ZAUDIODATA/ZVIDEODATA/ZIMAGEDATA/ZFILEDATA.ZDATA: 0x01 = embedded
+# bytes, 0x02 = UUID of a file in .ThreemaData_SUPPORT/_EXTERNAL_DATA, Threema.py:205-220);
+# the display-name CASE chains (Threema.py:77-132) are reduced to identities and a group/contact name.
+schema: 1
+id: ios/ch.threema.iapp/messages
+version: 2
+title: Threema messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: ch.threema.iapp
+  name: Threema
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ThreemaData.sqlite"   # Threema.py:17
+  optional_columns:
+    ZMESSAGE: [ZCAPTION]
+  query: |
+    SELECT
+      m.Z_PK AS mid,
+      m.ZDATE AS msg_date,
+      conv.Z_PK AS conversation_id,
+      m.ZISOWN AS is_own,
+      COALESCE(conv.ZGROUPNAME, cont.ZIDENTITY) AS chat,
+      CASE WHEN m.ZISOWN = 1 THEN NULL ELSE COALESCE(sd.ZIDENTITY, cont.ZIDENTITY) END AS sender,
+      m.ZREAD AS is_read,
+      p.Z_NAME AS message_type,
+      COALESCE(m.ZTEXT, m.ZCAPTION) AS body,
+      m.ZFILENAME AS filename,
+      m.ZMIMETYPE AS mimetype,
+      m.ZLATITUDE AS latitude,
+      m.ZLONGITUDE AS longitude
+    FROM ZMESSAGE m
+    JOIN Z_PRIMARYKEY p ON m.Z_ENT = p.Z_ENT
+    LEFT JOIN ZCONTACT sd ON sd.Z_PK = m.ZSENDER
+    LEFT JOIN ZCONVERSATION conv ON m.ZCONVERSATION = conv.Z_PK
+    LEFT JOIN ZCONTACT cont ON conv.ZCONTACT = cont.Z_PK
+fields:
+  id:              { from: mid, type: integer, key: true }                  # Threema.py:73 m.Z_PK
+  timestamp:       { from: msg_date, type: datetime, format: apple_cocoa_s, tz: utc }  # Threema.py:74, 179-181 (cocoa seconds)
+  conversation_id: { from: conversation_id, type: integer, nullable: true } # Threema.py:75
+  from_me:         { from: is_own, type: boolean }                          # Threema.py:76 ZISOWN
+  chat:            { from: chat, type: string, nullable: true }             # Threema.py:78-79 ZGROUPNAME, else conversation contact (identity here)
+  sender:          { from: sender, type: string, nullable: true }           # Threema.py:93-115 ZSENDER contact, else conversation contact
+  is_read:         { from: is_read, type: boolean, nullable: true }         # Threema.py:133
+  message_type:    { from: message_type, type: string }                     # Threema.py:134, 158-160 entity name from Z_PRIMARYKEY
+  body:            { from: body, type: string, nullable: true }             # Threema.py:135-139 ZTEXT, else ZCAPTION
+  filename:        { from: filename, type: string, nullable: true }         # Threema.py:151
+  mime_type:       { from: mimetype, type: string, nullable: true }         # Threema.py:152
+  lat:             { from: latitude, type: float, nullable: true }          # Threema.py:153
+  lon:             { from: longitude, type: float, nullable: true }         # Threema.py:154
+views:
+  chat: { thread: chat, sender: sender, body: body, time: timestamp, direction: from_me }   # Threema.py:27-35 data_views
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/ch.threema.iapp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/ThreemaData.sqlite
+ground_truth:
+  - truth/ch.threema.iapp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Threema.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

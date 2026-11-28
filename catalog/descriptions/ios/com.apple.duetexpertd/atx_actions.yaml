@@ -1,0 +1,54 @@
+# App actions logged by the App Prediction / Duet expert (table alog of _ATXDataStore.db with action type from alogAction).
+# Source: iLEAPP scripts/artifacts/atxDatastore.py @ ecea871c (MIT), query lines 88-106; dates are Cocoa seconds (112-114).
+# iLEAPP joins learned locations from routined Local.sqlite (another folder) for coordinates; that join is not done here,
+# the raw location identifier is kept (location_hex). LEFT JOIN instead of INNER JOIN so no alog row is dropped (K9).
+schema: 1
+id: ios/com.apple.duetexpertd/atx_actions
+version: 1
+title: "App prediction: logged app actions (ATXDataStore)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.duetexpertd
+  name: DuetExpertCenter
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/DuetExpertCenter/_ATXDataStore.db"   # atxDatastore.py paths '*DuetExpertCenter/_ATXDataStore.db*'
+  query: |
+    SELECT a.id, a.bundleId AS bundle_id, x.actionType AS action_type, a.date, a.appSessionStartDate AS session_start,
+           a.appSessionEndDate AS session_end, CASE WHEN a.location IS NOT NULL THEN hex(a.location) END AS location_hex,
+           CASE WHEN a.prevLocation IS NOT NULL THEN hex(a.prevLocation) END AS prev_location_hex,
+           a.motionType AS motion_type, a.geohash, a.coarseGeohash AS coarse_geohash
+    FROM alog a LEFT JOIN alogAction x ON x.id = a.actionType
+    ORDER BY a.id
+fields:
+  id:                { from: id, type: string, key: true }                                              # alog.id
+  timestamp:         { from: date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # alog.date (atxDatastore.py:112)
+  start:             { from: session_start, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # alog.appSessionStartDate (113)
+  end:               { from: session_end, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # alog.appSessionEndDate (114)
+  bundle_id:         { from: bundle_id, type: string, nullable: true }                                   # alog.bundleId
+  action_type:       { from: action_type, type: string, nullable: true }                                 # alogAction.actionType
+  location_hex:      { from: location_hex, type: string, nullable: true }                                # hex(alog.location) = routined LOI identifier
+  prev_location_hex: { from: prev_location_hex, type: string, nullable: true }                           # hex(alog.prevLocation)
+  motion_type:       { from: motion_type, type: integer, nullable: true }                                # alog.motionType (as stored)
+  geohash:           { from: geohash, type: integer, nullable: true }                                    # alog.geohash
+  coarse_geohash:    { from: coarse_geohash, type: integer, nullable: true }                             # alog.coarseGeohash
+views:
+  timeline: [timestamp, start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.duetexpertd/seed/private/var/mobile/Library/DuetExpertCenter/_ATXDataStore.db
+ground_truth:
+  - truth/com.apple.duetexpertd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/atxDatastore.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

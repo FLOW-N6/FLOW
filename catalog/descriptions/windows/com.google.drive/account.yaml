@@ -1,0 +1,35 @@
+# Google Drive "Backup and Sync": the signed-in Google account, local sync folder, name of this
+# computer in Drive ("My Laptop" folder) and client version (sync_config.db, table data).
+# Format knowledge: public descriptions of the Backup and Sync sync_config.db; keys as found in the
+# database.
+schema: 1
+id: windows/com.google.drive/account
+version: 1
+title: "Google Drive (Backup and Sync): account and sync folder"
+status: tested
+app:
+  package: com.google.drive
+  name: Google Drive (Backup and Sync)
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Google/Drive/user_default/sync_config.db"
+  query: |
+    SELECT (SELECT data_value FROM data WHERE entry_key = 'user_email' LIMIT 1) AS email,
+           (SELECT data_value FROM data WHERE entry_key = 'local_sync_root_path' LIMIT 1) AS sync_root,
+           (SELECT data_value FROM data WHERE entry_key = 'machine_folder_name' LIMIT 1) AS machine_name,
+           (SELECT data_value FROM data WHERE entry_key = 'highest_app_version' LIMIT 1) AS version
+fields:
+  email:        { from: email, type: string, key: true, nullable: true }
+  sync_root:    { from: sync_root, type: string, nullable: true, label: "Local sync folder" }
+  machine_name: { from: machine_name, type: string, nullable: true, label: "Computer name in Drive" }
+  version:      { from: version, type: string, nullable: true }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - fixtures/com.google.drive/seed/Users/quorvin/AppData/Local/Google/Drive/user_default/sync_config.db
+ground_truth:
+  - truth/com.google.drive/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

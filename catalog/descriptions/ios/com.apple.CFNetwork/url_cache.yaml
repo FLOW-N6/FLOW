@@ -1,0 +1,65 @@
+# URL cache of an app's URL loading system (CFNetwork NSURLCache), Library/Caches/<bundle id>/Cache.db in
+# every app data, app group and plug-in container (Safari, in-app browsers, SDKs, API clients).
+# One row per cached response: requested URL, time it was stored and where the payload lies. Small payloads
+# are stored inline in cfurl_cache_receiver_data.receiver_data; larger ones in the sibling folder
+# fsCachedData/, where receiver_data then holds only the file name (isDataOnFS = 1). The payload file is
+# linked as `payload_file`, inline image payloads become media through the `payload` blob.
+# A row records that the app fetched and cached a URL – not that the user opened it.
+# Which app a row belongs to follows from the container of the source file
+# (ios/com.apple.mobile.installation/containers).
+# Source: iLEAPP scripts/artifacts/safariCache.py @ ecea871c (MIT), query lines 168-176, isDataOnFS
+# handling 188-200; burnerCache.py (same tables, lines 165-172). time_stamp is UTC text (safariCache.py:216).
+# Not covered: HTTP status/MIME/headers from the archived response_object (positions vary, safariCache.py notes).
+schema: 1
+id: ios/com.apple.CFNetwork/url_cache
+version: 1
+title: URL cache (Cache.db)
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CFNetwork
+  name: CFNetwork URL cache
+  versions: []
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "**/Library/Caches/*/Cache.db"                                   # safariCache.py paths, burnerCache.py:19
+  query: |
+    SELECT r.entry_ID AS entry_id,
+           r.request_key AS url,
+           r.time_stamp AS time_stamp,
+           r.partition AS partition,
+           r.storage_policy AS storage_policy,
+           d.isDataOnFS AS is_data_on_fs,
+           CASE WHEN d.isDataOnFS = 1 THEN 'fsCachedData/' || CAST(d.receiver_data AS TEXT) END AS payload_file,
+           CASE WHEN d.isDataOnFS = 1 THEN NULL ELSE d.receiver_data END AS payload,
+           CASE WHEN d.isDataOnFS = 1 THEN NULL ELSE length(d.receiver_data) END AS payload_size
+    FROM cfurl_cache_response AS r
+    LEFT JOIN cfurl_cache_receiver_data AS d ON d.entry_ID = r.entry_ID
+fields:
+  id:             { from: entry_id, type: integer, key: true }                                  # cfurl_cache_response.entry_ID
+  timestamp:      { from: time_stamp, type: datetime, format: iso8601, tz: utc, nullable: true } # time_stamp, "YYYY-MM-DD hh:mm:ss" UTC (safariCache.py:216)
+  url:            { from: url, type: string, nullable: true }                                   # request_key
+  partition:      { from: partition, type: string, nullable: true }                             # cache partition (top-level site), as stored
+  storage_policy: { from: storage_policy, type: integer, nullable: true }                       # NSURLCacheStoragePolicy as stored (0 allowed, 1 in memory only, 2 not allowed)
+  is_data_on_fs:  { from: is_data_on_fs, type: boolean, nullable: true }                        # 1 = payload in fsCachedData/ (safariCache.py:188)
+  payload_file:   { from: payload_file, type: media_ref, nullable: true }                       # fsCachedData/<receiver_data> next to Cache.db
+  payload:        { from: payload, type: blob, nullable: true }                                 # inline payload (images become media)
+  payload_size:   { from: payload_size, type: integer, nullable: true }                         # length of the inline payload in bytes
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/com.apple.CFNetwork/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000031/Library/Caches/com.example.reader/Cache.db
+ground_truth:
+  - truth/com.apple.CFNetwork/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariCache.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: tables, join and isDataOnFS handling of the CFNetwork Cache.db
+generated_by: "claude-code/claude-opus-5-5"

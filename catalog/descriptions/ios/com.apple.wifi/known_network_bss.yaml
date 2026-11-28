@@ -1,0 +1,40 @@
+# Access points (BSS) recorded per known Wi-Fi network, with the position of the last association
+# (BSSList entries in com.apple.wifi.known-networks.plist, iOS 14+ layout).
+# Structure from `flowN6 inspect` of an iOS 18 plist ($.<network key>.BSSList[*]); dates are plist dates (ISO, UTC).
+# The network the entry belongs to is the parent dictionary key, which a row cannot reach; see ios/com.apple.wifi/known_networks.
+schema: 1
+id: ios/com.apple.wifi/known_network_bss
+version: 1
+title: "Wi-Fi known networks: Access points"
+status: tested
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: ["18.0"]
+platform: ios
+category: wifi_location
+source:
+  kind: plist
+  path_glob: "com.apple.wifi.known-networks.plist"
+  path: "$.*.BSSList[*]"
+fields:
+  bssid:                  { from: BSSID, type: string, key: true }                                   # BSSList[*].BSSID
+  last_associated:        { from: LastAssociatedAt, type: datetime, format: iso8601, tz: utc, nullable: true } # BSSList[*].LastAssociatedAt
+  channel:                { from: Channel, type: integer, nullable: true }                          # BSSList[*].Channel
+  channel_flags:          { from: ChannelFlags, type: integer, nullable: true }                     # BSSList[*].ChannelFlags
+  ipv4_network_signature: { from: IPv4NetworkSignature, type: string, nullable: true }              # BSSList[*].IPv4NetworkSignature
+  dhcp_server_id:         { from: DHCPServerID, type: blob, nullable: true }                        # BSSList[*].DHCPServerID (bytes)
+  latitude:               { from: Location.LocationLatitude, type: float, nullable: true }          # BSSList[*].Location.LocationLatitude
+  longitude:              { from: Location.LocationLongitude, type: float, nullable: true }         # BSSList[*].Location.LocationLongitude
+  location_accuracy:      { from: Location.LocationAccuracy, type: float, nullable: true }          # BSSList[*].Location.LocationAccuracy, metres
+  location_time:          { from: Location.LocationTimestamp, type: datetime, format: iso8601, tz: utc, nullable: true } # BSSList[*].Location.LocationTimestamp
+views:
+  map: { lat: latitude, lon: longitude, time: location_time, label: bssid }
+  timeline: [last_associated, location_time]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.wifi/18.0/private/var/preferences/com.apple.wifi.known-networks.plist
+ground_truth:
+  - truth/com.apple.wifi/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

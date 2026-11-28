@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.chrome/autofill_profiles", "match": {}, "expect_types": {"guid": "string", "date_modified": "datetime", "use_count": "integer"}, "origin": "seed"}

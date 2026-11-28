@@ -1,0 +1,75 @@
+# App Store install records of appstored (containers/Data/System/<uuid>/Documents/Persistence/storeSystem.db,
+# table app_install), one row per record: bundle, app name, versions, Apple Account values stored with the
+# record (account DSID, Apple ID from the store metadata), purchase date and source app. store_metadata is an
+# NSKeyedArchiver dictionary (decoded); purchaseDate/releaseDate in it are ISO 8601 text with offset.
+# timestamp, install_finished_timestamp and last_start_date are Cocoa seconds. phase, update_type and
+# source_type are undocumented integer codes, reported as stored.
+# Source: iLEAPP scripts/artifacts/storeSystem.py @ ecea871c (MIT), notes lines 9-22, path line 23, columns
+# lines 183-189 (install_finished_timestamp absent on older schemas, line 27), query 190-195, metadata keys 200-221.
+schema: 1
+id: ios/com.apple.appstored/app_installs
+version: 1
+title: "App Store install records (storeSystem.db)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.appstored
+  name: App Store daemon (appstored)
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: sqlite
+  path_glob: "containers/Data/System/*/Documents/Persistence/storeSystem.db"   # storeSystem.py:23
+  optional_columns:
+    app_install: [install_finished_timestamp, last_start_date, account_id, store_metadata, bundle_url]   # storeSystem.py:27, 180-187
+  query: |
+    SELECT app_install.rowid AS row_id, timestamp, install_finished_timestamp, last_start_date, bundle_id, bundle_name,
+           bundle_version, bundle_url, vendor_name, item_id, storefront, client_id, transaction_id, phase, update_type,
+           source_type, redownload, account_id, store_metadata
+    FROM app_install
+    ORDER BY app_install.rowid
+  decode: { store_metadata: plist }
+fields:
+  id:               { from: row_id, type: string, key: true }                                                        # rowid
+  timestamp:        { from: timestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }             # storeSystem.py:200 record timestamp
+  install_finished: { from: install_finished_timestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # storeSystem.py:201
+  last_start:       { from: last_start_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # storeSystem.py:202
+  purchase_date:    { from: store_metadata.purchaseDate, type: datetime, format: iso8601, tz: utc, nullable: true } # storeSystem.py:203, 205
+  release_date:     { from: store_metadata.releaseDate, type: datetime, format: iso8601, tz: utc, nullable: true }  # storeSystem.py:204
+  bundle_id:        { from: bundle_id, type: string, nullable: true }                                               # storeSystem.py:207
+  name:             { from: store_metadata.itemName, type: string, nullable: true }                                 # storeSystem.py:206
+  bundle_name:      { from: bundle_name, type: string, nullable: true }                                             # storeSystem.py:206 fallback
+  version:          { from: store_metadata.bundleShortVersionString, type: string, nullable: true }                 # storeSystem.py:208
+  bundle_version:   { from: bundle_version, type: string, nullable: true }                                          # storeSystem.py:209
+  developer:        { from: store_metadata.artistName, type: string, nullable: true }                               # storeSystem.py:210
+  vendor_name:      { from: vendor_name, type: string, nullable: true }                                             # storeSystem.py:210 fallback
+  genre:            { from: store_metadata.genre, type: string, nullable: true }                                    # storeSystem.py:211
+  account:          { from: store_metadata.appleID, type: string, nullable: true }                                  # storeSystem.py:213 Apple ID
+  account_dsid:     { from: account_id, type: string, nullable: true }                                              # storeSystem.py:214
+  item_id:          { from: item_id, type: string, nullable: true }                                                 # App Store item id
+  storefront_country: { from: store_metadata.storefrontCountryCode, type: string, nullable: true }                  # storeSystem.py:218
+  source_app:       { from: store_metadata.sourceApp, type: string, nullable: true }                                # storeSystem.py:220
+  client_id:        { from: client_id, type: string, nullable: true }
+  install_path:     { from: bundle_url, type: string, nullable: true }                                              # on-disk bundle path
+  transaction_id:   { from: transaction_id, type: string, nullable: true }
+  phase:            { from: phase, type: integer, nullable: true }                                                  # undocumented code
+  update_type:      { from: update_type, type: integer, nullable: true }                                            # undocumented code
+  source_type:      { from: source_type, type: integer, nullable: true }                                            # undocumented code
+  redownload:       { from: redownload, type: boolean, nullable: true }
+views:
+  timeline: [timestamp, install_finished, purchase_date]
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - fixtures/com.apple.appstored/seed/private/var/containers/Data/System/00000000-0000-4000-8000-000000000061/Documents/Persistence/storeSystem.db
+ground_truth:
+  - truth/com.apple.appstored/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/storeSystem.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

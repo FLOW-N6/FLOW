@@ -1,0 +1,40 @@
+# Files opened or saved via the Windows common file dialog (NTUSER
+# Software\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32\OpenSavePidlMRU\<extension>, Vista+).
+# Each value is a shell item list (PIDL) with the full path of the file; the subkey is the file
+# extension ("*" = all extensions). MRUListEx gives the order: rank 0 = used last; the key's
+# last-written time is the time of the rank-0 entry of that subkey. Covers files on removable and
+# network drives that may no longer exist.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); shell
+# item format after [MS-SHLLINK] and public ShellBags documentation.
+schema: 1
+id: windows/Microsoft.Windows.Registry/opensave_mru
+version: 1
+title: "Files opened/saved in file dialogs (OpenSavePidlMRU)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: registry
+  path_glob: "Users/*/NTUSER.DAT"
+  key: "Software/Microsoft/Windows/CurrentVersion/Explorer/ComDlg32/OpenSavePidlMRU/*"
+  where:
+    name: "^[0-9]+$"
+fields:
+  id:          { from: name, type: string, key: true }
+  path:        { from: pidl_path, type: string, nullable: true }
+  extension:   { from: key_name, type: string }
+  rank:        { from: mru_rank, type: integer, nullable: true, label: "MRU rank (0 = last used)" }
+  timestamp:   { from: last_written, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Key last written (time of rank 0)" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Users/quorvin/NTUSER.DAT
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

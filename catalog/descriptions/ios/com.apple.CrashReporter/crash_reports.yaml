@@ -1,0 +1,45 @@
+# Crash, hang and diagnostic reports (.ips) under Logs/CrashReporter: one row per report from its first line, a one-line
+# JSON header (app_name, timestamp with offset, app_version, build_version, bundleID, bug_type, os_version, incident_id,
+# slice_uuid, name), followed by the report body (JSON). bug_type tells the kind of report (309 = crash, 298 = Jetsam
+# memory event, …; kept as stored). The body is not parsed here.
+# Format knowledge: Apple Developer Documentation, "Interpreting the JSON format of a crash report" (IPS header line).
+schema: 1
+requires: 4
+id: ios/com.apple.CrashReporter/crash_reports
+version: 1
+title: "Crash and diagnostic reports (.ips)"
+status: tested
+app:
+  package: com.apple.CrashReporter
+  name: CrashReporter
+  versions: []
+platform: ios
+category: logs
+source:
+  kind: text
+  path_glob: "**/Logs/CrashReporter/**/*.ips"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<header>\{.*"bug_type".*\})\s*$'
+  decode: { header: json }
+fields:
+  report_file:   { from: $file.path, type: string, key: true }                                         # one header per file
+  timestamp:     { from: header.timestamp, type: datetime, format: iso8601, tz: utc, nullable: true }  # "YYYY-MM-DD hh:mm:ss.ss +hhmm"
+  bug_type:      { from: header.bug_type, type: string, nullable: true }
+  app_name:      { from: header.app_name, type: string, nullable: true }
+  name:          { from: header.name, type: string, nullable: true }
+  bundle_id:     { from: header.bundleID, type: string, nullable: true }
+  app_version:   { from: header.app_version, type: string, nullable: true }
+  build_version: { from: header.build_version, type: string, nullable: true }
+  os_version:    { from: header.os_version, type: string, nullable: true }
+  incident_id:   { from: header.incident_id, type: string, nullable: true }
+  slice_uuid:    { from: header.slice_uuid, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.CrashReporter/seed/private/var/mobile/Library/Logs/CrashReporter/ExampleApp-2026-10-24-120000.ips
+  - fixtures/com.apple.CrashReporter/seed/private/var/mobile/Library/Logs/CrashReporter/JetsamEvent-2026-10-24-131530.ips
+ground_truth:
+  - truth/com.apple.CrashReporter/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

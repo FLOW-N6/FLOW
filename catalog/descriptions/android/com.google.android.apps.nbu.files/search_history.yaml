@@ -1,0 +1,44 @@
+# Ported from ALEAPP scripts/artifacts/FilesByGoogle.py (MIT), artifact fbg_searchhistory.
+# Not observed on real devices: none of the checked Files by Google installs (files_master_database
+# user_version 104/107) had a search_history_database; table and columns are as ALEAPP reads them.
+schema: 1
+id: android/com.google.android.apps.nbu.files/search_history
+version: 1
+title: Files by Google search history
+description: >-
+  search_history_content of Files by Google's search_history_database: search terms with the time
+  of the search (0 = not set).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.google.android.apps.nbu.files
+  name: Files by Google
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP FilesByGoogle.py:24 ('*/com.google.android.apps.nbu.files/databases/search_history_database*').
+  path_glob: "**/com.google.android.apps.nbu.files/databases/search_history_database"
+  # Query from ALEAPP FilesByGoogle.py:99-105; time kept in ms (ALEAPP datetime(timestamp/1000)).
+  query: |
+    SELECT timestamp, searched_term
+      FROM search_history_content
+fields:
+  timestamp: { from: timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }   # ALEAPP FilesByGoogle.py:100-103 (0 = not set)
+  term:      { from: searched_term, type: string, key: true }                                # ALEAPP FilesByGoogle.py:104
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.apps.nbu.files/seed/data/data/com.google.android.apps.nbu.files/databases/search_history_database
+ground_truth:
+  - truth/com.google.android.apps.nbu.files/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FilesByGoogle.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

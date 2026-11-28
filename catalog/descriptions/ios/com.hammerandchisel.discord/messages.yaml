@@ -1,0 +1,53 @@
+# Discord messages from cached API responses in fsCachedData (JSON array of message objects per file).
+# Source: iLEAPP scripts/artifacts/discordChats.py @ 41ecc6b8 (MIT), reader lines 345-362, mapping 289-342,
+# timestamps 119-125 (ISO 8601), notes 11-23.
+# Not covered: messages in the kv-storage database (JSON in an SQLite blob, discordChats.py:364-393),
+# direction (needs the account id from the kv-storage/@account.<id> path, 164-187), channel/server
+# names from kv_cache0, attachments (one row per attachment in iLEAPP, 234-259; here the first only).
+# fsCachedData also holds non-JSON cache files; those are not messages and yield no rows.
+schema: 1
+id: ios/com.hammerandchisel.discord/messages
+version: 2
+title: Discord messages (fsCachedData)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.hammerandchisel.discord
+  name: Discord
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: json
+  path_glob: "com.hammerandchisel.discord/fsCachedData/*"   # discordChats.py:50
+  path: "$[*]"                                              # discordChats.py:354-357 a list of message objects
+  where: { id: "^[0-9]+$", channel_id: "^[0-9]+$" }        # other cached JSON lists (not messages) are skipped
+fields:
+  id:              { from: id, type: string, key: true }                    # discordChats.py:334 message id (snowflake)
+  timestamp:       { from: timestamp, type: datetime, format: iso8601, tz: utc }   # discordChats.py:294, 119-125
+  edited:          { from: edited_timestamp, type: datetime, format: iso8601, tz: utc, nullable: true }   # discordChats.py:302
+  body:            { from: content, type: string, nullable: true }          # discordChats.py:318
+  channel_id:      { from: channel_id, type: string }                       # discordChats.py:305, 321
+  author_id:       { from: author.id, type: string }                        # discordChats.py:301, 331
+  author_username: { from: author.username, type: string }                  # discordChats.py:326
+  author_global_name: { from: author.global_name, type: string, nullable: true }   # discordChats.py:299, 327
+  author_bot:      { from: author.bot, type: boolean, nullable: true }      # discordChats.py:328
+  type:            { from: type, type: integer, nullable: true }            # discordChats.py:333, 19-22 (0 message, 3 call, 7 join, 19 reply)
+  attachment_name: { from: "attachments[0].filename", type: string, nullable: true }   # discordChats.py:239
+  attachment_url:  { from: "attachments[0].proxy_url", type: string, nullable: true }  # discordChats.py:240
+views:
+  chat: { thread: channel_id, sender: author_username, body: body, time: timestamp }
+  timeline: [timestamp, edited]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.hammerandchisel.discord/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Caches/com.hammerandchisel.discord/fsCachedData/00000000-0000-4000-8000-000000000a51
+ground_truth:
+  - truth/com.hammerandchisel.discord/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/discordChats.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

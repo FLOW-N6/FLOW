@@ -1,0 +1,118 @@
+# Ported from ALEAPP scripts/artifacts/skype.py (MIT): get_skype_messages (variant chatitem).
+# Variants s4l and classic written from the schemas observed on real devices (ALEAPP reads neither).
+schema: 1
+id: android/com.skype.raider/messages
+version: 2
+title: Skype messages
+description: >-
+  Skype chat messages in three storage layouts. chatitem: databases/live*.db read by ALEAPP, chatitem
+  rows that are not calls (message_type != 3); participants lists the person ids of the conversation
+  (table "particiapnt", spelled as in the app's schema); ALEAPP joins a UNION of group conversations and
+  persons, which can duplicate or drop rows, here chatitem is the driving table and the participant
+  list is a correlated subquery. s4l: databases/s4l-<account>.db of the newer app, one JSON document
+  per message in messagesv12.nsp_data (conversationId, creator, createdTime in ms, content,
+  messagetype, _isMyMessage); call events (messagetype Event/Call) are in calls; the sender name is
+  looked up in profilecachev8. classic: files/<account>/main.db of the older app (same format as
+  Skype for Windows 6/7), Messages joined with Conversations and Participants, all message types
+  including call and contact events (type), timestamp in seconds. Bodies are HTML-decoded; picture and
+  call messages keep their XML (URIObject, partlist).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.skype.raider
+  name: Skype
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP skype.py:61 (*/com.skype.raider/databases/live*), journals excluded (skype.py:75);
+  # s4l-<account>.db (databases/) and files/live#3a<account>/main.db observed on real devices.
+  path_glob: "**/com.skype.raider/**/{live*.db,s4l-*.db,main.db}"
+  decode: { content: html }
+  variants:
+    - name: s4l
+      requires: { messagesv12: [nsp_pk, nsp_data] }
+      query: |
+        SELECT m.rowid AS row_id,
+               json_extract(m.nsp_data, '$.conversationId') AS conversation_id,
+               NULL AS conversation_name,
+               NULL AS participant_ids,
+               json_extract(m.nsp_data, '$.createdTime') AS time,
+               json_extract(m.nsp_data, '$.content') AS content,
+               NULL AS attachment,
+               CASE json_extract(m.nsp_data, '$._isMyMessage') WHEN 0 THEN 'Incoming' WHEN 1 THEN 'Outgoing' END AS direction,
+               json_extract(m.nsp_data, '$.creator') AS sender_id,
+               COALESCE(json_extract(p.nsp_data, '$.displayNameOverride'), json_extract(p.nsp_data, '$.fullName')) AS sender_name,
+               json_extract(m.nsp_data, '$.messagetype') AS message_type
+          FROM messagesv12 AS m
+          LEFT JOIN profilecachev8 AS p ON p.nsp_pk = 'C' || json_extract(m.nsp_data, '$.creator')
+         WHERE json_valid(m.nsp_data) AND ifnull(json_extract(m.nsp_data, '$.messagetype'), '') != 'Event/Call'
+         ORDER BY time, m.rowid
+    - name: classic
+      requires: { Messages: [id, convo_id, chatname, author, from_dispname, timestamp, type, body_xml], Accounts: [skypename] }
+      query: |
+        SELECT m.id AS row_id,
+               COALESCE(c.identity, m.chatname, CAST(m.convo_id AS TEXT)) AS conversation_id,
+               COALESCE(c.displayname, c.given_displayname) AS conversation_name,
+               (SELECT group_concat(p.identity) FROM Participants AS p WHERE p.convo_id = m.convo_id) AS participant_ids,
+               m.timestamp * 1000 AS time,
+               m.body_xml AS content,
+               NULL AS attachment,
+               CASE WHEN m.author = (SELECT skypename FROM Accounts ORDER BY id LIMIT 1) THEN 'Outgoing' ELSE 'Incoming' END AS direction,
+               m.author AS sender_id,
+               m.from_dispname AS sender_name,
+               m.type AS message_type
+          FROM Messages AS m LEFT JOIN Conversations AS c ON c.id = m.convo_id
+         ORDER BY m.timestamp, m.id
+    - name: chatitem
+      # Columns from ALEAPP skype.py:140-158.
+      requires: { chatitem: [conversation_link, person_id, time, content, device_gallery_path, is_sender_me, message_type] }
+      query: |
+        SELECT messages.rowid AS row_id,
+               messages.conversation_link AS conversation_id,
+               NULL AS conversation_name,
+               (SELECT group_concat(p.person_id) FROM particiapnt AS p
+                 WHERE p.conversation_id = messages.conversation_link) AS participant_ids,
+               messages.time AS time,
+               messages.content AS content,
+               messages.device_gallery_path AS attachment,
+               CASE messages.is_sender_me WHEN 0 THEN 'Incoming' WHEN 1 THEN 'Outgoing' END AS direction,
+               messages.person_id AS sender_id,
+               NULL AS sender_name,
+               messages.message_type AS message_type
+          FROM chatitem AS messages
+         WHERE messages.message_type != 3
+         ORDER BY messages.time
+fields:
+  id:           { from: row_id, type: integer, key: true }                   # chatitem rowid / messagesv12 rowid / Messages.id
+  thread:       { from: conversation_id, type: string }                      # skype.py:140, 157 (conversation_link); s4l conversationId; classic Conversations.identity
+  thread_name:  { from: conversation_name, type: string, nullable: true }    # classic Conversations.displayname
+  participants: { from: participant_ids, type: string, nullable: true }      # skype.py:148-151; classic Participants.identity
+  timestamp:    { from: time, type: datetime, format: unix_ms, tz: utc }     # skype.py:142, 176 (time/1000); s4l createdTime; classic timestamp * 1000
+  body:         { from: content, type: string, nullable: true }              # skype.py:143; s4l content; classic body_xml
+  attachment:   { from: attachment, type: media_ref, nullable: true }        # skype.py:144 (device_gallery_path)
+  direction:    { from: direction, type: string, nullable: true }            # skype.py:145-146; s4l _isMyMessage; classic author = Accounts.skypename
+  sender_id:    { from: sender_id, type: string, nullable: true }            # skype.py:147; s4l creator; classic author
+  sender_name:  { from: sender_name, type: string, nullable: true }          # s4l profilecachev8.displayNameOverride; classic from_dispname
+  type:         { from: message_type, type: string, nullable: true, values: { 2: topic_changed, 4: conference_call, 10: participants_added, 12: participant_removed, 13: participant_left, 30: call_started, 39: call_ended, 50: contact_request, 51: contact_accepted, 53: contact_blocked, 60: emote, 61: text, 63: contacts_sent, 64: sms, 68: file_transfer, 70: video_message, 110: birthday, 201: media } } # classic Messages.type (codes as in Skype for Windows); s4l messagetype as stored; chatitem message_type raw
+views:
+  chat: { thread: thread, sender: sender_id, body: body, time: timestamp, direction: direction, media: attachment }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.skype.raider/seed/data/data/com.skype.raider/databases/live_orrin.db
+  - fixtures/com.skype.raider/s4l/data/data/com.skype.raider/databases/s4l-live_00000000000000aa.db
+  - fixtures/com.skype.raider/classic/data/data/com.skype.raider/files/live#3aquorvin/main.db
+ground_truth:
+  - truth/com.skype.raider/seed/truth.jsonl
+  - truth/com.skype.raider/s4l/truth.jsonl
+  - truth/com.skype.raider/classic/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/skype.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

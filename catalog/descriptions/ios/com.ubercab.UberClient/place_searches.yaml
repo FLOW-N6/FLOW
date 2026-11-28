@@ -1,0 +1,55 @@
+# Uber place search hits (a place picked or looked up in the app) from Documents/database.db, table hits,
+# joined to the place row.
+# Source: iLEAPP scripts/artifacts/uberClient.py @ ecea871c (MIT): path line 92, query lines 417-428,
+# hits.timestamp_ms divided by 1000 (line 433) -> Unix milliseconds.
+schema: 1
+id: ios/com.ubercab.UberClient/place_searches
+version: 1
+title: Uber place search hits
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.ubercab.UberClient
+  name: Uber
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/database.db"   # uberClient.py:92
+  optional_columns:
+    place: [tag, title_segment, subtitle_segment, latitude, longitude, latitude_v2, longitude_v2]
+  query: |
+    SELECT
+      h._id AS pk, h.timestamp_ms AS ts, p._id AS place_id, p.tag AS tag, p.title_segment AS title, p.subtitle_segment AS subtitle,
+      CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN p.latitude
+           WHEN p.latitude_v2 IS NOT NULL AND p.longitude_v2 IS NOT NULL THEN p.latitude_v2 END AS lat,
+      CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN p.longitude
+           WHEN p.latitude_v2 IS NOT NULL AND p.longitude_v2 IS NOT NULL THEN p.longitude_v2 END AS lon
+    FROM hits AS h
+    LEFT JOIN place AS p ON h.fk_place_row_id = p._id
+    ORDER BY h.timestamp_ms, h._id
+fields:
+  id:        { from: pk, type: string, key: true }                                    # hits._id
+  timestamp: { from: ts, type: datetime, format: unix_ms, tz: utc, nullable: true }    # hits.timestamp_ms (uberClient.py:433)
+  place_id:  { from: place_id, type: string, nullable: true }                         # place._id via hits.fk_place_row_id
+  tag:       { from: tag, type: string, nullable: true }                              # place.tag
+  title:     { from: title, type: string, nullable: true }                            # place.title_segment
+  location:  { from: subtitle, type: string, nullable: true }                         # place.subtitle_segment
+  latitude:  { from: lat, type: float, nullable: true }                               # place.latitude else latitude_v2
+  longitude: { from: lon, type: float, nullable: true }                               # place.longitude else longitude_v2
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.ubercab.UberClient/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000074/Documents/database.db
+ground_truth:
+  - truth/com.ubercab.UberClient/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/uberClient.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

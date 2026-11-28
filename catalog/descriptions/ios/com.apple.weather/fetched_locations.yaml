@@ -1,0 +1,59 @@
+# Coordinates for which the Weather app (or its widgets) last fetched weather data: table lastFetch of
+# mobile/Library/Weather/weather-data.db, one row per requested coordinate (rounded to ~3 decimals, ~100 m).
+# Covers saved cities and the device's current location alike - the table does not say which; a row is the
+# LAST fetch for that coordinate, older fetches are overwritten. Structure from `flowN6 inspect` of an
+# iOS 26.3 weather-data.db (iOS 18: no latitude/longitude columns, parsed from id); timestamp is Unix seconds (REAL, ~1.79e9). Forecast tables are caches and not read.
+schema: 1
+id: ios/com.apple.weather/fetched_locations
+version: 2
+title: "Weather: last fetch per location"
+status: tested
+app:
+  package: com.apple.weather
+  name: Weather
+  versions: ["18.0", "26.3"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Weather/weather-data.db"
+  variants:
+    - name: coordinates                      # iOS 26: latitude/longitude columns
+      requires: { lastFetch: [id, latitude, longitude, timestamp, products] }
+      versions: ["26.3"]
+      query: |
+        SELECT f.rowid AS row_id, f.id AS location_id, f.latitude AS latitude, f.longitude AS longitude,
+               f.timestamp AS ts, f.products AS products
+        FROM lastFetch f
+        ORDER BY f.rowid
+    - name: id_only                          # iOS 18: only id ("<lat>,<lon>"), coordinates parsed from it
+      requires: { lastFetch: [id, timestamp, products] }
+      versions: ["18.0"]
+      query: |
+        SELECT f.rowid AS row_id, f.id AS location_id,
+               CASE WHEN f.id GLOB '*[0-9],*[0-9]' AND f.id NOT GLOB '*[^0-9.,-]*'
+                    THEN CAST(substr(f.id, 1, instr(f.id, ',') - 1) AS REAL) END AS latitude,
+               CASE WHEN f.id GLOB '*[0-9],*[0-9]' AND f.id NOT GLOB '*[^0-9.,-]*'
+                    THEN CAST(substr(f.id, instr(f.id, ',') + 1) AS REAL) END AS longitude,
+               f.timestamp AS ts, f.products AS products
+        FROM lastFetch f
+        ORDER BY f.rowid
+fields:
+  id:          { from: row_id, type: string, key: true }                        # lastFetch rowid (PK is latitude, longitude, id)
+  timestamp:   { from: ts, type: datetime, format: unix_s, tz: utc }            # lastFetch.timestamp, ~1.79e9 -> Unix s
+  location_id: { from: location_id, type: string }                              # lastFetch.id ("<lat>,<lon>" as requested)
+  latitude:    { from: latitude, type: float, nullable: true }                  # lastFetch.latitude
+  longitude:   { from: longitude, type: float, nullable: true }                 # lastFetch.longitude
+  products:    { from: products, type: string }                                 # lastFetch.products (comma list of fetched data sets)
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: location_id }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.weather/18.0/private/var/mobile/Library/Weather/weather-data.db
+  - fixtures/com.apple.weather/26.3/private/var/mobile/Library/Weather/weather-data.db
+ground_truth:
+  - truth/com.apple.weather/18.0/truth.jsonl
+  - truth/com.apple.weather/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

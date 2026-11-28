@@ -1,0 +1,125 @@
+# WhatsApp: posts of channels (@newsletter chats) in msgstore.db, which android/com.whatsapp/messages
+# excludes. Described from the plain SQLite schema of the Android app: the posts are ordinary rows of
+# `message` in a chat whose jid ends in @newsletter; newsletter (channel name, membership) and
+# newsletter_message (server id, view / forward / comment counters, own reaction) add channel data.
+# timestamp / received_timestamp are Unix milliseconds as in the messages description. message_type
+# is reported as stored (0 text, 1 picture, 2 audio, 3 video, 7 system, … – same codes as in chats).
+schema: 1
+id: android/com.whatsapp/channel_messages
+version: 2
+title: WhatsApp channel posts
+description: >-
+  Posts of WhatsApp channels the account follows or followed, one row per message of a @newsletter
+  chat: time, channel, text or caption, media file, message type (code as stored), the channel's
+  server message id, view / forward / comment counters and the account's own reaction. Channels the
+  account has left keep their posts but have no newsletter row (channel_name and counters empty).
+  Rows with direction outgoing are system messages the app writes itself (e.g. on following).
+status: tested
+app:
+  package: com.whatsapp
+  name: WhatsApp
+  versions: []
+platform: android
+category: social
+source:
+  kind: sqlite
+  path_glob: "**/com.whatsapp/databases/msgstore.db"
+  variants:
+    - name: newsletter_tables
+      requires: {"message": ["chat_row_id", "from_me", "text_data"], "newsletter": ["chat_row_id", "name"], "newsletter_message": ["message_row_id", "server_message_id"]}
+      query: |
+        SELECT message._id AS msg_id,
+               NULLIF(message.timestamp, 0) AS ts,
+               NULLIF(message.received_timestamp, 0) AS received_ts,
+               CASE WHEN message.from_me = 0 THEN 'incoming' WHEN message.from_me = 1 THEN 'outgoing' END AS direction,
+               COALESCE(newsletter.name, chat.subject, chat_jid.raw_string) AS thread,
+               CASE WHEN message.from_me = 1 THEN NULL ELSE COALESCE(newsletter.name, chat.subject, chat_jid.raw_string) END AS sender,
+               chat_jid.raw_string AS chat_jid,
+               newsletter.name AS channel_name,
+               message.message_type,
+               message.text_data AS body,
+               message_media.file_path AS media_path,
+               message_media.mime_type,
+               message_media.file_size AS media_size,
+               message.starred,
+               newsletter_message.server_message_id,
+               newsletter_message.view_count,
+               newsletter_message.forwards_count,
+               newsletter_message.comments_count,
+               newsletter_message.reaction_from_me,
+               NULLIF(newsletter_message.reactions_from_me_ts, 0) AS reaction_ts
+          FROM message
+          JOIN chat ON chat._id = message.chat_row_id
+          JOIN jid AS chat_jid ON chat_jid._id = chat.jid_row_id
+          LEFT JOIN newsletter ON newsletter.chat_row_id = chat._id
+          LEFT JOIN newsletter_message ON newsletter_message.message_row_id = message._id
+          LEFT JOIN message_media ON message_media.message_row_id = message._id
+         WHERE chat_jid.raw_string LIKE '%@newsletter'
+         ORDER BY message.timestamp ASC, message._id ASC
+    - name: no_newsletter_tables              # msgstore.db before channels existed: same rows, no channel tables
+      requires: {"message": ["chat_row_id", "from_me", "text_data"], "chat": ["jid_row_id"], "jid": ["raw_string"]}
+      query: |
+        SELECT message._id AS msg_id,
+               NULLIF(message.timestamp, 0) AS ts,
+               NULLIF(message.received_timestamp, 0) AS received_ts,
+               CASE WHEN message.from_me = 0 THEN 'incoming' WHEN message.from_me = 1 THEN 'outgoing' END AS direction,
+               COALESCE(chat.subject, chat_jid.raw_string) AS thread,
+               CASE WHEN message.from_me = 1 THEN NULL ELSE COALESCE(chat.subject, chat_jid.raw_string) END AS sender,
+               chat_jid.raw_string AS chat_jid,
+               NULL AS channel_name, message.message_type, message.text_data AS body,
+               message_media.file_path AS media_path, message_media.mime_type, message_media.file_size AS media_size,
+               message.starred, NULL AS server_message_id, NULL AS view_count, NULL AS forwards_count,
+               NULL AS comments_count, NULL AS reaction_from_me, NULL AS reaction_ts
+          FROM message
+          JOIN chat ON chat._id = message.chat_row_id
+          JOIN jid AS chat_jid ON chat_jid._id = chat.jid_row_id
+          LEFT JOIN message_media ON message_media.message_row_id = message._id
+         WHERE chat_jid.raw_string LIKE '%@newsletter'
+         ORDER BY message.timestamp ASC, message._id ASC
+    - name: legacy_messages                   # msgstore.db before ~2021 (table messages): no channels yet
+      requires: {"messages": ["key_remote_jid", "key_from_me", "data", "timestamp"]}
+      query: |
+        SELECT m._id AS msg_id, NULLIF(m.timestamp, 0) AS ts, NULL AS received_ts,
+               CASE WHEN m.key_from_me = 0 THEN 'incoming' WHEN m.key_from_me = 1 THEN 'outgoing' END AS direction,
+               m.key_remote_jid AS thread, CASE WHEN m.key_from_me = 1 THEN NULL ELSE m.key_remote_jid END AS sender,
+               m.key_remote_jid AS chat_jid, NULL AS channel_name,
+               NULL AS message_type, m.data AS body, NULL AS media_path, NULL AS mime_type, NULL AS media_size,
+               NULL AS starred, NULL AS server_message_id, NULL AS view_count, NULL AS forwards_count,
+               NULL AS comments_count, NULL AS reaction_from_me, NULL AS reaction_ts
+          FROM messages AS m
+         WHERE m.key_remote_jid LIKE '%@newsletter'
+         ORDER BY m.timestamp ASC, m._id ASC
+fields:
+  id:                { from: msg_id, type: string, key: true }                                      # message._id
+  timestamp:         { from: ts, type: datetime, format: unix_ms, tz: utc, nullable: true }         # message.timestamp
+  received:          { from: received_ts, type: datetime, format: unix_ms, tz: utc, nullable: true } # message.received_timestamp
+  direction:         { from: direction, type: string, nullable: true }                              # message.from_me 0/1
+  thread:            { from: thread, type: string }                                                 # channel name, else chat subject / jid
+  sender:            { from: sender, type: string, nullable: true }                                 # the channel (thread); NULL for a message of the owner
+  chat_jid:          { from: chat_jid, type: string }                                               # <id>@newsletter
+  channel_name:      { from: channel_name, type: string, nullable: true }                           # newsletter.name
+  message_type:      { from: message_type, type: integer, nullable: true }                          # as stored
+  body:              { from: body, type: string, nullable: true }                                   # text or caption
+  media:             { from: media_path, type: media_ref, nullable: true }                          # message_media.file_path
+  mime_type:         { from: mime_type, type: string, nullable: true }
+  media_size:        { from: media_size, type: integer, nullable: true }
+  starred:           { from: starred, type: boolean, nullable: true }
+  server_message_id: { from: server_message_id, type: string, nullable: true }                      # newsletter_message
+  view_count:        { from: view_count, type: integer, nullable: true }
+  forwards_count:    { from: forwards_count, type: integer, nullable: true }
+  comments_count:    { from: comments_count, type: integer, nullable: true }
+  reaction_from_me:  { from: reaction_from_me, type: string, nullable: true }                       # own reaction (emoji)
+  reaction_time:     { from: reaction_ts, type: datetime, format: unix_ms, tz: utc, nullable: true } # reactions_from_me_ts
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction, media: media }
+  timeline: [timestamp, received, reaction_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.whatsapp/seed/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/legacy/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/legacy2015/data/data/com.whatsapp/databases/msgstore.db
+ground_truth:
+  - truth/com.whatsapp/seed/truth.jsonl
+  - truth/com.whatsapp/legacy/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

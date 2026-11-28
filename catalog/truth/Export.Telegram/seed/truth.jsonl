@@ -1,0 +1,3 @@
+{"artifact": "windows/Export.Telegram/chat_export", "match": {"message_id": 1}, "expect": {"chat": "Ann Example", "sender": "Ann Example", "text": "Treffen am Hafen", "timestamp": "2026-10-19T08:00:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/Export.Telegram/chat_export", "match": {"message_id": 2}, "expect": {"sender": "Quorvin Testperson", "reply_to": 1, "attachment": "photos/photo_1@19-10-2026_10-05-00.png"}, "origin": "synthesized"}
+{"artifact": "windows/Export.Telegram/chat_export", "match": {"message_id": 3}, "expect": {"type": "service", "action": "phone_call", "duration": 42}, "origin": "synthesized"}

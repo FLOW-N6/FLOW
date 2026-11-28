@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/FacebookMessenger.py (MIT): get_fb_msys_contacts.
+schema: 1
+id: android/com.facebook.orca/contacts
+version: 2
+title: Messenger contacts (msys_database)
+description: >-
+  contacts table of the msys_database_<uid> store. birthday_timestamp is reported as stored
+  (ALEAPP observed midnight 1970 in a local zone, i.e. only month/day are meaningful).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.orca
+  name: Facebook Messenger
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP FacebookMessenger.py:140 (*/msys_database*).
+  path_glob: "**/databases/msys_database_*[0-9]"
+  # Query from ALEAPP FacebookMessenger.py:488-495.
+  optional_columns:
+    contacts: [username, friendship_status, birthday_timestamp, normalized_name_for_search, profile_picture_large_url, email_address, phone_number, is_messenger_user]
+  query: |
+    SELECT
+      id, name, normalized_name_for_search, username, profile_picture_large_url,
+      email_address, phone_number,
+      CASE is_messenger_user WHEN 0 THEN 'No' WHEN 1 THEN 'Yes' END AS is_messenger_user,
+      friendship_status,
+      substr(datetime(birthday_timestamp, 'unixepoch'), 6, 5) AS birthdate_mm_dd
+    FROM contacts
+fields:
+  id:                { from: id, type: integer, key: true }                              # FacebookMessenger.py:489
+  name:              { from: name, type: string, nullable: true }                        # FacebookMessenger.py:489
+  normalized_name:   { from: normalized_name_for_search, type: string, nullable: true }  # FacebookMessenger.py:489
+  username:          { from: username, type: string, nullable: true }                    # FacebookMessenger.py:489
+  profile_pic_url:   { from: profile_picture_large_url, type: string, nullable: true }   # FacebookMessenger.py:489
+  email:             { from: email_address, type: string, nullable: true }               # FacebookMessenger.py:490
+  phone_number:      { from: phone_number, type: string, nullable: true }                # FacebookMessenger.py:490
+  is_messenger_user: { from: is_messenger_user, type: string, nullable: true }           # FacebookMessenger.py:491
+  friendship_status: { from: friendship_status, type: integer, nullable: true }          # FacebookMessenger.py:492 (as stored)
+  birthdate_mm_dd:   { from: birthdate_mm_dd, type: string, nullable: true }             # FacebookMessenger.py:493
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.facebook.orca/seed/data/data/com.facebook.orca/databases/msys_database_100000000000001
+  - fixtures/com.facebook.orca/legacy/data/data/com.facebook.orca/databases/msys_database_100000000000001
+ground_truth:
+  - truth/com.facebook.orca/seed/truth.jsonl
+  - truth/com.facebook.orca/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FacebookMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

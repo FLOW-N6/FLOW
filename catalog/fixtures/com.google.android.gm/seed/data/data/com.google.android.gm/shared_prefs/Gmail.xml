@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="active-account">orin.vasko@example.org</string>
+    <string name="orin.vasko@example.org-account-alias">Orin</string>
+    <string name="last-seen-version">2026.03.01</string>
+    <boolean name="conversation-mode" value="true" />
+</map>

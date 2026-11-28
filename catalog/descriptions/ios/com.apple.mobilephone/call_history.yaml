@@ -1,0 +1,64 @@
+# Phone / FaceTime / third-party (CallKit) call log from CallHistory.storedata (Core Data).
+# Source: iLEAPP scripts/artifacts/callHistory.py @ 41ecc6b8 (MIT), query lines 84-121, conversion 186-195.
+# CallHistoryTemp.storedata (same schema) is matched by the glob too (callHistory.py:19, 169-180).
+# Not covered: pre-iOS 8 call_history.db (table "call", callHistory.py:124-154).
+schema: 1
+id: ios/com.apple.mobilephone/call_history
+version: 1
+title: Call history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilephone
+  name: Phone
+  versions: []
+platform: ios
+category: calls
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CallHistoryDB/CallHistory*.storedata"   # callHistory.py paths '*/mobile/Library/CallHistoryDB/CallHistory*'
+  query: |
+    SELECT
+      Z_PK AS pk,
+      ZDATE AS start_date,
+      CASE WHEN ZDATE = (ZDATE + ZDURATION) THEN NULL ELSE ZDATE + ZDURATION END AS end_date,
+      ZDURATION AS duration,
+      ZSERVICE_PROVIDER AS service_provider,
+      ZCALLTYPE AS call_type,
+      ZORIGINATED AS originated,
+      ZADDRESS AS address,
+      ZANSWERED AS answered,
+      ZFACE_TIME_DATA AS facetime_bytes,
+      ZDISCONNECTED_CAUSE AS disconnected_cause,
+      upper(ZISO_COUNTRY_CODE) AS country_code,
+      ZLOCATION AS location
+    FROM ZCALLRECORD
+fields:
+  id:              { from: pk, type: integer, key: true }                       # Core Data primary key of ZCALLRECORD (callHistory.py:121)
+  start:           { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }               # callHistory.py:85, 186
+  end:             { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # callHistory.py:86-89, 187
+  duration_s:      { from: duration, type: float }                              # callHistory.py:107 ZDURATION (seconds)
+  service_provider: { from: service_provider, type: string, nullable: true }   # callHistory.py:90 (com.apple.Telephony, com.apple.FaceTime, app bundle ids)
+  call_type:       { from: call_type, type: integer, nullable: true }           # callHistory.py:91-97 0 third-party, 1 phone, 8 FaceTime video, 16 FaceTime audio
+  outgoing:        { from: originated, type: boolean, nullable: true }          # callHistory.py:98-101 ZORIGINATED 0 incoming, 1 outgoing
+  address:         { from: address, type: string, nullable: true }              # callHistory.py:102 ZADDRESS (number / handle)
+  answered:        { from: answered, type: boolean, nullable: true }            # callHistory.py:103-106
+  facetime_bytes:  { from: facetime_bytes, type: integer, nullable: true }      # callHistory.py:108, 195 ZFACE_TIME_DATA (bytes)
+  disconnected_cause: { from: disconnected_cause, type: integer, nullable: true } # callHistory.py:109-117 (0 ended, 6 rejected/missed)
+  country_code:    { from: country_code, type: string, nullable: true }         # callHistory.py:118 ZISO_COUNTRY_CODE
+  location:        { from: location, type: string, nullable: true }             # callHistory.py:119 ZLOCATION (carrier region text)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.apple.mobilephone/seed/private/var/mobile/Library/CallHistoryDB/CallHistory.storedata
+ground_truth:
+  - truth/com.apple.mobilephone/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/callHistory.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

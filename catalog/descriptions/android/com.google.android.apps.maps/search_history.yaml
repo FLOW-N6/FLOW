@@ -1,0 +1,60 @@
+# Ported from ALEAPP scripts/artifacts/googleMapsSearches.py (MIT).
+# files/new_recent_history_cache_search.cs: 8-byte header, then one protobuf message
+# (googleMapsSearches.py:16), parsed with catalog/formats/android/gmm_recent_history_cache.ksy.
+# Checked against real files of Maps generations 2020-2025: field 1 repeats per search with
+# 2 = time (Unix microseconds), 4 = place {1 name, 2 name, 3 address, 4 feature id, 5 {3 lat, 4 lon}
+# as doubles}; newer generations add 1 (token), 9, 11 (URL; for plain text searches it carries the
+# term as `delq=`) and place 4.6 (camera position), entries without a place have no field 4.
+# Engine limit: for `kind: binary`, `records` splits the Kaitai tree before `decode`, so the protobuf
+# list cannot become one row per search. One row per file: the newest search (first entry, as ALEAPP
+# lists them) in its own fields and on the map, all searches as JSON in `searches` (`body_raw` too).
+schema: 1
+id: android/com.google.android.apps.maps/search_history
+version: 1
+title: Google Maps recent searches
+description: >-
+  Recent searches kept by Google Maps (new_recent_history_cache_search.cs), one row per file: the
+  newest search (time, chosen place with address and position, stored URL with the search term in
+  `delq=` for searches without a chosen place) and the whole list in `searches` (per entry: 2 = time
+  in Unix microseconds, 4.1 = place, 4.3 = address, 4.5.3/4.5.4 = latitude/longitude, 11 = URL).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: searches
+source:
+  kind: binary
+  # ALEAPP googleMapsSearches.py:109 ('*/com.google.android.apps.maps/files/new_recent_history_cache_search.cs').
+  path_glob: "**/com.google.android.apps.maps/files/new_recent_history_cache_search.cs"
+  ksy: formats/android/gmm_recent_history_cache.ksy
+  records: "$"
+  decode: { body: protobuf }
+fields:
+  file:      { from: $file.path, type: string, key: true }                                 # one row per cache file
+  timestamp: { from: "body.1[0].2", type: datetime, format: unix_us, tz: utc }               # ALEAPP googleMapsSearches.py:24,38 (/1000000), newest entry
+  place:     { from: "body.1[0].4.1", type: string, nullable: true }                         # ALEAPP googleMapsSearches.py:25,43
+  address:   { from: "body.1[0].4.3", type: string, nullable: true }                         # not in ALEAPP (observed address line)
+  feature_id: { from: "body.1[0].4.4", type: string, nullable: true }                        # not in ALEAPP (Maps feature id 0x..:0x..)
+  latitude:  { from: "body.1[0].4.5.3", type: float, nullable: true }                        # ALEAPP googleMapsSearches.py:28
+  longitude: { from: "body.1[0].4.5.4", type: float, nullable: true }                        # ALEAPP googleMapsSearches.py:29
+  url:       { from: "body.1[0].11", type: string, nullable: true }                          # ALEAPP googleMapsSearches.py:37
+  searches:  { from: body.1, type: json }                                                  # all entries (googleMapsSearches.py:22-55 loop)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: place }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.apps.maps/synth/data/data/com.google.android.apps.maps/files/new_recent_history_cache_search.cs
+ground_truth:
+  - truth/com.google.android.apps.maps/synth/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleMapsSearches.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

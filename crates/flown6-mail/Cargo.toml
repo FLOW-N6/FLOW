@@ -1,0 +1,21 @@
+[package]
+name = "flown6-mail"
+description = "Outlook mail stores and messages (PST, OST, MSG) read into one plain model: messages, recipients, attachments (ADR 0085)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# PST/OST (MS-PST): copy of Microsoft's outlook-pst (MIT) with fixes for real-world PST files,
+# the 4 KiB OST layout of Outlook 2013+ and embedded messages; see third_party/outlook-pst/FLOW.md.
+outlook-pst = { path = "../../third_party/outlook-pst" }
+# MSG (MS-OXMSG) is a Compound File (MS-CFB); MIT.
+cfb = "0.16"
+# Text in a legacy code page (PtypString8, HTML bodies, RTF); already in the tree via mail-parser.
+encoding_rs = "0.8"
+thiserror.workspace = true
+
+[lints]
+workspace = true

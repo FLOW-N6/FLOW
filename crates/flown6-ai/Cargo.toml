@@ -1,0 +1,60 @@
+[package]
+name = "flown6-ai"
+description = "AI enrichment (ADR 0071): transcription of voice messages and translation of texts, via existing services, a FLOW node or locally"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Local inference (Whisper, MADLAD-400) with candle: pure Rust, builds for every target without a C++
+# toolchain. Without it only external services and FLOW nodes are available.
+default = ["local"]
+local = ["dep:candle-core", "dep:candle-nn", "dep:candle-transformers", "dep:tokenizers"]
+# Graphics card (NVIDIA, needs the CUDA toolkit when building): `cargo build --features flown6-ai/cuda`.
+cuda = ["local", "candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda"]
+# Apple GPUs.
+metal = ["local", "candle-core/metal", "candle-nn/metal", "candle-transformers/metal"]
+
+[dependencies]
+flown6-case.workspace = true
+flown6-catalog.workspace = true
+flown6-net.workspace = true
+flown6-keys.workspace = true
+flown6-guard.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+sha2.workspace = true
+# Rationale: git blob ids of small model files pinned in the catalog (already in the tree).
+sha1 = "0.11"
+thiserror.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+flate2.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+# Same versions as flown6-net (already in the tree).
+bytes = "1.10"
+# Rationale (ADR 0080): images go to the embedding service as data URLs. Already in the tree.
+base64 = "0.23.1"
+http = "1.3"
+# Rationale (ADR 0071): language of a text before translating (skip texts already in the target
+# language, source language for the translation service). Pure Rust, MIT, no models to download.
+whatlang = "0.18.0"
+regex.workspace = true
+# Rationale (ADR 0071): local inference without a C++ toolchain or Python (Whisper, T5/MADLAD-400);
+# Apache-2.0/MIT. Only with the feature `local`.
+candle-core = { version = "0.11.1", optional = true }
+candle-nn = { version = "0.11.1", optional = true }
+candle-transformers = { version = "0.11.1", optional = true }
+# Tokenizers of the models (`tokenizer.json`); Apache-2.0. `onig` is the regex engine of the
+# byte-level BPE of Whisper (built with the C compiler that is already needed for SQLite).
+tokenizers = { version = "0.23.2", default-features = false, features = ["onig"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

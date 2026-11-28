@@ -1,0 +1,2 @@
+{"artifact": "android/com.wire/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.wire/contacts", "match": {}, "expect_types": {"id": "string", "connection": "string"}, "origin": "seed"}

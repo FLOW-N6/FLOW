@@ -1,0 +1,46 @@
+# Apple Biome, Stream _DKEvent.App.InFocus: SEGB v2, one record per entry (deleted ones too).
+# Field meanings from value ranges/types of the samples (iOS 18.0) and iLEAPP (format knowledge).
+schema: 1
+id: ios/com.apple.biome/dk_app_in_focus
+version: 1
+title: "Biome: App in foreground (_DKEvent)"
+status: tested
+app:
+  package: com.apple.biome
+  name: Apple Biome
+  versions: ["18.0"]
+platform: ios
+category: app_usage
+source:
+  kind: segb
+  path_glob: "private/var/**/streams/restricted/_DKEvent.App.InFocus/local/*"
+  decode: { payload: protobuf }
+fields:
+  id:        { from: offset,  type: string, key: true }                                    # SEGB entry: offset of the payload in the file (only stable attribute, also for deleted ones)
+  timestamp: { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # SEGB v2 table: write time of the entry, ≈ 7.8e8 → Cocoa seconds
+  start:       { from: payload.2,   type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # field 2, double ≈ 7.86e8 (iLEAPP: Time Start)
+  end:         { from: payload.3,   type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # field 3, double (iLEAPP: Time End)
+  bundle_id:   { from: payload.4.3, type: string,  nullable: true }   # field 4.3, text (iLEAPP: Bundle ID)
+  stream:      { from: payload.1.1, type: string,  nullable: true }   # field 1.1, stream name, 12 characters
+  guid:        { from: payload.5,   type: string,  nullable: true }   # field 5, UUID text 36 characters (iLEAPP: Action GUID)
+  written:     { from: payload.8,   type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # field 8, double (iLEAPP: Time Write)
+  tz_offset_s: { from: payload.10,  type: integer, nullable: true }   # field 10, varint, UTC offset of the device in seconds (iLEAPP: Device UTC Offset)
+  deleted:   { from: deleted, type: boolean }                                            # SEGB state 3 = deleted (payload zeroed), kept (K3)
+  state:     { from: state,   type: string }                                             # SEGB state: written | deleted | unknown | state_<n>
+  crc_ok:    { from: crc_ok,  type: boolean }                                            # CRC32 of the payload matches
+views:
+  timeline: [timestamp, start, end, written]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.biome/18.0/private/var/db/biome/streams/restricted/_DKEvent.App.InFocus/local/815000000000002
+ground_truth:
+  - truth/com.apple.biome/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/biomeDKInfocus.py
+    commit: 522f32c49be309705189c4994c3d0b4e7de19a8f
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

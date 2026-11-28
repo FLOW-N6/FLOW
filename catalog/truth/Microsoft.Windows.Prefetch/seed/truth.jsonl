@@ -1,0 +1,4 @@
+{"artifact": "windows/Microsoft.Windows.Prefetch/prefetch", "match": {"executable": "LANTERNSVC.EXE"}, "expect": {"timestamp": "2026-10-19T08:05:12Z", "run_count": 2, "path": "\\VOLUME{01dc7f2e1a2b3c4d-5e6f7081}\\WINDOWS\\SYSTEM32\\LANTERNSVC.EXE", "hash": "5A1E2D3C", "version": 30, "volume_serial": "5E6F7081"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Prefetch/prefetch", "match": {"executable": "CMD.EXE"}, "expect": {"timestamp": "2026-10-19T08:04:55Z", "run_count": 7}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Prefetch/runs", "match": {"timestamp": "2026-10-18T19:02:44Z"}, "expect": {"executable": "CMD.EXE", "run_count": 7}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Prefetch/runs", "match": {"timestamp": "2026-10-19T07:30:10Z"}, "expect": {"executable": "CMD.EXE"}, "origin": "synthesized"}

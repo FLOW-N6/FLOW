@@ -1,0 +1,73 @@
+# Ported from ALEAPP scripts/artifacts/smsmms.py (MIT), cross-checked with
+# Plaso plaso/parsers/sqlite_plugins/android_sms.py (Apache-2.0).
+schema: 1
+id: android/com.android.providers.telephony/sms
+version: 3
+title: SMS messages
+description: >-
+  SMS from the telephony provider mmssms.db (table sms). direction decodes sms.type with the AOSP
+  Telephony.TextBasedSmsColumns constants; LG extended types and the Samsung spam_sms table are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.telephony
+  name: Phone and Messaging Storage
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP smsmms.py:19 (*/com.android.providers.telephony/databases/mmssms*); covers data/data and user_de/0.
+  path_glob: "**/com.android.providers.telephony/databases/mmssms.db"
+  # Query from ALEAPP smsmms.py:269-276 (_SMS_QUERY, table sms, without the LG extension of lines 278-281);
+  # ELSE branch casts to text so the column has one type.
+  optional_columns:
+    sms: [person, date_sent, read, service_center, error_code]
+  query: |
+    SELECT _id AS msg_id, thread_id, address, person, date, date_sent, read,
+           CASE WHEN type = 1 THEN 'Received' WHEN type = 2 THEN 'Sent' WHEN type = 3 THEN 'Draft'
+                WHEN type = 4 THEN 'Outbox' WHEN type = 5 THEN 'Failed' WHEN type = 6 THEN 'Queued'
+                ELSE CAST(type AS TEXT) END AS direction,
+           CASE WHEN type = 1 THEN address END AS sender,
+           CASE WHEN type IN (2, 3, 4, 5, 6) THEN address END AS recipient,
+           body, service_center, error_code
+      FROM sms
+     ORDER BY date
+fields:
+  id:             { from: msg_id, type: integer, key: true }                        # ALEAPP smsmms.py:270 (_id), header 'MSG ID' line 497
+  thread_id:      { from: thread_id, type: integer, nullable: true }                # ALEAPP smsmms.py:270
+  address:        { from: address, type: string, nullable: true }                   # ALEAPP smsmms.py:270 (other party)
+  contact_id:     { from: person, type: integer, nullable: true }                   # ALEAPP smsmms.py:270, header 'Contact ID' line 499
+  timestamp:      { from: date, type: datetime, format: unix_ms, tz: utc }          # ALEAPP smsmms.py:477 (_ms_to_utc, line 320-324)
+  sent_at:        { from: date_sent, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP smsmms.py:478
+  read:           { from: read, type: boolean, nullable: true }                     # ALEAPP smsmms.py:270
+  direction:      { from: direction, type: string }                                 # ALEAPP smsmms.py:271-273
+  sender:         { from: sender, type: string, nullable: true }                    # address of a received message (type 1); NULL when the owner wrote it
+  recipient:      { from: recipient, type: string, nullable: true }                 # address of a message the owner wrote (types 2-6: sent, draft, outbox, failed, queued)
+  body:           { from: body, type: string, nullable: true }                      # ALEAPP smsmms.py:274
+  service_center: { from: service_center, type: string, nullable: true }            # ALEAPP smsmms.py:274
+  error_code:     { from: error_code, type: integer, nullable: true }               # ALEAPP smsmms.py:274
+views:
+  chat: { thread: thread_id, sender: sender, recipient: recipient, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp, sent_at]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.android.providers.telephony/seed/data/user_de/0/com.android.providers.telephony/databases/mmssms.db
+  - fixtures/com.android.providers.telephony/legacy/data/user_de/0/com.android.providers.telephony/databases/mmssms.db
+ground_truth:
+  - truth/com.android.providers.telephony/seed/truth.jsonl
+  - truth/com.android.providers.telephony/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/smsmms.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/android_sms.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

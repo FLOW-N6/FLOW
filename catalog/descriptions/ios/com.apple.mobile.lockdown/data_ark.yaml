@@ -1,0 +1,45 @@
+# lockdownd device state from root/Library/Lockdown/data_ark.plist (one row: the plist root): device name
+# and time zone; all other keys (activation, backup, language and similar lockdown domains) stay in values
+# as stored, uninterpreted.
+# Sources (iLEAPP @ ecea871c, MIT): scripts/artifacts/deviceName.py path line 12, key -DeviceName line 27;
+# scripts/alternate_artifacts/appInventory.py lines 341-347 (-DeviceName, -TimeZone).
+schema: 1
+id: ios/com.apple.mobile.lockdown/data_ark
+version: 1
+title: "Lockdown: device name and time zone"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobile.lockdown
+  name: lockdownd
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "root/Library/Lockdown/data_ark.plist"   # deviceName.py:12
+  path: "$"
+fields:
+  device_name: { from: '["-DeviceName"]', type: string, key: true }        # deviceName.py:27
+  time_zone:   { from: '["-TimeZone"]', type: string, nullable: true }     # appInventory.py:347
+  values:      { from: ".", type: json }                                   # all keys as stored
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.mobile.lockdown/seed/private/var/root/Library/Lockdown/data_ark.plist
+ground_truth:
+  - truth/com.apple.mobile.lockdown/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    path: scripts/artifacts/deviceName.py
+    what: query and column mapping
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    path: scripts/alternate_artifacts/appInventory.py
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,37 @@
+# Per-app dates from com.apple.mt.lastLaunch.plist (dictionary 'launches': bundle ID -> plist date).
+# Source: iLEAPP scripts/artifacts/mtLastLaunch.py @ ecea871c (MIT), lines 93-105 and notes 11-35.
+# Caution (iLEAPP notes): on iOS 12 the writer is the background app refresh scheduler and only apps in its
+# background-fetch set get a date; on iOS 16+ the date is not reliably the last use or launch of the app.
+schema: 1
+id: ios/com.apple.dasd/last_launch
+version: 1
+title: "Background refresh: app last-launch dates"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.dasd
+  name: Duet Activity Scheduler
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.mt.lastLaunch.plist"   # mtLastLaunch.py paths '*/Library/Preferences/com.apple.mt.lastLaunch.plist'
+  path: "$.launches.*"                                                     # mtLastLaunch.py:103 launches_store.get('launches')
+fields:
+  bundle_id: { from: $key, type: string, key: true }                                    # mtLastLaunch.py:107 dictionary key = bundle ID
+  timestamp: { from: ., type: datetime, format: iso8601, tz: utc, nullable: true }        # mtLastLaunch.py:109 plist date, UTC
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.dasd/seed/private/var/mobile/Library/Preferences/com.apple.mt.lastLaunch.plist
+ground_truth:
+  - truth/com.apple.dasd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mtLastLaunch.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

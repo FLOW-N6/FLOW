@@ -1,0 +1,82 @@
+# Samsung Internet (Chromium-based, read by the same ALEAPP code as Chrome; app_sbrowser at chrome.py:229).
+# Ported from ALEAPP scripts/artifacts/chrome.py (MIT), get_chromeWebVisits (Web Visits);
+# schema/time format cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_history.py (Apache-2.0).
+schema: 1
+id: android/com.sec.android.app.sbrowser/visits
+version: 1
+title: Samsung Internet web visits
+description: >-
+  One row per row of the visits table of Samsung Internet's History database, joined to the visited URL and
+  to the URL of the referring visit (from_visit). transition_core decodes the low byte of
+  visits.transition (Chromium PageTransition core types), transition_raw keeps the stored value.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.sec.android.app.sbrowser
+  name: Samsung Internet
+  versions: []
+platform: android
+category: browser_history
+source:
+  kind: sqlite
+  # ALEAPP chrome.py:50 (*/app_sbrowser/Default/History*), file name History only at chrome.py:224.
+  path_glob: "**/com.sec.android.app.sbrowser/app_sbrowser/Default/History"
+  # Adapted from ALEAPP chrome.py:296-334: core-type CASE (lines 305-318) kept, duration kept as
+  # raw microseconds instead of an HH:MM:SS string (line 300-304), qualifier string (lines 319-328)
+  # left to transition_raw, the from-visit sub-select (line 333) written as two LEFT JOINs.
+  query: |
+    SELECT
+      visits.id AS visit_id,
+      visits.visit_time AS visit_time,
+      urls.url AS url,
+      urls.title AS title,
+      visits.visit_duration AS visit_duration_us,
+      visits.transition AS transition_raw,
+      CASE visits.transition & 0xff
+        WHEN 0 THEN 'LINK'
+        WHEN 1 THEN 'TYPED'
+        WHEN 2 THEN 'AUTO_BOOKMARK'
+        WHEN 3 THEN 'AUTO_SUBFRAME'
+        WHEN 4 THEN 'MANUAL_SUBFRAME'
+        WHEN 5 THEN 'GENERATED'
+        WHEN 6 THEN 'AUTO_TOPLEVEL'
+        WHEN 7 THEN 'FORM_SUBMIT'
+        WHEN 8 THEN 'RELOAD'
+        WHEN 9 THEN 'KEYWORD'
+        WHEN 10 THEN 'KEYWORD_GENERATED'
+      END AS transition_core,
+      from_urls.url AS from_url
+    FROM visits
+    LEFT JOIN urls ON visits.url = urls.id
+    LEFT JOIN visits AS from_visits ON visits.from_visit = from_visits.id
+    LEFT JOIN urls AS from_urls ON from_visits.url = from_urls.id
+fields:
+  id:                { from: visit_id, type: integer, key: true }                               # Plaso chrome_history.py:1237 (visits.id)
+  visit_time:        { from: visit_time, type: datetime, format: webkit_us, tz: utc }          # ALEAPP chrome.py:298, 339 (_webkit_to_utc, 213-217)
+  url:               { from: url, type: string, nullable: true }                                # ALEAPP chrome.py:299
+  title:             { from: title, type: string, nullable: true }                              # ALEAPP chrome.py:300
+  visit_duration_us: { from: visit_duration_us, type: integer }                                 # ALEAPP chrome.py:301-304 (microseconds)
+  transition_raw:    { from: transition_raw, type: integer }                                    # ALEAPP chrome.py:330
+  transition_core:   { from: transition_core, type: string, nullable: true }                    # ALEAPP chrome.py:305-318
+  from_url:          { from: from_url, type: string, nullable: true }                           # ALEAPP chrome.py:329, 333
+views:
+  timeline: [visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.sec.android.app.sbrowser/seed/data/data/com.sec.android.app.sbrowser/app_sbrowser/Default/History
+ground_truth:
+  - truth/com.sec.android.app.sbrowser/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

@@ -1,0 +1,13 @@
+{"artifact": "ios/com.apple.system/system_version", "match": {}, "expect_types": {"product_version": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.system/device_names", "match": {}, "expect": {"model": "iPhone00,0", "local_host_name": "Example-iPhone", "computer_name": "Example iPhone", "host_name": "example-iphone"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/last_build_info", "match": {"product_version": "18.9.1"}, "expect": {"product_build_version": "22Z999", "product_name": "iPhone OS"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/activation_record", "match": {"name": "ProductType"}, "expect": {"value": "iPhone99,9"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/activation_record", "match": {"name": "SerialNumber"}, "expect": {"value": "TESTSERIAL01"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/advertising_id", "match": {}, "expect": {"advertising_id": "00000000-0000-4000-8000-0000000000a5"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/network_interfaces", "match": {"bsd_name": "en0"}, "expect": {"mac_address": "0x02005e10000a", "name": "Wi-Fi"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/network_interfaces", "match": {"bsd_name": "en2"}, "expect": {"mac_address": "0x02005e10000c", "name": null, "builtin": false}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/setup_assistant", "match": {}, "expect": {"setup_last_exit": "2026-09-02T08:15:30Z", "setup_state": "SetupUsingAssistant"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/timezone_setting", "match": {}, "expect": {"timezone_set": "true"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/cloud_configuration", "match": {"file": "CloudConfigurationDetails.plist"}, "expect": {"is_supervised": false, "configuration_source": 0, "allow_pairing": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/cloud_configuration", "match": {"file": "CloudConfigurationSetAsideDetails.plist"}, "expect": {"ui_complete": false, "is_supervised": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.system/control_center", "match": {}, "expect_types": {"modules": "json"}, "origin": "synthesized"}

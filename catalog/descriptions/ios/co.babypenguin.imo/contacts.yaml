@@ -1,0 +1,44 @@
+# imo HD contacts and groups from IMODb2.sqlite (table ZIMOCONTACT).
+# Source: iLEAPP scripts/artifacts/imoHD_Chat.py @ ecea871c (MIT): path line 47, query lines 249-257;
+# ZDISPLAY as used for display names in the message query (line 195).
+schema: 1
+id: ios/co.babypenguin.imo/contacts
+version: 1
+title: imo contacts
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: co.babypenguin.imo
+  name: imo HD
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/IMODb2.sqlite"   # imoHD_Chat.py:47
+  query: |
+    SELECT Z_PK, ZBUID, ZPH_NAME, ZDISPLAY, ZALIAS, ZPHONE, ZICON_ID, ZIS_GROUP
+    FROM ZIMOCONTACT
+    ORDER BY Z_PK
+fields:
+  id:           { from: ZBUID, type: string, key: true }                # ZBUID, imo user / group id (line 254)
+  name:         { from: ZPH_NAME, type: string, nullable: true }        # ZPH_NAME (line 250)
+  display_name: { from: ZDISPLAY, type: string, nullable: true }        # ZDISPLAY (line 195)
+  alias:        { from: ZALIAS, type: string, nullable: true }          # ZALIAS (line 251)
+  phone:        { from: ZPHONE, type: string, nullable: true }          # ZPHONE (line 252)
+  icon_id:      { from: ZICON_ID, type: string, nullable: true }        # ZICON_ID, profile picture object id (line 253)
+  is_group:     { from: ZIS_GROUP, type: boolean, nullable: true }      # ZIS_GROUP 1/0 (line 255)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/co.babypenguin.imo/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000052/IMODb2.sqlite
+ground_truth:
+  - truth/co.babypenguin.imo/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/imoHD_Chat.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

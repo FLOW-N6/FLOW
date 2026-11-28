@@ -1,0 +1,53 @@
+# Ported from ALEAPP scripts/artifacts/textnow.py (MIT): get_textnow_call_logs.
+schema: 1
+id: android/com.enflick.android.TextNow/calls
+version: 1
+title: TextNow calls
+description: >-
+  Call rows of the messages table (message_type 100 or 102). ALEAPP computes the end time as
+  date/1000 + message_text, i.e. it reads the call duration in seconds from message_text; this
+  reading is reported here as duration_s and is not vendor-documented.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.enflick.android.TextNow
+  name: TextNow
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.enflick.android.TextNow/databases/textnow_data.db"   # ALEAPP textnow.py:21
+  # Query from ALEAPP textnow.py:81-86; rowid added as key.
+  query: |
+    SELECT M.rowid AS row_id,
+           contact_value AS num,
+           CASE message_direction WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing'
+                ELSE CAST(message_direction AS TEXT) END AS direction,
+           CAST(message_text AS INTEGER) AS duration_s,
+           date AS date,
+           message_type AS message_type
+      FROM messages AS M
+     WHERE message_type IN (100, 102)
+fields:
+  id:           { from: row_id, type: integer, key: true }                 # messages rowid
+  number:       { from: num, type: string, nullable: true }                # textnow.py:81 (contact_value; from/to by direction 93-97)
+  direction:    { from: direction, type: string, nullable: true }          # textnow.py:82
+  duration_s:   { from: duration_s, type: integer, nullable: true }        # textnow.py:83 (date/1000 + message_text)
+  timestamp:    { from: date, type: datetime, format: unix_ms, tz: utc }   # textnow.py:84 (date/1000), 99
+  message_type: { from: message_type, type: integer }                      # textnow.py:86 (100, 102)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.enflick.android.TextNow/seed/data/data/com.enflick.android.TextNow/databases/textnow_data.db
+ground_truth:
+  - truth/com.enflick.android.TextNow/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/textnow.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

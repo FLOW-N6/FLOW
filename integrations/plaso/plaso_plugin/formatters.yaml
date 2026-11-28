@@ -1,0 +1,16 @@
+# Append to plaso/data/formatters/generic.yaml
+---
+type: 'conditional'
+data_type: 'flown6:artifact'
+message:
+- '[{description_id}]'
+- '{time_field}:'
+- '{data}'
+- 'Source: {source_path} ({source_ref})'
+- 'Status: {description_status}'
+- 'Error: {error}'
+short_message:
+- '[{description_id}]'
+- '{data}'
+short_source: 'FLOWN6'
+source: 'FLOW artifact'

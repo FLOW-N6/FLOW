@@ -1,0 +1,41 @@
+# Keyboard usage counters per input mode (user_model_database.sqlite, table usermodeltransientrecords): short-lived
+# records such as typed/corrected word counts per keyboard language with their last update (Unix seconds, ~1.79e9),
+# plus a properties plist (decoded generically into properties_raw). The long-lived counters of the same database
+# are in ios/com.apple.keyboard/usage_stats. What each key measures is not established; values as stored.
+# Structure from `flowN6 inspect` of an iOS 26.3 database (no third-party source).
+schema: 1
+id: ios/com.apple.keyboard/transient_usage_stats
+version: 1
+title: "Keyboard usage counters per input mode"
+status: tested
+app:
+  package: com.apple.keyboard
+  name: Keyboard
+  versions: ["26.3"]
+platform: ios
+category: dictionary
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Keyboard/user_model_database.sqlite"
+  query: |
+    SELECT rowid AS row_id, key, input_mode, value, secondary_value, real_value, last_update_date, properties
+    FROM usermodeltransientrecords
+    ORDER BY rowid
+  decode: { properties: plist }
+fields:
+  id:              { from: row_id, type: string, key: true }                                          # rowid
+  name:            { from: key, type: string, nullable: true }                                        # usermodeltransientrecords.key
+  input_mode:      { from: input_mode, type: string, nullable: true }                                 # keyboard input mode (language_REGION)
+  value:           { from: value, type: integer, nullable: true }                                     # value (as stored)
+  secondary_value: { from: secondary_value, type: integer, nullable: true }                           # secondary_value (as stored)
+  real_value:      { from: real_value, type: float, nullable: true }                                  # real_value (as stored)
+  layout_name:     { from: properties.layoutName, type: string, nullable: true }                      # properties plist: keyboard layout
+  input_language:  { from: properties.inputLanguage, type: string, nullable: true }                   # properties plist: input language
+  last_update:     { from: last_update_date, type: datetime, format: unix_s, tz: utc, nullable: true } # last_update_date, Unix seconds (~1.79e9)
+views:
+  timeline: [last_update]
+fixtures:
+  - fixtures/com.apple.keyboard/26.3/private/var/mobile/Library/Keyboard/user_model_database.sqlite
+ground_truth:
+  - truth/com.apple.keyboard/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

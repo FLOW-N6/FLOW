@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.chrome/top_sites", "match": {}, "expect_types": {"url": "string", "rank": "integer", "title": "string", "redirects": "string"}, "origin": "seed"}

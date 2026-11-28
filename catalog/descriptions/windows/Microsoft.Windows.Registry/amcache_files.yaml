@@ -1,0 +1,40 @@
+# Amcache.hve InventoryApplicationFile (Windows 10+): executables present or run, with path, SHA-1
+# (FileId without the leading "0000"), size and link date of the PE header. The key time is roughly the
+# time Windows recorded the file.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/amcache_files
+version: 1
+title: "Amcache: executables seen on the system"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: registry
+  path_glob: "Windows/appcompat/Programs/Amcache.hve"
+  key: "Root/InventoryApplicationFile/*"
+  rows: keys
+fields:
+  id: { from: key_name, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  path: { from: values.LowerCaseLongPath, type: string, nullable: true }
+  file_id: { from: values.FileId, type: string, nullable: true }
+  size: { from: values.Size, type: integer, nullable: true }
+  link_date: { from: values.LinkDate, type: string, nullable: true }
+  publisher: { from: values.Publisher, type: string, nullable: true }
+  product: { from: values.ProductName, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/appcompat/Programs/Amcache.hve
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

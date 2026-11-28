@@ -1,0 +1,38 @@
+# DHCP leases handed out by the device (Personal Hotspot / sharing) from db/dhcpd_leases: one row per key=value line
+# (name, ip_address, hw_address, identifier, lease). Which sharing feature a lease belongs to is not recorded.
+# Source: iLEAPP scripts/artifacts/dhcphp.py @ ecea871c (MIT), lines 37-41 (lines containing '=' split into key and value).
+# The lease value is kept as stored (hexadecimal).
+schema: 1
+requires: 4
+id: ios/com.apple.wifi/dhcp_hotspot_leases
+version: 1
+title: "DHCP leases given to hotspot clients"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: network
+source:
+  kind: text
+  path_glob: "db/dhcpd_leases"                              # dhcphp.py paths '*/db/dhcpd_leases*'
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^\s*(?P<key>[A-Za-z_]+)=(?P<value>.*?)\s*$'     # dhcphp.py:39-41 key=value lines
+fields:
+  line:  { from: line, type: integer, key: true }            # line number
+  name:  { from: key, type: string }                         # key (name, ip_address, hw_address, identifier, lease)
+  value: { from: value, type: string, nullable: true }       # value as stored
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/db/dhcpd_leases
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/dhcphp.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

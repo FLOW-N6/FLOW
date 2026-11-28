@@ -1,0 +1,41 @@
+# Keyboard usage counters (user_model_database.sqlite, table usermodeldurablerecords): key/value records such as
+# words typed or autocorrected, with creation and last update dates (Unix seconds).
+# Source: iLEAPP scripts/artifacts/keyboard.py @ ecea871c (MIT), keyboardUsageStats query lines 285-292.
+# What each key measures is not established (description 53-56); values as stored.
+schema: 1
+id: ios/com.apple.keyboard/usage_stats
+version: 1
+title: "Keyboard usage counters"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.keyboard
+  name: Keyboard
+  versions: []
+platform: ios
+category: dictionary
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Keyboard/user_model_database.sqlite"   # keyboard.py:63
+  query: |
+    SELECT rowid AS row_id, key, value, creation_date, last_update_date FROM usermodeldurablerecords ORDER BY rowid
+fields:
+  id:          { from: row_id, type: string, key: true }                                              # rowid
+  name:        { from: key, type: string, nullable: true }                                            # usermodeldurablerecords.key
+  value:       { from: value, type: string, nullable: true }                                          # usermodeldurablerecords.value (as stored)
+  created:     { from: creation_date, type: datetime, format: unix_s, tz: utc, nullable: true }       # keyboard.py:287 Unix seconds
+  last_update: { from: last_update_date, type: datetime, format: unix_s, tz: utc, nullable: true }    # keyboard.py:288 Unix seconds
+views:
+  timeline: [last_update, created]
+fixtures:
+  - fixtures/com.apple.keyboard/seed/private/var/mobile/Library/Keyboard/user_model_database.sqlite
+ground_truth:
+  - truth/com.apple.keyboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/keyboard.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

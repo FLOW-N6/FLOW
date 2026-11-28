@@ -1,0 +1,38 @@
+# History of the iCloud Photos (CPL) and Shared Albums settings (PhotoData/private/com.apple.accountsd/cloudServiceEnableLog.plist):
+# a list of {timestamp, type, enabled}; enabled false = turned off.
+# Source: iLEAPP scripts/artifacts/Ph085acntsdcloudServiceEnableLogplist.py @ ecea871c (MIT), lines 42-64 and description.
+schema: 1
+id: ios/com.apple.mobileslideshow/cloud_service_log
+version: 1
+title: "Photos: iCloud Photos / Shared Albums enable log"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobileslideshow
+  name: Photos
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Media/PhotoData/private/com.apple.accountsd/cloudServiceEnableLog.plist"   # Ph085...py paths
+  path: "$[*]"
+fields:
+  position:  { from: $index, type: integer, key: true }                                    # list position
+  timestamp: { from: timestamp, type: datetime, format: iso8601, tz: utc, nullable: true } # timestamp (plist date, UTC)
+  service:   { from: type, type: string, nullable: true }                                  # type (CPL, SharedStreams …)
+  enabled:   { from: enabled, type: boolean, nullable: true }                              # enabled
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.mobileslideshow/seed/private/var/mobile/Media/PhotoData/private/com.apple.accountsd/cloudServiceEnableLog.plist
+ground_truth:
+  - truth/com.apple.mobileslideshow/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/Ph085acntsdcloudServiceEnableLogplist.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

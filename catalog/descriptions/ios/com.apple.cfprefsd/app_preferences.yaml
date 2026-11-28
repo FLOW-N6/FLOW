@@ -1,0 +1,41 @@
+# App preferences (NSUserDefaults): Library/Preferences/<domain>.plist in every app data container, plug-in
+# (extension) container and group.<…>.plist in app group containers. One row per top-level key with its value as text – logins,
+# user ids, last launch/sync times, recent search terms, feature flags. Many apps keep forensic values only here.
+# Which app a row belongs to follows from the container of the source file
+# (ios/com.apple.mobile.installation/containers); the preference domain is the source file name.
+# Source: iLEAPP scripts/artifacts/userDefaults.py @ ecea871c (MIT), paths lines 14-20, one row per
+# top-level key lines 111-118. Values are not interpreted; dates come as ISO 8601 inside the JSON.
+schema: 1
+id: ios/com.apple.cfprefsd/app_preferences
+version: 1
+title: App preferences (user defaults)
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.cfprefsd
+  name: Preferences (user defaults)
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: plist
+  path_glob: "mobile/Containers/*/*/*/Library/Preferences/*.plist"   # Data/Application, Shared/AppGroup, Data/PluginKitPlugin; userDefaults.py:14-20
+  path: "$.*"                                                                                         # every top-level key
+fields:
+  key:    { from: $key, type: string, key: true }        # preference key
+  value:  { from: ".", type: string, binary_as_hex: true, nullable: true }   # value as text: arrays/dictionaries as JSON, dates ISO 8601, data as hex
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/com.apple.cfprefsd/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000041/Library/Preferences/com.example.reader.plist
+  - fixtures/com.apple.cfprefsd/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000042/Library/Preferences/group.com.example.reader.plist
+ground_truth:
+  - truth/com.apple.cfprefsd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/userDefaults.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: locations of app preference plists, one row per top-level key
+generated_by: "claude-code/claude-opus-5-5"

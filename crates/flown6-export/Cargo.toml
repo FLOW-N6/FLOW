@@ -1,0 +1,26 @@
+[package]
+name = "flown6-export"
+description = "FLOW exporters: JSONL, Parquet, CASE/UCO JSON-LD (with a built-in structural check against the pinned CASE shapes)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+# The vendored CASE/UCO shapes (Apache-2.0) belong to the crate; license and origin in case/shapes/PROVENANCE.md.
+include = ["src/**", "case/**", "tests/**", "Cargo.toml"]
+
+[dependencies]
+flown6-case.workspace = true
+flown6-catalog.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+arrow.workspace = true
+parquet.workspace = true
+# Temporary list of node IRIs of the CASE export (bounded memory for large cases).
+tempfile.workspace = true
+
+[lints]
+workspace = true

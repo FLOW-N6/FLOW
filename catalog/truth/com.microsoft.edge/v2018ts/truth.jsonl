@@ -1,0 +1,3 @@
+{"artifact": "linux/com.microsoft.edge/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "macos/com.microsoft.edge/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "windows/com.microsoft.edge/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}

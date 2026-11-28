@@ -1,0 +1,63 @@
+# Google Photos library items known to the app (backed-up / cloud photos and videos of the signed-in account) from
+# Library/Application Support/store/photos-<account id>.db: ServerPhotos joined to ExtendedPhotos.
+# timestampMs = capture time (Unix ms); timeZoneOffsetHoursTimes4 = offset of the capture time zone in quarter hours;
+# latitudeLongitudeE7 packs latitude*1e7 (high 32 bits) and longitude*1e7 (low 32 bits, signed).
+# ExtendedPhotos.mcMediaItem is zlib-compressed protobuf: 2.4 = original file name, 2.7 = capture time (equal to
+# timestampMs on the test device), 2.9 = a second Unix-ms time that was always >= the capture time (meaning not
+# established, delivered as item_time_2). localDedupKey links to local_assets (photos-shared.db).
+# Structure and protobuf paths from `flowN6 inspect` and a field survey of an iOS 26.3 device (361 items).
+schema: 1
+id: ios/com.google.photos/server_photos
+version: 1
+title: "Google Photos: Library items"
+status: tested
+app:
+  package: com.google.photos
+  name: Google Photos
+  versions: ["26.3"]
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/store/photos-[0-9]*.db"
+  decode: { media_item: [zlib, protobuf] }
+  query: |
+    SELECT p.mediaKey AS media_key, p.timestampMs AS taken_ms, p.timeZoneOffsetHoursTimes4 * 15 AS tz_offset_min,
+           p.clientCreationTimestampMs AS client_created_ms, p.size AS size, p.videoDurationMs / 1000.0 AS video_duration_s,
+           CASE WHEN p.latitudeLongitudeE7 IS NOT NULL THEN (p.latitudeLongitudeE7 >> 32) / 1e7 END AS latitude,
+           CASE WHEN p.latitudeLongitudeE7 IS NOT NULL THEN
+             (CASE WHEN (p.latitudeLongitudeE7 & 4294967295) >= 2147483648 THEN (p.latitudeLongitudeE7 & 4294967295) - 4294967296
+                   ELSE (p.latitudeLongitudeE7 & 4294967295) END) / 1e7 END AS longitude,
+           p.localDedupKey AS local_dedup_key, p.collectionMediaKey AS album_key, p.burstId AS burst_id,
+           p.quotaChargedBytes AS quota_bytes, p.storagePolicy AS storage_policy, p.contentVersion AS content_version,
+           e.mcMediaItem AS media_item
+    FROM ServerPhotos p
+    LEFT JOIN ExtendedPhotos e ON e.mediaKey = p.mediaKey
+    ORDER BY p.timestampMs, p.mediaKey
+fields:
+  id:               { from: media_key, type: string, key: true }                                         # ServerPhotos.mediaKey (PK, server id)
+  timestamp:        { from: taken_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }         # ServerPhotos.timestampMs, 13 digits -> ms (capture)
+  tz_offset_min:    { from: tz_offset_min, type: integer, nullable: true }                               # timeZoneOffsetHoursTimes4 * 15 (capture zone, minutes)
+  client_created:   { from: client_created_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # clientCreationTimestampMs (0 -> NULL)
+  file_name:        { from: media_item.2.4, type: string, nullable: true }                               # ExtendedPhotos.mcMediaItem 2.4 (original file name)
+  item_time_2:      { from: media_item.2.9, type: datetime, format: unix_ms, tz: utc, nullable: true }   # mcMediaItem 2.9 (meaning not established)
+  latitude:         { from: latitude, type: float, nullable: true }                                      # latitudeLongitudeE7 >> 32, / 1e7 (K7 pair)
+  longitude:        { from: longitude, type: float, nullable: true }                                     # latitudeLongitudeE7 low 32 bits signed, / 1e7
+  size:             { from: size, type: integer, nullable: true }                                        # ServerPhotos.size, bytes
+  video_duration_s: { from: video_duration_s, type: float, nullable: true }                              # videoDurationMs / 1000 (NULL for photos)
+  local_dedup_key:  { from: local_dedup_key, type: string, nullable: true }                              # localDedupKey (-> local_assets)
+  album_key:        { from: album_key, type: string, nullable: true }                                    # collectionMediaKey
+  burst_id:         { from: burst_id, type: string, nullable: true }                                     # burstId
+  quota_bytes:      { from: quota_bytes, type: integer, nullable: true }                                 # quotaChargedBytes
+  storage_policy:   { from: storage_policy, type: integer, nullable: true }                              # storagePolicy (code as stored)
+  content_version:  { from: content_version, type: integer, nullable: true }                             # contentVersion
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: file_name }
+  timeline: [timestamp, client_created]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.photos/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/store/photos-100000000000000000001.db
+ground_truth:
+  - truth/com.google.photos/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

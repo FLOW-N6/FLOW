@@ -1,0 +1,39 @@
+# PowerShell/Operational 4104: script block logging (also logged automatically for suspicious code).
+# Long scripts are split into several events (MessageNumber of MessageTotal, same ScriptBlockId).
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/powershell_scriptblocks
+version: 1
+title: "PowerShell script blocks (4104)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Microsoft-Windows-PowerShell%4Operational.evtx"
+  where:
+    event_id: "^4104$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  script: { from: "data.ScriptBlockText", type: string }
+  script_block_id: { from: "data.ScriptBlockId", type: string, nullable: true }
+  path: { from: "data.Path", type: string, nullable: true }
+  part: { from: "data.MessageNumber", type: integer, nullable: true }
+  parts: { from: "data.MessageTotal", type: integer, nullable: true }
+  user_sid: { from: user_sid, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Microsoft-Windows-PowerShell%4Operational.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

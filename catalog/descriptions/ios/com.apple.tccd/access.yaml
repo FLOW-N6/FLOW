@@ -1,0 +1,64 @@
+# iOS privacy permissions (TCC, mobile/Library/TCC/TCC.db, table access): one row per app and service
+# (camera, microphone, contacts, photos, location-related services …) with the decision and, on newer
+# schemas, the last change (Unix seconds). auth_value 0 not allowed, 2 allowed, 3 limited; older schemas
+# store allowed (0/1) and prompt_count instead – both variants map to access. The source cites no reference
+# for these meanings; unrecognised values are kept as stored.
+# Source: iLEAPP scripts/artifacts/tcc.py @ ecea871c (MIT), notes line 10, paths line 13, schema checks
+# lines 116-135, query lines 138-147, time line 152.
+schema: 1
+id: ios/com.apple.tccd/access
+version: 1
+title: "Privacy permissions (TCC)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.tccd
+  name: TCC
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/TCC/TCC.db"   # tcc.py:13
+  variants:
+    - name: auth_value                     # tcc.py:119-127
+      requires: { access: [service, client, auth_value, last_modified] }
+      query: |
+        SELECT access.rowid AS row_id, service, client, client_type,
+               CASE auth_value WHEN 0 THEN 'not_allowed' WHEN 2 THEN 'allowed' WHEN 3 THEN 'limited' ELSE CAST(auth_value AS TEXT) END AS access,
+               auth_reason, NULL AS prompt_count, NULLIF(last_modified, 0) AS last_modified
+        FROM access
+        ORDER BY access.rowid
+    - name: allowed                        # tcc.py:128-135, prompt_count line 117
+      requires: { access: [service, client, allowed] }
+      query: |
+        SELECT access.rowid AS row_id, service, client, client_type,
+               CASE allowed WHEN 0 THEN 'not_allowed' WHEN 1 THEN 'allowed' ELSE CAST(allowed AS TEXT) END AS access,
+               NULL AS auth_reason, prompt_count, NULL AS last_modified
+        FROM access
+        ORDER BY access.rowid
+fields:
+  id:            { from: row_id, type: string, key: true }                                                 # rowid (composite primary key)
+  last_modified: { from: last_modified, type: datetime, format: unix_s, tz: utc, nullable: true }         # tcc.py:140, 152
+  service:       { from: service, type: string }                                                          # tcc.py:142 (kTCCService…)
+  client:        { from: client, type: string }                                                           # tcc.py:141 (bundle id, as stored)
+  client_type:   { from: client_type, type: integer, nullable: true }                                     # as stored
+  access:        { from: access, type: string, nullable: true }                                           # tcc.py:121-134
+  auth_reason:   { from: auth_reason, type: integer, nullable: true }                                     # as stored
+  prompt_count:  { from: prompt_count, type: integer, nullable: true }                                    # tcc.py:144
+views:
+  timeline: [last_modified]
+fixtures:
+  - fixtures/com.apple.tccd/ios-seed/private/var/mobile/Library/TCC/TCC.db
+  - fixtures/com.apple.tccd/ios-old/private/var/mobile/Library/TCC/TCC.db
+ground_truth:
+  - truth/com.apple.tccd/ios-seed/truth.jsonl
+  - truth/com.apple.tccd/ios-old/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tcc.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

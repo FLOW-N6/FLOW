@@ -1,0 +1,42 @@
+# Bluetooth LE devices seen nearby (not paired): table OtherDevices of com.apple.MobileBluetooth.ledevices.other.db.
+# Source: iLEAPP scripts/artifacts/bluetoothOther.py @ ecea871c (MIT), query lines 41-49. LastSeenTime is reported
+# as stored (notes line 6: no unit/epoch asserted). A row does not establish a connection.
+schema: 1
+id: ios/com.apple.bluetooth/other_le
+version: 1
+title: "Bluetooth LE devices seen (other)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.bluetooth
+  name: Bluetooth
+  versions: []
+platform: ios
+category: bluetooth
+source:
+  kind: sqlite
+  path_glob: "Library/Database/com.apple.MobileBluetooth.ledevices.other.db"   # bluetoothOther.py paths '*/Library/Database/com.apple.MobileBluetooth.ledevices.other.db*'
+  query: |
+    SELECT rowid AS row_id, Uuid AS uuid, Name AS name, Address AS address, LastSeenTime AS last_seen_raw
+    FROM OtherDevices
+    ORDER BY rowid
+fields:
+  id:            { from: row_id, type: string, key: true }              # rowid (Uuid may be empty)
+  uuid:          { from: uuid, type: string, nullable: true }           # bluetoothOther.py:46
+  name:          { from: name, type: string, nullable: true }           # bluetoothOther.py:43
+  address:       { from: address, type: string, nullable: true }        # bluetoothOther.py:44
+  last_seen_raw: { from: last_seen_raw, type: float, nullable: true }   # bluetoothOther.py:45 (as stored)
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.bluetooth/seed/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000002/Library/Database/com.apple.MobileBluetooth.ledevices.other.db
+ground_truth:
+  - truth/com.apple.bluetooth/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/bluetoothOther.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

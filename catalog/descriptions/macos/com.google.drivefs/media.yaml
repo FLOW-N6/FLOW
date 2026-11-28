@@ -1,0 +1,34 @@
+# Google Drive for desktop (DriveFS): drives the client has seen (root_preference_sqlite.db, table
+# media) – volume name/label, last drive letter or mount point, capacity, ignored flag. DriveFS offers
+# to back up every new drive, so USB sticks and mounted images appear here with their label even when
+# the computer kept no other trace.
+# Format knowledge: public descriptions of root_preference_sqlite.db (e.g. DriveFS Sleuth); checked
+# against real Windows 10/11 clients.
+schema: 1
+id: macos/com.google.drivefs/media
+version: 1
+title: "Google Drive for desktop (DriveFS): drives seen"
+status: tested
+app:
+  package: com.google.drivefs
+  name: Google Drive for desktop
+  versions: []
+platform: macos
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Application Support/Google/DriveFS/root_preference_sqlite.db"
+  query: "SELECT media_id, name, last_mount_point, capacity, ignored FROM media ORDER BY media_id"
+fields:
+  media_id:    { from: media_id, type: string, key: true }
+  label:       { from: name, type: string, nullable: true, label: "Volume name" }
+  mount_point: { from: last_mount_point, type: string, nullable: true, label: "Last drive letter / mount point" }
+  capacity:    { from: capacity, type: integer, nullable: true }
+  ignored:     { from: ignored, type: boolean, nullable: true }
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - "fixtures/com.google.drivefs/seed/Users/quorvin/Library/Application Support/Google/DriveFS/root_preference_sqlite.db"
+ground_truth:
+  - truth/com.google.drivefs/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

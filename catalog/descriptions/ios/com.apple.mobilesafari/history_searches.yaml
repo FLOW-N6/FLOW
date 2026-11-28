@@ -1,0 +1,53 @@
+# Search terms typed into web search engines in Safari, taken from the query parameter q= of
+# history visits (History.db, also per-profile Profiles/<uuid>/History.db).
+# Structure from flowN6 inspect/sample of an iOS 18 test device; table layout as in
+# ios/com.apple.mobilesafari/history. Engines: Google, Bing, DuckDuckGo, Ecosia (all use q=).
+# term: '+' becomes a space and the common ASCII escapes (%20 %22 %27 %2C %3A %2F %3F %26 %3D %23 %2B %25)
+# are decoded; other percent escapes (e.g. UTF-8 umlauts) stay encoded, raw value in term_raw.
+# The WHERE selects search-engine result pages only; it does not drop deleted or broken rows.
+schema: 1
+requires: 5
+id: ios/com.apple.mobilesafari/history_searches
+version: 2
+title: Safari web searches (from history)
+status: tested
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: ["18.0"]
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "**/Safari/**/History.db"
+  query: |
+    SELECT
+      v.id AS visit_id,
+      CASE WHEN v.visit_time > 978307200 THEN v.visit_time - 978307200 ELSE v.visit_time END AS visit_time, v.visit_time AS visit_time_raw,
+      replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace((CASE WHEN instr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), '&') > 0 THEN substr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), 1, instr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), '&') - 1) ELSE (CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END) END), '+', ' '), '%20', ' '), '%22', '"'), '%27', ''''), '%2C', ','), '%2c', ','), '%3A', ':'), '%3a', ':'), '%2F', '/'), '%2f', '/'), '%3F', '?'), '%3f', '?'), '%26', '&'), '%3D', '='), '%3d', '='), '%23', '#'), '%2B', '+'), '%2b', '+'), '%25', '%') AS term,
+      (CASE WHEN instr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), '&') > 0 THEN substr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), 1, instr((CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END), '&') - 1) ELSE (CASE WHEN instr(i.url, '?q=') > 0 THEN substr(i.url, instr(i.url, '?q=') + 3) WHEN instr(i.url, '&q=') > 0 THEN substr(i.url, instr(i.url, '&q=') + 3) END) END) AS term_raw,
+      i.url AS url,
+      v.title AS title,
+      v.origin AS origin
+    FROM history_visits v
+    LEFT JOIN history_items i ON i.id = v.history_item
+    WHERE i.url LIKE '%://%google.%/search?%' OR i.url LIKE '%://%bing.com/search?%'
+       OR i.url LIKE '%://%duckduckgo.com/?%' OR i.url LIKE '%://%ecosia.org/search?%'
+    ORDER BY v.visit_time, v.id
+fields:
+  id:        { from: visit_id, type: string, key: true }                                 # history_visits.id (PK)
+  timestamp: { from: visit_time, type: datetime, format: apple_cocoa_s, tz: utc, raw: visit_time_raw, magnitude: "Safari stores Unix or Cocoa seconds in the same column depending on version and sync source, without a schema marker; values > 978307200 are Unix seconds (the Cocoa offset)" }        # history_visits.visit_time, 7.87e8 -> Cocoa s
+  term:      { from: term, type: string, nullable: true }                                # q= parameter, '+' and ASCII escapes decoded
+  term_raw:  { from: term_raw, type: string, nullable: true }                            # q= parameter as in the URL
+  url:       { from: url, type: string }                                                 # history_items.url
+  title:     { from: title, type: string, nullable: true }                               # history_visits.title
+  origin:    { from: origin, type: integer, nullable: true }                             # history_visits.origin (0 this device, 1 synced)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobilesafari/18.0/private/var/mobile/Library/Safari/History.db
+ground_truth:
+  - truth/com.apple.mobilesafari/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

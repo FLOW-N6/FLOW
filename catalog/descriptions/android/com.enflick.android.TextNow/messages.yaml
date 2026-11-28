@@ -1,0 +1,71 @@
+# Ported from ALEAPP scripts/artifacts/textnow.py (MIT): get_textnow_messages.
+schema: 1
+id: android/com.enflick.android.TextNow/messages
+version: 1
+title: TextNow messages
+description: >-
+  messages of textnow_data.db that are not calls (message_type 100/102). For group threads
+  to_address lists the group members; thread is the group's contact_value, else the partner's
+  contact_value (ALEAPP leaves Thread ID empty for one-to-one chats).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.enflick.android.TextNow
+  name: TextNow
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.enflick.android.TextNow/databases/textnow_data.db"   # ALEAPP textnow.py:44
+  # Query from ALEAPP textnow.py:128-158; rowid added as key; thread falls back to contact_value.
+  query: |
+    SELECT messages.rowid AS row_id,
+           CASE WHEN messages.message_direction = 2 THEN NULL
+                WHEN g.to_addresses IS NULL THEN messages.contact_value END AS from_address,
+           CASE WHEN messages.message_direction = 1 THEN NULL
+                WHEN g.to_addresses IS NULL THEN messages.contact_value
+                ELSE g.to_addresses END AS to_address,
+           CASE messages.message_direction WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing'
+                ELSE CAST(messages.message_direction AS TEXT) END AS direction,
+           messages.message_text AS message_text,
+           messages.read AS read,
+           messages.date AS date,
+           messages."attach" AS attach_path,  -- quoted: the bare word is the SQL keyword ATTACH
+           COALESCE(g.thread_id, messages.contact_value) AS thread
+      FROM messages
+      LEFT JOIN (SELECT GM.contact_value,
+                        group_concat(GM.member_contact_value) AS to_addresses,
+                        G.contact_value AS thread_id
+                   FROM group_members AS GM
+                   JOIN groups AS G ON G.contact_value = GM.contact_value
+                  GROUP BY GM.contact_value) AS g
+        ON messages.contact_value = g.contact_value
+     WHERE message_type NOT IN (102, 100)
+     ORDER BY messages.date
+fields:
+  id:         { from: row_id, type: integer, key: true }                  # messages rowid
+  from:       { from: from_address, type: string, nullable: true }        # textnow.py:129-132
+  to:         { from: to_address, type: string, nullable: true }          # textnow.py:133-138
+  direction:  { from: direction, type: string, nullable: true }           # textnow.py:139-143
+  body:       { from: message_text, type: string, nullable: true }        # textnow.py:144
+  read:       { from: read, type: integer, nullable: true }               # textnow.py:145
+  timestamp:  { from: date, type: datetime, format: unix_ms, tz: utc }    # textnow.py:146 (DATE/1000), 165
+  attachment: { from: attach_path, type: media_ref, nullable: true }           # textnow.py:147
+  thread:     { from: thread, type: string }                              # textnow.py:148, 152 (group contact_value)
+views:
+  chat: { thread: thread, sender: from, body: body, time: timestamp, direction: direction, recipient: to, media: attachment }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.enflick.android.TextNow/seed/data/data/com.enflick.android.TextNow/databases/textnow_data.db
+ground_truth:
+  - truth/com.enflick.android.TextNow/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/textnow.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

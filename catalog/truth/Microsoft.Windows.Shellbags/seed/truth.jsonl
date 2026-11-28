@@ -1,0 +1,2 @@
+{"artifact": "windows/Microsoft.Windows.Shellbags/shellbags", "match": {"path": "C:\\Secret"}, "expect": {"name": "Secret"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.Shellbags/shellbags", "match": {"path": "192.0.2.50\\share\\loot"}, "expect": {"name": "loot"}, "origin": "synthesized"}

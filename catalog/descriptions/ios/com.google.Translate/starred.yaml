@@ -1,0 +1,41 @@
+# Google Translate starred rows from Documents/translate.db (table starred).
+# Source: iLEAPP scripts/artifacts/googleTranslate.py @ ecea871c (MIT): path line 13, query lines 105-111.
+schema: 1
+id: ios/com.google.Translate/starred
+version: 1
+title: Google Translate starred translations
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.Translate
+  name: Google Translate
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/translate.db"   # googleTranslate.py:13
+  query: |
+    SELECT rowid AS row_id, sourcelanguage, targetlanguage, sourcetext, targettext, romanization
+    FROM starred
+    ORDER BY rowid
+fields:
+  id:              { from: row_id, type: string, key: true }                    # rowid (googleTranslate.py uses ROWID as location)
+
+  source_language: { from: sourcelanguage, type: string, nullable: true }
+  target_language: { from: targetlanguage, type: string, nullable: true }
+  source_text:     { from: sourcetext, type: string, nullable: true }           # text the user entered
+  target_text:     { from: targettext, type: string, nullable: true }           # translation
+  romanization:    { from: romanization, type: string, nullable: true }
+fixtures:
+  - fixtures/com.google.Translate/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000071/Documents/translate.db
+ground_truth:
+  - truth/com.google.Translate/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleTranslate.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,38 @@
+# Blocked phone numbers and e-mail addresses from com.apple.cmfsyncagent.plist.
+# Source: iLEAPP scripts/artifacts/blockedContacts.py @ ecea871c (MIT), lines 32-40: item type 0 = phone number, 1 = e-mail.
+schema: 1
+id: ios/com.apple.MobileAddressBook/blocked_contacts
+version: 1
+title: "Blocked contacts"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileAddressBook
+  name: Contacts
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.cmfsyncagent.plist"   # blockedContacts.py:11
+  path: "$.__kCMFBlockListStoreTopLevelKey.__kCMFBlockListStoreArrayKey[*]"   # blockedContacts.py:32
+fields:
+  position:     { from: $index, type: integer, key: true }                                      # list position
+  item_type:    { from: __kCMFItemTypeKey, type: string, nullable: true, values: {0: phone_number, 1: email} } # blockedContacts.py:34-39
+  phone_number: { from: __kCMFItemPhoneNumberUnformattedKey, type: string, nullable: true }      # blockedContacts.py:37
+  country_code: { from: __kCMFItemPhoneNumberCountryCodeKey, type: string, nullable: true }      # blockedContacts.py:38
+  email:        { from: __kCMFItemEmailUnformattedKey, type: string, nullable: true }            # blockedContacts.py:40
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.MobileAddressBook/seed/private/var/mobile/Library/Preferences/com.apple.cmfsyncagent.plist
+ground_truth:
+  - truth/com.apple.MobileAddressBook/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/blockedContacts.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

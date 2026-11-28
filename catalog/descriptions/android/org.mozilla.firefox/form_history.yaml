@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/firefoxFormHistory.py (MIT).
+schema: 1
+id: android/org.mozilla.firefox/form_history
+version: 1
+title: Firefox form history
+description: >-
+  Saved form entries (moz_formhistory) of Firefox for Android: field name, value, times used,
+  first and last use (microseconds). ALEAPP notes this reading was not exercised on real data
+  (firefoxFormHistory.py:10).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Firefox
+  versions: []
+platform: android
+category: browser_forms
+source:
+  kind: sqlite
+  # ALEAPP firefoxFormHistory.py:11 (*/org.mozilla.firefox/files/mozilla/*.default/formhistory.sqlite*), name check at line 33.
+  path_glob: "**/org.mozilla.firefox/files/mozilla/*.default/formhistory.sqlite"
+  # Query from ALEAPP firefoxFormHistory.py:39-49; times kept numeric (lines 41-42).
+  query: |
+    SELECT id, firstUsed, lastUsed, fieldname, value, timesUsed
+    FROM moz_formhistory
+    ORDER BY id ASC
+fields:
+  id:         { from: id, type: integer, key: true }                                  # ALEAPP firefoxFormHistory.py:46
+  first_used: { from: firstUsed, type: datetime, format: unix_us, tz: utc }           # ALEAPP firefoxFormHistory.py:10, 41 (microseconds)
+  last_used:  { from: lastUsed, type: datetime, format: unix_us, tz: utc }            # ALEAPP firefoxFormHistory.py:10, 42 (microseconds)
+  field_name: { from: fieldname, type: string }                                       # ALEAPP firefoxFormHistory.py:43
+  value:      { from: value, type: string }                                           # ALEAPP firefoxFormHistory.py:44
+  times_used: { from: timesUsed, type: integer, nullable: true }                      # ALEAPP firefoxFormHistory.py:45
+views:
+  timeline: [last_used, first_used]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/data/data/org.mozilla.firefox/files/mozilla/x7t3k2qa.default/formhistory.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/firefoxFormHistory.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

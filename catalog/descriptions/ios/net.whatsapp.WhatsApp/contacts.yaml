@@ -1,0 +1,50 @@
+# WhatsApp address book contacts from ContactsV2.sqlite.
+# Source: iLEAPP scripts/artifacts/whatsApp.py @ 41ecc6b8 (MIT), query lines 392-401, mapping 412-422.
+schema: 1
+id: ios/net.whatsapp.WhatsApp/contacts
+version: 1
+title: WhatsApp contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/ContactsV2.sqlite"   # whatsApp.py:145
+  query: |
+    SELECT
+      Z_PK AS pk,
+      ZFULLNAME AS full_name,
+      ZABOUTTEXT AS about_text,
+      NULLIF(ZABOUTTIMESTAMP, 0) AS about_ts,
+      ZPHONENUMBER AS phone,
+      ZPHONENUMBERLABEL AS phone_label,
+      ZWHATSAPPID AS whatsapp_id,
+      ZIDENTIFIER AS identifier
+    FROM ZWAADDRESSBOOKCONTACT
+fields:
+  id:          { from: pk, type: integer, key: true }                       # whatsApp.py:400 ZWAADDRESSBOOKCONTACT primary key
+  name:        { from: full_name, type: string, nullable: true }            # whatsApp.py:393
+  about:       { from: about_text, type: string, nullable: true }           # whatsApp.py:394
+  about_time:  { from: about_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # whatsApp.py:395, 416-417
+  phone:       { from: phone, type: string, nullable: true }                # whatsApp.py:396
+  phone_label: { from: phone_label, type: string, nullable: true }          # whatsApp.py:397 (stored with _$!<..>!$_ wrapper, 419-420)
+  whatsapp_id: { from: whatsapp_id, type: string, nullable: true }          # whatsApp.py:398
+  identifier:  { from: identifier, type: string, nullable: true }           # whatsApp.py:399
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/ContactsV2.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/whatsApp.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

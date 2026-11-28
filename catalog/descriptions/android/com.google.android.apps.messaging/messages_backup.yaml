@@ -1,0 +1,75 @@
+# Google Messages: the app's local backup copy of the message store (databases/bugle_backup_db, tables
+# messages_backup / parts_backup / participants_backup / conversations_backup, written by the app for its
+# backup; backup_metadata.created_timestamp = time of the copy). Described from the plain SQLite schema of
+# the Android app. The ids are the same as in bugle_db at the time of the copy, so rows here whose id is
+# missing in bugle_db are messages deleted after the backup was taken. received_timestamp /
+# sent_timestamp are Unix milliseconds (13 digits); in bugle_db parts.timestamp equals
+# messages.received_timestamp.
+schema: 1
+id: android/com.google.android.apps.messaging/messages_backup
+version: 1
+title: Google Messages backup copy (message parts)
+description: >-
+  Message parts of Google Messages' local backup database bugle_backup_db, one row per part (text or
+  attachment) with its message's sender, conversation, times and status. The copy can hold messages
+  that were deleted from bugle_db after the backup was made; compare the ids with the messages
+  description. Direction follows participants_backup.is_self (1 outgoing, 0 incoming). Attachments
+  are named only (file_name); the backup holds no local file path.
+status: tested
+app:
+  package: com.google.android.apps.messaging
+  name: Google Messages
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.messaging/databases/bugle_backup_db"
+  query: |
+    SELECT p._id AS part_id, p.message_id, NULLIF(m.received_timestamp, 0) AS received_ms,
+           NULLIF(m.sent_timestamp, 0) AS sent_ms, p.content_type, p.text, p.file_name,
+           NULLIF(p.width, -1) AS width, NULLIF(p.height, -1) AS height,
+           CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL AND NOT (p.latitude = 0 AND p.longitude = 0) THEN p.latitude END AS latitude,
+           CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL AND NOT (p.latitude = 0 AND p.longitude = 0) THEN p.longitude END AS longitude,
+           m.conversation_id, c.name AS conversation_name, m.mms_subject,
+           s.display_destination AS sender_id, s.full_name AS sender,
+           CASE s.is_self WHEN 1 THEN 'outgoing' WHEN 0 THEN 'incoming' END AS direction,
+           m.message_status, m.protocol, m.read, m.message_persistence_id
+      FROM parts_backup p
+      LEFT JOIN messages_backup m ON m._id = p.message_id
+      LEFT JOIN participants_backup s ON s._id = m.sender_participant_id
+      LEFT JOIN conversations_backup c ON c._id = m.conversation_id
+     ORDER BY m.received_timestamp, p._id
+fields:
+  id:                { from: part_id, type: string, key: true }                                      # parts_backup._id (= parts._id in bugle_db)
+  message_id:        { from: message_id, type: string, nullable: true }                              # parts_backup.message_id (= messages._id)
+  timestamp:         { from: received_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # messages_backup.received_timestamp, ms
+  sent:              { from: sent_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }     # messages_backup.sent_timestamp, ms
+  content_type:      { from: content_type, type: string, nullable: true }
+  body:              { from: text, type: string, nullable: true }                                    # parts_backup.text
+  attachment_name:   { from: file_name, type: string, nullable: true }                               # parts_backup.file_name
+  width:             { from: width, type: integer, nullable: true }
+  height:            { from: height, type: integer, nullable: true }
+  latitude:          { from: latitude, type: float, nullable: true }                                 # parts_backup.latitude; 0/0 (default) = no location
+  longitude:         { from: longitude, type: float, nullable: true }                                # parts_backup.longitude
+  conversation_id:   { from: conversation_id, type: string, nullable: true }
+  conversation_name: { from: conversation_name, type: string, nullable: true }                       # conversations_backup.name
+  subject:           { from: mms_subject, type: string, nullable: true }
+  sender_id:         { from: sender_id, type: string, nullable: true }                               # participants_backup.display_destination
+  sender:            { from: sender, type: string, nullable: true }                                  # participants_backup.full_name
+  direction:         { from: direction, type: string, nullable: true }                               # participants_backup.is_self
+  status:            { from: message_status, type: integer, nullable: true }                         # as stored
+  protocol:          { from: protocol, type: integer, nullable: true }                               # as stored (0 SMS, 1 MMS, others RCS)
+  read:              { from: read, type: boolean, nullable: true }
+  persistence_id:    { from: message_persistence_id, type: string, nullable: true }
+views:
+  chat: { thread: conversation_id, sender: sender_id, body: body, time: timestamp, direction: direction }
+  map: { lat: latitude, lon: longitude, time: timestamp, label: body }
+  timeline: [timestamp, sent]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.google.android.apps.messaging/seed/data/data/com.google.android.apps.messaging/databases/bugle_backup_db
+ground_truth:
+  - truth/com.google.android.apps.messaging/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

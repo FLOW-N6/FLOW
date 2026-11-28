@@ -1,0 +1,50 @@
+# Firefox for iOS browsing history: one row per visit (moz_historyvisits joined to moz_places) in places.db.
+# Source: iLEAPP scripts/artifacts/firefoxIOS.py @ 41ecc6b8 (MIT), query lines 108-113, mapping 114-129.
+# Visit time is Unix milliseconds on iOS (firefoxIOS.py:11-14, 66-74), unlike desktop Firefox (microseconds).
+schema: 1
+id: ios/org.mozilla.ios.Firefox/history
+version: 1
+title: Firefox iOS history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.ios.Firefox
+  name: Firefox
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "profile.profile/places.db"   # firefoxIOS.py:27
+  query: |
+    SELECT v.id AS visit_id, v.visit_date, p.url, p.title, v.visit_type, v.is_local,
+      p.visit_count_local, p.visit_count_remote, p.frecency, p.description, p.guid
+    FROM moz_historyvisits v
+    LEFT JOIN moz_places p ON p.id = v.place_id
+fields:
+  id:           { from: visit_id, type: integer, key: true }                 # firefoxIOS.py:112 moz_historyvisits
+  visit_time:   { from: visit_date, type: datetime, format: unix_ms, tz: utc }   # firefoxIOS.py:109, 118 _ms()
+  url:          { from: url, type: string, nullable: true }                  # firefoxIOS.py:109, 119
+  title:        { from: title, type: string, nullable: true }                # firefoxIOS.py:109, 120
+  visit_type:   { from: visit_type, type: integer, nullable: true }          # firefoxIOS.py:109, 121 as stored
+  is_local:     { from: is_local, type: boolean, nullable: true }            # firefoxIOS.py:109, 19-21 (false = added by sync)
+  local_visits: { from: visit_count_local, type: integer, nullable: true }   # firefoxIOS.py:110
+  remote_visits: { from: visit_count_remote, type: integer, nullable: true } # firefoxIOS.py:110
+  frecency:     { from: frecency, type: integer, nullable: true }            # firefoxIOS.py:110
+  description:  { from: description, type: string, nullable: true }          # firefoxIOS.py:110
+  page_guid:    { from: guid, type: string, nullable: true }                 # firefoxIOS.py:111
+views:
+  timeline: [visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/org.mozilla.ios.Firefox/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/profile.profile/places.db
+ground_truth:
+  - truth/org.mozilla.ios.Firefox/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/firefoxIOS.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

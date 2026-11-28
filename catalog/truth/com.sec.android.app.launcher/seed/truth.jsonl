@@ -1,0 +1,3 @@
+{"artifact": "android/com.sec.android.app.launcher/home_items", "match": {"title": "Vault"}, "expect": {"component": "com.example.vault/.Launch", "hidden": 2, "container_id": -102}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.app.launcher/search_history", "match": {"query": "vault"}, "expect": {}, "origin": "synthesized"}
+{"artifact": "android/com.sec.android.app.launcher/search_history", "match": {"query": "example chat"}, "expect": {}, "origin": "synthesized"}

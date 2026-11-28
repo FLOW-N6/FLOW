@@ -1,0 +1,59 @@
+# Posts (tweets) cached by the X app in TFSModelCache.*/<account>/database/modelCache.sqlite3: cache keys
+# "<post id>|TwitterStatus|..." in ItemKeys, objects as gzip JSON in Items.archivedObjectData ($.cacheableModel).
+# Source: iLEAPP scripts/artifacts/twitterX.py @ ecea871c (MIT): query lines 431-435, field reads 506-525,
+# Cocoa seconds and year-one placeholder lines 470-480. A key whose object was evicted gives a row
+# with empty fields (twitterX.py:440-441 skips it; kept here, K10).
+schema: 1
+id: ios/com.atebits.Tweetie2/cached_posts
+version: 1
+title: X cached posts
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: []
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/TFSModelCache.*/*/database/modelCache.sqlite3"   # twitterX.py:80 (one cache folder per account)
+  decode: { object: [gzip, json] }   # Items.archivedObjectData = gzip-compressed JSON (twitterX.py:66, 444)
+  query: |
+    SELECT k.itemKey AS item_key, substr(k.itemKey, 1, instr(k.itemKey, '|') - 1) AS model_id, i.archivedObjectData AS object
+    FROM ItemKeys k
+    LEFT JOIN Items i ON i.id = k.itemId
+    WHERE k.itemKey LIKE '%|TwitterStatus|%'
+    ORDER BY k.itemKey
+fields:
+  id:            { from: item_key, type: string, key: true }                                                          # ItemKeys.itemKey
+  post_id:       { from: model_id, type: string, nullable: true }                                                     # key part before '|' (twitterX.py:450)
+  timestamp:     { from: object.cacheableModel.date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # posted (twitterX.py:508, 512)
+  cache_updated: { from: object.cacheableModel.updatedTimestamp, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # twitterX.py:509
+  body:          { from: object.cacheableModel.originalText, type: string, nullable: true }                           # twitterX.py:514
+  author_id:     { from: object.cacheableModel.fromUserID, type: string, nullable: true }                             # twitterX.py:515
+  language:      { from: object.cacheableModel.language, type: string, nullable: true }
+  replies:       { from: object.cacheableModel.replyCount, type: integer, nullable: true }
+  retweets:      { from: object.cacheableModel.retweetCount, type: integer, nullable: true }
+  quotes:        { from: object.cacheableModel.quoteCount, type: integer, nullable: true }
+  bookmarks:     { from: object.cacheableModel.bookmarkCount, type: integer, nullable: true }
+  views:         { from: object.cacheableModel.viewCountInfo.count, type: integer, nullable: true }                   # twitterX.py:521
+  possibly_sensitive: { from: object.cacheableModel.isPossiblySensitive, type: boolean, nullable: true }
+  quoted_url:    { from: object.cacheableModel.quotedStatusPermalinkEntity.expandedURL, type: string, nullable: true } # twitterX.py:523
+  conversation_id: { from: object.cacheableModel.conversationID, type: string, nullable: true }
+views:
+  timeline: [timestamp, cache_updated]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.atebits.Tweetie2/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/TFSModelCache.1/zorblax_q-1000/database/modelCache.sqlite3
+ground_truth:
+  - truth/com.atebits.Tweetie2/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/twitterX.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

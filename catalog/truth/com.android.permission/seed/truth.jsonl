@@ -1,0 +1,2 @@
+{"artifact": "android/com.android.permission/runtime_permissions", "match": {}, "expect_types": {"package": "string", "permissions": "json"}, "origin": "seed"}
+{"artifact": "android/com.android.permission/roles", "match": {}, "expect_types": {"role": "string"}, "origin": "seed"}

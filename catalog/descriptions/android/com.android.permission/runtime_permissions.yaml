@@ -1,0 +1,41 @@
+# Ported from ALEAPP scripts/artifacts/runtimePerms.py (MIT).
+schema: 1
+id: android/com.android.permission/runtime_permissions
+version: 1
+title: Runtime permissions per package
+description: >-
+  One row per <pkg> of runtime-permissions.xml (data/system/users/<user>/ up to Android 10,
+  data/misc_de/<user>/apexdata/com.android.permission/ from Android 11). permissions is the list of
+  <item name granted flags> children as JSON (one object per permission, keys @name, @granted, @flags).
+  <shared-user> entries and ABX-encoded files (Android 12+) are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.permission
+  name: Permission controller (runtime permissions)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: xml
+  # ALEAPP runtimePerms.py:11 (two locations, both named runtime-permissions.xml).
+  path_glob: "**/runtime-permissions.xml"
+  # ALEAPP runtimePerms.py:76-78 (children of the root with a name attribute); <runtime-permissions>/<pkg> per AOSP
+  # RuntimePermissionsPersistence (format knowledge).
+  path: "$.runtime-permissions.pkg[*]"
+fields:
+  package:     { from: "@name", type: string, key: true }   # ALEAPP runtimePerms.py:78
+  permissions: { from: "item", type: json }                 # ALEAPP runtimePerms.py:79-82 (item name, granted, flags)
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.android.permission/seed/data/misc_de/0/apexdata/com.android.permission/runtime-permissions.xml
+ground_truth:
+  - truth/com.android.permission/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/runtimePerms.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

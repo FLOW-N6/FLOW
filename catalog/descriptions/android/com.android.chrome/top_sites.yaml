@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/chromeTopSites.py (MIT).
+schema: 1
+id: android/com.android.chrome/top_sites
+version: 4
+title: Chrome top sites
+description: Most-visited sites Chrome keeps for the new-tab page (top_sites table of Top Sites), by rank.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: browser_history
+source:
+  kind: sqlite
+  # ALEAPP chromeTopSites.py:12 (*/app_chrome/Default/Top Sites*), file name 'Top Sites' only at line 50.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Top Sites"
+  # Query from ALEAPP chromeTopSites.py:61-68.
+  optional_columns:
+    top_sites: [redirects]
+  variants:
+    - name: current
+      requires: {"top_sites": ["url", "url_rank"]}
+      query: |
+        SELECT url, url_rank, title, redirects
+        FROM top_sites
+        ORDER BY url_rank ASC
+    - name: thumbnails                        # Chrome before ~2019: table thumbnails (same columns)
+      requires: {"thumbnails": ["url", "url_rank", "redirects"]}
+      query: |
+        SELECT url, url_rank, title, redirects
+        FROM thumbnails
+        ORDER BY url_rank ASC
+fields:
+  url:       { from: url, type: string, key: true }     # ALEAPP chromeTopSites.py:63
+  rank:      { from: url_rank, type: integer }          # ALEAPP chromeTopSites.py:64
+  title:     { from: title, type: string }              # ALEAPP chromeTopSites.py:65
+  redirects: { from: redirects, type: string, nullable: true }          # ALEAPP chromeTopSites.py:66
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Top Sites
+  - fixtures/com.android.chrome/legacy/data/data/com.android.chrome/app_chrome/Default/Top Sites
+  - fixtures/com.android.chrome/v2018/data/data/com.android.chrome/app_chrome/Default/Top Sites
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+  - truth/com.android.chrome/legacy/truth.jsonl
+  - truth/com.android.chrome/v2018/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeTopSites.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

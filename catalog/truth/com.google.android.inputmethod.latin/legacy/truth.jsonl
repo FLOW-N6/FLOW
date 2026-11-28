@@ -1,0 +1,1 @@
+{"artifact": "android/com.google.android.inputmethod.latin/clipboard", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}

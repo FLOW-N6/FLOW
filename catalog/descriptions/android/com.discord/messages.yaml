@@ -1,0 +1,84 @@
+# Ported from ALEAPP scripts/artifacts/discordChats.py (MIT): get_discordChats (message JSON fields).
+schema: 1
+id: android/com.discord/messages
+version: 2
+title: Discord messages (kv-storage)
+description: >-
+  Messages cached in the kv-storage database files/kv-storage/@account.<id>/a, table messages0,
+  column data. Every value of this store starts with a one-byte type tag (0x08 before the message
+  JSON); ALEAPP strips non-printable characters before parsing (discordChats.py:13-22, 49), here the
+  first byte is skipped when the value does not start with '{'. Rows whose data is still not valid
+  JSON are skipped. message_type is Discord's message type (0 default, 3 call, 7 member join,
+  19 reply). Direction (needs the account id from the folder name), conversation/server names
+  (kv_cache0 lookups) and cached attachment images are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.discord
+  name: Discord
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP discordChats.py:92 ('*/data/com.discord/files/kv-storage/*/a*', file test :24-27); the database file is named `a`.
+  path_glob: "**/com.discord/files/kv-storage/*/a"
+  # ALEAPP discordChats.py:31-35 (SELECT * FROM messages0, data = column 7 at :47) and JSON keys :53-70.
+  query: |
+    SELECT
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.id') AS message_id,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.timestamp') AS timestamp,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.edited_timestamp') AS edited_timestamp,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.author.username') AS username,
+      COALESCE(json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.author.global_name'),
+               json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.author.globalName')) AS global_name,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.author.id') AS sender_id,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.content') AS content,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.type') AS message_type,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.channelId') AS channel_id,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.message_reference.message_id') AS reply_to_id,
+      json_array_length(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.attachments') AS attachment_count,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.attachments[0].filename') AS attachment_filename,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.attachments[0].url') AS attachment_url,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.attachments[0].proxy_url') AS attachment_proxy_url,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.mentions') AS mentions,
+      json_extract(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message.pinned') AS pinned
+    FROM messages0
+    WHERE json_valid(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT))
+      AND json_type(CAST(substr(data, 1 + (substr(data, 1, 1) <> X'7B')) AS TEXT), '$.message') = 'object'
+    ORDER BY timestamp
+fields:
+  id:                   { from: message_id, type: string, key: true }                                         # discordChats.py:55 (data.id)
+  timestamp:            { from: timestamp, type: datetime, format: iso8601, tz: utc }                         # discordChats.py:53 (message.timestamp)
+  edited:               { from: edited_timestamp, type: datetime, format: iso8601, tz: utc, nullable: true }  # discordChats.py:70
+  username:             { from: username, type: string, nullable: true }                                      # discordChats.py:57 (author.username)
+  global_name:          { from: global_name, type: string, nullable: true }                                   # author.global_name (display name)
+  sender_id:            { from: sender_id, type: string, nullable: true }                                     # author.id
+  body:                 { from: content, type: string, nullable: true }                                       # discordChats.py:58 (message.content)
+  message_type:         { from: message_type, type: integer, nullable: true }                                 # message.type
+  channel_id:           { from: channel_id, type: string }                                                    # discordChats.py:54 (channelId)
+  reply_to_id:          { from: reply_to_id, type: string, nullable: true }                                   # message.message_reference.message_id
+  attachment_count:     { from: attachment_count, type: integer, nullable: true }                             # discordChats.py:59-60
+  attachment_filename:  { from: attachment_filename, type: string, nullable: true }                           # discordChats.py:61 (first attachment)
+  attachment_url:       { from: attachment_url, type: string, nullable: true }                                # discordChats.py:62 (first attachment)
+  attachment_proxy_url: { from: attachment_proxy_url, type: string, nullable: true }                          # discordChats.py:63 (first attachment)
+  mentions:             { from: mentions, type: json, nullable: true }                                        # discordChats.py:66
+  pinned:               { from: pinned, type: integer, nullable: true }                                       # discordChats.py:68
+views:
+  chat: { thread: channel_id, sender: username, body: body, time: timestamp }
+  timeline: [timestamp, edited]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.discord/seed/data/data/com.discord/files/kv-storage/@account.300000000000000001/a
+  - fixtures/com.discord/kv-prefixed/data/data/com.discord/files/kv-storage/@account.300000000000000009/a
+ground_truth:
+  - truth/com.discord/seed/truth.jsonl
+  - truth/com.discord/kv-prefixed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/discordChats.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

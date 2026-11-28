@@ -1,0 +1,56 @@
+# Screen Time pickups and notifications per app bundle id per usage block (ZUSAGECOUNTEDITEM).
+# Source: iLEAPP scripts/artifacts/screenTimeStore.py @ 41ecc6b8 (MIT), _USAGE_BASE lines 527-533 and the 'Counted item' kind 544-546.
+schema: 1
+id: ios/com.apple.remotemanagementd/pickups_notifications
+version: 2
+title: "Screen Time: Pickups and notifications"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.remotemanagementd
+  name: Screen Time (remotemanagementd)
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-*.sqlite"   # screenTimeStore.py:212 paths
+  optional_columns:   # RMAdminStore-Cloud.sqlite has no usage tables: then empty
+    ZUSAGECOUNTEDITEM: [Z_PK, ZBLOCK, ZBUNDLEIDENTIFIER, ZNUMBEROFNOTIFICATIONS, ZNUMBEROFPICKUPS]
+    ZUSAGEBLOCK: [Z_PK, ZFIRSTPICKUPDATE, ZNUMBEROFPICKUPSWITHOUTAPPLICATIONUSAGE, ZSTARTDATE]
+  query: |
+    SELECT
+      t.Z_PK AS item_pk,
+      b.ZSTARTDATE AS block_start,
+      b.Z_PK AS block_row,
+      t.ZBUNDLEIDENTIFIER AS bundle_id,
+      t.ZNUMBEROFPICKUPS AS pickups,
+      t.ZNUMBEROFNOTIFICATIONS AS notifications,
+      b.ZFIRSTPICKUPDATE AS first_pickup,
+      b.ZNUMBEROFPICKUPSWITHOUTAPPLICATIONUSAGE AS pickups_without_app
+    FROM ZUSAGECOUNTEDITEM t
+    JOIN ZUSAGEBLOCK b ON b.Z_PK = t.ZBLOCK
+fields:
+  id:            { from: item_pk, type: integer, key: true }                          # screenTimeStore.py:533 t.Z_PK
+  block_start:   { from: block_start, type: datetime, format: apple_cocoa_s, tz: utc } # screenTimeStore.py:528
+  block_row:     { from: block_row, type: integer }                                   # screenTimeStore.py:528 b.Z_PK
+  bundle_id:     { from: bundle_id, type: string, nullable: true }                    # screenTimeStore.py:545
+  pickups:       { from: pickups, type: integer, nullable: true }                     # screenTimeStore.py:545 ZNUMBEROFPICKUPS
+  notifications: { from: notifications, type: integer, nullable: true }               # screenTimeStore.py:545 ZNUMBEROFNOTIFICATIONS
+  first_pickup:  { from: first_pickup, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # screenTimeStore.py:528 ZFIRSTPICKUPDATE
+  pickups_without_app: { from: pickups_without_app, type: integer, nullable: true }   # screenTimeStore.py:529
+views:
+  timeline: [block_start, first_pickup]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.remotemanagementd/seed/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite
+ground_truth:
+  - truth/com.apple.remotemanagementd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/screenTimeStore.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

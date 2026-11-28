@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/googleFitGMS.py (MIT).
+schema: 1
+id: android/com.google.android.gms/fit_sessions
+version: 1
+title: Google Fit activity sessions (GMS fitness.db)
+description: >-
+  Sessions table of Google Play services' fitness.db.<suffix>: activity sessions with start/end
+  time, contributing app and activity type. activity_label decodes the Google Fit activity types
+  7 Walking, 8 Running, 72 Sleeping (googleFitGMS.py:44-49; Google Fit 'Activity Types' reference
+  cited at :10); other codes stay as stored in activity.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.gms
+  name: Google Play services (Google Fit)
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP googleFitGMS.py:11 ('*/com.google.android.gms/databases/fitness.db.*'), -wal/-shm skipped at :35.
+  path_glob: "**/com.google.android.gms/databases/fitness.db.*"
+  # Query from ALEAPP googleFitGMS.py:39-55. Changes: times kept raw (ALEAPP datetime(../1000)), raw activity
+  # kept beside the label, string literals single-quoted (the source uses "Walking" etc.), rowid added as key.
+  query: |
+    SELECT Sessions.rowid AS row_id,
+           Sessions.start_time,
+           Sessions.end_time,
+           Sessions.app_package,
+           Sessions.activity,
+           CASE Sessions.activity
+             WHEN 7 THEN 'Walking'
+             WHEN 8 THEN 'Running'
+             WHEN 72 THEN 'Sleeping'
+           END AS activity_label,
+           Sessions.name,
+           Sessions.description
+      FROM Sessions
+     ORDER BY Sessions.start_time ASC
+fields:
+  id:             { from: row_id, type: integer, key: true }                                 # rowid (row identity)
+  start:          { from: start_time, type: datetime, format: unix_ms, tz: utc }             # ALEAPP googleFitGMS.py:41
+  end:            { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googleFitGMS.py:42
+  app_package:    { from: app_package, type: string, nullable: true }                        # ALEAPP googleFitGMS.py:43
+  activity:       { from: activity, type: integer, nullable: true }                          # ALEAPP googleFitGMS.py:48
+  activity_label: { from: activity_label, type: string, nullable: true }                     # ALEAPP googleFitGMS.py:44-49
+  name:           { from: name, type: string, nullable: true }                               # ALEAPP googleFitGMS.py:50
+  description:    { from: description, type: string, nullable: true }                        # ALEAPP googleFitGMS.py:51
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/fitness.db.seedaccount
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleFitGMS.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

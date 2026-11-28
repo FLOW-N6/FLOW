@@ -1,0 +1,92 @@
+# Signal messages from the app's GRDB database `grdb/signal.sqlite` in the shared app group.
+# The database is SQLCipher 4 with a 32-byte plaintext header; the key spec (32-byte key + 16-byte
+# salt) is the keychain item with account `GRDBDatabaseCipherKeySpec` in the Signal access group.
+# FLOW decrypts only its temporary copy.
+# Attachments lie encrypted under attachment_files/<localRelativeFilePath> next to grdb/ (AES-256-CBC + HMAC-SHA256,
+# per-attachment 64-byte key in Attachment.encryptionKey); the engine decrypts the first attachment of a message in
+# memory (source.files) and truncates it to Attachment.unencryptedByteCount. All attachments: attachments.yaml.
+# model_TSInteraction.recordType: 19 incoming message, 21 outgoing message; other values are info,
+# error and call records (direction unknown). Timestamps are Unix milliseconds. Sender names come from
+# model_OWSUserProfile (profile given name + family name); the conversation title is the thread name
+# (groups) or the contact's profile name.
+schema: 1
+id: ios/org.whispersystems.signal/messages
+version: 2
+title: "Signal: messages"
+status: tested
+app:
+  package: org.whispersystems.signal
+  name: Signal
+  versions: ["7.88"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "Containers/Shared/AppGroup/*/grdb/signal.sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      keychain: { account: GRDBDatabaseCipherKeySpec, access_group: "*.org.whispersystems.signal" }
+      format: raw_with_salt
+  query: |
+    SELECT i.id, i.uniqueId AS message_uid, i.recordType AS record_type,
+           i.timestamp AS ts, i.receivedAtTimestamp AS received_ts, i.serverTimestamp AS server_ts,
+           i.uniqueThreadId AS thread_id,
+           CASE i.recordType WHEN 19 THEN 'incoming' WHEN 21 THEN 'outgoing' ELSE 'unknown' END AS direction,
+           i.authorUUID AS sender_id, i.authorPhoneNumber AS sender_phone,
+           NULLIF(TRIM(COALESCE(p.profileName, '') || ' ' || COALESCE(p.familyName, '')), '') AS sender,
+           i.body, i.expiresInSeconds AS expires_s, i.read, i.wasRemotelyDeleted AS remotely_deleted,
+           COALESCE(t.name, NULLIF(TRIM(COALESCE(tp.profileName, '') || ' ' || COALESCE(tp.familyName, '')), '')) AS chat,
+           t.contactUUID AS chat_contact_id,
+           (SELECT 'attachment_files/' || a.localRelativeFilePath FROM MessageAttachmentReference r JOIN Attachment a ON a.id = r.attachmentRowId
+             WHERE r.ownerType = 0 AND r.ownerRowId = i.id ORDER BY r.orderInMessage LIMIT 1) AS attachment_path,
+           (SELECT a.encryptionKey FROM MessageAttachmentReference r JOIN Attachment a ON a.id = r.attachmentRowId
+             WHERE r.ownerType = 0 AND r.ownerRowId = i.id ORDER BY r.orderInMessage LIMIT 1) AS attachment_key,
+           (SELECT a.unencryptedByteCount FROM MessageAttachmentReference r JOIN Attachment a ON a.id = r.attachmentRowId
+             WHERE r.ownerType = 0 AND r.ownerRowId = i.id ORDER BY r.orderInMessage LIMIT 1) AS attachment_size,
+           (SELECT a.mimeType FROM MessageAttachmentReference r JOIN Attachment a ON a.id = r.attachmentRowId
+             WHERE r.ownerType = 0 AND r.ownerRowId = i.id ORDER BY r.orderInMessage LIMIT 1) AS attachment_mime,
+           (SELECT r.sourceFilename FROM MessageAttachmentReference r
+             WHERE r.ownerType = 0 AND r.ownerRowId = i.id ORDER BY r.orderInMessage LIMIT 1) AS attachment_name,
+           (SELECT count(*) FROM MessageAttachmentReference r WHERE r.ownerType = 0 AND r.ownerRowId = i.id) AS attachment_count
+    FROM model_TSInteraction i
+    LEFT JOIN model_TSThread t ON t.uniqueId = i.uniqueThreadId
+    LEFT JOIN model_OWSUserProfile p ON p.recipientUUID = i.authorUUID
+    LEFT JOIN model_OWSUserProfile tp ON tp.recipientUUID = t.contactUUID
+    ORDER BY i.id
+  files:
+    attachment_content: { path: attachment_path, decrypt: signal_attachment, key: attachment_key, size: attachment_size }
+fields:
+  id:               { from: message_uid, type: string, key: true }
+  timestamp:        { from: ts, type: datetime, format: unix_ms, tz: utc }               # sent time (sender clock)
+  received:         { from: received_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }
+  server_time:      { from: server_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }
+  thread:           { from: thread_id, type: string }
+  chat:             { from: chat, type: string, nullable: true }
+  chat_contact_id:  { from: chat_contact_id, type: string, nullable: true }
+  direction:        { from: direction, type: string }
+  sender:           { from: sender, type: string, nullable: true }
+  sender_id:        { from: sender_id, type: string, nullable: true }                   # Signal service id (ACI)
+  sender_phone:     { from: sender_phone, type: string, nullable: true }
+  body:             { from: body, type: string, nullable: true }
+  record_type:      { from: record_type, type: integer }
+  expires_s:        { from: expires_s, type: integer, nullable: true }                  # disappearing messages timer
+  read:             { from: read, type: boolean, nullable: true }
+  remotely_deleted: { from: remotely_deleted, type: boolean, nullable: true }
+  attachment:       { from: attachment_content, type: media_ref, nullable: true }       # decrypted first attachment
+  attachment_path:  { from: attachment_path, type: string, nullable: true }             # encrypted file in the app group
+  attachment_status: { from: attachment_content_status, type: string, nullable: true }  # ok | missing | decrypt_failed | …
+  attachment_name:  { from: attachment_name, type: string, nullable: true }
+  mime_type:        { from: attachment_mime, type: string, nullable: true }
+  attachment_count: { from: attachment_count, type: integer }
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction, media: attachment }
+  timeline: [timestamp, received]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/org.whispersystems.signal/7.88/private/var/mobile/Containers/Shared/AppGroup/0A1B2C3D-0000-4000-8000-00000000000A/grdb/signal.sqlite
+ground_truth:
+  - truth/org.whispersystems.signal/7.88/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,1 @@
+{"artifact": "android/com.discord/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime", "channel_id": "string"}, "origin": "seed"}

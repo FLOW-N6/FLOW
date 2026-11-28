@@ -1,0 +1,56 @@
+# MeWe users known to the app (Core Data table ZUSER in Documents/sgrouplesdb.sqlite); the row with
+# ZCURRENTUSER = 1 is the account signed in on the device.
+# Source: iLEAPP scripts/artifacts/meWe.py @ ecea871c (MIT): path line 46, query lines 298-319 (ZUSER part),
+# name expression lines 137-143. ZISVERIFIED/ZISPREMIUM/ZISPUBLIC/ZCURRENTUSER as flags.
+schema: 1
+id: ios/com.mewe/users
+version: 1
+title: MeWe users
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.mewe
+  name: MeWe
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/[Ss]grouplesdb.sqlite"   # meWe.py:46
+  optional_columns:
+    ZUSER: [ZISVERIFIED, ZISPREMIUM, ZISPUBLIC]
+  query: |
+    SELECT
+      u.Z_PK AS pk,
+      u.ZUSERID AS user_id,
+      COALESCE(u.ZNAME, NULLIF(TRIM(COALESCE(u.ZFIRSTNAME, '') || ' ' || COALESCE(u.ZLASTNAME, '')), ''), u.ZHANDLE) AS name,
+      u.ZFIRSTNAME AS first_name, u.ZLASTNAME AS last_name, u.ZHANDLE AS handle,
+      u.ZISVERIFIED AS verified, u.ZISPREMIUM AS premium, u.ZISPUBLIC AS public_profile,
+      u.ZCURRENTUSER AS current_user
+    FROM ZUSER u
+    ORDER BY u.Z_PK
+fields:
+  id:             { from: pk, type: string, key: true }                  # ZUSER.Z_PK
+  user_id:        { from: user_id, type: string, nullable: true }        # ZUSERID (line 301)
+  name:           { from: name, type: string, nullable: true }           # lines 137-143
+  first_name:     { from: first_name, type: string, nullable: true }     # ZFIRSTNAME (line 302)
+  last_name:      { from: last_name, type: string, nullable: true }      # ZLASTNAME (line 303)
+  handle:         { from: handle, type: string, nullable: true }         # ZHANDLE (line 300)
+  verified:       { from: verified, type: boolean, nullable: true }      # ZISVERIFIED (line 304)
+  premium:        { from: premium, type: boolean, nullable: true }       # ZISPREMIUM (line 305)
+  public_profile: { from: public_profile, type: boolean, nullable: true }# ZISPUBLIC (line 306)
+  current_user:   { from: current_user, type: boolean, nullable: true }  # ZCURRENTUSER, 1 = own account (line 307, account artifact 110-124)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.mewe/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000053/Documents/sgrouplesdb.sqlite
+ground_truth:
+  - truth/com.mewe/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/meWe.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

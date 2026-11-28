@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.milod/wifi_association", "match": {"id": "1"}, "expect": {"timestamp": "2024-01-20T13:16:33Z", "bssid": "02:00:5e:00:00:c3", "mac_raw": "02005E0000C3", "associated": true, "band": 2, "channel": 44, "loi_type": "home", "loi_id": "00000000-0000-4000-8000-00000000c002", "loi_last_seen": "2024-01-21T02:46:33Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.milod/wifi_association", "match": {"id": "2"}, "expect": {"timestamp": "2024-01-20T17:56:33Z", "associated": false, "bssid": "02:00:5e:00:00:d4", "loi_type": null}, "origin": "synthesized"}

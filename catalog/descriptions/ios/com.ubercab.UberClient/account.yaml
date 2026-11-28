@@ -1,0 +1,44 @@
+# Uber rider account from the JSON file Library/Application Support/PersistentStorage/BootstrapStore/
+# RealtimeRider.StreamModelKey/client.
+# Source: iLEAPP scripts/artifacts/uberClient.py @ ecea871c (MIT): path line 15, keys lines 256-265.
+schema: 1
+id: ios/com.ubercab.UberClient/account
+version: 1
+title: Uber account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.ubercab.UberClient
+  name: Uber
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: json
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/PersistentStorage/BootstrapStore/RealtimeRider.StreamModelKey/client"   # uberClient.py:15
+  path: "$"
+fields:
+  user_uuid:            { from: uuid, type: string, key: true }                            # uuid (uberClient.py:265)
+  first_name:           { from: firstName, type: string, nullable: true }                  # firstName
+  last_name:            { from: lastName, type: string, nullable: true }                   # lastName
+  phone:                { from: mobileDigits, type: string, nullable: true }               # mobileDigits
+  phone_country:        { from: mobileCountryIso2, type: string, nullable: true }          # mobileCountryIso2
+  email:                { from: email, type: string, nullable: true }                      # email
+  referral_code:        { from: referralCode, type: string, nullable: true }               # referralCode
+  picture_url:          { from: pictureUrl, type: string, nullable: true }                 # pictureUrl
+  profile_type:         { from: profileType, type: string, nullable: true }                # profileType
+  last_payment_profile: { from: lastSelectedPaymentProfileUUID, type: string, nullable: true } # lastSelectedPaymentProfileUUID
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.ubercab.UberClient/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000074/Library/Application Support/PersistentStorage/BootstrapStore/RealtimeRider.StreamModelKey/client
+ground_truth:
+  - truth/com.ubercab.UberClient/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/uberClient.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

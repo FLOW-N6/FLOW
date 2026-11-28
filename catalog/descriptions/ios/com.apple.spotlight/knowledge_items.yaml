@@ -1,0 +1,54 @@
+# CoreSpotlight knowledge archive (Spotlight/CoreSpotlight/SpotlightKnowledge/index.V2/archives/<protection class>/
+# skg_archive-<uuid>): NSKeyedArchiver list of CSSearchableItem; each item's attribute set keeps its attributes in
+# `container`, an MDPlist ("DEBA", decoded by the engine: decode mdplist). The MDPlist root is a list
+# [class tag, number, attribute dictionary]; the attributes are Spotlight keys (kMDItem…, _kMDItem…).
+# Seen on iOS 18: Mail messages (public.email-message) with authors, author and recipient addresses, creation date
+# and the Message-ID as external id; the archive keeps them even when the app data is gone. The same item can
+# appear in several archives.
+schema: 1
+id: ios/com.apple.spotlight/knowledge_items
+version: 2
+title: "Spotlight: indexed items (knowledge archive)"
+status: tested
+app:
+  package: com.apple.spotlight
+  name: Spotlight (CoreSpotlight)
+  versions: ["18.0"]
+platform: ios
+category: activity
+source:
+  kind: plist
+  path_glob: "Library/Spotlight/CoreSpotlight/SpotlightKnowledge/**/skg_archive-*"
+  path: "$[*]"
+  decode: { attributes.container: mdplist }
+fields:
+  oid:               { from: "attributes.container[2]._kMDItemOID", type: integer, nullable: true }
+  timestamp:         { from: "attributes.container[2].kMDItemContentCreationDate", type: datetime, format: iso8601, tz: utc, nullable: true }
+  interesting_date:  { from: "attributes.container[2]._kMDItemInterestingDate", type: datetime, format: iso8601, tz: utc, nullable: true }
+  expiration_date:   { from: "attributes.container[2]._kMDItemExpirationDate", type: datetime, format: iso8601, tz: utc, nullable: true }
+  bundle_id:         { from: "attributes.container[2]._kMDItemBundleID", type: string, nullable: true }
+  content_type:      { from: "attributes.container[2].kMDItemContentType", type: string, nullable: true }
+  external_id:       { from: "attributes.container[2]._kMDItemExternalID", type: string, nullable: true }   # app's own id (Mail: Message-ID)
+  domain:            { from: "attributes.container[2]._kMDItemDomainIdentifier", type: string, nullable: true }
+  title:             { from: "attributes.container[2].kMDItemTitle", type: string, nullable: true }
+  authors:           { from: "attributes.container[2].kMDItemAuthors", type: json, nullable: true }
+  author_addresses:  { from: "attributes.container[2].kMDItemAuthorEmailAddresses", type: json, nullable: true }
+  recipients:        { from: "attributes.container[2].kMDItemRecipients", type: json, nullable: true }
+  recipient_addresses: { from: "attributes.container[2].kMDItemRecipientEmailAddresses", type: json, nullable: true }
+  attributes:        { from: "attributes.container[2]", type: json, nullable: true }   # all attributes
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.apple.spotlight/18.0/private/var/mobile/Library/Spotlight/CoreSpotlight/SpotlightKnowledge/index.V2/archives/NSFileProtectionComplete/skg_archive-0F0F0F0F-0000-4000-8000-000000000001
+ground_truth:
+  - truth/com.apple.spotlight/18.0/truth.jsonl
+derived_from:
+  - project: mdplistlib
+    url: https://github.com/snoop168/mdplistlib
+    path: mdplist/parser.py
+    commit: a2a7a73e5a987bab1eee7fd2c87454e968aacaa9
+    license: MIT
+    what: format knowledge only (MDPlist layout)
+generated_by: "claude-code/claude-opus-5-5"

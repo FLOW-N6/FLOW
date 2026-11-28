@@ -1,0 +1,42 @@
+# Network interfaces of the device with their hardware (MAC) addresses from
+# preferences/SystemConfiguration/NetworkInterfaces.plist: one row per entry of the Interfaces list
+# (Wi-Fi en0, cellular pdp_ip*, Bluetooth/USB/other interfaces). The MAC address is the stored
+# IOMACAddress bytes as hex (0x…, 6 bytes).
+# Source: iLEAPP scripts/artifacts/wifiIdentifiers.py @ ecea871c (MIT), path line 11, keys lines 60-66.
+schema: 1
+id: ios/com.apple.system/network_interfaces
+version: 1
+title: "Network interfaces (MAC addresses)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "preferences/SystemConfiguration/NetworkInterfaces.plist"   # wifiIdentifiers.py:11
+  path: "$.Interfaces[*]"                                                # wifiIdentifiers.py:60-61
+fields:
+  bsd_name:      { from: '["BSD Name"]', type: string, key: true }                                  # wifiIdentifiers.py:65 (en0, pdp_ip0 …)
+  mac_address:   { from: IOMACAddress, type: string, binary_as_hex: true, nullable: true, label: "MAC address (hex)" } # wifiIdentifiers.py:66, 6 bytes
+  name:          { from: SCNetworkInterfaceInfo.UserDefinedName, type: string, nullable: true }     # wifiIdentifiers.py:63-64
+  type:          { from: SCNetworkInterfaceType, type: string, nullable: true }                     # interface type as stored
+  builtin:       { from: IOBuiltin, type: boolean, nullable: true }                                 # as stored
+  active:        { from: Active, type: boolean, nullable: true }                                    # as stored
+maps_to:
+  case: uco-observable:MACAddress
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/preferences/SystemConfiguration/NetworkInterfaces.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/wifiIdentifiers.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,40 @@
+# Chrome for iOS form autofill entries (autofill table of Web Data in the profile folder
+# Library/Application Support/Google/Chrome/<profile uuid>/). Same table as Chrome on other platforms
+# (see android/com.android.chrome/autofill): field name, value, first/last use (Unix seconds) and use count.
+# Structure from `flowN6 inspect` of an iOS 26.5 container (date_created/date_last_used ~1.78e9 -> Unix s).
+schema: 1
+id: ios/com.google.chrome.ios/autofill
+version: 1
+title: Chrome autofill entries
+description: >-
+  Form field names and values Chrome remembered (autofill table of Web Data), with first and last use and use count.
+status: tested
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: ["26.5"]
+platform: ios
+category: browser_forms
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/Web Data"
+  query: |
+    SELECT rowid AS entry_id, name, value, NULLIF(date_created, 0) AS date_created, NULLIF(date_last_used, 0) AS date_last_used, count
+    FROM autofill
+    ORDER BY date_created, rowid
+fields:
+  id:             { from: entry_id, type: integer, key: true }                                         # SQLite rowid (PK is (name, value))
+  name:           { from: name, type: string }                                                         # autofill.name (form field name)
+  value:          { from: value, type: string }                                                        # autofill.value
+  date_created:   { from: date_created, type: datetime, format: unix_s, tz: utc, nullable: true }     # autofill.date_created, ~1.78e9 -> Unix s
+  date_last_used: { from: date_last_used, type: datetime, format: unix_s, tz: utc, nullable: true }   # autofill.date_last_used
+  count:          { from: count, type: integer }                                                       # autofill.count
+views:
+  timeline: [date_created, date_last_used]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - "fixtures/com.google.chrome.ios/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/Library/Application Support/Google/Chrome/00000000-0000-4000-8000-0000000000c9/Web Data"
+ground_truth:
+  - truth/com.google.chrome.ios/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

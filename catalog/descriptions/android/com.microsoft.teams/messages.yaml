@@ -1,0 +1,50 @@
+# Ported from ALEAPP scripts/artifacts/teams.py (MIT): get_teams.
+schema: 1
+id: android/com.microsoft.teams/messages
+version: 1
+title: Teams messages
+description: >-
+  Message rows of SkypeTeams.db with the conversation topic. content is stored as HTML.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.microsoft.teams
+  name: Microsoft Teams
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.microsoft.teams/databases/SkypeTeams.db"   # ALEAPP teams.py:12
+  # Query from ALEAPP teams.py:133-137; Message.rowid added as key.
+  query: |
+    SELECT Message.rowid AS row_id, arrivalTime, userDisplayName, content, displayName,
+           NULLIF(deleteTime, 0) AS deleteTime, Message.conversationId AS conversationId, messageId
+      FROM Message
+      LEFT JOIN Conversation ON Message.conversationId = Conversation.conversationId
+     ORDER BY Message.conversationId, arrivalTime, Message.rowid
+fields:
+  id:              { from: row_id, type: integer, key: true }                                   # Message.rowid (teams.py:137)
+  timestamp:       { from: arrivalTime, type: datetime, format: unix_ms, tz: utc }              # teams.py:133, 139 (_ms_to_utc)
+  sender:          { from: userDisplayName, type: string, nullable: true }                      # teams.py:133
+  body:            { from: content, type: string, nullable: true }                              # teams.py:133 (HTML)
+  topic:           { from: displayName, type: string, nullable: true }                          # teams.py:133 (Conversation.displayName)
+  deleted:         { from: deleteTime, type: datetime, format: unix_ms, tz: utc, nullable: true } # teams.py:133, 139
+  conversation_id: { from: conversationId, type: string }                                       # teams.py:134
+  message_id:      { from: messageId, type: string, nullable: true }                            # teams.py:134
+views:
+  chat: { thread: conversation_id, sender: sender, body: body, time: timestamp }
+  timeline: [timestamp, deleted]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.microsoft.teams/seed/data/data/com.microsoft.teams/databases/SkypeTeams.db
+ground_truth:
+  - truth/com.microsoft.teams/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/teams.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

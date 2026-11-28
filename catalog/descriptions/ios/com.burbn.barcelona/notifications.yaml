@@ -1,0 +1,43 @@
+# Threads in-app notifications (activity feed) from the network response cache
+# (Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/<hash>, plist with cachedData = JSON bytes, see
+# network_cache.yaml): one record per entry of cachedData.new_stories (records), the cached response's times stay
+# reachable. Entries: pk, notif_name, story_type, args.timestamp (Unix seconds), args.profile_name/profile_id
+# (who acted), args.destination (deep link), args.rich_text (text as shown).
+schema: 1
+id: ios/com.burbn.barcelona/notifications
+version: 1
+title: Threads notifications
+status: tested
+app:
+  package: com.burbn.barcelona
+  name: Threads
+  versions: ["18.0"]
+platform: ios
+category: notifications
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/*"
+  path: "$"
+  decode: { cachedData: json }
+  records: "$.cachedData.new_stories[*]"
+fields:
+  id:                { from: item.pk, type: string, key: true }
+  timestamp:         { from: item.args.timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  notification_type: { from: item.notif_name, type: string, nullable: true }
+  story_type:        { from: item.story_type, type: integer, nullable: true }
+  sender:            { from: item.args.profile_name, type: string, nullable: true }
+  sender_id:         { from: item.args.profile_id, type: string, nullable: true }
+  destination:       { from: item.args.destination, type: string, nullable: true }
+  body:              { from: item.args.rich_text, type: string, nullable: true }
+  cached_at:         { from: dateEntry, type: datetime, format: iso8601, tz: utc }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000001
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000002
+  - fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Caches/com.burbn.barcelona.IGNetworkingDiskCache/00000000000000000000000000000003
+ground_truth:
+  - truth/com.burbn.barcelona/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

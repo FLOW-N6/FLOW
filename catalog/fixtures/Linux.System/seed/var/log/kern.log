@@ -1,0 +1,4 @@
+Oct 19 08:05:10 lantern kernel: [  305.111111] usb 1-2: new high-speed USB device number 4 using xhci_hcd
+Oct 19 08:05:10 lantern kernel: [  305.222222] usb 1-2: New USB device found, idVendor=abcd, idProduct=1234, bcdDevice= 1.00
+Oct 19 08:05:10 lantern kernel: [  305.333333] usb 1-2: Product: Kite Flyer Drive
+Oct 19 08:05:10 lantern kernel: [  305.444444] usb 1-2: SerialNumber: KL0042XYZ

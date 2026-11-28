@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/shortcut_service.py (MIT).
+schema: 1
+id: android/android/shortcuts
+version: 1
+title: App shortcuts (ShortcutService)
+description: >-
+  App shortcuts from data/system_ce/<user>/shortcut_service/packages/<package>.xml: launcher
+  shortcuts and conversation shortcuts that messaging apps publish (title is often the chat
+  partner, person holds name and URI such as tel:). One row per shortcut with package, shortcut
+  id, title, long label, activity, last change of the shortcut (Unix ms; not a message time),
+  flags as stored, intents, persons and the stored icon (bitmap path). ABX is read too.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (ShortcutService)
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: xml
+  # ALEAPP shortcut_service.py:51 ('*/system_ce/*/shortcut_service/packages/*.xml*'); only the main .xml files.
+  path_glob: "**/system_ce/*/shortcut_service/packages/*.xml"
+  # ALEAPP shortcut_service.py:446-452 (package name attribute, shortcut elements with id).
+  path: "$.package"
+  records: "$.shortcut[*]"
+fields:
+  shortcut_id: { from: "item.@id", type: string, key: true }                                              # shortcut_service.py:451
+  package:     { from: "@name", type: string, nullable: true }                                            # shortcut_service.py:449
+  title:       { from: "item.@title", type: string, nullable: true }                                      # shortcut_service.py:542
+  text:        { from: "item.@text", type: string, nullable: true }                                       # shortcut_service.py:542 (long label)
+  activity:    { from: "item.@activity", type: string, nullable: true }                                   # shortcut_service.py:543
+  locus_id:    { from: "item.@locus-id", type: string, nullable: true }                                   # shortcut_service.py:543
+  timestamp:   { from: "item.@timestamp", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # shortcut_service.py:541 (last change, notes line 24)
+  rank:        { from: "item.@rank", type: string, nullable: true }                                       # shortcut_service.py:543 (as stored)
+  flags:       { from: "item.@flags", type: string, nullable: true }                                      # shortcut_service.py:544 (bitmask as stored)
+  persons:     { from: "item.person", type: json, nullable: true }                                        # shortcut_service.py:546
+  intents:     { from: "item.intent", type: json, nullable: true }                                        # shortcut_service.py:548
+  extras:      { from: "item.intent-extras", type: json, nullable: true }                                 # shortcut_service.py:549
+  icon:        { from: "item.@bitmap-path", type: media_ref, nullable: true }                             # shortcut_service.py:537 (bitmaps/<package>/<n>.png)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system_ce/0/shortcut_service/packages/com.example.chat.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/shortcut_service.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,42 @@
+# Device activation record (containers/Data/System/<uuid>/Library/activation_records/activation_record.plist):
+# AccountToken is a text block of '"Key" = "Value";' pairs written at activation. It names the device
+# identity the activation server issued the record for (e.g. ProductType; other pairs such as serial
+# number, unique device ID and IMEI where present). One row per pair, as stored; meanings of individual
+# keys are not interpreted here.
+# Source: iLEAPP scripts/artifacts/discordChats.py @ ecea871c (MIT), lines 195-209 (_activation_resolution:
+# AccountToken decoded as UTF-8, pairs read with '"(.*?)" = "(.*?)";', ProductType = model identifier).
+schema: 1
+id: ios/com.apple.system/activation_record
+version: 1
+title: "Activation record (device identity)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "containers/Data/System/*/Library/activation_records/activation_record.plist"   # discordChats.py:49, 197
+  path: "$"
+  records: "$.AccountToken"                                    # discordChats.py:202 plist["AccountToken"]
+  pattern: '"(?P<name>[^"]*)" = "(?P<value>[^"]*)";'           # discordChats.py:203
+fields:
+  name:  { from: item_name, type: string, key: true }          # key of the pair (e.g. ProductType, discordChats.py:204)
+  value: { from: item_value, type: string, nullable: true }    # value as stored
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/containers/Data/System/00000000-0000-4000-8000-000000000051/Library/activation_records/activation_record.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/discordChats.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

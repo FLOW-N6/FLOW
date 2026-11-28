@@ -1,0 +1,60 @@
+# Snapchat Memories (ZGALLERYSNAP with gallery entry) from scdb-27.sqlite3.
+# Source: iLEAPP scripts/artifacts/snapchat.py @ 41ecc6b8 (MIT), columns lines 1763-1766, query 1884-1904, notes 481-546.
+# Not covered: media decryption keys (gallery.encrypteddb is SQLCipher, notes 485-495), caption overlay
+# archive (ZGALLERYSNAPDETAIL.ZOVERLAY), thumbnails, WAL-recovered rows.
+schema: 1
+id: ios/com.toyopagroup.picaboo/memories
+version: 1
+title: Snapchat Memories
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: []
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/gallery_data_object/**/scdb-27.sqlite3"   # snapchat.py:560, notes 481 (<n>/<profile>/)
+  query: |
+    SELECT s.Z_PK AS pk, s.ZSNAPID AS snap_id, s.ZMEDIAID AS media_id, s.ZCREATETIMEUTC AS created,
+      NULLIF(s.ZCAPTURETIMEUTC, 0) AS captured, s.ZTIMEZONENAME AS timezone_name, s.ZSERVLETMEDIAFORMAT AS media_format,
+      s.ZWIDTH AS width, s.ZHEIGHT AS height, s.ZDURATION AS duration, s.ZCAMERAFRONTFACING AS front_facing,
+      s.ZCAMERAROLLID AS camera_roll_id, s.ZDUPLICATEDFROMSNAPID AS duplicated_from, e.ZENTRYID AS entry_id,
+      e.ZTITLE AS entry_title, e.ZISPRIVATE AS is_private
+    FROM ZGALLERYSNAP s
+    LEFT JOIN ZGALLERYENTRY e ON e.Z_PK = s.ZENTRY
+    WHERE s.ZSNAPID IS NOT NULL AND s.ZSNAPID <> ''
+fields:
+  id:              { from: pk, type: integer, key: true }                   # snapchat.py:1763 Z_PK
+  snap_id:         { from: snap_id, type: string }                          # snapchat.py:1763, 1895-1897
+  media_id:        { from: media_id, type: string, nullable: true }         # snapchat.py:1763
+  created:         { from: created, type: datetime, format: apple_cocoa_s, tz: utc }   # snapchat.py:1763, 496 Cocoa seconds
+  captured:        { from: captured, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # snapchat.py:1763, 496-500
+  timezone_name:   { from: timezone_name, type: string, nullable: true }    # snapchat.py:1764
+  media_format:    { from: media_format, type: string, nullable: true }     # snapchat.py:1764
+  width:           { from: width, type: integer, nullable: true }           # snapchat.py:1764
+  height:          { from: height, type: integer, nullable: true }          # snapchat.py:1764
+  duration_s:      { from: duration, type: float, nullable: true }          # snapchat.py:1764
+  front_facing:    { from: front_facing, type: boolean, nullable: true }    # snapchat.py:1765
+  camera_roll_id:  { from: camera_roll_id, type: string, nullable: true }   # snapchat.py:1765
+  duplicated_from: { from: duplicated_from, type: string, nullable: true }  # snapchat.py:1765
+  entry_id:        { from: entry_id, type: string, nullable: true }         # snapchat.py:1887, 1898
+  entry_title:     { from: entry_title, type: string, nullable: true }      # snapchat.py:1887, 1899
+  is_private:      { from: is_private, type: boolean, nullable: true }      # snapchat.py:1887, 1900 (My Eyes Only)
+views:
+  timeline: [created, captured]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/gallery_data_object/1/0000000000000000000000000000000000000000000000000000000000000001/scdb-27.sqlite3
+ground_truth:
+  - truth/com.toyopagroup.picaboo/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

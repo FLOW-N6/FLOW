@@ -1,0 +1,65 @@
+# Cellular events recorded by wirelessinsightsd around connectivity anomalies (wireless/wirelessinsightsd/FederatedMobility.sqlite,
+# ZTSEVENT): serving-cell changes (from/to cell global ID), signal-bar changes and visit start/end with coordinates.
+# Structure from `flowN6 inspect` of an iOS 26.3 device. The event's Core Data entity name comes from Z_PRIMARYKEY (Z_ENT).
+# Visit coordinates are in ZLATITUDE/ZLONGITUDE (VisitEnded) or ZLATITUDE1/ZLONGITUDE1 (VisitStarted) - Core Data stores the
+# same attribute of sibling entities in numbered columns; they are merged here.
+# Events carry no own time: each belongs to an anomaly (ZEVENTOF -> ZTSANOMALY, ZSTARTTIME Cocoa seconds) and stores
+# ZTIMEUNTILANOMALY (seconds, 0..1799 seen). `timestamp` = anomaly start - time until anomaly (derived, not stored).
+schema: 1
+requires: 5
+id: ios/com.apple.wirelessinsightsd/cell_events
+version: 1
+title: "wirelessinsightsd: cell and visit events"
+status: tested
+app:
+  package: com.apple.wirelessinsightsd
+  name: wirelessinsightsd
+  versions: ["26.3"]
+platform: ios
+category: cell
+source:
+  kind: sqlite
+  path_glob: "wireless/wirelessinsightsd/FederatedMobility.sqlite"
+  query: |
+    SELECT e.Z_PK AS pk, pk.Z_NAME AS event, e.ZTYPE AS event_type,
+           a.ZSTARTTIME - e.ZTIMEUNTILANOMALY AS event_time, e.ZTIMEUNTILANOMALY AS time_until_anomaly,
+           e.ZFROMCELLGCI AS from_cell, e.ZTOCELLGCI AS to_cell, e.ZFROMBARS AS from_bars, e.ZTOBARS AS to_bars,
+           CASE WHEN COALESCE(e.ZLATITUDE, e.ZLATITUDE1) IS NOT NULL AND COALESCE(e.ZLONGITUDE, e.ZLONGITUDE1) IS NOT NULL
+                THEN COALESCE(e.ZLATITUDE, e.ZLATITUDE1) END AS latitude,
+           CASE WHEN COALESCE(e.ZLATITUDE, e.ZLATITUDE1) IS NOT NULL AND COALESCE(e.ZLONGITUDE, e.ZLONGITUDE1) IS NOT NULL
+                THEN COALESCE(e.ZLONGITUDE, e.ZLONGITUDE1) END AS longitude,
+           COALESCE(e.ZACCURACY, e.ZACCURACY1) AS accuracy,
+           e.ZEVENTOF AS anomaly_id, a.ZSTARTTIME AS anomaly_start, a.ZTYPE AS anomaly_type, a.ZDURATION AS anomaly_duration,
+           a.ZHOMEPLMN AS home_plmn
+    FROM ZTSEVENT e
+    LEFT JOIN Z_PRIMARYKEY pk ON pk.Z_ENT = e.Z_ENT
+    LEFT JOIN ZTSANOMALY a ON a.Z_PK = e.ZEVENTOF
+    ORDER BY e.Z_PK
+fields:
+  id:                   { from: pk, type: string, key: true }                                               # ZTSEVENT.Z_PK
+  timestamp:            { from: event_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # derived: ZTSANOMALY.ZSTARTTIME - ZTIMEUNTILANOMALY
+  event:                { from: event, type: string, nullable: true }                                       # Z_PRIMARYKEY.Z_NAME of Z_ENT (TSEventCellChanged, …)
+  event_type:           { from: event_type, type: integer, nullable: true }                                 # ZTSEVENT.ZTYPE (1 cell, 2 bars, 3 visit start, 4 visit end seen)
+  from_cell:            { from: from_cell, type: string, nullable: true }                                   # ZFROMCELLGCI (MCC.MNC.…cell global ID)
+  to_cell:              { from: to_cell, type: string, nullable: true }                                     # ZTOCELLGCI
+  from_bars:            { from: from_bars, type: integer, nullable: true }                                  # ZFROMBARS
+  to_bars:              { from: to_bars, type: integer, nullable: true }                                    # ZTOBARS
+  latitude:             { from: latitude, type: float, nullable: true }                                     # ZLATITUDE / ZLATITUDE1 (visit events)
+  longitude:            { from: longitude, type: float, nullable: true }                                    # ZLONGITUDE / ZLONGITUDE1
+  accuracy_m:           { from: accuracy, type: float, nullable: true }                                     # ZACCURACY / ZACCURACY1
+  time_until_anomaly_s: { from: time_until_anomaly, type: integer, nullable: true }                         # ZTIMEUNTILANOMALY (seconds)
+  anomaly_id:           { from: anomaly_id, type: string, nullable: true }                                  # ZEVENTOF -> ZTSANOMALY.Z_PK
+  anomaly_start:        { from: anomaly_start, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZTSANOMALY.ZSTARTTIME
+  anomaly_type:         { from: anomaly_type, type: integer, nullable: true }                               # ZTSANOMALY.ZTYPE (code as stored)
+  anomaly_duration_s:   { from: anomaly_duration, type: integer, nullable: true }                           # ZTSANOMALY.ZDURATION (seconds)
+  home_plmn:            { from: home_plmn, type: string, nullable: true }                                   # ZTSANOMALY.ZHOMEPLMN (MCC+MNC of the SIM)
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: event, subject: device }
+  timeline: [timestamp, anomaly_start]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.wirelessinsightsd/26.3/private/var/wireless/wirelessinsightsd/FederatedMobility.sqlite
+ground_truth:
+  - truth/com.apple.wirelessinsightsd/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

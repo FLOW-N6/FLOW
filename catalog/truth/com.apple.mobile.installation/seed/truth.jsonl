@@ -1,0 +1,5 @@
+{"artifact": "ios/com.apple.mobile.installation/installation_log", "match": {"line": 1}, "expect": {"action": "installing_bundle", "bundle_id": "com.example.chat", "time_local": "Sun Aug  2 12:11:30 2026"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.installation/installation_log", "match": {"line": 2}, "expect": {"action": "install_successful", "bundle_id": "com.example.chat", "install_kind": "Placeholder"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.installation/installation_log", "match": {"line": 4}, "expect": {"action": "reboot", "bundle_id": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.installation/installation_log", "match": {"line": 5}, "expect": {"action": "uninstall", "bundle_id": "com.example.game"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.mobile.installation/installation_log", "match": {"line": 6}, "expect": {"action": "container_destroyed", "bundle_id": "com.example.game", "path": "/private/var/containers/Bundle/Application/00000000-0000-4000-8000-000000000074"}, "origin": "synthesized"}

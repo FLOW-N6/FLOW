@@ -1,0 +1,51 @@
+# Instagram (and other apps built on the same Meta framework, e.g. Threads) foreground intervals
+# from Documents/time_in_app_<user id>.db in the app data container.
+# Same table layout as on Android (see android/com.instagram.android/time_in_app, ALEAPP instagram.py);
+# iOS path and the iOS 18 table structure from flowN6 inspect/sample of a test device.
+# The glob cannot tell the app container apart: files of the Threads container appear here too
+# (the source file path names the container). One row per interval; start and end are two time points.
+schema: 1
+id: ios/com.burbn.instagram/time_in_app
+version: 1
+title: Instagram time in app
+description: >-
+  Foreground intervals (wall-clock start/end in Unix seconds, uptime in seconds). Event codes are
+  given as stored. The user id is only in the file name.
+status: tested
+app:
+  package: com.burbn.instagram
+  name: Instagram
+  versions: ["18.0"]
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/time_in_app_*.db"
+  query: |
+    SELECT seq_num, start_walltime, end_walltime, start_event, end_event, start_uptime, end_uptime
+    FROM intervals
+    ORDER BY start_walltime, seq_num
+fields:
+  id:           { from: seq_num, type: string, key: true }                                    # intervals.seq_num (PK)
+  start:        { from: start_walltime, type: datetime, format: unix_s, tz: utc }             # start_walltime, 1.765e9 -> s
+  end:          { from: end_walltime, type: datetime, format: unix_s, tz: utc, nullable: true } # end_walltime (NULL while open)
+  start_event:  { from: start_event, type: integer }                                          # start_event code as stored
+  end_event:    { from: end_event, type: integer, nullable: true }                            # end_event code as stored
+  start_uptime: { from: start_uptime, type: integer }                                         # start_uptime (s since boot)
+  end_uptime:   { from: end_uptime, type: integer, nullable: true }                           # end_uptime
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.burbn.instagram/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000006/Documents/time_in_app_1000000002.db
+ground_truth:
+  - truth/com.burbn.instagram/18.0/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/instagram.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: table layout and column meaning (time_in_app); iOS path and structure checked on a test device
+generated_by: "claude-code/claude-opus-5-5"

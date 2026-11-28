@@ -1,0 +1,63 @@
+# TextNow call history from Library/Application Support/eventHistory.db (tables Events, EventAttributes,
+# RemoteUsers).
+# Source: iLEAPP scripts/artifacts/textNow.py @ ecea871c (MIT): path line 233, reads lines 754-765
+# (Events: eventId, timestamp, direction, sender; EventAttributes key/value per event: callDuration,
+# callResult, dialAction, callId; RemoteUsers.transportUri = other party).
+# Events.timestamp is the call's Core Data time (textNow.py matches it against the Core Data start time
+# in the call identifier of the account store, lines 769-772). direction and callResult are the
+# database's own codes; their meaning is not documented (notes lines 213-224), so they are delivered as
+# stored and not mapped to incoming/outgoing.
+schema: 1
+id: ios/com.tinginteractive.usms/call_history
+version: 1
+title: TextNow call history
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.tinginteractive.usms
+  name: TextNow
+  versions: []
+platform: ios
+category: calls
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/eventHistory.db"   # textNow.py:233
+  query: |
+    SELECT
+      e.eventId AS event_id,
+      e.timestamp AS ts,
+      e.direction AS direction_raw,
+      e.sender AS sender,
+      (SELECT r.transportUri FROM RemoteUsers r WHERE r.eventId = e.eventId LIMIT 1) AS remote_party,
+      (SELECT a.value FROM EventAttributes a WHERE a.eventId = e.eventId AND a.key = 'callDuration' LIMIT 1) AS call_duration,
+      (SELECT a.value FROM EventAttributes a WHERE a.eventId = e.eventId AND a.key = 'callResult' LIMIT 1) AS call_result,
+      (SELECT a.value FROM EventAttributes a WHERE a.eventId = e.eventId AND a.key = 'dialAction' LIMIT 1) AS dial_action,
+      (SELECT a.value FROM EventAttributes a WHERE a.eventId = e.eventId AND a.key = 'callId' LIMIT 1) AS call_id
+    FROM Events e
+    ORDER BY e.timestamp, e.eventId
+fields:
+  id:            { from: event_id, type: string, key: true }                                   # Events.eventId (textNow.py:761)
+  timestamp:     { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # Events.timestamp, Core Data seconds (lines 763, 771)
+  direction_raw: { from: direction_raw, type: string, nullable: true }                         # Events.direction as stored (line 762)
+  sender:        { from: sender, type: string, nullable: true }                                # Events.sender, empty on dialled calls (notes 217-220)
+  remote_party:  { from: remote_party, type: string, nullable: true }                          # RemoteUsers.transportUri (lines 758-759)
+  duration_s:    { from: call_duration, type: float, nullable: true }                          # EventAttributes callDuration, seconds (line 781)
+  call_result:   { from: call_result, type: string, nullable: true }                           # EventAttributes callResult as stored (line 782)
+  dial_action:   { from: dial_action, type: string, nullable: true }                           # EventAttributes dialAction (line 783)
+  call_id:       { from: call_id, type: string, nullable: true }                               # EventAttributes callId (line 786)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - "fixtures/com.tinginteractive.usms/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000055/Library/Application Support/eventHistory.db"
+ground_truth:
+  - truth/com.tinginteractive.usms/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/textNow.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

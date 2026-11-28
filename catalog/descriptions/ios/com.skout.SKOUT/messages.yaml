@@ -1,0 +1,65 @@
+# Skout chat messages from Library/Application Support/SKOUT/SKCache.sqlite (Core Data table
+# ZSKCACHEDCHATMESSAGE; NSKeyedArchiver blob ZSKOUTMESSAGE holds sender, recipient, type, picture URL).
+# Source: iLEAPP scripts/artifacts/skout.py @ ecea871c (MIT): paths line 42, notes lines 11-40, columns and
+# blob keys lines 270-287. ZSKOUTMESSAGEDATE is Core Data seconds (line 166-173).
+# Chat partner = ZSKCACHEDCHAT.ZCACHEDUSER -> ZSKCACHEDUSER.ZSKOUTUSERID, else the row's ZSKOUTUSERID
+# (line 276). skout.py derives the direction by comparing the blob's fromUserId with the partner
+# (lines 278-280); that comparison needs the decoded blob and cannot be expressed here, so both ids are
+# delivered and direction is left out (never guessed, K6). Cached pictures are not linked.
+schema: 1
+id: ios/com.skout.SKOUT/messages
+version: 1
+title: Skout chat messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.skout.SKOUT
+  name: Skout
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/SKOUT/SKCache.sqlite"   # skout.py:42
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZSKOUTMESSAGEDATE AS ts,
+      m.ZSKOUTMESSAGETEXT AS text,
+      m.ZSKOUTMESSAGEID AS message_id,
+      COALESCE((SELECT u.ZSKOUTUSERID FROM ZSKCACHEDCHAT c JOIN ZSKCACHEDUSER u ON u.Z_PK = c.ZCACHEDUSER
+                 WHERE c.Z_PK = m.ZCHAT LIMIT 1), m.ZSKOUTUSERID) AS partner_id,
+      m.ZDELETEDLOCALLY AS deleted_locally,
+      m.ZSKOUTMESSAGE AS msg
+    FROM ZSKCACHEDCHATMESSAGE m
+    ORDER BY m.ZSKOUTMESSAGEDATE, m.Z_PK
+  decode: { msg: plist }
+fields:
+  id:              { from: pk, type: string, key: true }                                             # ZSKCACHEDCHATMESSAGE.Z_PK
+  timestamp:       { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # ZSKOUTMESSAGEDATE (line 284)
+  from_user_id:    { from: msg.fromUserId, type: string, nullable: true }                           # blob fromUserId (line 277)
+  to_user_id:      { from: msg.toUserId, type: string, nullable: true }                             # blob toUserId (line 286)
+  chat_partner_id: { from: partner_id, type: string, nullable: true }                               # line 276
+  text:            { from: text, type: string, nullable: true }                                     # ZSKOUTMESSAGETEXT (line 285)
+  body:            { from: msg.description, type: string, nullable: true }                          # blob description (fallback text, line 285)
+  message_type:    { from: msg.type, type: string, nullable: true }                                 # blob type as stored (line 287)
+  picture_url:     { from: msg.pictureUrl, type: string, nullable: true }                           # blob pictureUrl (line 281)
+  message_id:      { from: message_id, type: string, nullable: true }                               # ZSKOUTMESSAGEID as stored (line 287)
+  deleted_locally: { from: deleted_locally, type: boolean, nullable: true }                         # ZDELETEDLOCALLY (line 287)
+views:
+  chat: { thread: chat_partner_id, sender: from_user_id, recipient: to_user_id, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - "fixtures/com.skout.SKOUT/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000054/Library/Application Support/SKOUT/SKCache.sqlite"
+ground_truth:
+  - truth/com.skout.SKOUT/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/skout.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

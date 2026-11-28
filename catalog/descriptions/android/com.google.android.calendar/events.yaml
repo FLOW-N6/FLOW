@@ -1,0 +1,65 @@
+# Ported from ALEAPP scripts/artifacts/googleCalendar.py (MIT), artifact googleCalendarAppEvents.
+schema: 1
+id: android/com.google.android.calendar/events
+version: 1
+title: Google Calendar app events
+description: >-
+  Events table of the Google Calendar app's own store cal_v2a (separate from the calendar provider's
+  calendar.db): each event's Proto protobuf with 6 = title, 7 = description, 3 = web link,
+  4/5 = created/updated, 10 or 35 = calendar (1 id, 2 name), 19 = iCal UID, 36.1/37.1 = start/end
+  (googleCalendar.py:91-96, field numbers not sourced there). The time unit is read from the value's
+  magnitude in ALEAPP; Unix milliseconds are assumed here. ToBeRemoved is kept as stored.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.calendar
+  name: Google Calendar
+  versions: []
+platform: android
+category: calendar
+source:
+  kind: sqlite
+  # ALEAPP googleCalendar.py:98 ('*/com.google.android.calendar/databases/cal_v2a*'), name suffix filter :248.
+  path_glob: "**/com.google.android.calendar/databases/cal_v2a"
+  # Query from ALEAPP googleCalendar.py:257-262; EventType missing on older versions (:250-253).
+  optional_columns:
+    Events: [EventType]
+  query: |
+    SELECT e.EventId, e.Proto, e.EventType, e.ToBeRemoved, a.PlatformAccountName
+      FROM Events AS e
+      LEFT JOIN Accounts AS a ON a.AccountId = e.AccountId
+     ORDER BY e.EventId
+  decode: { Proto: protobuf }
+fields:
+  id:            { from: EventId, type: string, key: true }                                       # googleCalendar.py:257 (EventId)
+  start:         { from: "Proto.36.1", type: datetime, format: unix_ms, tz: utc, nullable: true }  # googleCalendar.py:277 (36.1)
+  end:           { from: "Proto.37.1", type: datetime, format: unix_ms, tz: utc, nullable: true }  # googleCalendar.py:278 (37.1)
+  title:         { from: "Proto.6", type: string, nullable: true }                                # googleCalendar.py:271 (6)
+  body:          { from: "Proto.7", type: string, nullable: true }                                # googleCalendar.py:272 (7, description)
+  account:       { from: PlatformAccountName, type: string, nullable: true }                      # googleCalendar.py:257,260 (Accounts.PlatformAccountName)
+  calendar_id:   { from: "Proto.10.1", type: string, nullable: true }                             # googleCalendar.py:275 (10.1)
+  calendar_name: { from: "Proto.10.2", type: string, nullable: true }                             # googleCalendar.py:276 (10.2)
+  calendar_id_alt:   { from: "Proto.35.1", type: string, nullable: true }                         # googleCalendar.py:275 (35.1, used when 10 is absent)
+  calendar_name_alt: { from: "Proto.35.2", type: string, nullable: true }                         # googleCalendar.py:276 (35.2)
+  created:       { from: "Proto.4", type: datetime, format: unix_ms, tz: utc, nullable: true }    # googleCalendar.py:279 (4)
+  updated:       { from: "Proto.5", type: datetime, format: unix_ms, tz: utc, nullable: true }    # googleCalendar.py:280 (5)
+  url:           { from: "Proto.3", type: string, nullable: true }                                # googleCalendar.py:273 (3, event web link)
+  ical_uid:      { from: "Proto.19", type: string, nullable: true }                               # googleCalendar.py:274 (19)
+  event_type:    { from: EventType, type: integer, nullable: true }                               # googleCalendar.py:254 (raw integer)
+  to_be_removed: { from: ToBeRemoved, type: integer, nullable: true }                             # googleCalendar.py:257 (as stored)
+views:
+  timeline: [start, end, created, updated]
+maps_to:
+  case: uco-observable:CalendarEntry
+fixtures:
+  - fixtures/com.google.android.calendar/seed/data/data/com.google.android.calendar/databases/cal_v2a
+ground_truth:
+  - truth/com.google.android.calendar/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleCalendar.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

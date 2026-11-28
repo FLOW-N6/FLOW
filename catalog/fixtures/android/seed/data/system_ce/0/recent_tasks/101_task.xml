@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<task task_id="101" real_activity="com.example.notes/.MainActivity" affinity="com.example.notes" root_has_reset="false" auto_remove_recents="false" asked_compat_mode="false" user_id="0" user_setup_complete="true" effective_uid="10123" last_time_moved="1772450100000" never_relinquish_identity="true" task_description_color="ff3f51b5" task_affiliation="101" prev_affiliation="-1" next_affiliation="-1" calling_uid="10010" calling_package="com.example.launcher" resize_mode="2" supports_picture_in_picture="false" first_active_time="1772450000000" last_active_time="1772453600000">
+<intent action="android.intent.action.MAIN" component="com.example.notes/.MainActivity" flags="10200000">
+<categories category="android.intent.category.LAUNCHER" />
+</intent>
+</task>

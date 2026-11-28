@@ -1,0 +1,53 @@
+# Computers the device trusts ("Trust this computer"): one row per lockdown pair record or escrow record
+# (root/Library/Lockdown/pair_records, pair_records.movedaside, escrow_records; each a plist named by the
+# host ID). folder tells which of the three folders holds the file. WallTimeWhenCreated is read as Unix
+# seconds as in the source (established there by comparison with the host certificate's notBefore).
+# Host name, marketing name and serial number are as stored; whose serial number it is is not established.
+# The host certificate is kept as a blob (length + SHA-256); escrow records carry no host details.
+# Source: iLEAPP scripts/artifacts/lockdownPairRecords.py @ ecea871c (MIT), notes lines 12-28, paths 29-31,
+# folders line 65, keys lines 112, 123-128.
+schema: 1
+id: ios/com.apple.mobile.lockdown/pair_records
+version: 1
+title: "Lockdown: paired computers"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobile.lockdown
+  name: lockdownd
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "root/Library/Lockdown/{pair_records,pair_records.movedaside,escrow_records}/*.plist"   # lockdownPairRecords.py:29-31
+  path: "$"
+fields:
+  record:          { from: $file.path, type: string, key: true }                                          # one record per file
+  folder:          { from: $file.dir, type: string }                                                      # lockdownPairRecords.py:65
+  host_id:         { from: HostID, type: string, nullable: true }                                         # lockdownPairRecords.py:112
+  created:         { from: WallTimeWhenCreated, type: datetime, format: unix_s, tz: utc, nullable: true } # lockdownPairRecords.py:124, notes 18-21
+  host_name:       { from: HostName, type: string, nullable: true }                                       # lockdownPairRecords.py:125
+  marketing_name:  { from: MarketingName, type: string, nullable: true }                                  # lockdownPairRecords.py:125
+  serial_number:   { from: SerialNumber, type: string, nullable: true }                                   # lockdownPairRecords.py:125
+  system_buid:     { from: SystemBUID, type: string, nullable: true }                                     # lockdownPairRecords.py:126
+  time_when_created: { from: TimeWhenCreated, type: integer, nullable: true }                             # lockdownPairRecords.py:128, meaning not established
+  host_certificate:  { from: HostCertificate, type: blob, nullable: true }                                # lockdownPairRecords.py:123
+views:
+  timeline: [created]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.mobile.lockdown/seed/private/var/root/Library/Lockdown/pair_records/00000000-0000-4000-8000-0000000000c1.plist
+  - fixtures/com.apple.mobile.lockdown/seed/private/var/root/Library/Lockdown/pair_records.movedaside/00000000-0000-4000-8000-0000000000c2.plist
+  - fixtures/com.apple.mobile.lockdown/seed/private/var/root/Library/Lockdown/escrow_records/00000000-0000-4000-8000-0000000000c3.plist
+ground_truth:
+  - truth/com.apple.mobile.lockdown/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    path: scripts/artifacts/lockdownPairRecords.py
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

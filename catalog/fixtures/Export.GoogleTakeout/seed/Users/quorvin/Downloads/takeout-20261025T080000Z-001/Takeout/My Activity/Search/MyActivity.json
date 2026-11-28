@@ -1,0 +1,14 @@
+[
+ {
+  "header": "Search",
+  "title": "Searched for fähre hafen abfahrt",
+  "titleUrl": "https://www.example.org/search?q=f%C3%A4hre",
+  "time": "2026-10-19T07:55:00.000Z",
+  "products": [
+   "Search"
+  ],
+  "activityControls": [
+   "Web & App Activity"
+  ]
+ }
+]

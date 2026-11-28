@@ -1,0 +1,61 @@
+# Brave (linux) form autofill entries (Web Data, table autofill).
+# Sources: Plaso plaso/parsers/sqlite_plugins/chrome_autofill.py @ ee5a0ab4 (Apache-2.0) lines 52-67 (query,
+# schema), 166-205 (POSIX seconds); iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT) lines 1517-1529
+# (modern schema with date_created); ForensicArtifacts artifacts/data/webbrowser.yaml @ f5344bbf line 1113 (path).
+# Very old Chrome versions keep dates in autofill_dates (chrome.py:1530-1539); not covered here.
+schema: 1
+id: linux/com.brave.Browser/autofill
+version: 1
+title: Brave autofill entries
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.brave.Browser
+  name: Brave
+  versions: []
+platform: linux
+category: browser_forms
+source:
+  kind: sqlite
+  path_glob: "home/*/.config/BraveSoftware/Brave-Browser/*/Web Data"   # webbrowser.yaml:1113
+  query: |
+    SELECT
+      autofill.rowid AS row_id,
+      autofill.name AS field_name,
+      autofill.value AS value,
+      NULLIF(autofill.date_created, 0) AS date_created,
+      NULLIF(autofill.date_last_used, 0) AS date_last_used,
+      autofill.count AS use_count
+    FROM autofill
+fields:
+  id:         { from: row_id, type: integer, key: true }         # SQLite rowid (PRIMARY KEY (name, value), chrome_autofill.py:65-67)
+  field_name: { from: field_name, type: string }                 # chrome_autofill.py:55, 199
+  value:      { from: value, type: string }                      # chrome_autofill.py:55, 205
+  created:    { from: date_created, type: datetime, format: unix_s, tz: utc, nullable: true }    # chrome_autofill.py:55, 196-197 (PosixTime)
+  last_used:  { from: date_last_used, type: datetime, format: unix_s, tz: utc, nullable: true }  # chrome_autofill.py:55, 200-201
+  count:      { from: use_count, type: integer }                 # chrome_autofill.py:55, 204
+views:
+  timeline: [last_used, created]
+fixtures:
+  - fixtures/com.brave.Browser/seed/home/quorvin/.config/BraveSoftware/Brave-Browser/Default/Web Data
+ground_truth:
+  - truth/com.brave.Browser/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_autofill.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

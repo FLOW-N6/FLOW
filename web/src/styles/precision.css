@@ -1,0 +1,198 @@
+/* Precision: calm workspaces, navy accent, clear data hierarchy.
+   The palette is self-contained; components use tokens exclusively. */
+/* stylelint-disable color-no-hex -- colour values only in the palette tokens. */
+:root[data-design="precision"],
+.design-card__preview--precision {
+  --bg: #edf1f5;
+  --surface: #fff;
+  --surface-dim: #e4eaf0;
+  --surface-container: #f3f6f9;
+  --surface-container-high: #e5ebf2;
+  --surface-container-highest: #d8e1eb;
+  --surface-variant: #d8e1eb;
+  --on-surface: #172b42;
+  --on-surface-variant: #465b70;
+  --outline: #91a2b4;
+  --outline-variant: #cbd5e0;
+  --primary: #174f82;
+  --primary-container: #dbeaf8;
+  --on-primary: #fff;
+  --on-primary-container: #163f66;
+  --secondary-container: #e2edf7;
+  --on-secondary-container: #163f66;
+  --precision-stripe: #f7f9fc;
+  --precision-rail: #182c42;
+  --precision-rail-text: #eaf1f8;
+  --precision-rail-muted: #bdccdc;
+  --precision-rail-hover: #273f59;
+  --precision-rail-active: #365879;
+  --precision-rail-accent: #94c9f8;
+  --precision-rail-alert: #ffd9dd;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --box-radius-sm: 4px;
+  --box-radius-md: 6px;
+  --box-radius-lg: 8px;
+  --box-radius-xl: 10px;
+  --box-radius-2xl: 12px;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px rgb(15 35 55 / 12%);
+  --transition: 100ms ease-out;
+  /* Borders of inputs/buttons: ≥ 3:1 on surface and page background. */
+  --control-border: #75879b;
+}
+
+:root[data-design="precision"][data-theme="dark"] {
+  --bg: #111c29;
+  --surface: #1b2b3d;
+  --surface-dim: #152232;
+  --surface-container: #213348;
+  --surface-container-high: #2b4158;
+  --surface-container-highest: #354e68;
+  --surface-variant: #354e68;
+  --on-surface: #edf3fa;
+  --on-surface-variant: #bbcbdc;
+  --outline: #7c92aa;
+  --outline-variant: #3e536c;
+  --primary: #a1cfff;
+  --primary-container: #254f76;
+  --on-primary: #122d48;
+  --on-primary-container: #e1efff;
+  --secondary-container: #2d4965;
+  --on-secondary-container: #e1efff;
+  --precision-stripe: #1e3044;
+  --precision-rail: #111e2d;
+  --precision-rail-hover: #243b53;
+  --precision-rail-active: #345675;
+  --control-border: #7c92aa;
+}
+/* stylelint-enable color-no-hex */
+
+:root[data-design="precision"] {
+  --accent: var(--primary);
+  --accent-soft: var(--secondary-container);
+  --panel-bg: var(--surface);
+  --panel-border: var(--outline-variant);
+  --table-header-bg: var(--surface-container-high);
+  --rail-bg: var(--precision-rail);
+  --rail-edge: var(--precision-rail);
+  --rail-hover: var(--precision-rail-hover);
+  --rail-active-bg: var(--precision-rail-active);
+  --rail-active-text: var(--precision-rail-text);
+  --rail-system-bg: var(--precision-rail-hover);
+  --rail-system-border: var(--precision-rail-active);
+}
+
+/* The filter bar uses the bar's tint (--nav-active-bg, here
+   navy) and therefore gets the same light text tokens (G-6: previously
+   dark text on a dark surface, 1.1–1.9:1). --accent, focus ring,
+   inputs and placeholders must be set again in the subtree:
+   their :root values are already fully resolved there (dark blue) and
+   do not follow an overridden --primary. */
+:root[data-design="precision"] .rail,
+:root[data-design="precision"] .search-filter-panel {
+  color: var(--precision-rail-text);
+  --menu-soft: var(--precision-rail-muted);
+  --text: var(--precision-rail-text);
+  --text-soft: var(--precision-rail-muted);
+  --on-surface: var(--precision-rail-text);
+  --on-surface-variant: var(--precision-rail-muted);
+  --primary: var(--precision-rail-accent);
+  --accent: var(--precision-rail-accent);
+  --accent-soft: var(--precision-rail-active);
+  --focus-ring: var(--precision-rail-accent);
+  --placeholder: var(--precision-rail-muted);
+  --input-bg: var(--precision-rail-hover);
+  --input-border: var(--precision-rail-muted);
+  --outline: var(--precision-rail-active);
+  --outline-variant: var(--precision-rail-active);
+  --surface: var(--precision-rail);
+  --surface-container: var(--precision-rail-hover);
+  --surface-container-high: var(--precision-rail-hover);
+  --surface-container-highest: var(--precision-rail-active);
+  --error: var(--precision-rail-alert);
+  --secondary-container: var(--precision-rail-active);
+  --on-secondary-container: var(--precision-rail-text);
+}
+
+:root[data-design="precision"] .panel,
+:root[data-design="precision"] .hero,
+:root[data-design="precision"] .topbar,
+:root[data-design="precision"] .design-card,
+:root[data-design="precision"] .density-card {
+  box-shadow: none;
+  border-color: var(--outline-variant);
+}
+
+:root[data-design="precision"] .data-table,
+:root[data-design="precision"] .mini-table {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-design="precision"] .data-table tbody tr:nth-child(even):not(.is-selected) td {
+  background: var(--precision-stripe);
+}
+
+:root[data-design="precision"] .data-table tbody tr:hover:not(.is-selected) td {
+  background: var(--surface-container-high);
+}
+
+:root[data-design="precision"] .data-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+:root[data-design="precision"] :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:root[data-design="precision"] .data-table th,
+:root[data-design="precision"] .mini-table th {
+  font-weight: 600;
+}
+
+:root[data-design="precision"] .settings-view__tab--active {
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.design-card__preview--precision {
+  background: var(--bg);
+  border-color: var(--outline-variant);
+}
+
+.design-card__preview--precision .design-card__preview-rail {
+  background: var(--precision-rail);
+}
+
+.design-card__preview--precision .design-card__preview-topbar {
+  background: var(--surface);
+  border-bottom: 2px solid var(--primary);
+}
+
+.design-card__preview--precision .design-card__preview-table {
+  background: var(--surface);
+}
+
+.design-card__preview--precision .design-card__preview-row {
+  background: var(--surface-container-high);
+  border-radius: 2px;
+}
+
+.design-card__preview--precision .design-card__preview-row:nth-child(2) {
+  background: var(--primary-container);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="precision"] {
+    --transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-design="precision"] .data-table tbody tr.is-selected td {
+    border-block: 1px solid Highlight;
+  }
+}

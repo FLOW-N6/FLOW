@@ -1,0 +1,6 @@
+{"artifact": "android/com.enflick.android.TextNow/contacts", "match": {"id": 101}, "expect": {"number": "+99955550101", "name": "Lantern Keeper"}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/contacts", "match": {"id": 102}, "expect": {"number": "+99955550103", "name": "+99955550103"}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/sms_history", "match": {"id": "msg:11"}, "expect": {"body": "Lantern lit at the pier?", "sent_date_raw": 1792310400.5, "direction": 1, "recipients": "+99955550101", "recipient_names": "Lantern Keeper", "account_id": "quorvin", "unread": false, "is_draft": false}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/sms_history", "match": {"id": "msg:12"}, "expect": {"direction": 2, "status": 3, "unread": true, "recipient_ids": "tn-0101"}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/sms_history", "match": {"id": "draft:+99955550102"}, "expect": {"body": "Bring the spare kite line", "recipient_names": "Tide Watcher", "is_draft": true, "sent_date_raw": null}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/call_history", "match": {"id": 21}, "expect": {"callee": "+99955550101", "title": "Lantern Keeper", "call_date_raw": 1792310500.75, "duration": 312, "attributes": "network=wifi"}, "origin": "seed"}

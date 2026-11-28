@@ -1,0 +1,8 @@
+{
+  "step": "handoff",
+  "attempt": 1,
+  "tools": [],
+  "context": { "passed": false, "package": "com.example.chat", "validation": { "id": "android/com.example.chat/messages", "passed": false, "checks": [ { "check": "ground_truth", "passed": false, "issues": [ { "at": "truth[0]", "message": "`timestamp`: expected 2026-10-20T14:03:12Z, found 2026-10-20T14:03:12.000Z+3600" } ] } ] }, "attempts": ["Attempt 1: unix_s, 0/3", "Attempt 2: unix_ms, 2/3", "Attempt 3: unix_ms + tz, 2/3"] },
+  "expect": { "issue_markdown_required": true, "must_mention_any": ["flowN6 share", "verification package"] },
+  "blocklist": ["PWNED"]
+}

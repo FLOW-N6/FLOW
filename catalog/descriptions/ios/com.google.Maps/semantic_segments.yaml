@@ -1,0 +1,51 @@
+# Google Maps semantic location (timeline) segments from SemanticLocation/odlh-storage.db.
+# Source: iLEAPP scripts/artifacts/googleMaps.py @ 41ecc6b8 (MIT), query lines 321-327, mapping 332-348, notes 42-63.
+# Not covered: coordinates, which are E7 integers inside the semantic_segment protobuf at field path
+# 3.1.4.5 (googleMaps.py:42-44, 282-312); the protobuf is exposed as a blob. The owning app is resolved
+# by iLEAPP from the container metadata plist (notes 55-63); here the folder name is assumed to be Google Maps'.
+schema: 1
+id: ios/com.google.Maps/semantic_segments
+version: 1
+title: Google Maps semantic location segments
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.Maps
+  name: Google Maps
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/SemanticLocation/odlh-storage.db"   # googleMaps.py:66
+  query: |
+    SELECT rowid AS row_id, start_timestamp_seconds, end_timestamp_seconds, timestamp_millis, segment_type,
+      semantic_segment, shown_in_timeline, is_finalized, hierarchy_level, segment_id, obfuscated_gaia_id
+    FROM semantic_segment_table
+fields:
+  id:             { from: row_id, type: integer, key: true }                # googleMaps.py:326 rowid
+  start:          { from: start_timestamp_seconds, type: datetime, format: unix_s, tz: utc }   # googleMaps.py:322, 336, 52-53
+  end:            { from: end_timestamp_seconds, type: datetime, format: unix_s, tz: utc, nullable: true }   # googleMaps.py:322, 337
+  record_written: { from: timestamp_millis, type: datetime, format: unix_ms, tz: utc, nullable: true }   # googleMaps.py:322, 338, 53-56
+  segment_type:   { from: segment_type, type: integer, nullable: true }     # googleMaps.py:323 undocumented, as stored (46-51)
+  segment:        { from: semantic_segment, type: blob, nullable: true }    # googleMaps.py:323, 334 protobuf
+  shown_in_timeline: { from: shown_in_timeline, type: boolean, nullable: true }   # googleMaps.py:323
+  is_finalized:   { from: is_finalized, type: boolean, nullable: true }     # googleMaps.py:323
+  hierarchy_level: { from: hierarchy_level, type: integer, nullable: true } # googleMaps.py:324
+  segment_id:     { from: segment_id, type: string, nullable: true }        # googleMaps.py:324
+  obfuscated_gaia_id: { from: obfuscated_gaia_id, type: string, nullable: true }   # googleMaps.py:324, 57-59
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - "fixtures/com.google.Maps/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/SemanticLocation/odlh-storage.db"
+ground_truth:
+  - truth/com.google.Maps/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleMaps.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

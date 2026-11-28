@@ -1,0 +1,49 @@
+# Mail messages parsed from Mail's message files (MessageData/<n>/full.emlx or partial.emlx): one record per file
+# with sender, recipients, subject, date, text and attachment list. An .emlx is "<byte count>\n", the RFC 5322
+# message of that length, then an XML plist (flags, date-received, …) that the engine keeps as `emlx`.
+# partial.emlx holds the message without the attachments (downloaded on demand); the list still names them.
+# Complements messages.yaml (Envelope Index): the database has the mailbox and state, the file the full text.
+schema: 1
+id: ios/com.apple.mobilemail/emlx_messages
+version: 2
+title: "Mail: Messages (.emlx content)"
+status: tested
+app:
+  package: com.apple.mobilemail
+  name: Mail
+  versions: ["18.0"]
+platform: ios
+category: email
+source:
+  kind: email
+  path_glob: "Library/Mail/**/*.emlx"
+fields:
+  message_id:    { from: message_id, type: string, nullable: true }
+  timestamp:     { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }   # Date header
+  received:      { from: received, type: datetime, format: iso8601, tz: utc, nullable: true }  # plist trailer, else topmost Received: header (iOS 17+ has no trailer)
+  from:          { from: from, type: string, nullable: true }
+  from_address:  { from: from_address, type: string, nullable: true }
+  to:            { from: to, type: string, nullable: true }
+  cc:            { from: cc, type: string, nullable: true }
+  bcc:           { from: bcc, type: string, nullable: true }
+  reply_to:      { from: reply_to, type: string, nullable: true }
+  subject:       { from: subject, type: string, nullable: true }
+  body:          { from: body, type: string, nullable: true }
+  body_html:     { from: body_html, type: string, nullable: true }
+  attachments:   { from: attachments, type: json }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  in_reply_to:   { from: in_reply_to, type: string, nullable: true }
+  flags:         { from: emlx.flags, type: integer, nullable: true }   # Mail flag bits (bit 0 read, 1 deleted, 2 answered, 4 flagged)
+  size:          { from: size, type: integer }
+  headers:       { from: headers, type: json }
+views:
+  timeline: [timestamp, received]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/1/full.emlx
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/2/full.emlx
+  - fixtures/com.apple.mobilemail/18.0/private/var/mobile/Library/Mail/MessageData/3/partial.emlx
+ground_truth:
+  - truth/com.apple.mobilemail/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

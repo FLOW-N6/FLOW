@@ -1,0 +1,50 @@
+# Slack users (ZCOREDATAUSER) from the ModelDatabase.
+# Source: iLEAPP scripts/artifacts/slack.py @ 41ecc6b8 (MIT), query lines 190-201 (slackModelUsers).
+schema: 1
+id: ios/com.tinyspeck.chatlyio/users
+version: 1
+title: Slack users
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.tinyspeck.chatlyio
+  name: Slack
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/*/ModelDatabase/db.sqlite"   # slack.py:11
+  query: |
+    SELECT ZTSID AS user_id, ZREALNAME AS real_name, ZFIRSTNAME AS first_name, ZLASTNAME AS last_name, ZNAME AS user_name,
+      ZEMAIL AS email, ZPHONE AS phone, ZTEAMID AS team_id, ZWORKSPACEORENTERPRISEID AS workspace_id,
+      ZISME AS is_me, ZISOWNER AS is_owner, ZISADMIN AS is_admin, ZISBOT AS is_bot, ZTIMEZONE AS timezone
+    FROM ZCOREDATAUSER
+fields:
+  id:           { from: user_id, type: string, key: true }                  # slack.py:194 ZTSID
+  real_name:    { from: real_name, type: string, nullable: true }           # slack.py:193
+  first_name:   { from: first_name, type: string, nullable: true }          # slack.py:193
+  last_name:    { from: last_name, type: string, nullable: true }           # slack.py:193
+  user_name:    { from: user_name, type: string, nullable: true }           # slack.py:193 ZNAME
+  email:        { from: email, type: string, nullable: true }               # slack.py:193
+  phone:        { from: phone, type: string, nullable: true }               # slack.py:193
+  team_id:      { from: team_id, type: string, nullable: true }             # slack.py:193
+  workspace_id: { from: workspace_id, type: string, nullable: true }        # slack.py:194
+  is_me:        { from: is_me, type: boolean, nullable: true }              # slack.py:195 local user
+  is_owner:     { from: is_owner, type: boolean, nullable: true }           # slack.py:196
+  is_admin:     { from: is_admin, type: boolean, nullable: true }           # slack.py:197
+  is_bot:       { from: is_bot, type: boolean, nullable: true }             # slack.py:198
+  timezone:     { from: timezone, type: string, nullable: true }            # slack.py:199
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.tinyspeck.chatlyio/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/T0000000A/ModelDatabase/db.sqlite
+ground_truth:
+  - truth/com.tinyspeck.chatlyio/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/slack.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

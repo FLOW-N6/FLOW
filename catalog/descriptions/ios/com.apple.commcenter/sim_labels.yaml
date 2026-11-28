@@ -1,0 +1,38 @@
+# SIM labels (e.g. 'Primary', 'Business') from unique-sim-label-store in com.apple.commcenter.data.plist.
+# Source: iLEAPP scripts/artifacts/simInfo.py @ 41ecc6b8 (MIT), function simInfoLabelStore, lines 121-136; 'ts' Unix seconds (_ts 71-77).
+schema: 1
+id: ios/com.apple.commcenter/sim_labels
+version: 1
+title: "SIM label store"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: sim
+source:
+  kind: plist
+  path_glob: "com.apple.commcenter.data.plist"   # simInfo.py:46
+  path: '$["unique-sim-label-store"].*'          # simInfo.py:128-131
+fields:
+  store_id:  { from: $key, type: string, key: true }                            # simInfo.py:131 store_id
+  timestamp: { from: ts, type: datetime, format: unix_s, tz: utc, nullable: true } # simInfo.py:134
+  tag:       { from: tag, type: string, nullable: true }        # simInfo.py:134
+  text:      { from: text, type: string, nullable: true }       # simInfo.py:135
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Preferences/com.apple.commcenter.data.plist
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/simInfo.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

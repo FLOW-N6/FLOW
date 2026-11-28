@@ -1,0 +1,46 @@
+# WinINet WebCache (Internet Explorer, Edge Legacy): download history from the ESE database
+# WebCacheV01.dat, container "iedownload" (table Container_<n>, named in the table Containers).
+# Url: "iedownload:<id>" (newer) or "iedownload:<url>". The binary column ResponseHeaders ends with
+# UTF-16 strings: referrer, MIME type, cache path, download URL, target path (counted from the end).
+# Format knowledge as in windows/Microsoft.Windows.WebCache/history.
+schema: 1
+id: windows/Microsoft.Windows.WebCache/downloads
+version: 2
+title: WebCache downloads (Internet Explorer, Edge Legacy)
+status: tested
+app:
+  package: Microsoft.Windows.WebCache
+  name: Windows WebCache (WinINet)
+  versions: []
+platform: windows
+category: browser_downloads
+source:
+  kind: ese
+  path_glob: "Users/*/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat"
+  table: "Container_*"
+  lookup:
+    container: { table: Containers, key: ContainerId, column: Name }
+  where:
+    container: "^iedownload$"
+  decode: { ResponseHeaders: utf16_strings }
+fields:
+  id:           { from: _ref, type: string, key: true }
+  timestamp:    { from: AccessedTime, type: datetime, format: filetime, tz: utc }
+  modified:     { from: ModifiedTime, type: datetime, format: filetime, tz: utc, nullable: true }
+  url:          { from: Url, type: string }                                              # "iedownload:<id>" / "iedownload:<url>"
+  download_url: { from: "ResponseHeaders.last[1]", type: string, nullable: true }       # downloaded URL
+  target_path:  { from: "ResponseHeaders.last[0]", type: string, nullable: true }       # where the file was saved
+  cache_path:   { from: "ResponseHeaders.last[2]", type: string, nullable: true }       # temporary copy in the cache
+  mime_type:    { from: "ResponseHeaders.last[3]", type: string, nullable: true }
+  referrer:     { from: "ResponseHeaders.last[4]", type: string, nullable: true }
+  access_count: { from: AccessCount, type: integer, nullable: true }
+  deleted:      { from: _deleted, type: boolean }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.WebCache/seed/Users/quorvin/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat
+ground_truth:
+  - truth/Microsoft.Windows.WebCache/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

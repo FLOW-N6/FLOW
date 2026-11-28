@@ -1,0 +1,41 @@
+# Google Phone (dialer) databases/spam_call_database (Room), table SpamCall. Layout checked on a real
+# Android 16 database: id is the call creation time in Unix ms as text (on real data equal to field 1 of
+# the status protobuf and to StirShakenEntity.callCreationTimeMillis); persistableSpamStatus is a protobuf
+# without a public schema (decoded generically into spam_status_raw). No phone numbers are stored.
+schema: 1
+id: android/com.google.android.dialer/spam_calls
+version: 1
+title: Spam check per call (Google Phone)
+description: >-
+  Calls the Google Phone app ran its spam check for: call creation time (Unix ms, UTC) and the stored
+  spam status protobuf (field meanings are not publicly documented; see spam_status_raw).
+  Useful to confirm that calls happened at these times even if the call log was cleared; match with
+  the call log and android/com.google.android.dialer/stir_shaken by time.
+status: tested
+app:
+  package: com.google.android.dialer
+  name: Phone by Google
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.dialer/databases/spam_call_database"
+  query: |
+    SELECT id, CAST(id AS INTEGER) AS call_time, persistableSpamStatus AS spam_status
+      FROM SpamCall
+     ORDER BY call_time, id
+  decode:
+    spam_status: protobuf
+fields:
+  id:        { from: id, type: string, key: true }                                            # SpamCall.id (PK, call time ms as text)
+  timestamp: { from: call_time, type: datetime, format: unix_ms, tz: utc, nullable: true }    # SpamCall.id as number, 13 digits -> ms
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.dialer/seed/data/data/com.google.android.dialer/databases/spam_call_database
+ground_truth:
+  - truth/com.google.android.dialer/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

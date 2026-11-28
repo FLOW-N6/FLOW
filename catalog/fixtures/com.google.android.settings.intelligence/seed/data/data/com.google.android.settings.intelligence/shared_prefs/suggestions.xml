@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="com.android.settings.suggested.category.DEFERRED_SETUP_setup_time" value="1772442022000" />
+    <long name="com.google.android.setupwizard/com.google.android.setupwizard.deferred.DeferredSettingsSuggestionActivity_setup_time" value="1772442030000" />
+    <long name="com.android.settings.suggested.category.DEFERRED_SETUP_shown_count" value="3" />
+    <boolean name="com.android.settings.suggested.category.DEFERRED_SETUP_is_dismissed" value="false" />
+</map>

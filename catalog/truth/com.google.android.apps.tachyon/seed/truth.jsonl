@@ -1,0 +1,1 @@
+{"artifact": "android/com.google.android.apps.tachyon/call_history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}

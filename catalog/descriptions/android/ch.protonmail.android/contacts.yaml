@@ -1,0 +1,80 @@
+# Ported from ALEAPP scripts/artifacts/protonmail.py (MIT): ProtonMail - Contacts.
+schema: 1
+id: android/ch.protonmail.android/contacts
+version: 1
+title: Proton Mail contacts
+description: >-
+  Contacts of Proton Mail with their e-mail addresses, one row per address (contacts without an
+  address get one row). Older versions: fullContactsDetails and contact_emailsv3 in
+  <base64 address>-ContactsDatabase.db (ALEAPP protonmail.py:87-122); current versions:
+  ContactEntity and ContactEmailEntity in databases/db-mail (some versions in proton-mail.db).
+  Encrypted vCard data (EncryptedData, ContactCardEntity) is not decrypted.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: ch.protonmail.android
+  name: Proton Mail
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP protonmail.py:130 ('*/ch.protonmail.android/databases/*-ContactsDatabase.db*');
+  # db-mail and proton-mail.db of current versions.
+  path_glob: "**/ch.protonmail.android/databases/{db-mail,proton-mail.db,*-ContactsDatabase.db}"
+  optional_columns:
+    ContactEmailEntity: [lastUsedTime]
+    contact_emailsv3: [LastUsedTime]
+  variants:
+    - name: contact_entity
+      requires: { ContactEntity: [contactId, name], ContactEmailEntity: [contactEmailId, email, contactId] }
+      query: |
+        SELECT COALESCE(e.contactEmailId, c.contactId) AS row_key,
+               c.contactId AS contact_id,
+               NULL AS created,
+               NULL AS modified,
+               c.name AS name,
+               e.email AS email,
+               e.lastUsedTime AS last_used
+          FROM ContactEntity AS c
+          LEFT JOIN ContactEmailEntity AS e ON e.contactId = c.contactId
+         ORDER BY c.name, e.email
+    - name: contacts_v3
+      # Query from ALEAPP protonmail.py:90-98; contact_emailsv3.ID added as key, LastUsedTime added.
+      requires: { fullContactsDetails: [ID, Name, CreateTime, ModifyTIme], contact_emailsv3: [ID, Email, ContactID] }
+      query: |
+        SELECT COALESCE(contact_emailsv3.ID, fullContactsDetails.ID) AS row_key,
+               fullContactsDetails.ID AS contact_id,
+               fullContactsDetails.CreateTime AS created,
+               fullContactsDetails.ModifyTIme AS modified,
+               fullContactsDetails.Name AS name,
+               contact_emailsv3.Email AS email,
+               contact_emailsv3.LastUsedTime AS last_used
+          FROM fullContactsDetails
+          LEFT JOIN contact_emailsv3 ON fullContactsDetails.ID = contact_emailsv3.ContactID
+         ORDER BY fullContactsDetails.CreateTime, contact_emailsv3.Email
+fields:
+  id:         { from: row_key, type: string, key: true }                                   # contact e-mail id (contact id without address)
+  contact_id: { from: contact_id, type: string }                                           # fullContactsDetails.ID / ContactEntity.contactId
+  created:    { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }   # protonmail.py:92 (CreateTime, unixepoch)
+  modified:   { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true }  # protonmail.py:93 (ModifyTIme, unixepoch)
+  name:       { from: name, type: string, nullable: true }                                 # protonmail.py:94
+  email:      { from: email, type: string, nullable: true }                                # protonmail.py:95
+  last_used:  { from: last_used, type: datetime, format: unix_s, tz: utc, nullable: true } # LastUsedTime / lastUsedTime (0 = empty)
+views:
+  timeline: [created, modified, last_used]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/ch.protonmail.android/seed/data/data/ch.protonmail.android/databases/db-mail
+  - fixtures/ch.protonmail.android/legacy/data/data/ch.protonmail.android/databases/cXVvcnZpbkBleGFtcGxlLm9yZw==-ContactsDatabase.db
+ground_truth:
+  - truth/ch.protonmail.android/seed/truth.jsonl
+  - truth/ch.protonmail.android/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/protonmail.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

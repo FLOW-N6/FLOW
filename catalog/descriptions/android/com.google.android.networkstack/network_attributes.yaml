@@ -1,0 +1,70 @@
+# Android network stack IP memory store (IpMemoryStoreV2.db, user_de of com.google.android.networkstack),
+# table NetworkAttributes: one row per remembered network (layer 2 key = opaque hash of the network
+# identity). Layout checked on a real Android 16 database. assignedV4Address is the last IPv4 address
+# the device got there, stored as a signed 32-bit integer with the first octet in the high byte (checked:
+# real values decode to private LAN ranges); assignedV4AddressExpiry is its DHCP lease end; dnsAddresses
+# is a sequence of (1 length byte, address bytes) entries (4 = IPv4, 16 = IPv6). expiryDate is when the
+# store may forget the record. groupHint is an opaque hint grouping access points of one network.
+# Times are Unix ms. IPv6 addresses are written as eight uncompressed hex groups.
+schema: 1
+id: android/com.google.android.networkstack/network_attributes
+version: 1
+title: Remembered networks (IP memory store)
+description: >-
+  Networks the device remembers in the Android network stack's IP memory store: opaque layer 2 key
+  and group hint, last assigned IPv4 address and the end of its DHCP lease (so the device was on that
+  network shortly before the lease end), DNS servers of the network, MTU and the time the record
+  expires. Times are Unix ms (UTC).
+status: tested
+app:
+  package: com.google.android.networkstack
+  name: Network stack
+  versions: []
+platform: android
+category: network
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.networkstack/databases/IpMemoryStoreV2.db"
+  query: |
+    SELECT l2Key, groupHint, expiryDate, assignedV4AddressExpiry, mtu,
+           CASE WHEN assignedV4Address IS NOT NULL THEN
+             ((assignedV4Address >> 24) & 255) || '.' || ((assignedV4Address >> 16) & 255) || '.' ||
+             ((assignedV4Address >> 8) & 255) || '.' || (assignedV4Address & 255) END AS ipv4_address,
+           (WITH RECURSIVE walk(pos, s) AS (
+              SELECT 1, NULL
+              UNION ALL
+              SELECT pos + 1 + be_int(dnsAddresses, pos, 1),
+                     CASE WHEN be_int(dnsAddresses, pos, 1) = 4 AND pos + 4 <= length(dnsAddresses) THEN
+                            be_int(dnsAddresses, pos + 1, 1) || '.' || be_int(dnsAddresses, pos + 2, 1) || '.' ||
+                            be_int(dnsAddresses, pos + 3, 1) || '.' || be_int(dnsAddresses, pos + 4, 1)
+                          WHEN be_int(dnsAddresses, pos, 1) = 16 AND pos + 16 <= length(dnsAddresses) THEN
+                            lower(substr(hex(substr(dnsAddresses, pos + 1, 16)), 1, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 5, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 9, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 13, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 17, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 21, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 25, 4) || ':' ||
+                                  substr(hex(substr(dnsAddresses, pos + 1, 16)), 29, 4)) END
+                FROM walk
+               WHERE pos <= length(dnsAddresses) AND be_int(dnsAddresses, pos, 1) > 0)
+            SELECT group_concat(s, ', ') FROM walk WHERE s IS NOT NULL) AS dns_servers
+      FROM NetworkAttributes
+     ORDER BY assignedV4AddressExpiry, l2Key
+fields:
+  id:                { from: l2Key, type: string, key: true }                                                # NetworkAttributes.l2Key (PK, opaque network key)
+  ipv4_lease_expiry: { from: assignedV4AddressExpiry, type: datetime, format: unix_ms, tz: utc, nullable: true } # .assignedV4AddressExpiry (DHCP lease end, ms)
+  ipv4_address:      { from: ipv4_address, type: string, nullable: true }                                    # .assignedV4Address as dotted quad
+  dns_servers:       { from: dns_servers, type: string, nullable: true }                                     # .dnsAddresses, ', '-separated
+  group_hint:        { from: groupHint, type: string, nullable: true }                                       # .groupHint (opaque)
+  mtu:               { from: mtu, type: integer, nullable: true }                                            # .mtu (-1/0 = not known)
+  expires:           { from: expiryDate, type: datetime, format: unix_ms, tz: utc, nullable: true }          # .expiryDate (record expiry, ms)
+views:
+  timeline: [ipv4_lease_expiry, expires]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.networkstack/seed/data/user_de/0/com.google.android.networkstack/databases/IpMemoryStoreV2.db
+ground_truth:
+  - truth/com.google.android.networkstack/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

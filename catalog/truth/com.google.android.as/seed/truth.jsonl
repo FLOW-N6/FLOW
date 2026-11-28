@@ -1,0 +1,4 @@
+{"artifact": "android/com.google.android.as/app_launches", "match": {"id": 1}, "expect": {"timestamp": "2026-03-02T10:01:00Z", "package": "com.example.notes", "launched_from": "Home Screen"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.as/app_launches", "match": {"id": 4}, "expect": {"launch_location_id": 99, "launched_from": "99"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.as/smart_select", "match": {"id": "frag-0001"}, "expect": {"timestamp": "2026-03-02T14:01:00Z", "entity_type": "phone", "selected_text": "+99955504001", "pre_context": "Call me at ", "source_package": "com.example.chat", "widget_type": "notification"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.as/smart_select", "match": {"id": "frag-0002"}, "expect": {"entity_type": "email", "selected_text": "quill.mender@example.net", "post_context": " please"}, "origin": "synthesized"}

@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/teams.py (MIT): get_teams_users.
+schema: 1
+id: android/com.microsoft.teams/users
+version: 1
+title: Teams users
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.microsoft.teams
+  name: Microsoft Teams
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/com.microsoft.teams/databases/SkypeTeams.db"   # ALEAPP teams.py:28
+  # Query from ALEAPP teams.py:149-151; mri added as key.
+  query: |
+    SELECT mri, NULLIF(lastSyncTime, 0) AS lastSyncTime, givenName, surname, displayName, email,
+           secondaryEmail, alternativeEmail, telephoneNumber, homeNumber, accountEnabled, type,
+           userType, isSkypeTeamsUser, isPrivateChatEnabled
+      FROM User
+fields:
+  id:                 { from: mri, type: string, key: true }                                         # User.mri (join key, teams.py:174)
+  last_sync:          { from: lastSyncTime, type: datetime, format: unix_ms, tz: utc, nullable: true } # teams.py:149, 153 (_ms_to_utc)
+  given_name:         { from: givenName, type: string, nullable: true }                              # teams.py:149
+  surname:            { from: surname, type: string, nullable: true }                                # teams.py:149
+  display_name:       { from: displayName, type: string, nullable: true }                            # teams.py:149
+  email:              { from: email, type: string, nullable: true }                                  # teams.py:149
+  secondary_email:    { from: secondaryEmail, type: string, nullable: true }                         # teams.py:149
+  alternative_email:  { from: alternativeEmail, type: string, nullable: true }                       # teams.py:149
+  telephone_number:   { from: telephoneNumber, type: string, nullable: true }                        # teams.py:150
+  home_number:        { from: homeNumber, type: string, nullable: true }                             # teams.py:150
+  account_enabled:    { from: accountEnabled, type: integer, nullable: true }                        # teams.py:150
+  type:               { from: type, type: string, nullable: true }                                   # teams.py:150
+  user_type:          { from: userType, type: string, nullable: true }                               # teams.py:150
+  is_teams_user:      { from: isSkypeTeamsUser, type: integer, nullable: true }                      # teams.py:150
+  private_chat_enabled: { from: isPrivateChatEnabled, type: integer, nullable: true }                # teams.py:150
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.microsoft.teams/seed/data/data/com.microsoft.teams/databases/SkypeTeams.db
+ground_truth:
+  - truth/com.microsoft.teams/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/teams.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

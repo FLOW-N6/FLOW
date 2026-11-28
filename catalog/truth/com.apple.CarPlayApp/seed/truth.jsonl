@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.CarPlayApp/recent_apps", "match": {"bundle_id": "com.example.navigation"}, "expect": {"timestamp": "2026-10-25T08:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.CarPlayApp/recent_apps", "match": {"bundle_id": "com.example.music"}, "expect": {"timestamp": "2026-10-25T07:00:00Z"}, "origin": "synthesized"}

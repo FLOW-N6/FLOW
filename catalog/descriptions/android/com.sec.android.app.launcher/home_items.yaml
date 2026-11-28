@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/samsungLauncher.py (MIT), artifact samsungLauncherItems.
+schema: 1
+id: android/com.sec.android.app.launcher/home_items
+version: 1
+title: Samsung One UI Home items
+description: >-
+  item table of the Samsung One UI launcher's OneUI.db: app icons, shortcuts and folders on the home
+  screen, in folders and in the app drawer with title, component, type, position, rank, container,
+  hidden value (hidden apps), profile id (e.g. work profile / Secure Folder) and restored flag, as
+  stored. Shows which apps were installed and how the home screen was arranged; no times.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.app.launcher
+  name: Samsung One UI Home
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  # ALEAPP samsungLauncher.py:14 ('*/com.sec.android.app.launcher/databases/OneUI.db*').
+  path_glob: "**/com.sec.android.app.launcher/databases/OneUI.db"
+  # Query from ALEAPP samsungLauncher.py:122-127.
+  optional_columns:
+    item: [reference_package_name, restored, profile_id, hidden, item_position]
+  query: |
+    SELECT rowid AS row_id, title, component, type, item_position, position_x, position_y, rank,
+           container_type, container_id, hidden, profile_id, restored, reference_package_name
+      FROM item
+     ORDER BY container_type, container_id, rank, rowid
+fields:
+  id:             { from: row_id, type: integer, key: true }                  # rowid (row identity)
+  title:          { from: title, type: string, nullable: true }               # :123
+  component:      { from: component, type: string, nullable: true }           # :123 (package/activity)
+  item_type:      { from: type, type: integer, nullable: true }               # :123 (as stored)
+  item_position:  { from: item_position, type: integer, nullable: true }      # :123
+  position_x:     { from: position_x, type: integer, nullable: true }         # :123
+  position_y:     { from: position_y, type: integer, nullable: true }         # :123
+  rank:           { from: rank, type: integer, nullable: true }               # :123
+  container_type: { from: container_type, type: integer, nullable: true }     # :124
+  container_id:   { from: container_id, type: integer, nullable: true }       # :124
+  hidden:         { from: hidden, type: integer, nullable: true }             # :124 (as stored)
+  profile_id:     { from: profile_id, type: integer, nullable: true }         # :124
+  restored:       { from: restored, type: integer, nullable: true }           # :124
+  reference_package: { from: reference_package_name, type: string, nullable: true }  # :125
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.sec.android.app.launcher/seed/data/data/com.sec.android.app.launcher/databases/OneUI.db
+ground_truth:
+  - truth/com.sec.android.app.launcher/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungLauncher.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,60 @@
+# Threads posts composed on the device (BCNDatastore/<user id>/<user id>.db, table posts).
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# posts.data is JSON text stored as BLOB (composer state: text, topic tag, attachment assets);
+# posts.archive is a binary plist and is left out.
+schema: 1
+id: ios/com.burbn.barcelona/posts
+version: 1
+title: Threads posts
+status: tested
+app:
+  package: com.burbn.barcelona
+  name: Threads
+  versions: ["18.0"]
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/BCNDatastore/*/*.db"
+  query: |
+    SELECT
+      p.row_id AS row_id,
+      p.id AS local_id,
+      p.post_id AS post_id,
+      p.created AS created,
+      p.text AS body,
+      p.reply_to_post_id AS reply_to_post_id,
+      p.thread_id AS thread_id,
+      p.type AS post_type,
+      p.class_name AS class_name,
+      CASE WHEN json_valid(CAST(p.data AS TEXT)) THEN json_extract(CAST(p.data AS TEXT), '$.tag.containingString') END AS topic_tag,
+      CASE WHEN json_valid(CAST(p.data AS TEXT)) THEN json_extract(CAST(p.data AS TEXT), '$.isMadeWithAI') END AS made_with_ai,
+      CASE WHEN json_valid(CAST(p.data AS TEXT)) THEN json_array_length(CAST(p.data AS TEXT), '$.attachment.media.assets') END AS media_count,
+      CASE WHEN json_valid(CAST(p.data AS TEXT)) THEN json_extract(CAST(p.data AS TEXT), '$.attachment.media.assets[0].status.local.originalAsset') END AS media_original,
+      CASE WHEN json_valid(CAST(p.data AS TEXT)) THEN json_extract(CAST(p.data AS TEXT), '$.isGhostPost') END AS ghost_post
+    FROM posts p
+    ORDER BY p.created, p.row_id
+fields:
+  id:               { from: row_id, type: string, key: true }                          # posts.row_id (PK)
+  timestamp:        { from: created, type: datetime, format: unix_s, tz: utc }         # posts.created, 1.765e9 -> s
+  local_id:         { from: local_id, type: string }                                   # posts.id (UUID)
+  post_id:          { from: post_id, type: string }                                    # posts.post_id
+  body:             { from: body, type: string, nullable: true }                       # posts.text
+  reply_to_post_id: { from: reply_to_post_id, type: string, nullable: true }           # posts.reply_to_post_id
+  thread_id:        { from: thread_id, type: string }                                  # posts.thread_id
+  post_type:        { from: post_type, type: integer }                                 # posts.type as stored
+  class_name:       { from: class_name, type: string }                                 # posts.class_name
+  topic_tag:        { from: topic_tag, type: string, nullable: true }                  # data $.tag.containingString
+  made_with_ai:     { from: made_with_ai, type: boolean, nullable: true }              # data $.isMadeWithAI
+  media_count:      { from: media_count, type: integer, nullable: true }               # data $.attachment.media.assets (count)
+  media_original:   { from: media_original, type: string, nullable: true }             # data $.attachment.media.assets[0].status.local.originalAsset
+  ghost_post:       { from: ghost_post, type: boolean, nullable: true }                # data $.isGhostPost
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - "fixtures/com.burbn.barcelona/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000005/Library/Application Support/BCNDatastore/1000000001/1000000001.db"
+ground_truth:
+  - truth/com.burbn.barcelona/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

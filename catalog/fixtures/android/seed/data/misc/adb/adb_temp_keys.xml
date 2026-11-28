@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<keyStore version="1">
+    <adbKey key="QAAAAFsyntheticKeyMaterialOnlyForTests0001AAAA== analyst@lab-ws01.test" lastConnection="1776525600000" />
+    <adbKey key="QAAAAFsyntheticKeyMaterialOnlyForTests0002BBBB== builder@ci-runner.test" lastConnection="1777107720000" />
+</keyStore>

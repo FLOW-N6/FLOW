@@ -1,0 +1,38 @@
+# Installed Chrome extensions (User Data/<profile>/Secure Preferences → extensions.settings). One row
+# per extension with its id, name, version, update URL, install location and whether it came from the
+# Web Store. The install location shows how an extension got there: a developer-unpacked (4) or
+# externally forced extension, or one installed by enterprise policy (7/9), is what browser-policy
+# cases turn on. Chrome protects this file with an HMAC; a mismatch (handled elsewhere) means tampering.
+# Format knowledge: Chromium "Secure Preferences" JSON and the ExtensionPrefs state/location enums
+# (public Chromium source).
+schema: 1
+id: windows/com.google.Chrome/extensions
+version: 1
+title: "Chrome extensions"
+status: tested
+app:
+  package: com.google.Chrome
+  name: Google Chrome
+  versions: []
+platform: windows
+category: apps
+source:
+  kind: json
+  path_glob: "Users/*/AppData/Local/Google/Chrome/User Data/*/Secure Preferences"
+  path: "$.extensions.settings.*"
+fields:
+  id:            { from: $key, type: string, key: true }
+  name:          { from: manifest.name, type: string, nullable: true }
+  version:       { from: manifest.version, type: string, nullable: true }
+  state:         { from: state, type: string, nullable: true, values: { 0: disabled, 1: enabled, 2: externally_uninstalled, 3: killed, 4: pending, 5: blocklisted } }
+  location:      { from: location, type: string, nullable: true, values: { 1: internal, 2: external_pref, 3: external_registry, 4: unpacked_developer, 5: component, 6: external_pref_download, 7: external_policy_download, 8: command_line, 9: external_policy, 10: external_component } }
+  from_webstore: { from: from_webstore, type: boolean, nullable: true }
+  update_url:    { from: manifest.update_url, type: string, nullable: true }
+  install_path:  { from: path, type: string, nullable: true }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - "fixtures/com.google.Chrome/seed/Users/quorvin/AppData/Local/Google/Chrome/User Data/Default/Secure Preferences"
+ground_truth:
+  - truth/com.google.Chrome/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

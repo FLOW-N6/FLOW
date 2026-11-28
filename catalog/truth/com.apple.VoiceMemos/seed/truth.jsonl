@@ -1,0 +1,1 @@
+{"artifact": "ios/com.apple.VoiceMemos/recordings", "match": {}, "expect_types": {"id": "integer", "recorded": "datetime"}, "origin": "seed"}

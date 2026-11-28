@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/instagram.py (MIT): instagramContacts.
+schema: 1
+id: android/com.instagram.android/contacts
+version: 1
+title: Instagram contacts (ig_msys_database)
+description: >-
+  contacts table of ig_msys_database_<id>. Status/type columns are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.instagram.android
+  name: Instagram
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP instagram.py:196 (*/com.instagram.android/databases/ig_msys_database_*); -wal/-shm/-journal skipped (line 642).
+  path_glob: "**/com.instagram.android/databases/ig_msys_database_*[0-9]"
+  # Query from ALEAPP instagram.py:645-649.
+  query: |
+    SELECT id, name, first_name, last_name, username, phone_number,
+           email_address, is_messenger_user, contact_type,
+           blocked_by_viewer_status, NULLIF(blocked_since_timestamp_ms, 0) AS blocked_since_ms,
+           work_company_name, work_job_title, profile_picture_url
+      FROM contacts ORDER BY name
+fields:
+  id:                { from: id, type: integer, key: true }                      # instagram.py:645
+  name:              { from: name, type: string, nullable: true }                # instagram.py:645
+  first_name:        { from: first_name, type: string, nullable: true }          # instagram.py:645
+  last_name:         { from: last_name, type: string, nullable: true }           # instagram.py:645
+  username:          { from: username, type: string, nullable: true }            # instagram.py:645
+  phone_number:      { from: phone_number, type: string, nullable: true }        # instagram.py:645
+  email:             { from: email_address, type: string, nullable: true }       # instagram.py:646
+  is_messenger_user: { from: is_messenger_user, type: integer, nullable: true }  # instagram.py:646 (as stored)
+  contact_type:      { from: contact_type, type: integer, nullable: true }       # instagram.py:646 (as stored)
+  blocked_status:    { from: blocked_by_viewer_status, type: integer, nullable: true }  # instagram.py:647 (as stored)
+  blocked_since:     { from: blocked_since_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }  # instagram.py:647, 667 (_ms_to_utc)
+  company:           { from: work_company_name, type: string, nullable: true }   # instagram.py:648
+  job_title:         { from: work_job_title, type: string, nullable: true }      # instagram.py:648
+  profile_pic_url:   { from: profile_picture_url, type: string, nullable: true } # instagram.py:648
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.instagram.android/seed/data/data/com.instagram.android/databases/ig_msys_database_4000000001
+ground_truth:
+  - truth/com.instagram.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/instagram.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

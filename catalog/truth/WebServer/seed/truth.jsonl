@@ -1,0 +1,4 @@
+{"artifact": "windows/WebServer/webshell_indicators", "match": {"file": "xampp/htdocs/kites/uploads/shell.php", "line": 3}, "expect": {"indicator": "shell_exec($_GET"}, "origin": "synthesized"}
+{"artifact": "windows/WebServer/webshell_indicators", "match": {"file": "xampp/htdocs/kites/uploads/shell.php", "line": 4}, "expect": {"indicator": "eval(base64_decode($_POST"}, "origin": "synthesized"}
+{"artifact": "windows/WebServer/webshell_indicators", "match": {"file": "inetpub/wwwroot/kites/cmd.aspx", "line": 4}, "expect": {"indicator": "Process.Start(\"cmd.exe\", \"/c \" + Request"}, "origin": "synthesized"}
+{"artifact": "linux/WebServer/webshell_indicators", "match": {"file": "var/www/html/kites/up.php", "line": 3}, "expect": {"indicator": "shell_exec($_GET"}, "origin": "synthesized"}

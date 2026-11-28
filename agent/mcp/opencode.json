@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "flown6": {
+      "type": "local",
+      "command": ["flowN6", "mcp", "--image", "/path/to/image", "--catalog", "/path/to/flown6/catalog", "--staging", "/path/to/staging", "--truth", "/path/to/truth"],
+      "enabled": true
+    }
+  },
+  "tools": {
+    "bash": false,
+    "edit": false,
+    "write": false,
+    "webfetch": false
+  }
+}

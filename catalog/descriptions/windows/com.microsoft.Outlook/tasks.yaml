@@ -1,0 +1,42 @@
+# Outlook tasks (ADR 0085) from PST, OST and .msg files: every item of class IPM.Task. Due date,
+# completion and status are named properties (PSETID_Task), resolved through the name-to-id map.
+# Format knowledge: MS-OXOTASK, MS-OXPROPS, MS-PST (Microsoft Open Specifications).
+schema: 1
+requires: 2
+id: windows/com.microsoft.Outlook/tasks
+version: 1
+title: "Outlook: tasks"
+status: tested
+app:
+  package: com.microsoft.Outlook
+  name: Microsoft Outlook
+  versions: []
+platform: windows
+category: calendar
+source:
+  kind: email
+  path_glob: "**/*.{pst,ost,msg}"
+  where: { item_kind: "^task$" }
+fields:
+  due:          { from: due, type: datetime, format: iso8601, tz: utc, nullable: true }
+  start:        { from: start, type: datetime, format: iso8601, tz: utc, nullable: true }
+  subject:      { from: subject, type: string, nullable: true }
+  body:         { from: body, type: string, nullable: true }
+  completed:    { from: completed, type: boolean, nullable: true }
+  completed_at: { from: completed_at, type: datetime, format: iso8601, tz: utc, nullable: true }
+  percent_complete: { from: percent_complete, type: float, nullable: true }
+  task_status:  { from: task_status, type: string, nullable: true, values: { 0: not_started, 1: in_progress, 2: complete, 3: waiting, 4: deferred } }
+  reminder:     { from: reminder, type: datetime, format: iso8601, tz: utc, nullable: true }
+  message_class: { from: message_class, type: string, nullable: true, label: "Item type" }
+  folder:       { from: folder, type: string, label: "Folder in the mail store" }
+  created:      { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:     { from: modified, type: datetime, format: iso8601, tz: utc, nullable: true }
+  item_id:      { from: item_id, type: string, label: "Item in the store" }
+  store:        { from: "$file.path", type: string, label: "Mail store" }
+views:
+  timeline: [due, start, created]
+fixtures:
+  - fixtures/com.microsoft.Outlook/seed/Users/quorvin/Documents/Outlook-Dateien/quorvin.pst
+ground_truth:
+  - truth/com.microsoft.Outlook/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,3 @@
+{"artifact": "android/com.android.chrome/autofill_profiles", "match": {"guid": "00000000-0000-4000-8000-0000000a0f01"}, "expect": {"first_name": "Quorvin", "last_name": "Example", "email": "quorvin@example.org", "phone": "+999 555 0100", "company": "Kite Works", "street": "1 Example Road", "city": "Exampletown", "zip": "99999", "use_count": 3}, "origin": "synthesized"}
+{"artifact": "android/com.android.chrome/history", "match": {}, "expect_types": {"id": "integer", "last_visit_time": "datetime", "url": "string", "visit_count": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/top_sites", "match": {}, "expect_types": {"url": "string", "rank": "integer", "title": "string"}, "origin": "seed"}

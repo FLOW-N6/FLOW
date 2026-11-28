@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/emulatedSmeta.py (MIT).
+schema: 1
+id: android/com.google.android.providers.media.module/downloads
+version: 1
+title: MediaStore downloads
+description: >-
+  Rows of the MediaStore view 'downloads' in external.db of the MediaProvider module (Android 10+):
+  path, names, size, owning package, flags. date_added/date_modified are Unix seconds, datetaken is
+  Unix milliseconds. The legacy com.android.providers.media database is not covered here.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.providers.media.module
+  name: Media Storage (MediaProvider module)
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP emulatedSmeta.py:12 (first path); only the media.module copy is read for this artifact (lines 205-219).
+  path_glob: "**/com.google.android.providers.media.module/databases/external.db"
+  # Query adapted from ALEAPP emulatedSmeta.py:245-248 (table/view downloads); is_* flags kept as integers, _id added as key.
+  query: |
+    SELECT _id, date_added, date_modified, datetaken, _data, title, _display_name, _size, referer_uri, download_uri, 
+           owner_package_name, bucket_display_name, relative_path, is_download, is_favorite, is_trashed
+      FROM downloads
+fields:
+  id:             { from: _id, type: integer, key: true }                            # MediaStore _id (row identity)
+  date_added:     { from: date_added, type: datetime, format: unix_s, tz: utc, nullable: true }     # ALEAPP emulatedSmeta.py:251 (_sec_to_utc, line 183-189)
+  date_modified:  { from: date_modified, type: datetime, format: unix_s, tz: utc, nullable: true }  # ALEAPP emulatedSmeta.py:251 (_sec_to_utc)
+  date_taken:     { from: datetaken, type: datetime, format: unix_ms, tz: utc, nullable: true }     # ALEAPP emulatedSmeta.py:251 (_ms_to_utc, line 192-197)
+  path:           { from: _data, type: media_ref, nullable: true }                   # ALEAPP emulatedSmeta.py:245 ('Path')
+  title:          { from: title, type: string, nullable: true }                      # ALEAPP emulatedSmeta.py:245
+  display_name:   { from: _display_name, type: string, nullable: true }              # ALEAPP emulatedSmeta.py:245
+  size:           { from: _size, type: integer, nullable: true }                     # ALEAPP emulatedSmeta.py:245
+  referer_uri:    { from: referer_uri, type: string, nullable: true }                # ALEAPP emulatedSmeta.py:246
+  download_uri:   { from: download_uri, type: string, nullable: true }               # ALEAPP emulatedSmeta.py:246
+  owner_package:  { from: owner_package_name, type: string, nullable: true }         # ALEAPP emulatedSmeta.py:246
+  bucket:         { from: bucket_display_name, type: string, nullable: true }        # ALEAPP emulatedSmeta.py:246
+  relative_path:  { from: relative_path, type: string, nullable: true }              # ALEAPP emulatedSmeta.py:246
+  is_download:    { from: is_download, type: boolean, nullable: true }               # ALEAPP emulatedSmeta.py:247 (YESNO, line 180)
+  is_favorite:    { from: is_favorite, type: boolean, nullable: true }               # ALEAPP emulatedSmeta.py:247
+  is_trashed:     { from: is_trashed, type: boolean, nullable: true }                # ALEAPP emulatedSmeta.py:247
+views:
+  timeline: [date_added, date_modified, date_taken]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.providers.media.module/seed/data/data/com.google.android.providers.media.module/databases/external.db
+ground_truth:
+  - truth/com.google.android.providers.media.module/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/emulatedSmeta.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

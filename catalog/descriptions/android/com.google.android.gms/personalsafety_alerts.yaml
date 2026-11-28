@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/airtagAndroid.py (MIT), artifact airtagAlerts.
+schema: 1
+id: android/com.google.android.gms/personalsafety_alerts
+version: 1
+title: Unknown tracker alerts (Play services personal safety)
+description: >-
+  DeviceData table of Google Play services' personalsafety_db: Bluetooth trackers travelling with
+  the device for which an unknown-tracker alert was raised, with MAC address, device type, alert
+  lifecycle id and alert status (raw integers, meaning not sourced), creation and last update time.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  # ALEAPP airtagAndroid.py:11 ('*/com.google.android.gms/databases/personalsafety_db*').
+  path_glob: "**/com.google.android.gms/databases/personalsafety_db"
+  # ALEAPP airtagAndroid.py:117-132 (deviceType/optionalDeviceData absent in some versions, lines 117-120).
+  optional_columns:
+    DeviceData: [deviceType, optionalDeviceData]
+  query: |
+    SELECT rowid AS row_id, creationTimestampMillis, lastUpdatedTimestampMillis, macAddress, deviceType,
+           optionalDeviceData, alertLifecycleId, alertStatus
+      FROM DeviceData
+     ORDER BY creationTimestampMillis, rowid
+fields:
+  id:                 { from: row_id, type: integer, key: true }                                                          # rowid
+  created:            { from: creationTimestampMillis, type: datetime, format: unix_ms, tz: utc, nullable: true }         # airtagAndroid.py:124 (column name: ms)
+  last_updated:       { from: lastUpdatedTimestampMillis, type: datetime, format: unix_ms, tz: utc, nullable: true }      # airtagAndroid.py:125
+  mac_address:        { from: macAddress, type: string, nullable: true }                                                  # airtagAndroid.py:126
+  device_type:        { from: deviceType, type: integer, nullable: true }                                                 # airtagAndroid.py:127 (as stored)
+  optional_device_data: { from: optionalDeviceData, type: blob, nullable: true }                                          # airtagAndroid.py:128
+  alert_lifecycle_id: { from: alertLifecycleId, type: string, nullable: true }                                            # airtagAndroid.py:129
+  alert_status:       { from: alertStatus, type: string, nullable: true }                                                 # airtagAndroid.py:130 (as stored: integer or enum name such as SENT, depending on version)
+views:
+  timeline: [created, last_updated]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/personalsafety_db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/airtagAndroid.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

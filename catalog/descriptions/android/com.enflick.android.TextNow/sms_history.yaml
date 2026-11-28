@@ -1,0 +1,54 @@
+# Written from the schema of app_data/smshistory.db observed on a real device (ALEAPP textnow.py reads
+# databases/textnow_data.db only).
+schema: 1
+id: android/com.enflick.android.TextNow/sms_history
+version: 1
+title: TextNow SMS history (app_data)
+description: >-
+  Messages of app_data/smshistory.db, kept by some app versions next to databases/textnow_data.db:
+  SMSHistory2 (one row per message with direction, delivery status, text, recipients, account and
+  unread flag) with the per-recipient names and ids of SMSRecipients2, plus unsent drafts (SMSDraft,
+  is_draft true). The dates are REAL values whose epoch could not be confirmed on real data (the
+  observed database had no rows); they are reported unconverted (sent_date_raw), as are direction and
+  status codes.
+status: tested
+app:
+  package: com.enflick.android.TextNow
+  name: TextNow
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.enflick.android.TextNow/app_data/smshistory.db"
+  query: |
+    SELECT 'msg:' || h.messageId AS row_key, h.messageId AS message_id, h.sentDate AS sent_date,
+           h.direction, h.status, h.body, h.recipients,
+           (SELECT group_concat(NULLIF(r.recipientName, ''), ', ') FROM SMSRecipients2 AS r WHERE r.messageId = h.messageId) AS recipient_names,
+           (SELECT group_concat(NULLIF(r.recipientId, ''), ', ') FROM SMSRecipients2 AS r WHERE r.messageId = h.messageId) AS recipient_ids,
+           h.accountId AS account_id, h.unread, 0 AS is_draft
+      FROM SMSHistory2 AS h
+    UNION ALL
+    SELECT 'draft:' || d.draftKey, NULL, NULL, NULL, NULL, d.body, d.recipients,
+           NULLIF(d.recipientNames, ''), NULLIF(d.recipientIds, ''), NULL, NULL, 1
+      FROM SMSDraft AS d
+     ORDER BY 3, 1
+fields:
+  id:              { from: row_key, type: string, key: true }                 # msg:<SMSHistory2.messageId> / draft:<SMSDraft.draftKey>
+  message_id:      { from: message_id, type: integer, nullable: true }        # SMSHistory2.messageId
+  sent_date_raw:   { from: sent_date, type: float, nullable: true }           # SMSHistory2.sentDate (REAL, epoch unconfirmed)
+  direction:       { from: direction, type: integer, nullable: true }         # SMSHistory2.direction (raw)
+  status:          { from: status, type: integer, nullable: true }            # SMSHistory2.status (raw)
+  body:            { from: body, type: string, nullable: true }               # SMSHistory2.body / SMSDraft.body
+  recipients:      { from: recipients, type: string, nullable: true }         # SMSHistory2.recipients / SMSDraft.recipients
+  recipient_names: { from: recipient_names, type: string, nullable: true }    # SMSRecipients2.recipientName / SMSDraft.recipientNames
+  recipient_ids:   { from: recipient_ids, type: string, nullable: true }      # SMSRecipients2.recipientId / SMSDraft.recipientIds
+  account_id:      { from: account_id, type: string, nullable: true }         # SMSHistory2.accountId
+  unread:          { from: unread, type: boolean, nullable: true }            # SMSHistory2.unread
+  is_draft:        { from: is_draft, type: boolean }                          # row from SMSDraft
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.enflick.android.TextNow/app_data/data/data/com.enflick.android.TextNow/app_data/smshistory.db
+ground_truth:
+  - truth/com.enflick.android.TextNow/app_data/truth.jsonl

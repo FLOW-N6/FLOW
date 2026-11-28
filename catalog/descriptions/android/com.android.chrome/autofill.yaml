@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/chromeAutofill.py (MIT), get_chromeAutofill (Autofill - Entries);
+# schema/time format cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_autofill.py (Apache-2.0).
+schema: 1
+id: android/com.android.chrome/autofill
+version: 1
+title: Chrome autofill entries
+description: >-
+  Form field names and values Chrome remembered (autofill table of Web Data), with first/last use
+  and use count. Applies to the current layout with autofill.date_created (ALEAPP chromeAutofill.py:130);
+  the old autofill_dates layout (lines 134-141) is not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: browser_forms
+source:
+  kind: sqlite
+  # ALEAPP chromeAutofill.py:12 (*/app_chrome/Default/Web Data*), file name 'Web Data' only at line 104.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Web Data"
+  # Query from ALEAPP chromeAutofill.py:131 (rowid added as key).
+  query: |
+    SELECT rowid AS entry_id, date_created, name, value, date_last_used, count
+    FROM autofill
+fields:
+  id:             { from: entry_id, type: integer, key: true }                                         # SQLite rowid (autofill PK is (name, value), Plaso chrome_autofill.py:64-67)
+  date_created:   { from: date_created, type: datetime, format: unix_s, tz: utc }                     # ALEAPP chromeAutofill.py:78-81, 133 (seconds); Plaso chrome_autofill.py:182 (PosixTime)
+  name:           { from: name, type: string }                                                         # ALEAPP chromeAutofill.py:131
+  value:          { from: value, type: string }                                                        # ALEAPP chromeAutofill.py:131
+  date_last_used: { from: date_last_used, type: datetime, format: unix_s, tz: utc, nullable: true }   # ALEAPP chromeAutofill.py:131, 133
+  count:          { from: count, type: integer }                                                       # ALEAPP chromeAutofill.py:131
+views:
+  timeline: [date_created, date_last_used]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Web Data
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeAutofill.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_autofill.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

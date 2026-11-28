@@ -1,0 +1,49 @@
+# Ported from ALEAPP scripts/artifacts/androidUsers.py (MIT).
+schema: 1
+id: android/android/users
+version: 1
+title: Android users and profiles
+description: >-
+  One row per user record data/system/users/<id>.xml (UserManagerService): user id, type, flags,
+  creation and last login times (Unix ms). The users index file userlist.xml is not covered.
+  Android 12+ may write these files as ABX, which source kind xml does not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (UserManagerService)
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: xml
+  # ALEAPP androidUsers.py:59 (*/system/users/*.xml); numeric file name = user id (line 192).
+  path_glob: "**/system/users/[0-9]*.xml"
+  # ALEAPP androidUsers.py:188 (root element must be <user>).
+  path: "$.user"
+fields:
+  user_id:          { from: "@id", type: string, key: true }                                             # ALEAPP androidUsers.py:192
+  created:          { from: "@created", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # ALEAPP androidUsers.py:194
+  last_logged_in:   { from: "@lastLoggedIn", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # ALEAPP androidUsers.py:195
+  last_foreground:  { from: "@lastEnteredForeground", type: datetime, format: unix_ms, tz: utc, nullable: true, zero_null: true }  # ALEAPP androidUsers.py:196
+  user_type:        { from: "@type", type: string, nullable: true }                                      # ALEAPP androidUsers.py:199
+  serial_number:    { from: "@serialNumber", type: string, nullable: true }                              # ALEAPP androidUsers.py:200
+  flags:            { from: "@flags", type: string, nullable: true }                                     # ALEAPP androidUsers.py:201
+  profile_badge:    { from: "@profileBadge", type: string, nullable: true }                              # ALEAPP androidUsers.py:202
+  last_login_build: { from: "@lastLoggedInFingerprint", type: string, nullable: true }                   # ALEAPP androidUsers.py:204
+  name:             { from: "name[0].#text", type: string, nullable: true }                              # ALEAPP androidUsers.py:198 (_child_text(root, "name"))
+views:
+  timeline: [created, last_logged_in, last_foreground]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/android/seed/data/system/users/0.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/androidUsers.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

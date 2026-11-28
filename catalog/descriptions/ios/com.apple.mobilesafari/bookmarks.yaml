@@ -1,0 +1,38 @@
+# Safari bookmarks from Bookmarks.db (title, url, hidden flag).
+# Source: iLEAPP scripts/artifacts/safariBookmarks.py @ 41ecc6b8 (MIT), query line 51 'SELECT title, url, hidden FROM bookmarks'.
+# Folders have no url; they are kept (url nullable) as in iLEAPP.
+schema: 1
+id: ios/com.apple.mobilesafari/bookmarks
+version: 1
+title: Safari bookmarks
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_bookmarks
+source:
+  kind: sqlite
+  path_glob: "**/Safari/Bookmarks.db"   # safariBookmarks.py:11 '**/Safari/Bookmarks.db*'
+  query: |
+    SELECT rowid AS row_id, title, url, hidden FROM bookmarks
+fields:
+  id:     { from: row_id, type: integer, key: true }     # SQLite rowid of bookmarks (safariBookmarks.py:51 table)
+  title:  { from: title, type: string, nullable: true }  # safariBookmarks.py:51
+  url:    { from: url, type: string, nullable: true }    # safariBookmarks.py:51
+  hidden: { from: hidden, type: boolean, nullable: true } # safariBookmarks.py:51
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Library/Safari/Bookmarks.db
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariBookmarks.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

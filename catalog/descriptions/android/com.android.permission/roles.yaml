@@ -1,0 +1,39 @@
+# Ported from ALEAPP scripts/artifacts/roles.py (MIT).
+schema: 1
+id: android/com.android.permission/roles
+version: 1
+title: Default app roles
+description: >-
+  One row per <role> of roles.xml (which app holds the SMS, dialer, browser, home, assistant ...
+  role). holders is the list of <holder name> children as JSON. ABX-encoded files are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.permission
+  name: Permission controller (roles)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: xml
+  # ALEAPP roles.py:24 (*/system/users/*/roles.xml and */misc_de/*/apexdata/com.android.permission/roles.xml).
+  path_glob: "**/roles.xml"
+  # ALEAPP roles.py:134-138 (children of the root with a name attribute); <roles>/<role> per AOSP RolesPersistence
+  # (format knowledge).
+  path: "$.roles.role[*]"
+fields:
+  role:    { from: "@name", type: string, key: true }    # ALEAPP roles.py:138
+  holders: { from: "holder", type: json, nullable: true } # ALEAPP roles.py:140-144 (holder name attributes)
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.android.permission/seed/data/misc_de/0/apexdata/com.android.permission/roles.xml
+ground_truth:
+  - truth/com.android.permission/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/roles.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

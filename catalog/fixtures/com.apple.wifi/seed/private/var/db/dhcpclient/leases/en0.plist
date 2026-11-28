@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>IPAddress</key>
+	<string>192.0.2.23</string>
+	<key>LeaseLength</key>
+	<integer>86400</integer>
+	<key>LeaseStartDate</key>
+	<date>2026-10-23T06:45:00Z</date>
+	<key>PacketData</key>
+	<data>
+	AgEGAA==
+	</data>
+	<key>RouterHardwareAddress</key>
+	<data>
+	AgAAqrsB
+	</data>
+	<key>RouterIPAddress</key>
+	<string>192.0.2.1</string>
+	<key>SSID</key>
+	<string>ExampleNet</string>
+</dict>
+</plist>

@@ -1,0 +1,49 @@
+# PowerLog on macOS (private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL, archived days as *.PLSQL.gz):
+# table PLSleepWakeAgent_EventForward_PowerState. Power state changes (sleep, wake) with trigger such as "Idle Sleep"; codes kept as stored.
+# Time: 'timestamp' plus the 'system' offset of PLStorageOperator_EventForward_TimeOffset at or before it
+# (same rule as the iOS PowerLog descriptions); raw value kept. A raw value of 0 is empty.
+schema: 1
+id: macos/com.apple.powerlog/sleep_wake
+version: 1
+title: "PowerLog (macOS): sleep and wake"
+status: tested
+app:
+  package: com.apple.powerlog
+  name: PowerLog
+  versions: []
+platform: macos
+category: power
+source:
+  kind: sqlite
+  path_glob: "private/var/db/powerlog/Library/BatteryLife/**/*.{PLSQL,PLSQL.gz}"
+  query: |
+    SELECT
+      t.rowid AS row_id,
+      t.timestamp AS raw_timestamp,
+      CASE WHEN t.timestamp > 0 THEN t.timestamp + COALESCE(
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+              ORDER BY o.timestamp DESC LIMIT 1),
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+              ORDER BY o.timestamp LIMIT 1), 0) END AS corrected_timestamp,
+      t.SleepTriggers AS sleep_trigger, t.State AS state, t.Event AS event, t.WakeType AS wake_type, t.UUID AS sleep_uuid
+    FROM "PLSleepWakeAgent_EventForward_PowerState" t
+fields:
+  id:            { from: row_id, type: integer, key: true }
+  timestamp:     { from: corrected_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }  # raw 0 = not set
+  raw_timestamp: { from: raw_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  trigger: { from: sleep_trigger, type: string, nullable: true }
+  state: { from: state, type: integer, nullable: true }     # as stored
+  event: { from: event, type: integer, nullable: true }     # as stored
+  wake_type: { from: wake_type, type: integer, nullable: true }
+  sleep_uuid: { from: sleep_uuid, type: string, nullable: true } # same UUID = same sleep/wake cycle
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.powerlog/macos/private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL
+ground_truth:
+  - truth/com.apple.powerlog/macos/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

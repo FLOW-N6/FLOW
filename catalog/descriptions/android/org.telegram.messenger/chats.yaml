@@ -1,0 +1,104 @@
+# Ported from ALEAPP scripts/artifacts/telegramAndroid.py (MIT): get_telegramChats.
+schema: 1
+id: android/org.telegram.messenger/chats
+version: 4
+title: Telegram chat list
+description: >-
+  Dialogs of cache4.db with the time of last activity, unread count, pinned flag and folder
+  (folder_id 1 = Archived, mapping not sourced by ALEAPP). Name from the serialized user or chat record (users.data, chats.data), shown as "First Last (@username)"; if it cannot be read, from the name column (lower-case search form "display name;;;username").
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.telegram.messenger
+  name: Telegram
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP telegramAndroid.py:448-453 (files/cache4.db and files/account1..3/cache4.db).
+  path_glob: "**/org.telegram.messenger*/files/**/cache4.db"
+  # Query from ALEAPP telegramAndroid.py:2034-2035, message count telegramAndroid.py:2030-2032,
+  # name lookup telegramAndroid.py:1608-1617.
+  optional_columns:
+    dialogs: [folder_id, pinned, unread_count]
+  variants:
+    - name: current
+      requires: {"messages_v2": ["mid", "uid", "date"]}
+      query: |
+        WITH un AS (                          -- users.name is the lower-case search form "name;;;username"
+          SELECT uid,
+                 COALESCE(
+                   NULLIF(trim(COALESCE(tl_user(data, uid, 'name'), '')
+                               || COALESCE(' (@' || tl_user(data, uid, 'username') || ')', '')), ''),
+                   NULLIF(CASE WHEN instr(name, ';;;') = 0 THEN name
+                        ELSE trim(trim(substr(name, 1, instr(name, ';;;') - 1))
+                             || CASE WHEN substr(name, instr(name, ';;;') + 3) <> ''
+                                     THEN ' (@' || substr(name, instr(name, ';;;') + 3) || ')'
+                                     ELSE '' END)
+                   END, '')) AS name                -- NULL: no name at all (deleted account)
+            FROM users),
+        cn AS (SELECT uid, COALESCE(tl_chat_title(data, uid, name), name) AS name FROM chats)
+        SELECT d.did AS did,
+               d.date AS date,
+               COALESCE(NULLIF(c.name, ''), u.name, CAST(d.did AS TEXT)) AS name,
+               (SELECT count(*) FROM messages_v2 AS m WHERE m.uid = d.did) AS message_count,
+               d.unread_count AS unread_count,
+               d.pinned AS pinned,
+               CASE WHEN d.folder_id = 1 THEN 'Archived' ELSE 'Main' END AS folder
+          FROM dialogs AS d
+          LEFT JOIN un AS u ON u.uid = d.did
+          LEFT JOIN cn AS c ON d.did < 0 AND c.uid = -d.did
+         ORDER BY d.date DESC
+    - name: legacy                            # Telegram before ~2020: table messages (same columns)
+      requires: {"messages": ["mid", "uid", "date", "out"]}
+      query: |
+        WITH un AS (                          -- users.name is the lower-case search form "name;;;username"
+          SELECT uid,
+                 COALESCE(
+                   NULLIF(trim(COALESCE(tl_user(data, uid, 'name'), '')
+                               || COALESCE(' (@' || tl_user(data, uid, 'username') || ')', '')), ''),
+                   NULLIF(CASE WHEN instr(name, ';;;') = 0 THEN name
+                        ELSE trim(trim(substr(name, 1, instr(name, ';;;') - 1))
+                             || CASE WHEN substr(name, instr(name, ';;;') + 3) <> ''
+                                     THEN ' (@' || substr(name, instr(name, ';;;') + 3) || ')'
+                                     ELSE '' END)
+                   END, '')) AS name                -- NULL: no name at all (deleted account)
+            FROM users),
+        cn AS (SELECT uid, COALESCE(tl_chat_title(data, uid, name), name) AS name FROM chats)
+        SELECT d.did AS did,
+               d.date AS date,
+               COALESCE(NULLIF(c.name, ''), u.name, CAST(d.did AS TEXT)) AS name,
+               (SELECT count(*) FROM messages AS m WHERE m.uid = d.did) AS message_count,
+               d.unread_count AS unread_count,
+               d.pinned AS pinned,
+               CASE WHEN d.folder_id = 1 THEN 'Archived' ELSE 'Main' END AS folder
+          FROM dialogs AS d
+          LEFT JOIN un AS u ON u.uid = d.did
+          LEFT JOIN cn AS c ON d.did < 0 AND c.uid = -d.did
+         ORDER BY d.date DESC
+fields:
+  id:            { from: did, type: integer, key: true }                   # telegramAndroid.py:2034 (did)
+  last_activity: { from: date, type: datetime, format: unix_s, tz: utc }   # telegramAndroid.py:2038 (convert_unix_ts_to_utc)
+  name:          { from: name, type: string, nullable: true }              # telegramAndroid.py:2040 (names.get)
+  message_count: { from: message_count, type: integer }                    # telegramAndroid.py:2030-2032, 2041
+  unread_count:  { from: unread_count, type: integer, nullable: true }     # telegramAndroid.py:2042
+  pinned:        { from: pinned, type: integer, nullable: true }           # telegramAndroid.py:2043
+  folder:        { from: folder, type: string }                            # telegramAndroid.py:2044 (folder_id 1 = Archived)
+views:
+  timeline: [last_activity]
+maps_to:
+  case: uco-observable:MessageThread
+fixtures:
+  - fixtures/org.telegram.messenger/seed/data/data/org.telegram.messenger/files/cache4.db
+  - fixtures/org.telegram.messenger/legacy/data/data/org.telegram.messenger/files/cache4.db
+ground_truth:
+  - truth/org.telegram.messenger/seed/truth.jsonl
+  - truth/org.telegram.messenger/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/telegramAndroid.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

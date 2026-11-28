@@ -1,0 +1,98 @@
+# Written from the schema of <user id>-<n>.db observed on real devices (app schema 47, 58 and 61).
+# No ALEAPP module reads cached tweets (ALEAPP Twitter.py covers search_queries only).
+schema: 1
+id: android/com.twitter.android/tweets
+version: 2
+title: Twitter / X cached tweets
+description: >-
+  Tweets (statuses) the app cached in the account database <user id>-<n>.db: own tweets and
+  everything shown in timelines, searches, profiles and notifications, so a row does not mean the
+  user wrote or read it (compare author with the account). Older schemas (47) store the text as
+  TEXT; newer ones (58, 61) store a serialized object (content, BLOB) whose first string after the
+  object header 4A 03 is the text (string header 6A/6B = ASCII with 1/2-byte byte length, 42/43 =
+  UTF-8 with a length in UTF-16 units, cut at the following object start 49 08 / 49 09 08).
+  Coordinates are only set for geotagged tweets. favorited/retweeted refer to the account.
+status: tested
+app:
+  package: com.twitter.android
+  name: X (Twitter)
+  versions: []
+platform: android
+category: social
+source:
+  kind: sqlite
+  path_glob: "**/com.twitter.android/databases/*-[0-9][0-9].db"
+  # source (schema 47) became tweet_source (58, 61); reply_count, quoted_tweet_id exist in all.
+  optional_columns:
+    statuses: [source, tweet_source]
+  query: |
+    WITH s AS (
+      SELECT st.*, CASE WHEN typeof(st.content) = 'blob' AND substr(st.content, 1, 2) = X'4A03' THEN 3 END AS p
+        FROM statuses AS st
+    ), h AS (
+      SELECT s.*, substr(s.content, s.p, 1) AS mk, hex(substr(s.content, s.p + 1, 2)) AS lh FROM s
+    ), n AS (
+      SELECT h.*,
+             (instr('0123456789ABCDEF', substr(lh, 1, 1)) - 1) * 16 + instr('0123456789ABCDEF', substr(lh, 2, 1)) - 1 AS b1,
+             (instr('0123456789ABCDEF', substr(lh, 3, 1)) - 1) * 16 + instr('0123456789ABCDEF', substr(lh, 4, 1)) - 1 AS b2
+        FROM h
+    ), l AS (
+      SELECT n.*,
+             CASE WHEN mk IN (X'6A', X'42') THEN p + 2 WHEN mk IN (X'6B', X'43') THEN p + 3 END AS so,
+             CASE WHEN mk IN (X'6A', X'42') THEN b1 WHEN mk IN (X'6B', X'43') THEN b1 * 256 + b2 END AS sl
+        FROM n
+    ), r AS (
+      SELECT l.*, substr(content, so, CASE WHEN mk IN (X'42', X'43') THEN 4 * sl ELSE sl END) AS raw FROM l
+    ), c AS (
+      SELECT r.*, instr(raw, X'4908') AS e1, instr(raw, X'490908') AS e2 FROM r
+    )
+    SELECT c._id AS row_id, c.status_id, c.author_id, u.username AS author_username, u.name AS author_name,
+           CASE WHEN typeof(c.content) = 'text' THEN c.content
+                WHEN c.mk IN (X'69', X'41') THEN ''
+                WHEN c.mk IN (X'6A', X'6B') THEN CAST(c.raw AS TEXT)
+                WHEN c.mk IN (X'42', X'43') AND c.e1 > 0 AND (c.e2 = 0 OR c.e1 < c.e2) THEN CAST(substr(c.raw, 1, c.e1 - 1) AS TEXT)
+                WHEN c.mk IN (X'42', X'43') AND c.e2 > 0 THEN CAST(substr(c.raw, 1, c.e2 - 1) AS TEXT)
+                WHEN c.mk IN (X'42', X'43') THEN substr(CAST(c.raw AS TEXT), 1, c.sl)
+           END AS text,
+           c.created,
+           NULLIF(c.in_r_status_id, 0) AS in_reply_to_status_id, NULLIF(c.in_r_user_id, 0) AS in_reply_to_user_id,
+           c.in_r_screen_name AS in_reply_to_screen_name, NULLIF(c.quoted_tweet_id, 0) AS quoted_tweet_id,
+           c.conversation_id, c.favorite_count, c.retweet_count, c.reply_count, c.favorited, c.retweeted,
+           c.lang, CAST(NULLIF(c.latitude, '') AS REAL) AS latitude, CAST(NULLIF(c.longitude, '') AS REAL) AS longitude,
+           COALESCE(c.tweet_source, c.source) AS client
+      FROM c
+      LEFT JOIN users AS u ON u.user_id = c.author_id
+     ORDER BY c.created, c._id
+fields:
+  id:                      { from: status_id, type: integer, key: true }                        # statuses.status_id (tweet id)
+  row_id:                  { from: row_id, type: integer }                                      # statuses._id
+  author_id:               { from: author_id, type: integer, nullable: true }                   # statuses.author_id
+  author_username:         { from: author_username, type: string, nullable: true }              # users.username
+  author_name:             { from: author_name, type: string, nullable: true }                  # users.name
+  text:                    { from: text, type: string, nullable: true }                         # statuses.content (TEXT or serialized)
+  timestamp:               { from: created, type: datetime, format: unix_ms, tz: utc, nullable: true } # statuses.created
+  in_reply_to_status_id:   { from: in_reply_to_status_id, type: integer, nullable: true }       # statuses.in_r_status_id
+  in_reply_to_user_id:     { from: in_reply_to_user_id, type: integer, nullable: true }         # statuses.in_r_user_id
+  in_reply_to_screen_name: { from: in_reply_to_screen_name, type: string, nullable: true }      # statuses.in_r_screen_name
+  quoted_tweet_id:         { from: quoted_tweet_id, type: integer, nullable: true }             # statuses.quoted_tweet_id
+  conversation_id:         { from: conversation_id, type: integer, nullable: true }             # statuses.conversation_id (thread root)
+  favorite_count:          { from: favorite_count, type: integer, nullable: true }              # statuses.favorite_count
+  retweet_count:           { from: retweet_count, type: integer, nullable: true }               # statuses.retweet_count
+  reply_count:             { from: reply_count, type: integer, nullable: true }                 # statuses.reply_count
+  favorited:               { from: favorited, type: boolean, nullable: true }                   # liked by the account
+  retweeted:               { from: retweeted, type: boolean, nullable: true }                   # retweeted by the account
+  lang:                    { from: lang, type: string, nullable: true }                         # statuses.lang
+  latitude:                { from: latitude, type: float, nullable: true }                      # statuses.latitude (TEXT)
+  longitude:               { from: longitude, type: float, nullable: true }                     # statuses.longitude (TEXT)
+  client:                  { from: client, type: string, nullable: true }                       # statuses.source (47) / tweet_source (58, 61)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: text }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.twitter.android/legacy/data/data/com.twitter.android/databases/1500000000000000001-47.db
+  - fixtures/com.twitter.android/current/data/data/com.twitter.android/databases/1500000000000000011-61.db
+ground_truth:
+  - truth/com.twitter.android/legacy/truth.jsonl
+  - truth/com.twitter.android/current/truth.jsonl

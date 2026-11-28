@@ -1,0 +1,64 @@
+# Google Recorder: recordings (databases/recording_database, Room table recording_meta). Described from
+# the plain SQLite schema of the Android app. created_time is Unix milliseconds (13 digits), duration is
+# milliseconds (a 44.7 s recording stored 44700 on a real device); loc_lat / loc_lng are degrees
+# (REAL), loc_name the place name the app resolved. file_path is the absolute path of the audio file
+# (/data/user/0/<package>/files/recordings/<uuid>.m4a); it is linked as media via the part after the
+# package folder, because the engine does not map /data/user/0/<package> to data/data/<package>. The transcript (transcription_sections /
+# transcription_tags) is a binary blob whose structure is not documented here – only its size is kept.
+schema: 1
+id: android/com.google.android.apps.recorder/recordings
+version: 1
+title: Google Recorder recordings
+description: >-
+  One row per recording: title, start time, duration, recording place (coordinates and resolved place
+  name), Google account the recording belongs to, share link and the audio file itself. State values are
+  reported as stored. Transcript blobs are not decoded.
+status: tested
+app:
+  package: com.google.android.apps.recorder
+  name: Recorder
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.recorder/databases/recording_database"
+  query: |
+    SELECT uuid, title, NULLIF(created_time, 0) AS created_time, duration,
+           CASE WHEN loc_lat IS NOT NULL AND loc_lng IS NOT NULL AND NOT (loc_lat = 0 AND loc_lng = 0) THEN loc_lat END AS latitude,
+           CASE WHEN loc_lat IS NOT NULL AND loc_lng IS NOT NULL AND NOT (loc_lat = 0 AND loc_lng = 0) THEN loc_lng END AS longitude,
+           loc_name, account, file_path,
+           CASE WHEN instr(file_path, '/com.google.android.apps.recorder/') > 0
+                THEN substr(file_path, instr(file_path, '/com.google.android.apps.recorder/') + 34)
+                ELSE file_path END AS media_path,
+           recording_state, share_link, share_state, parent_uuid,
+           NULLIF(length(transcription_sections), 0) AS transcript_bytes
+      FROM recording_meta
+     ORDER BY created_time, uuid
+fields:
+  id:               { from: uuid, type: string, key: true }                                         # recording_meta.uuid
+  title:            { from: title, type: string, nullable: true }
+  timestamp:        { from: created_time, type: datetime, format: unix_ms, tz: utc, nullable: true } # created_time, 13 digits → ms
+  duration_ms:      { from: duration, type: integer, nullable: true }                               # milliseconds
+  latitude:         { from: latitude, type: float, nullable: true }                                 # loc_lat
+  longitude:        { from: longitude, type: float, nullable: true }                                # loc_lng
+  location:         { from: loc_name, type: string, nullable: true }                                # loc_name
+  account:          { from: account, type: string, nullable: true }                                 # Google account or RECORDER_DEFAULT_ACCOUNT
+  path:             { from: file_path, type: string, nullable: true }
+  media:            { from: media_path, type: media_ref, nullable: true }                           # file_path relative to the app folder (files/recordings/<uuid>.m4a)
+  state:            { from: recording_state, type: integer, nullable: true }                        # as stored
+  share_link:       { from: share_link, type: string, nullable: true }
+  share_state:      { from: share_state, type: integer, nullable: true }                            # as stored
+  parent_id:        { from: parent_uuid, type: string, nullable: true }
+  transcript_bytes: { from: transcript_bytes, type: integer, nullable: true }                       # size of transcription_sections
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: title }
+  gallery: { media: media, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.recorder/seed/data/data/com.google.android.apps.recorder/databases/recording_database
+ground_truth:
+  - truth/com.google.android.apps.recorder/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

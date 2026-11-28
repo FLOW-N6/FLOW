@@ -1,0 +1,40 @@
+# X (Twitter) posts composed on the device and kept as "important state" after sending
+# (Documents/com.atebits.tweetie.application-important-state/<account>.editable/<uuid>/composition.<n>,
+# NSKeyedArchiver plist, one composition per file).
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+schema: 1
+id: ios/com.atebits.Tweetie2/compositions
+version: 1
+title: X composed posts
+status: tested
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: ["18.0"]
+platform: ios
+category: social
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Documents/com.atebits.tweetie.application-important-state/*/*/composition.*"
+  path: "$"
+fields:
+  id:               { from: uuid, type: string, key: true }                                                    # uuid of the composition
+  timestamp:        { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }                  # date (composition time, NSDate)
+  body:             { from: text, type: string, nullable: true }                                               # text
+  outbox_added:     { from: TFNOutboxAddedDate, type: datetime, format: iso8601, tz: utc, nullable: true }    # TFNOutboxAddedDate
+  editable_until:   { from: TFNEditableUntilDate, type: datetime, format: iso8601, tz: utc, nullable: true }  # TFNEditableUntilDate
+  tweet_id:         { from: TFNPreviousTweetIdNumber, type: string, nullable: true }                          # TFNPreviousTweetIdNumber (id of the sent post)
+  is_draft:         { from: isDraft, type: boolean, nullable: true }                                           # isDraft
+  had_failed_send:  { from: hadFailedSend, type: boolean, nullable: true }                                     # hadFailedSend
+  edits_remaining:  { from: TFNEditsRemainingNumber, type: integer, nullable: true }                          # TFNEditsRemainingNumber
+views:
+  timeline: [timestamp, outbox_added, editable_until]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000004/Documents/com.atebits.tweetie.application-important-state/orvel-1000.editable/00000000-0000-4000-8000-0000000000a1/composition.2
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000004/Documents/com.atebits.tweetie.application-important-state/orvel-1000.editable/00000000-0000-4000-8000-0000000000a2/composition.1
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000004/Documents/com.atebits.tweetie.application-important-state/orvel-1000.editable/00000000-0000-4000-8000-0000000000a3/composition.3
+ground_truth:
+  - truth/com.atebits.Tweetie2/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

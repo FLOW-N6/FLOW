@@ -1,0 +1,33 @@
+# Linux system identification: host name (/etc/hostname) and operating system release
+# (/etc/os-release, /usr/lib/os-release, /etc/lsb-release – NAME, VERSION, VERSION_ID, PRETTY_NAME,
+# DISTRIB_* …), one row per entry with the file it comes from.
+# Format knowledge: hostname(5), os-release(5), lsb_release.
+schema: 1
+id: linux/Linux.System/system_info
+version: 1
+title: "Linux host name and OS release"
+status: tested
+app:
+  package: Linux.System
+  name: Linux
+  versions: []
+platform: linux
+category: device_info
+source:
+  kind: text
+  path_glob: "{etc,lib}/{hostname,os-release,lsb-release}"
+  pattern: '^(?:(?P<key>[A-Z_]+)="?(?P<value>[^"]*)"?|(?P<hostname>[A-Za-z0-9][A-Za-z0-9.-]*))$'
+fields:
+  line:     { from: line, type: integer, key: true }
+  setting:  { from: key, type: string, nullable: true }
+  value:    { from: value, type: string, nullable: true }
+  hostname: { from: hostname, type: string, nullable: true, label: "Host name" }
+  file:     { from: $file.path, type: string }
+maps_to:
+  case: uco-observable:OperatingSystem
+fixtures:
+  - fixtures/Linux.System/seed/etc/hostname
+  - fixtures/Linux.System/seed/usr/lib/os-release
+ground_truth:
+  - truth/Linux.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

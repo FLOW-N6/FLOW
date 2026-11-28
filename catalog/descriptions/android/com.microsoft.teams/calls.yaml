@@ -1,0 +1,62 @@
+# Ported from ALEAPP scripts/artifacts/teams.py (MIT): get_teams_calllog.
+schema: 1
+id: android/com.microsoft.teams/calls
+version: 1
+title: Teams call log
+description: >-
+  MessagePropertyAttribute rows with propertyId 'CallLog'; the call record is JSON in
+  attributeValue. Values (state, type, direction, session type) are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.microsoft.teams
+  name: Microsoft Teams
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  path_glob: "**/com.microsoft.teams/databases/SkypeTeams.db"   # ALEAPP teams.py:53
+  # Query from ALEAPP teams.py:163-176; rowid added as key.
+  query: |
+    SELECT
+      MessagePropertyAttribute.rowid AS row_id,
+      json_extract(attributeValue, '$.connectTimeMillis') AS connect_ms,
+      json_extract(attributeValue, '$.endTimeMillis') AS end_ms,
+      json_extract(attributeValue, '$.callState') AS call_state,
+      json_extract(attributeValue, '$.callType') AS call_type,
+      json_extract(attributeValue, '$.originatorDisplayName') AS originator,
+      json_extract(attributeValue, '$.callDirection') AS call_direction,
+      User.givenName AS target_name,
+      json_extract(attributeValue, '$.sessionType') AS session_type,
+      json_extract(attributeValue, '$.target') AS target
+    FROM MessagePropertyAttribute
+    LEFT JOIN User ON json_extract(attributeValue, '$.target') = User.mri
+                  AND MessagePropertyAttribute.tenantId = User.tenantId
+    WHERE propertyId = 'CallLog'
+fields:
+  id:           { from: row_id, type: integer, key: true }                                   # MessagePropertyAttribute.rowid
+  connected:    { from: connect_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # teams.py:164, 178 (_ms_to_utc)
+  ended:        { from: end_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }   # teams.py:165, 178
+  call_state:   { from: call_state, type: string, nullable: true }                           # teams.py:166
+  call_type:    { from: call_type, type: string, nullable: true }                            # teams.py:167
+  originator:   { from: originator, type: string, nullable: true }                           # teams.py:168
+  direction:    { from: call_direction, type: string, nullable: true }                       # teams.py:169
+  target_name:  { from: target_name, type: string, nullable: true }                          # teams.py:170 (User.givenName)
+  session_type: { from: session_type, type: string, nullable: true }                         # teams.py:171
+  target:       { from: target, type: string, nullable: true }                               # teams.py:172
+views:
+  timeline: [connected, ended]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.microsoft.teams/seed/data/data/com.microsoft.teams/databases/SkypeTeams.db
+ground_truth:
+  - truth/com.microsoft.teams/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/teams.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,6 @@
+{"artifact": "linux/com.microsoft.edge/cookies", "match": {"name": "kite_session"}, "expect": {"host": ".example.org", "secure": true, "httponly": true, "persistent": true, "created": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "linux/com.microsoft.edge/keyword_searches", "match": {"term": "Kite Repair"}, "expect": {"normalized_term": "kite repair", "url": "https://www.example.org/search?q=Kite+Repair"}, "origin": "synthesized"}
+{"artifact": "macos/com.microsoft.edge/cookies", "match": {"name": "kite_session"}, "expect": {"host": ".example.org", "secure": true, "httponly": true, "persistent": true, "created": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.microsoft.edge/keyword_searches", "match": {"term": "Kite Repair"}, "expect": {"normalized_term": "kite repair", "url": "https://www.example.org/search?q=Kite+Repair"}, "origin": "synthesized"}
+{"artifact": "windows/com.microsoft.edge/cookies", "match": {"name": "kite_session"}, "expect": {"host": ".example.org", "secure": true, "httponly": true, "persistent": true, "created": "2026-10-19T08:11:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/com.microsoft.edge/keyword_searches", "match": {"term": "Kite Repair"}, "expect": {"normalized_term": "kite repair", "url": "https://www.example.org/search?q=Kite+Repair"}, "origin": "synthesized"}

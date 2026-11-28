@@ -1,0 +1,59 @@
+# macOS KnowledgeC (per-user database): CoreDuet event streams (e.g. /app/usage, /safari/history), one row per ZOBJECT.
+# Sources: Plaso plaso/parsers/sqlite_plugins/macos_knowledgec.py @ ee5a0ab4 (Apache-2.0) lines 76-98 (query,
+# required columns), 568-596 (fields; ZCREATIONDATE/ZSTARTDATE/ZENDDATE as Cocoa time); ForensicArtifacts
+# artifacts/data/macos.yaml @ f5344bbf lines 297 (path).
+schema: 1
+id: macos/com.apple.knowledge-agent/user_events
+version: 2
+title: KnowledgeC events (per-user)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.knowledge-agent
+  name: KnowledgeC
+  versions: []
+platform: macos
+category: activity
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Application Support/Knowledge/knowledgeC.db"   # macos.yaml:297
+  query: |
+    SELECT
+      ZOBJECT.Z_PK AS object_id,
+      ZOBJECT.ZCREATIONDATE AS created,
+      ZOBJECT.ZSTARTDATE AS start_date,
+      ZOBJECT.ZENDDATE AS end_date,
+      ZOBJECT.ZSTREAMNAME AS stream,
+      ZOBJECT.ZVALUESTRING AS value_string,
+      ZSTRUCTUREDMETADATA.Z_DKSAFARIHISTORYMETADATAKEY__TITLE AS safari_title
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA ON ZOBJECT.ZSTRUCTUREDMETADATA = ZSTRUCTUREDMETADATA.Z_PK
+fields:
+  id:           { from: object_id, type: integer, key: true }       # ZOBJECT.Z_PK (Core Data primary key)
+  created:      { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # macos_knowledgec.py:80, 587-588
+  start:        { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }               # macos_knowledgec.py:81, 590
+  end:          { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # macos_knowledgec.py:82, 596
+  stream:       { from: stream, type: string }                      # macos_knowledgec.py:83, 568 (e.g. /app/usage)
+  value:        { from: value_string, type: string, nullable: true } # macos_knowledgec.py:84, 572-578 (bundle id or URL)
+  safari_title: { from: safari_title, type: string, nullable: true } # macos_knowledgec.py:85, 573
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.knowledge-agent/seed/Users/quorvin/Library/Application Support/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.knowledge-agent/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/sqlite_plugins/macos_knowledgec.py
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/macos.yaml

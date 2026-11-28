@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.googlequicksearchbox/cached_search_requests", "match": {"query": "weather exampleville"}, "expect": {"timestamp": "2026-03-02T10:00:10Z", "accessed": "2026-03-02T10:00:20Z", "response_size": 4}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.googlequicksearchbox/cached_search_requests", "match": {"query": "example podcast"}, "expect": {"cache": "SqliteKeyValueCache_SearchResultsDataServiceCache.db"}, "origin": "synthesized"}

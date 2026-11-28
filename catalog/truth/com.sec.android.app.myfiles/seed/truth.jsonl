@@ -1,0 +1,2 @@
+{"artifact": "android/com.sec.android.app.myfiles/download_history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.sec.android.app.myfiles/recent_files", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}

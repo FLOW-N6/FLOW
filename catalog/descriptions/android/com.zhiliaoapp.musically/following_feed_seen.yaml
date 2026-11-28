@@ -1,0 +1,38 @@
+# TikTok: videos marked as seen in the Following feed (FOLLOWING_READ_RECORD of databases/aweme_record).
+# Described from the plain SQLite schema of the Android app; INSERT_TIME is Unix milliseconds.
+schema: 1
+id: android/com.zhiliaoapp.musically/following_feed_seen
+version: 1
+title: TikTok Following feed – seen videos
+description: >-
+  One row per video (aweme id) of followed accounts that the app recorded as seen in the Following
+  feed, with the time the record was written and the own account id. AWEME_TYPE is reported as stored.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  path_glob: "**/com.zhiliaoapp.musically/databases/aweme_record"
+  query: |
+    SELECT AWEME_ID, NULLIF(INSERT_TIME, 0) AS INSERT_TIME, AWEME_TYPE, REPORTED, USER_ID
+      FROM FOLLOWING_READ_RECORD
+     ORDER BY INSERT_TIME, AWEME_ID
+fields:
+  video_id:   { from: AWEME_ID, type: string, key: true }                                          # PK
+  timestamp:  { from: INSERT_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true }      # INSERT_TIME, 13 digits → ms
+  video_type: { from: AWEME_TYPE, type: integer, nullable: true }                                  # as stored
+  reported:   { from: REPORTED, type: boolean, nullable: true }                                    # sent to the server (0/1)
+  account:    { from: USER_ID, type: string, nullable: true }                                      # own account uid
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/seed/data/data/com.zhiliaoapp.musically/databases/aweme_record
+ground_truth:
+  - truth/com.zhiliaoapp.musically/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

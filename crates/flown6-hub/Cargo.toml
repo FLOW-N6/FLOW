@@ -1,0 +1,34 @@
+[package]
+name = "flown6-hub"
+description = "FLOW central verification DB (ADR 0024): collects signed device verifications, serves the coverage snapshot and a public overview"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "flown6-hub"
+path = "src/main.rs"
+
+[dependencies]
+# Shared format code (schema, signature, snapshot); no parser of its own.
+flown6-case.workspace = true
+axum.workspace = true
+tokio.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# Call the router in tests without a socket (`ServiceExt::oneshot`); in the tree transitively via axum.
+tower = { version = "0.5.2", features = ["util"] }
+# Sign submissions in tests; in the tree via flown6-case.
+ed25519-dalek = "3.0.0"
+
+[lints]
+workspace = true

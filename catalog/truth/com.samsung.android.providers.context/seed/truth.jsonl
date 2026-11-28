@@ -1,0 +1,1 @@
+{"artifact": "android/com.samsung.android.providers.context/app_usage", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

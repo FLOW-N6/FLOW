@@ -1,0 +1,46 @@
+# System time changed: Security 4616 (who changed it, with which process, from/to) and System
+# Microsoft-Windows-Kernel-General 1 (old/new time, reason: 1 = application/API, 2 = user/system
+# settings, 3 = time synchronisation). Clock changes by a user are a classic anti-forensic trick
+# (backdating files and log entries); small changes by the time service are normal.
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/time_changes
+version: 1
+title: "System time changed"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/{Security,System}.evtx"
+  where:
+    event_id: "^(4616|1)$"
+    provider: "^(Microsoft-Windows-Security-Auditing|Microsoft-Windows-Kernel-General)$"
+fields:
+  record_id:     { from: record_id, type: integer, key: true }
+  timestamp:     { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id:      { from: event_id, type: integer }
+  channel:       { from: channel, type: string, nullable: true }
+  previous_time: { from: "data.PreviousTime", type: string, nullable: true }
+  new_time:      { from: "data.NewTime", type: string, nullable: true }
+  old_time:      { from: "data.OldTime", type: string, nullable: true }
+  reason:        { from: "data.Reason", type: string, nullable: true, values: { 1: application, 2: user_or_settings, 3: time_sync } }
+  user:          { from: "data.SubjectUserName", type: string, nullable: true }
+  domain:        { from: "data.SubjectDomainName", type: string, nullable: true }
+  process:       { from: "data.ProcessName", type: string, nullable: true }
+  user_sid:      { from: user_sid, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/System.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

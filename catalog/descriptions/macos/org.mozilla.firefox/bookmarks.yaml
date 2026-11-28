@@ -1,0 +1,64 @@
+# Firefox (macos) bookmarks from places.sqlite (moz_bookmarks type 1 joined to moz_places).
+# Sources: Plaso plaso/parsers/sqlite_plugins/firefox_history.py @ ee5a0ab4 (Apache-2.0) lines 174-183
+# (bookmarks query; type 3 = separator excluded), 196-203 (type 2 = folder), 276-280 (schema),
+# 446-460 (fields; dateAdded/lastModified as POSIX microseconds); ForensicArtifacts
+# artifacts/data/webbrowser.yaml @ f5344bbf lines 1285 (path).
+schema: 1
+id: macos/org.mozilla.firefox/bookmarks
+version: 1
+title: Firefox bookmarks
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Mozilla Firefox
+  versions: []
+platform: macos
+category: browser_bookmarks
+source:
+  kind: sqlite
+  path_glob: "Users/*/Library/Application Support/Firefox/Profiles/*/places.sqlite"   # webbrowser.yaml:1285
+  query: |
+    SELECT
+      moz_bookmarks.id AS bookmark_id,
+      moz_bookmarks.title AS bookmark_title,
+      NULLIF(moz_bookmarks.dateAdded, 0) AS date_added,
+      NULLIF(moz_bookmarks.lastModified, 0) AS last_modified,
+      moz_places.url AS url,
+      moz_places.title AS places_title,
+      moz_places.visit_count AS visit_count,
+      parent.title AS folder
+    FROM moz_bookmarks
+    JOIN moz_places ON moz_bookmarks.fk = moz_places.id
+    LEFT JOIN moz_bookmarks AS parent ON parent.id = moz_bookmarks.parent
+    WHERE moz_bookmarks.type = 1
+fields:
+  id:            { from: bookmark_id, type: integer, key: true }   # firefox_history.py:179, 455 moz_bookmarks.id
+  title:         { from: bookmark_title, type: string, nullable: true }   # firefox_history.py:176, 458
+  date_added:    { from: date_added, type: datetime, format: unix_us, tz: utc, nullable: true }     # firefox_history.py:177, 447-448
+  last_modified: { from: last_modified, type: datetime, format: unix_us, tz: utc, nullable: true }  # firefox_history.py:177, 452-453
+  url:           { from: url, type: string }                        # firefox_history.py:178, 459
+  places_title:  { from: places_title, type: string, nullable: true }   # firefox_history.py:178, 456
+  visit_count:   { from: visit_count, type: integer }               # firefox_history.py:179, 460
+  folder:        { from: folder, type: string, nullable: true }     # firefox_history.py:220 moz_bookmarks.parent (title of the parent folder row)
+views:
+  timeline: [date_added, last_modified]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/Users/quorvin/Library/Application Support/Firefox/Profiles/q1w2e3r4.default-release/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/firefox_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/webbrowser.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

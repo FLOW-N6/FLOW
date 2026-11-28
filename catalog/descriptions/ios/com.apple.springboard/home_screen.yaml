@@ -1,0 +1,39 @@
+# Home screen layout (mobile/Library/SpringBoard/IconState.plist), one row per file: pages = iconLists (list of
+# pages in order, each a list of app bundle IDs and folders; a folder is a dictionary with displayName and its
+# own iconLists) and dock = buttonBar. Shows which apps were placed where, including apps hidden in folders.
+# Source: iLEAPP scripts/artifacts/springboard.py @ ecea871c (MIT), path line 17, pages and folders lines
+# 198-210, 371, dock line 387.
+schema: 1
+id: ios/com.apple.springboard/home_screen
+version: 1
+title: "Home screen layout"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.springboard
+  name: SpringBoard
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: plist
+  path_glob: "mobile/Library/SpringBoard/IconState.plist"   # springboard.py:17
+  path: "$"
+fields:
+  source_file: { from: $file.path, type: string, key: true }       # single row per file
+  pages:       { from: iconLists, type: json, nullable: true }      # springboard.py:198-210, 371
+  dock:        { from: buttonBar, type: json, nullable: true }      # springboard.py:387
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - fixtures/com.apple.springboard/seed/private/var/mobile/Library/SpringBoard/IconState.plist
+ground_truth:
+  - truth/com.apple.springboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/springboard.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

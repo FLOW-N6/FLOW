@@ -1,0 +1,2 @@
+{"artifact": "android/com.whatsapp/calls", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "duration_s": "integer", "direction": "string", "call_type": "string"}, "origin": "seed"}
+{"artifact": "android/com.whatsapp/channel_messages", "match": {"id": "6", "channel_name": null}, "expect": {"timestamp": "2026-04-03T09:30:00Z", "thread": "Tidepool News", "chat_jid": "120363000000000001@newsletter", "body": "Channel post (excluded)", "server_message_id": null}, "origin": "synthesized"}

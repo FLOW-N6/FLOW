@@ -1,0 +1,4 @@
+{"artifact": "ios/com.ubercab.UberClient/places", "match": {"id": "1"}, "expect": {"title": "Example Station", "address": "1 Station Square, Exampleville", "latitude": 0.5, "longitude": 0.25, "label_type": "work", "tag": "destination", "timestamp_ms_raw": 1767225600000, "historical": true}, "origin": "synthesized"}
+{"artifact": "ios/com.ubercab.UberClient/places", "match": {"id": "2"}, "expect": {"latitude": 0.6, "longitude": 0.35, "label_type": null}, "origin": "synthesized"}
+{"artifact": "ios/com.ubercab.UberClient/place_searches", "match": {"id": "2"}, "expect": {"timestamp": "2026-01-01T01:00:00Z", "title": "Home Example", "latitude": 0.6}, "origin": "synthesized"}
+{"artifact": "ios/com.ubercab.UberClient/account", "match": {"user_uuid": "00000000-0000-4000-8000-0000000000b1"}, "expect": {"first_name": "Zorblax", "email": "zorblax@example.com", "phone": "+99955501111"}, "origin": "synthesized"}

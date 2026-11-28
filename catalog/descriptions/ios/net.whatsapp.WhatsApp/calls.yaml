@@ -1,0 +1,93 @@
+# WhatsApp call events with participants from CallHistory.sqlite.
+# Source: iLEAPP scripts/artifacts/whatsApp.py @ 41ecc6b8 (MIT), query lines 316-341.
+# Not covered: ZWAAGGREGATECALLEVENT columns (incoming/video/missed; table and columns are
+# version dependent, whatsApp.py:301-314) and the ContactsV2 name lookup (second database).
+schema: 1
+id: ios/net.whatsapp.WhatsApp/calls
+version: 3
+title: WhatsApp calls
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: []
+platform: ios
+category: calls
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/CallHistory.sqlite"   # whatsApp.py:49
+  variants:
+    - name: z1callevents   # iLEAPP whatsApp.py query lines 316-341
+      requires:
+        ZWACDCALLEVENT: [Z1CALLEVENTS]
+        ZWACDCALLEVENTPARTICIPANT: [Z1PARTICIPANTS]
+      query: |
+        SELECT
+          ZWACDCALLEVENTPARTICIPANT.Z_PK AS participant_pk,
+          ZWACDCALLEVENT.Z1CALLEVENTS AS aggregate_id,
+          ZWACDCALLEVENT.ZDATE AS start_date,
+          ZWACDCALLEVENT.ZDATE + ZWACDCALLEVENT.ZDURATION AS end_date,
+          ZWACDCALLEVENT.ZDURATION AS duration,
+          ZWACDCALLEVENT.ZOUTCOME AS outcome,
+          ZWACDCALLEVENTPARTICIPANT.ZJIDSTRING AS contact_jid,
+          NULL AS video,
+          NULL AS group_jid,
+          NULL AS call_id,
+          NULL AS bytes_sent,
+          NULL AS bytes_received
+        FROM ZWACDCALLEVENT, ZWACDCALLEVENTPARTICIPANT
+        WHERE ZWACDCALLEVENT.Z1CALLEVENTS = ZWACDCALLEVENTPARTICIPANT.Z1PARTICIPANTS
+    # Newer layout (iOS 18 test device, flowN6 inspect): the event points to its aggregate
+    # (ZAGGREGATECALLEVENT), the participant to its event (ZCALLEVENT); video flag, group and byte counts.
+    - name: callevent_link
+      requires:
+        ZWACDCALLEVENT: [ZAGGREGATECALLEVENT, ZDATE]
+        ZWACDCALLEVENTPARTICIPANT: [ZCALLEVENT, ZJIDSTRING]
+      query: |
+        SELECT
+          p.Z_PK AS participant_pk,
+          e.ZAGGREGATECALLEVENT AS aggregate_id,
+          e.ZDATE AS start_date,
+          e.ZDATE + e.ZDURATION AS end_date,
+          e.ZDURATION AS duration,
+          e.ZOUTCOME AS outcome,
+          p.ZJIDSTRING AS contact_jid,
+          e.ZVIDEO AS video,
+          e.ZGROUPJIDSTRING AS group_jid,
+          e.ZCALLIDSTRING AS call_id,
+          e.ZBYTESSENT AS bytes_sent,
+          e.ZBYTESRECEIVED AS bytes_received
+        FROM ZWACDCALLEVENTPARTICIPANT p
+        JOIN ZWACDCALLEVENT e ON e.Z_PK = p.ZCALLEVENT
+        ORDER BY e.ZDATE, p.Z_PK
+fields:
+  id:           { from: participant_pk, type: integer, key: true }          # whatsApp.py:337 one row per call event x participant
+  aggregate_id: { from: aggregate_id, type: integer, nullable: true }       # whatsApp.py:335 Z1CALLEVENTS
+  start:        { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }  # whatsApp.py:317, 368
+  end:          { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc }    # whatsApp.py:318, 369
+  duration_s:   { from: duration, type: float, nullable: true }             # whatsApp.py:319 ZDURATION seconds
+  outcome:      { from: outcome, type: string, nullable: true, values: {0: ended, 1: missed, 4: rejected} }  # whatsApp.py:326-331; other codes stay as number, the code stays in raw_values
+  contact:      { from: contact_jid, type: string, nullable: true }         # whatsApp.py:332 Contact ID
+  video:          { from: video, type: boolean, nullable: true }          # ZWACDCALLEVENT.ZVIDEO (newer layout)
+  group_jid:      { from: group_jid, type: string, nullable: true }       # ZWACDCALLEVENT.ZGROUPJIDSTRING (group calls)
+  call_id:        { from: call_id, type: string, nullable: true }         # ZWACDCALLEVENT.ZCALLIDSTRING
+  bytes_sent:     { from: bytes_sent, type: integer, nullable: true }     # ZWACDCALLEVENT.ZBYTESSENT
+  bytes_received: { from: bytes_received, type: integer, nullable: true } # ZWACDCALLEVENT.ZBYTESRECEIVED
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/CallHistory.sqlite
+  - fixtures/net.whatsapp.WhatsApp/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/CallHistory.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/seed/truth.jsonl
+  - truth/net.whatsapp.WhatsApp/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/whatsApp.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

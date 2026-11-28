@@ -1,0 +1,43 @@
+# Smoothed gait metrics of locationd (mobile/Library/locationd/ColdStorage/cold_encryptedB.db, SmoothedGaitMetricsHistory):
+# per interval walking speed, step length, cycle time, distance, double support and asymmetry probability.
+# Structure from `flowN6 inspect` of an iOS 26.3 device; startTime ~8.1e8 -> Cocoa seconds. Indicates walking activity.
+schema: 1
+id: ios/com.apple.locationd/gait_metrics
+version: 1
+title: "locationd: smoothed gait metrics"
+status: tested
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: ["26.3"]
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/locationd/ColdStorage/cold_encryptedB.db"
+  query: |
+    SELECT id, startTime AS start_time, walkingSpeed AS walking_speed, stepLength AS step_length, cycleTime AS cycle_time,
+           distance, doubleSupportPercentage AS double_support, asymmetryProbability AS asymmetry_probability,
+           numGaitMetrics AS gait_metric_count, recordID AS record_id
+    FROM SmoothedGaitMetricsHistory
+    ORDER BY id
+fields:
+  id:                    { from: id, type: string, key: true }                                  # SmoothedGaitMetricsHistory.id
+  timestamp:             { from: start_time, type: datetime, format: apple_cocoa_s, tz: utc }   # startTime, Cocoa seconds
+  walking_speed_mps:     { from: walking_speed, type: float, nullable: true }                   # walkingSpeed (m/s)
+  step_length_m:         { from: step_length, type: float, nullable: true }                     # stepLength (m)
+  cycle_time_s:          { from: cycle_time, type: float, nullable: true }                      # cycleTime (s)
+  distance_m:            { from: distance, type: float, nullable: true }                        # distance (as stored)
+  double_support_pct:    { from: double_support, type: float, nullable: true }                  # doubleSupportPercentage
+  asymmetry_probability: { from: asymmetry_probability, type: float, nullable: true }           # asymmetryProbability (0..1)
+  gait_metric_count:     { from: gait_metric_count, type: integer, nullable: true }             # numGaitMetrics
+  record_id:             { from: record_id, type: string, nullable: true }                      # recordID (sync record UUID)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.locationd/26.3/private/var/mobile/Library/locationd/ColdStorage/cold_encryptedB.db
+ground_truth:
+  - truth/com.apple.locationd/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

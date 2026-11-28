@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/deviceHealthServices_Battery.py (MIT), artifact Turbo_Battery.
+schema: 1
+id: android/com.google.android.apps.turbo/battery_events
+version: 2
+title: Device Health Services battery level history
+description: >-
+  battery_event table of Device Health Services' turbo.db: battery level over time with charge type
+  and battery saver values as stored (meaning not sourced, deviceHealthServices_Battery.py:11-17).
+  The timezone column is stored text; it is not applied to the UTC timestamp. 0 = no time.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.turbo
+  name: Device Health Services
+  versions: []
+platform: android
+category: power
+source:
+  kind: sqlite
+  # ALEAPP deviceHealthServices_Battery.py:18 ('*/com.google.android.apps.turbo/databases/turbo.db*'), name at :72.
+  path_glob: "**/com.google.android.apps.turbo/databases/turbo.db"
+  # Query from ALEAPP deviceHealthServices_Battery.py:78-89; 0 mapped to NULL like the source CASE (:80-83), kept in ms.
+  optional_columns:
+    battery_event: [battery_saver, charge_type, timezone]
+  query: |
+    SELECT rowid AS row_id,
+           CASE timestamp_millis WHEN 0 THEN NULL ELSE timestamp_millis END AS timestamp_millis,
+           battery_level, charge_type, battery_saver, timezone
+      FROM battery_event
+fields:
+  id:            { from: row_id, type: integer, key: true }                                         # rowid (row identity)
+  timestamp:     { from: timestamp_millis, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP deviceHealthServices_Battery.py:80-83
+  battery_level: { from: battery_level, type: integer, nullable: true }                             # ALEAPP deviceHealthServices_Battery.py:84
+  charge_type:   { from: charge_type, type: integer, nullable: true }                               # ALEAPP deviceHealthServices_Battery.py:85 (as stored)
+  battery_saver: { from: battery_saver, type: integer, nullable: true }                             # ALEAPP deviceHealthServices_Battery.py:86 (as stored)
+  timezone:      { from: timezone, type: string, nullable: true }                                   # ALEAPP deviceHealthServices_Battery.py:87
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.turbo/seed/data/data/com.google.android.apps.turbo/databases/turbo.db
+ground_truth:
+  - truth/com.google.android.apps.turbo/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/deviceHealthServices_Battery.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

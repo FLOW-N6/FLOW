@@ -1,0 +1,29 @@
+[package]
+name = "flown6-pdfthumb"
+description = "FLOW helper: renders the first page of a PDF through a bundled pdfium library, isolated in its own process"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "flown6-pdfthumb"
+path = "src/main.rs"
+
+[dependencies]
+# pdfium is loaded at run time (no linking at build time); MIT/ISC, without dependencies.
+# Rationale in docs/decisions/0029-document-thumbnails.md.
+libloading = "0.8"
+# Identifier of the loaded library (`--version`).
+sha2.workspace = true
+
+# Limits for memory, CPU time and file writing of the own process.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

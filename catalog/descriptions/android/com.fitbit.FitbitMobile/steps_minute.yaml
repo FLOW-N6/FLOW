@@ -1,0 +1,52 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/steps_minute
+version: 1
+title: Fitbit phone pedometer (per minute)
+description: >-
+  PEDOMETER_MINUTE_DATA of Fitbit's mobile_track_db: steps and METs counted by the phone itself
+  (phone as tracker), one row per minute. Not yet observed on real data; columns as read by ALEAPP.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/mobile_track_db*'), file name at :288.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/mobile_track_db"
+  # Query from ALEAPP fitbit.py:292-300. Changes: rowid added as key (table layout unconfirmed), times kept raw.
+  query: |
+    SELECT rowid AS row_id,
+           TIMESTAMP AS ts,
+           STEPS_COUNT AS steps,
+           METS_COUNT AS mets,
+           TIME_CREATED AS time_created,
+           TIME_UPDATED AS time_updated
+      FROM PEDOMETER_MINUTE_DATA
+     ORDER BY TIMESTAMP ASC
+fields:
+  id:           { from: row_id, type: integer, key: true }                                      # rowid
+  timestamp:    { from: ts, type: datetime, format: unix_ms, tz: utc }                          # ALEAPP fitbit.py:294,306
+  steps:        { from: steps, type: integer, nullable: true }                                  # ALEAPP fitbit.py:295
+  mets:         { from: mets, type: integer, nullable: true }                                   # ALEAPP fitbit.py:296
+  time_created: { from: time_created, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:297,307
+  time_updated: { from: time_updated, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:298,308
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Observation
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/mobile_track_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

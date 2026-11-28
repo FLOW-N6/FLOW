@@ -1,0 +1,51 @@
+# App Store apps installed on the device: one iTunesMetadata.plist per app bundle container
+# (private/var/containers/Bundle/Application/<uuid>/iTunesMetadata.plist), one row per file.
+# Structure from flowN6 inspect/sample of an iOS 18 test device. Apps without App Store metadata
+# (preinstalled, removable system apps) have no such file and are not listed here.
+# The bundle container UUID is part of the source file path; the data container of the same app is
+# found via ios/com.apple.mobile.installation/containers (same bundle_id).
+# Some files (seen on iOS 26) hold only flags such as isFactoryInstall/rating without softwareVersionBundleId or
+# itemName; they are kept with bundle_id NULL and identified by container_uuid.
+schema: 1
+id: ios/com.apple.mobile.installation/installed_apps
+version: 2
+title: Installed App Store apps
+status: tested
+app:
+  package: com.apple.mobile.installation
+  name: iOS app installation
+  versions: ["18.0"]
+platform: ios
+category: apps
+source:
+  kind: plist
+  path_glob: "containers/Bundle/Application/*/iTunesMetadata.plist"
+  path: "$"
+fields:
+  bundle_id:      { from: softwareVersionBundleId, type: string, key: true, nullable: true }    # softwareVersionBundleId (missing in reduced metadata files)
+  container_uuid: { from: $file.dir, type: string }                                             # bundle container folder (…/Application/<uuid>/)
+  name:           { from: itemName, type: string, nullable: true }                              # itemName (store name)
+  version:        { from: bundleShortVersionString, type: string, nullable: true }              # bundleShortVersionString
+  build:          { from: bundleVersion, type: string, nullable: true }                         # bundleVersion
+  purchase_date:  { from: '["com.apple.iTunesStore.downloadInfo"].purchaseDate', type: datetime, format: iso8601, tz: utc, nullable: true } # downloadInfo.purchaseDate (ISO text, Z)
+  release_date:   { from: releaseDate, type: datetime, format: iso8601, tz: utc, nullable: true } # releaseDate (ISO text, Z)
+  account:        { from: '["com.apple.iTunesStore.downloadInfo"].accountInfo.AppleID', type: string, nullable: true } # downloadInfo.accountInfo.AppleID
+  artist:         { from: artistName, type: string, nullable: true }                            # artistName (developer)
+  item_id:        { from: itemId, type: string, nullable: true }                                # itemId (App Store id)
+  genre:          { from: genre, type: string, nullable: true }                                 # genre
+  source_app:     { from: sourceApp, type: string, nullable: true }                             # sourceApp (installing app)
+  redownload:     { from: is-purchased-redownload, type: boolean, nullable: true }              # is-purchased-redownload
+  storefront:     { from: storefrontCountryCode, type: string, nullable: true }                 # storefrontCountryCode
+views:
+  timeline: [purchase_date]
+maps_to:
+  case: uco-observable:Software
+fixtures:
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/containers/Bundle/Application/00000000-0000-4000-8000-0000000000b1/iTunesMetadata.plist"
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/containers/Bundle/Application/00000000-0000-4000-8000-0000000000b2/iTunesMetadata.plist"
+  - "fixtures/com.apple.mobile.installation/18.0/private/var/containers/Bundle/Application/00000000-0000-4000-8000-0000000000b3/iTunesMetadata.plist"
+  - "fixtures/com.apple.mobile.installation/26/private/var/containers/Bundle/Application/00000000-0000-4000-8000-0000000000b4/iTunesMetadata.plist"
+ground_truth:
+  - truth/com.apple.mobile.installation/18.0/truth.jsonl
+  - truth/com.apple.mobile.installation/26/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

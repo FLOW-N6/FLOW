@@ -1,0 +1,79 @@
+/* Part of the calmer frame (see studio.css): timeline. */
+
+/* --- zoom steps and period in one calm row ---------------------------------------------- */
+.tl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--st-line);
+}
+.tl-bar__window {
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+.tl-bar__divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--st-line);
+}
+.tl-bar__label {
+  font-size: 12px;
+}
+.tl-bar__period {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* --- one track per group, coloured like the group everywhere else ------------------------ */
+.tl-lanes__dot,
+.tl-lanes__bars {
+  fill: var(--cat-none);
+}
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="communication"] { fill: var(--cat-communication); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="media"] { fill: var(--cat-media); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="web"] { fill: var(--cat-web); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="locations"] { fill: var(--cat-locations); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="activities"] { fill: var(--cat-activities); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="documents"] { fill: var(--cat-documents); }
+:is(.tl-lanes__dot, .tl-lanes__bars)[data-group="technical"] { fill: var(--cat-technical); }
+.tl-lanes__dot[data-group="all"] { fill: var(--primary); }
+.tl-lanes__lane--zero {
+  opacity: 0.6;
+}
+.tl-lanes__lane-count {
+  font-family: var(--st-mono);
+  font-size: 11px;
+}
+
+/* --- the chosen period as a band with duration and number of events ---------------------- */
+.tl-lanes__plot {
+  position: relative;
+}
+:root:root:root .tl-lanes__band {
+  fill: var(--primary);
+  fill-opacity: 0.12;
+  stroke: var(--primary);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+}
+.tl-lanes__band-label {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* --- time field as quiet text ------------------------------------------------------------ */
+:root:root:root .time-field:not(.time-field--future) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  font-weight: 400;
+}

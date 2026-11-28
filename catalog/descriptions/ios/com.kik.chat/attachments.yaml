@@ -1,0 +1,42 @@
+# Kik attachment metadata: binary plists in the app group's cores/private/<user>/attachments/ folder, with
+# content id, app id, name/value lists (file name, size, layout, app name, allow-forward; SHA-1 hashes) and
+# an embedded preview image.
+# Source: iLEAPP scripts/artifacts/kikBplistmeta.py @ ecea871c (MIT): path line 11, key reads lines 56-87.
+# The name/value lists are delivered as JSON (strings, hashes); the engine path syntax has no filter by name.
+# Files in that folder that are not plists (media) give a file error and no record.
+schema: 1
+id: ios/com.kik.chat/attachments
+version: 1
+title: Kik attachment metadata
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.kik.chat
+  name: Kik
+  versions: []
+platform: ios
+category: other
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Shared/AppGroup/*/cores/private/*/attachments/*"   # kikBplistmeta.py:11
+  path: "$"
+fields:
+  content_id: { from: id, type: string, key: true }                    # 'id' (kikBplistmeta.py:57-58)
+  app_id:     { from: '["app-id"]', type: string, nullable: true }     # 'app-id' (:59-60)
+  strings:    { from: string, type: json, nullable: true }             # [{name, value}]: app-name, layout, allow-forward, file-size, file-name (:70-83)
+  hashes:     { from: hashes, type: json, nullable: true }             # [{name, value}]: sha1-original, sha1-scaled, blockhash-scaled (:61-69)
+  preview:    { from: 'image[0].value', type: blob, nullable: true }   # embedded thumbnail (:84-87)
+views:
+  gallery: { media: preview }
+fixtures:
+  - fixtures/com.kik.chat/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000005/cores/private/kikuser_example-001/attachments/00000000-0000-4000-8000-0000000000e1
+ground_truth:
+  - truth/com.kik.chat/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/kikBplistmeta.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/googlemapaudioTemp.py (MIT): path only.
+schema: 1
+id: android/com.google.android.apps.maps/voice_guidance_audio
+version: 1
+title: Google Maps voice guidance audio (tts-temp)
+description: >-
+  Audio files in Google Maps' app_tts-temp folder: spoken turn-by-turn instructions generated during
+  navigation, one row per non-empty file with the file's modification time. Which app event sets
+  the modification time is not established (googlemapaudioTemp.py notes); the file name often
+  carries a Unix time (tts-<seconds>).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: media
+source:
+  kind: file
+  # ALEAPP googlemapaudioTemp.py:25 ('*/com.google.android.apps.maps/app_tts-temp/**').
+  path_glob: "**/com.google.android.apps.maps/app_tts-temp/**/*"
+fields:
+  path:      { from: path, type: string, key: true }                                      # file path in the image
+  name:      { from: name, type: string }                                                 # googlemapaudioTemp.py:91 (Filename)
+  timestamp: { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }     # googlemapaudioTemp.py:94 (Timestamp Modified)
+  size:      { from: size, type: integer }                                                # googlemapaudioTemp.py:88 (File Size)
+  mime_type: { from: mime, type: string, nullable: true }                                 # detected from content
+  media:     { from: content, type: media_ref }                                           # googlemapaudioTemp.py:93 (Audio)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/app_tts-temp/tts-1772446200
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlemapaudioTemp.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: paths only
+generated_by: "claude-code/claude-opus-5-5"

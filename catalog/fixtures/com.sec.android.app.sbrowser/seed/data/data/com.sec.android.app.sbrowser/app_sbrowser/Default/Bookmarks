@@ -1,0 +1,62 @@
+{
+  "checksum": "00000000000000000000000000000000",
+  "roots": {
+    "bookmark_bar": {
+      "children": [
+        {
+          "date_added": "13419594780000000",
+          "date_last_used": "0",
+          "guid": "00000000-0000-4000-8000-000000000005",
+          "id": "5",
+          "name": "Lantern workshop",
+          "type": "url",
+          "url": "https://www.example.org/lanterns/"
+        }
+      ],
+      "date_added": "13412088000000000",
+      "date_modified": "0",
+      "guid": "0bc5d13f-2cba-5d74-951f-3f233fe6c908",
+      "id": "1",
+      "name": "Bookmarks bar",
+      "type": "folder"
+    },
+    "other": {
+      "children": [
+        {
+          "date_added": "13419722760000000",
+          "date_last_used": "0",
+          "guid": "00000000-0000-4000-8000-000000000006",
+          "id": "6",
+          "name": "Harbour festival",
+          "type": "url",
+          "url": "https://news.example.net/2026/04/harbour-festival"
+        },
+        {
+          "date_added": "13419848100000000",
+          "date_last_used": "0",
+          "guid": "00000000-0000-4000-8000-000000000007",
+          "id": "7",
+          "name": "Tide tables",
+          "type": "url",
+          "url": "https://tides.example.com/testport"
+        }
+      ],
+      "date_added": "13412088000000000",
+      "date_modified": "0",
+      "guid": "82b081ec-3dd3-529c-8475-ab6c344590dd",
+      "id": "2",
+      "name": "Other bookmarks",
+      "type": "folder"
+    },
+    "synced": {
+      "children": [],
+      "date_added": "13412088000000000",
+      "date_modified": "0",
+      "guid": "4cf2e351-0e85-532b-bb37-df045d8f8d0f",
+      "id": "3",
+      "name": "Mobile bookmarks",
+      "type": "folder"
+    }
+  },
+  "version": 1
+}

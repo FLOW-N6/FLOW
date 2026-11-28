@@ -1,0 +1,97 @@
+# Ported from ALEAPP scripts/artifacts/WhatsApp.py (MIT): the message_location columns of
+# get_whatsapp_one_to_one_messages / get_whatsapp_group_messages, as a separate location artifact.
+schema: 1
+id: android/com.whatsapp/locations
+version: 3
+title: WhatsApp shared locations
+description: >-
+  Static and live locations shared in chats (msgstore.db message_location joined to its message).
+  For live locations, latitude/longitude is the starting point and final_* the last reported point.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.whatsapp
+  name: WhatsApp
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  path_glob: "**/com.whatsapp/databases/msgstore.db"   # ALEAPP WhatsApp.py:97, 137 paths
+  # Columns from ALEAPP WhatsApp.py:629-634 and join WhatsApp.py:641; headers WhatsApp.py:346-350.
+  variants:
+    # Half-migrated msgstore.db (see messages.yaml): new tables present, but the chats are still in
+    # the legacy `messages` table, so the current query would find nothing.
+    - name: half_migrated
+      requires: {"message": ["chat_row_id"], "chat": ["_id"], "messages": ["key_remote_jid", "latitude", "longitude", "media_wa_type"]}
+      when: |
+        SELECT NOT EXISTS (SELECT 1 FROM message JOIN chat ON chat._id = message.chat_row_id)
+           AND EXISTS (SELECT 1 FROM messages WHERE key_remote_jid != '-1')
+      query: &legacy_query |
+        SELECT
+          m._id AS msg_id,
+          NULLIF(m.timestamp, 0) AS ts,
+          CASE WHEN m.key_from_me = 0 THEN 'Incoming' WHEN m.key_from_me = 1 THEN 'Outgoing' END AS direction,
+          m.key_remote_jid AS chat_jid,
+          m.latitude AS latitude,
+          m.longitude AS longitude,
+          NULL AS live_duration_s,
+          NULL AS final_latitude,
+          NULL AS final_longitude,
+          NULL AS final_ts
+        FROM messages AS m
+        WHERE m.media_wa_type IN ('5', '16', 5, 16) AND (m.latitude != 0 OR m.longitude != 0)
+        ORDER BY m.timestamp ASC
+    - name: current
+      requires: {"message_location": ["message_row_id", "latitude"]}
+      query: |
+        SELECT
+          message._id AS msg_id,
+          NULLIF(message.timestamp, 0) AS ts,
+          CASE WHEN message.from_me = 0 THEN 'Incoming' WHEN message.from_me = 1 THEN 'Outgoing' END AS direction,
+          chat_jid.raw_string AS chat_jid,
+          message_location.latitude AS latitude,
+          message_location.longitude AS longitude,
+          message_location.live_location_share_duration AS live_duration_s,
+          message_location.live_location_final_latitude AS final_latitude,
+          message_location.live_location_final_longitude AS final_longitude,
+          NULLIF(message_location.live_location_final_timestamp, 0) AS final_ts
+        FROM message_location
+        JOIN message ON message._id = message_location.message_row_id
+        JOIN chat ON chat._id = message.chat_row_id
+        JOIN jid AS chat_jid ON chat_jid._id = chat.jid_row_id
+        ORDER BY message.timestamp ASC
+    - name: legacy                            # msgstore.db before ~2021: location in messages (media_wa_type 5/16)
+      requires: {"messages": ["key_remote_jid", "latitude", "longitude", "media_wa_type"]}
+      query: *legacy_query
+fields:
+  id:              { from: msg_id, type: integer, key: true }                                  # message._id
+  timestamp:       { from: ts, type: datetime, format: unix_ms, tz: utc, nullable: true }      # WhatsApp.py:619
+  direction:       { from: direction, type: string }                                           # WhatsApp.py:624
+  chat_jid:        { from: chat_jid, type: string }                                            # WhatsApp.py:635
+  latitude:        { from: latitude, type: float }                                             # WhatsApp.py:629
+  longitude:       { from: longitude, type: float }                                            # WhatsApp.py:630
+  live_duration_s: { from: live_duration_s, type: integer, nullable: true }                    # WhatsApp.py:631 (seconds, header line 348)
+  final_latitude:  { from: final_latitude, type: float, nullable: true }                       # WhatsApp.py:632
+  final_longitude: { from: final_longitude, type: float, nullable: true }                      # WhatsApp.py:633
+  final_time:      { from: final_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }  # WhatsApp.py:634 (/1000, unixepoch)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: chat_jid }
+  timeline: [timestamp, final_time]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.whatsapp/seed/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/legacy2015/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/halfmigrated/data/data/com.whatsapp/databases/msgstore.db
+ground_truth:
+  - truth/com.whatsapp/seed/truth.jsonl
+  - truth/com.whatsapp/legacy2015/truth.jsonl
+  - truth/com.whatsapp/halfmigrated/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/WhatsApp.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

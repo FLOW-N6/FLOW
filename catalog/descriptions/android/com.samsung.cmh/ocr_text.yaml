@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/cmhTags.py (MIT), artifact cmh_ocr_text.
+schema: 1
+id: android/com.samsung.cmh/ocr_text
+version: 1
+title: Samsung CMH image OCR text
+description: >-
+  ocr_tag table of the Samsung CMH media store cmh.db: text recognised in images by the gallery,
+  with the time the tag was added (Unix ms), the recogniser version and the image's date taken,
+  title, path and bucket. Segments are separated by the control character 0x1F as stored
+  (cmhTags.py shows them joined with ' | ').
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.cmh
+  name: Samsung CMH (gallery media store)
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP cmhTags.py:51 ('*/cmh.db*'), limited to the CMH app folder here.
+  path_glob: "**/com.samsung.cmh/databases/cmh.db"
+  # Query from ALEAPP cmhTags.py:232-238.
+  optional_columns:
+    ocr_tag: [version]
+  query: |
+    SELECT ocr_tag.rowid AS row_id, ocr_tag.tag_added_date, files.datetaken, ocr_tag.image_ocr_tag,
+           ocr_tag.version, files.title, files._data, files.bucket_display_name
+      FROM ocr_tag
+      LEFT JOIN files ON files._id = ocr_tag.fk_file_id
+     ORDER BY ocr_tag.tag_added_date, ocr_tag.rowid
+fields:
+  id:         { from: row_id, type: integer, key: true }                                          # ocr_tag rowid
+  timestamp:  { from: tag_added_date, type: datetime, format: unix_ms, tz: utc, nullable: true }  # cmhTags.py:233,245 (_ms_to_utc)
+  date_taken: { from: datetaken, type: datetime, format: unix_ms, tz: utc, nullable: true }       # cmhTags.py:233,245
+  body:       { from: image_ocr_tag, type: string, nullable: true }                               # cmhTags.py:233 (recognised text)
+  version:    { from: version, type: string, nullable: true }                                     # cmhTags.py:234 (recogniser version)
+  title:      { from: title, type: string, nullable: true }                                       # cmhTags.py:234
+  path:       { from: _data, type: string, nullable: true }                                       # cmhTags.py:234
+  media:      { from: _data, type: media_ref, nullable: true }                                    # the image, if in the image
+  bucket:     { from: bucket_display_name, type: string, nullable: true }                         # cmhTags.py:234
+views:
+  gallery:  { media: media, time: date_taken }
+  timeline: [timestamp, date_taken]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.samsung.cmh/seed/data/data/com.samsung.cmh/databases/cmh.db
+ground_truth:
+  - truth/com.samsung.cmh/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/cmhTags.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,61 @@
+# Amazon Shopping account, marketplace, device identifiers and app-state values from the app preferences plist.
+# Source: iLEAPP scripts/artifacts/amazonShopping.py @ ecea871c (MIT): path line 60, key list lines 774-837,
+# per-key time units in notes lines 50-56 (AmazonAd:* Cocoa seconds, DCM/Minerva*LastSyncedTimeKey Unix ms,
+# LocalSamplingKeyLastUpdatedTime Unix s; Pam* are ISO text without offset and are kept as text, K4).
+# Not covered: marketplace-scoped keys "<marketplace>/<key>" (Prime, business flags; lines 839-846), whose names
+# vary per marketplace. com.amazon.AmazonUK.plist (line 61) is not matched.
+schema: 1
+id: ios/com.amazon.Amazon/account
+version: 1
+title: Amazon Shopping account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.amazon.Amazon
+  name: Amazon Shopping
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Preferences/com.amazon.Amazon.plist"   # amazonShopping.py:60
+  path: "$"
+fields:
+  plist_file:            { from: $file.path, type: string, key: true }                                              # one record per preferences file
+  customer_id:           { from: CMICustomerID, type: string, nullable: true }                                      # amazonShopping.py:775
+  anonymous_customer_id: { from: AnonymousCustomerId, type: string, nullable: true }                                # :777
+  teen_account:          { from: IsTeenAccount, type: boolean, nullable: true }                                     # :778
+  marketplace:           { from: AmazonMarketplace, type: string, nullable: true }                                  # :779
+  country:               { from: kAMILocalizationSystemConfigDefaultKeyCountry, type: string, nullable: true }      # :780
+  language:              { from: kAMILocalizationSystemConfigDefaultKeyLanguage, type: string, nullable: true }     # :781
+  storefront_country:    { from: kAppleStorefrontCountryCode, type: string, nullable: true }                        # :782
+  last_run_app_version:  { from: '["AMIApplicationInformationImpl.LastRunAppVersion"]', type: string, nullable: true } # :783
+  identifier_for_vendor: { from: SKADSPT_MSHOP_IDENTIFIER_FOR_VENDOR, type: string, nullable: true }                # :795
+  install_uuid:          { from: SyncPushStateBPTInstallUUID, type: string, nullable: true }                        # :798
+  app_start_count:       { from: '["AWApplicationDelegate.AppStartCount"]', type: integer, nullable: true }         # :799
+  app_foreground_count:  { from: '["AWApplicationDelegate.AppForegroundCount"]', type: integer, nullable: true }    # :800
+  install_date_local:    { from: PamAppInstallDate, type: string, nullable: true }                                  # :803 ISO without offset, as stored
+  first_start_local:     { from: PamFirstAppStartDate, type: string, nullable: true }                               # :804 as stored
+  app_close_local:       { from: PamAppCloseTimestamp, type: string, nullable: true }                               # :805 as stored
+  biometric_unlock_enabled: { from: '["Preferences/TouchID/enabled"]', type: boolean, nullable: true }              # :809
+  amazon_pay_enabled:    { from: AmazonPayEnabled, type: boolean, nullable: true }                                  # :816
+  config_last_synced:    { from: DCMArcusLastSyncedTimeKey, type: datetime, format: unix_ms, tz: utc, nullable: true }        # :825
+  sampling_key_updated:  { from: LocalSamplingKeyLastUpdatedTime, type: datetime, format: unix_s, tz: utc, nullable: true }   # :827
+  ad_login_status_change: { from: '["AmazonAd:LoginStatusChangeTimestampKey"]', type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # :831
+  ad_identify_user:      { from: '["AmazonAd:IdentifyUserTimestampKey"]', type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # :830
+views:
+  timeline: [ad_login_status_change, ad_identify_user, config_last_synced, sampling_key_updated]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.amazon.Amazon/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000081/Library/Preferences/com.amazon.Amazon.plist
+ground_truth:
+  - truth/com.amazon.Amazon/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/amazonShopping.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

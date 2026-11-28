@@ -1,0 +1,2 @@
+{"artifact": "android/com.samsung.cmh/images", "match": {"id": "1"}, "expect": {"title": "20260302_100000", "timestamp": "2026-03-02T10:00:00Z", "date_added": "2026-03-02T10:00:05Z", "latitude": 0.51, "bucket": "Camera"}, "origin": "synthesized"}
+{"artifact": "android/com.samsung.cmh/ocr_text", "match": {"body": "EXAMPLE CAFE OPEN 8-18"}, "expect": {"timestamp": "2026-03-02T10:01:00Z", "date_taken": "2026-03-02T10:00:00Z", "title": "20260302_100000"}, "origin": "synthesized"}

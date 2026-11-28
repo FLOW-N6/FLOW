@@ -1,0 +1,77 @@
+# imo HD chat messages from IMODb2.sqlite (Core Data table ZIMOCHATMSG) in the app group container.
+# Source: iLEAPP scripts/artifacts/imoHD_Chat.py @ ecea871c (MIT): path line 18, query lines 192-206,
+# own account from ZIMOKEYVAL keys imo_account_uid / imo_account_alias (lines 182-184), attachment
+# info from the plist blob ZIMDATA (type, objects[0].object_id; lines 211-217).
+# ZTS is Unix nanoseconds (line 193). ZISSENT 1 = sent, 0 = received (line 201). ZCONTACT_ALIAS is
+# missing in older stores (notes lines 13-16) and is therefore declared optional.
+# The attachment file itself (Library/Caches/videos/<object_id>.webp in the app's data container)
+# is not linked here; the object id is delivered as text.
+schema: 1
+id: ios/co.babypenguin.imo/messages
+version: 1
+title: imo messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: co.babypenguin.imo
+  name: imo HD
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/IMODb2.sqlite"   # imoHD_Chat.py:18 '*/IMODb2.sqlite*'
+  optional_columns:
+    ZIMOCHATMSG: [ZCONTACT_ALIAS]
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZTS AS ts,
+      m.ZBUID AS chat_id,
+      COALESCE(chat_contact.ZDISPLAY, m.ZCONTACT_ALIAS, m.ZALIAS) AS chat_name,
+      CASE WHEN m.ZISSENT = 1
+           THEN (SELECT k.ZSTRING_VAL FROM ZIMOKEYVAL k WHERE k.ZKEY = 'imo_account_uid' LIMIT 1)
+           ELSE m.ZA_UID END AS sender_id,
+      CASE WHEN m.ZISSENT = 1
+           THEN (SELECT k.ZSTRING_VAL FROM ZIMOKEYVAL k WHERE k.ZKEY = 'imo_account_alias' LIMIT 1)
+           ELSE COALESCE(sender_contact.ZDISPLAY, m.ZCONTACT_ALIAS, m.ZALIAS) END AS sender_name,
+      m.ZALIAS AS sender_alias,
+      sender_contact.ZDIGIT_PHONE AS sender_phone,
+      m.ZTEXT AS body,
+      CASE m.ZISSENT WHEN 1 THEN 'outgoing' WHEN 0 THEN 'incoming' END AS direction,
+      m.ZIMDATA AS imdata
+    FROM ZIMOCHATMSG m
+    LEFT JOIN ZIMOCONTACT AS chat_contact ON chat_contact.ZBUID = m.ZBUID
+    LEFT JOIN ZIMOCONTACT AS sender_contact ON sender_contact.ZBUID = m.ZA_UID
+    ORDER BY m.ZTS, m.Z_PK
+  decode: { imdata: plist }
+fields:
+  id:                   { from: pk, type: string, key: true }                                                   # ZIMOCHATMSG.Z_PK
+  timestamp:            { from: ts, type: datetime, format: unix_ns, tz: utc, nullable: true }                  # ZTS, ns (imoHD_Chat.py:193; 0 = empty)
+  direction:            { from: direction, type: string, nullable: true }                                       # ZISSENT (line 201)
+  sender:               { from: sender_name, type: string, nullable: true }                                     # ZDISPLAY / alias, own alias when sent (lines 195-197, 228-229)
+  sender_id:            { from: sender_id, type: string, nullable: true }                                       # ZA_UID, own uid when sent (lines 196, 228)
+  sender_alias:         { from: sender_alias, type: string, nullable: true }                                    # ZALIAS (line 198)
+  sender_phone:         { from: sender_phone, type: string, nullable: true }                                    # ZIMOCONTACT.ZDIGIT_PHONE (line 199)
+  body:                 { from: body, type: string, nullable: true }                                            # ZTEXT (line 200)
+  chat_id:              { from: chat_id, type: string, nullable: true }                                         # ZBUID (line 194)
+  chat:                 { from: chat_name, type: string, nullable: true }                                       # chat contact ZDISPLAY / alias (line 195)
+  item_type:            { from: imdata.type, type: string, nullable: true }                                     # ZIMDATA plist 'type' (line 213)
+  attachment_object_id: { from: 'imdata.objects[0].object_id', type: string, nullable: true }                   # ZIMDATA plist objects[0].object_id (lines 214-216)
+views:
+  chat: { thread: chat_id, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/co.babypenguin.imo/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000052/IMODb2.sqlite
+ground_truth:
+  - truth/co.babypenguin.imo/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/imoHD_Chat.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

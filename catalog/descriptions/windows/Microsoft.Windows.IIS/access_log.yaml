@@ -1,0 +1,46 @@
+# IIS web server logs (W3C extended format, default fields of IIS 7–10): one row per request with
+# time (UTC), server address and port, method, path, query string, authenticated user, client
+# address, user agent, referer (IIS 8.5+ default), status, sub-status, Win32 status and time taken
+# (ms). IIS writes "+" for spaces in the user agent. Shows uploads and calls of web shells (.aspx/.asp
+# with commands in the query string) and scanning. Lines with other field layouts are not matched.
+# Format knowledge: Microsoft documentation "W3C Logging" (IIS), default field set.
+schema: 1
+id: windows/Microsoft.Windows.IIS/access_log
+version: 1
+title: "IIS web server log (W3C)"
+status: tested
+app:
+  package: Microsoft.Windows.IIS
+  name: Internet Information Services
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: text
+  path_glob: "**/LogFiles/W3SVC*/*.log"
+  pattern: '^(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (?P<server_ip>\S+) (?P<method>[A-Z]+) (?P<path>\S+) (?P<query>\S+) (?P<port>\d+) (?P<user>\S+) (?P<client_ip>\S+) (?P<agent>\S+)(?: (?P<referer>\S+))? (?P<status>\d{3}) (?P<substatus>\d+) (?P<win32_status>\d+) (?P<time_taken>\d+)\s*$'
+fields:
+  line:         { from: line, type: integer, key: true }
+  timestamp:    { from: time, type: datetime, format: iso8601, tz: utc }
+  client_ip:    { from: client_ip, type: string }
+  user:         { from: user, type: string, nullable: true }
+  method:       { from: method, type: string }
+  path:         { from: path, type: string }
+  query:        { from: query, type: string, nullable: true }
+  status:       { from: status, type: integer }
+  substatus:    { from: substatus, type: integer, nullable: true }
+  win32_status: { from: win32_status, type: integer, nullable: true }
+  time_taken_ms: { from: time_taken, type: integer, nullable: true }
+  agent:        { from: agent, type: string, nullable: true, label: "User agent" }
+  referer:      { from: referer, type: string, nullable: true }
+  server_ip:    { from: server_ip, type: string, nullable: true }
+  port:         { from: port, type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/Microsoft.Windows.IIS/seed/inetpub/logs/LogFiles/W3SVC1/u_ex261019.log
+ground_truth:
+  - truth/Microsoft.Windows.IIS/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

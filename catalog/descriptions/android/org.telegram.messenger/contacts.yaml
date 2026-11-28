@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/telegramAndroid.py (MIT): get_telegramContacts.
+schema: 1
+id: android/org.telegram.messenger/contacts
+version: 1
+title: Telegram imported contacts
+description: >-
+  user_contacts_v7 entries with their non-deleted phone numbers from user_phones_v7 (joined on key).
+  uid is reported as stored, without resolving a Telegram user.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.telegram.messenger
+  name: Telegram
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP telegramAndroid.py:341-346 (files/cache4.db and files/account1..3/cache4.db).
+  path_glob: "**/org.telegram.messenger*/files/**/cache4.db"
+  # Queries from ALEAPP telegramAndroid.py:1968-1973 (phones, deleted excluded) and 1973 (contacts).
+  query: |
+    SELECT c.key AS contact_key,
+           c.uid AS uid,
+           c.fname AS first_name,
+           c.sname AS last_name,
+           (SELECT group_concat(p.phone, ', ') FROM user_phones_v7 AS p
+             WHERE p.key = c.key AND NOT p.deleted) AS phones,
+           c.imported AS imported
+      FROM user_contacts_v7 AS c
+     ORDER BY c.fname
+fields:
+  key:        { from: contact_key, type: string, key: true }       # telegramAndroid.py:1973 (key)
+  uid:        { from: uid, type: integer, nullable: true }         # telegramAndroid.py:1973, 1977
+  first_name: { from: first_name, type: string, nullable: true }   # telegramAndroid.py:1978 (fname)
+  last_name:  { from: last_name, type: string, nullable: true }    # telegramAndroid.py:1979 (sname)
+  phones:     { from: phones, type: string, nullable: true }       # telegramAndroid.py:1968-1972, 1980
+  imported:   { from: imported, type: integer, nullable: true }    # telegramAndroid.py:1981
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/org.telegram.messenger/seed/data/data/org.telegram.messenger/files/cache4.db
+ground_truth:
+  - truth/org.telegram.messenger/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/telegramAndroid.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

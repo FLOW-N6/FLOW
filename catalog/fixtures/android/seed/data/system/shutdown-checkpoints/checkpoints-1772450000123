@@ -1,0 +1,6 @@
+Shutdown request from SYSTEM at 2026-03-02 11:13:20.123 UTC (epoch=1772450000123)
+com.android.server.power.PowerManagerService$BinderService.reboot
+From process com.example.launcher (pid=4321)
+
+Shutdown request from BINDER for com.android.server.power.PowerManagerService$BinderService.shutdown at 2026-03-02 11:13:20.200 UTC (epoch=1772450000200)
+From process system_server (pid=1500)

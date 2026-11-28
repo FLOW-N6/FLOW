@@ -1,0 +1,69 @@
+# Ported from ALEAPP scripts/artifacts/FacebookMessenger.py (MIT): get_fb_msys_chats.
+schema: 1
+id: android/com.facebook.orca/messages
+version: 1
+title: Messenger messages (msys_database)
+description: >-
+  Messages of the msys_database_<uid> store. Direction compares sender_id with the account id in
+  _user_info (ALEAPP FacebookMessenger.py:354-355, 384-387). Only the first attachment's file name
+  is reported; reactions and attachment CTAs (separate joins in ALEAPP) are not, so each message
+  stays one row.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.orca
+  name: Facebook Messenger
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP FacebookMessenger.py:54 (*/msys_database*), files containing msys_database_ (line 346);
+  # -wal/-shm skipped (line 344).
+  path_glob: "**/databases/msys_database_*[0-9]"
+  # Query adapted from ALEAPP FacebookMessenger.py:357-382 (reactions/CTA joins dropped, see description).
+  query: |
+    SELECT
+      messages.message_id AS message_id,
+      messages.timestamp_ms AS timestamp_ms,
+      CASE
+        WHEN (SELECT count(*) FROM _user_info) = 1 AND messages.sender_id IS NOT NULL THEN
+          CASE WHEN CAST(messages.sender_id AS TEXT) = (SELECT CAST(facebook_user_id AS TEXT) FROM _user_info)
+               THEN 'Outgoing' ELSE 'Incoming' END
+      END AS direction,
+      contacts.name AS sender_name,
+      messages.sender_id AS sender_id,
+      messages.thread_key AS thread_key,
+      messages.text AS text,
+      (SELECT attachments.filename FROM attachments
+        WHERE attachments.message_id = messages.message_id LIMIT 1) AS attachment_name,
+      CASE messages.is_admin_message WHEN 1 THEN 'Yes' WHEN 0 THEN 'No' END AS is_admin_message
+    FROM messages
+    LEFT JOIN contacts ON contacts.id = messages.sender_id
+    ORDER BY messages.timestamp_ms ASC
+fields:
+  id:              { from: message_id, type: string, key: true }                      # FacebookMessenger.py:376 (messages.message_id)
+  timestamp:       { from: timestamp_ms, type: datetime, format: unix_ms, tz: utc }   # FacebookMessenger.py:358 (timestamp_ms/1000)
+  direction:       { from: direction, type: string, nullable: true }                  # FacebookMessenger.py:384-387
+  sender_name:     { from: sender_name, type: string, nullable: true }                # FacebookMessenger.py:359, 378 (contacts.name)
+  sender_id:       { from: sender_id, type: integer, nullable: true }                 # FacebookMessenger.py:360
+  thread:          { from: thread_key, type: integer }                                # FacebookMessenger.py:361
+  body:            { from: text, type: string, nullable: true }                       # FacebookMessenger.py:362
+  attachment_name: { from: attachment_name, type: string, nullable: true }            # FacebookMessenger.py:365, 379 (attachments.filename)
+  is_admin_message: { from: is_admin_message, type: string, nullable: true }          # FacebookMessenger.py:371-375
+views:
+  chat: { thread: thread, sender: sender_name, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.facebook.orca/seed/data/data/com.facebook.orca/databases/msys_database_100000000000001
+ground_truth:
+  - truth/com.facebook.orca/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FacebookMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

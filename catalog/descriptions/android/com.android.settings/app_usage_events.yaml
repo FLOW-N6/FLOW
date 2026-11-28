@@ -1,0 +1,49 @@
+# Settings app battery usage database (Android 14+, moved from Settings Intelligence to
+# com.android.settings in user_de): AppUsageEventEntity. Table layout checked on a real Android 16
+# database (Room schema, battery-usage-db-v11). Event type codes from AOSP packages/apps/Settings
+# src/com/android/settings/fuelgauge/protos/app_usage_event.proto (enum AppUsageEventType, branch
+# android16-qpr2-release); ConvertUtils.getAppUsageEventType maps UsageEvents ACTIVITY_RESUMED,
+# ACTIVITY_STOPPED and DEVICE_SHUTDOWN to 1/2/3, everything else to 0. Value 4 occurs on real Android 16
+# data (package "android", uid 1000, instanceId 0) but is not defined in AOSP; it is shown as stored.
+schema: 1
+id: android/com.android.settings/app_usage_events
+version: 1
+title: App usage events (Settings battery usage)
+description: >-
+  App foreground events the Settings app records for its battery usage screen: when an app activity
+  was resumed (came to the foreground) or stopped, and device shutdowns, with package, task root
+  package, uid and instance id. Times are Unix ms (UTC). Event type 4 is not defined in AOSP and is
+  shown as stored.
+status: tested
+app:
+  package: com.android.settings
+  name: Settings
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "**/com.android.settings/databases/battery-usage-db-v[0-9]*"
+  query: |
+    SELECT mId, timestamp, appUsageEventType, packageName, taskRootPackageName, uid, userId, instanceId
+      FROM AppUsageEventEntity
+     ORDER BY timestamp, mId
+fields:
+  id:          { from: mId, type: string, key: true }                                  # AppUsageEventEntity.mId (autoincrement PK)
+  timestamp:   { from: timestamp, type: datetime, format: unix_ms, tz: utc }           # .timestamp, 13 digits -> ms (real data 2026)
+  event_type:  { from: appUsageEventType, type: string,                                # .appUsageEventType, AOSP AppUsageEventType
+    values: { 0: unknown, 1: activity_resumed, 2: activity_stopped, 3: device_shutdown } }
+  package:     { from: packageName, type: string, nullable: true }                     # .packageName
+  task_root_package: { from: taskRootPackageName, type: string, nullable: true }       # .taskRootPackageName (app at the root of the task)
+  uid:         { from: uid, type: integer }                                            # .uid (Linux app uid)
+  user_id:     { from: userId, type: integer }                                         # .userId (Android user)
+  instance_id: { from: instanceId, type: integer }                                     # .instanceId (activity instance; pairs resumed/stopped)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.android.settings/seed/data/user_de/0/com.android.settings/databases/battery-usage-db-v11
+ground_truth:
+  - truth/com.android.settings/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

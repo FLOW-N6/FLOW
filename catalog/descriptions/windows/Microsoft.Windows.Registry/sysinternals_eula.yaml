@@ -1,0 +1,35 @@
+# Sysinternals tools a user has run (NTUSER Software\Sysinternals\<Tool>). The first time a
+# Sysinternals tool runs it writes EulaAccepted under a key named after the tool; the key's
+# last-written time is when the tool was first accepted (≈ first run) for that user. This proves a
+# specific tool (PsExec, SDelete, ProcDump, BgInfo, …) was executed on the system — often the first
+# sign of an admin's or attacker's toolkit, and SDelete in particular points to secure deletion.
+# Format knowledge: documented Sysinternals EULA registry behaviour. One row per tool.
+schema: 1
+id: windows/Microsoft.Windows.Registry/sysinternals_eula
+version: 1
+title: "Sysinternals tools run (EULA accepted)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: registry
+  path_glob: "Users/*/NTUSER.DAT"
+  key: "Software/Sysinternals/*"
+  rows: keys
+fields:
+  id:        { from: key_name, type: string, key: true }
+  tool:      { from: key_name, type: string }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "First run (EULA accepted)" }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Users/quorvin/NTUSER.DAT
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

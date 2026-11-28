@@ -1,0 +1,58 @@
+# Snapchat chat message records (conversation_message) from arroyo.db.
+# Source: iLEAPP scripts/artifacts/snapchat.py @ 41ecc6b8 (MIT), columns lines 1141-1151, mapping 1227-1251, notes 16-30.
+# Not covered: message text (protobuf in message_content, path 4.4.2.1 when content_type = 1,
+# snapchat.py:1236; exposed as blob), sender username lookup in primary.docobjects (snapchat.py:899-921),
+# direction (needs the local user id from user.plist, 1039-1056), WAL-recovered rows (774-826).
+schema: 1
+id: ios/com.toyopagroup.picaboo/messages
+version: 2
+title: Snapchat messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/user_scoped/*/arroyo/arroyo.db"   # snapchat.py:116
+  optional_columns:   # absent in older app versions -> NULL
+    conversation_message: [sender_id, content_type, is_saved, is_viewed_by_user, remote_media_count, quoted_server_message_id]
+  query: |
+    SELECT client_conversation_id, client_message_id, server_message_id, creation_timestamp,
+      NULLIF(read_timestamp, 0) AS read_timestamp, sender_id, content_type, message_content, message_state_type,
+      is_saved, is_viewed_by_user, remote_media_count, quoted_server_message_id
+    FROM conversation_message
+fields:
+  conversation_id:   { from: client_conversation_id, type: string }          # snapchat.py:1146
+  client_message_id: { from: client_message_id, type: integer, key: true }   # snapchat.py:1146, 1154-1156 key with conversation id
+  server_message_id: { from: server_message_id, type: integer, nullable: true }   # snapchat.py:1146
+  created:           { from: creation_timestamp, type: datetime, format: unix_ms, tz: utc }   # snapchat.py:1141, 1244, 701-707 (ms)
+  read_time:         { from: read_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # snapchat.py:1141, 1244
+  sender_id:         { from: sender_id, type: string, nullable: true }        # snapchat.py:1141 sender UUID
+  content_type:      { from: content_type, type: integer, nullable: true }    # snapchat.py:1141 (1 = text)
+  content:           { from: message_content, type: blob, nullable: true }    # snapchat.py:1142, 1236 protobuf
+  state:             { from: message_state_type, type: string, nullable: true }   # snapchat.py:1143
+  is_saved:          { from: is_saved, type: boolean, nullable: true }        # snapchat.py:1144
+  is_viewed:         { from: is_viewed_by_user, type: boolean, nullable: true }   # snapchat.py:1144
+  remote_media_count: { from: remote_media_count, type: integer, nullable: true } # snapchat.py:1145
+  quoted_server_message_id: { from: quoted_server_message_id, type: integer, nullable: true }  # snapchat.py:1145
+views:
+  timeline: [created, read_time]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/user_scoped/0000000000000000000000000000000000000000000000000000000000000001/arroyo/arroyo.db
+  - fixtures/com.toyopagroup.picaboo/ios13/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/user_scoped/0000000000000000000000000000000000000000000000000000000000000001/arroyo/arroyo.db
+ground_truth:
+  - truth/com.toyopagroup.picaboo/seed/truth.jsonl
+  - truth/com.toyopagroup.picaboo/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/snapchat.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,45 @@
+# Ported from ALEAPP scripts/artifacts/accounts_ce.py (MIT), artifact accounts_ce_authtokens.
+schema: 1
+id: android/android/accounts_ce_authtokens
+version: 1
+title: Account authentication tokens
+description: Authentication tokens stored per account in accounts_ce.db (table authtokens).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (AccountManagerService)
+  versions: []
+platform: android
+category: credentials
+source:
+  kind: sqlite
+  # ALEAPP accounts_ce.py:36 (*/system_ce/*/accounts_ce.db*).
+  path_glob: "**/system_ce/*/accounts_ce.db"
+  # Query from ALEAPP accounts_ce.py:89-98, written as an explicit join; authtokens._id added as key.
+  query: |
+    SELECT authtokens._id AS token_id,
+           accounts.type AS account_type,
+           accounts.name AS account_name,
+           authtokens.type AS token_type,
+           authtokens.authtoken AS authtoken
+      FROM accounts JOIN authtokens ON accounts._id = authtokens.accounts_id
+fields:
+  id:           { from: token_id, type: integer, key: true }          # authtokens._id (row identity)
+  account_type: { from: account_type, type: string }                  # ALEAPP accounts_ce.py:91
+  account_name: { from: account_name, type: string }                  # ALEAPP accounts_ce.py:92
+  token_type:   { from: token_type, type: string, nullable: true }    # ALEAPP accounts_ce.py:93, header 'Authtoken Type' line 100
+  authtoken:    { from: authtoken, type: string, nullable: true }     # ALEAPP accounts_ce.py:94
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/android/seed/data/system_ce/0/accounts_ce.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/accounts_ce.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

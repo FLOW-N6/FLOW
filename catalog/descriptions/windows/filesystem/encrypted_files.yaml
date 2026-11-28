@@ -1,0 +1,38 @@
+# Password-protected files (windows), one row per file (ADR 0058): ZIP archives with encrypted entries
+# (ZipCrypto, WinZip AES), PDFs with an /Encrypt dictionary (often only permission restrictions), Office 2007+ documents with a password
+# (OLE container with EncryptedPackage), 7-Zip archives with AES and RAR 5 archives with encrypted
+# headers. Shows where content was deliberately locked away; open with the matching tool and a
+# password (from notes, password managers, chats …). Engine-native: header/trailer checks only.
+schema: 1
+id: windows/filesystem/encrypted_files
+version: 1
+title: Encrypted files (windows)
+status: tested
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: windows
+category: hidden_data
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image; `types` keeps only password-protected ones
+  types: [encrypted]
+fields:
+  path:       { from: path, type: string, key: true }
+  name:       { from: name, type: string }
+  encryption: { from: encryption, type: string, label: "Protection" }
+  size:       { from: size, type: integer }
+  mtime:      { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:      { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:     { from: sha256, type: string }
+  content:    { from: content, type: media_ref }
+views:
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/Users/quorvin/Documents/secret-plans.zip
+  - fixtures/filesystem/seed/Users/quorvin/Documents/locked.pdf
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl

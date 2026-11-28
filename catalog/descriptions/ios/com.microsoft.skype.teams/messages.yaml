@@ -1,0 +1,67 @@
+# Microsoft Teams messages (ZSMESSAGE with thread) from the Skype*.sqlite store.
+# Source: iLEAPP scripts/artifacts/teams.py @ 41ecc6b8 (MIT), query lines 234-251, mapping 270-285.
+# Not covered: HTML stripping of ZCONTENT and the cached image lookup (teams.py:134-193, 256-268);
+# body is the raw stored content (HTML).
+schema: 1
+id: ios/com.microsoft.skype.teams/messages
+version: 2
+title: Teams messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.microsoft.skype.teams
+  name: Microsoft Teams
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/SkypeSpacesDogfood/*/Skype*.sqlite"   # teams.py:12
+  optional_columns:
+    ZSMESSAGE: [ZTHREADTYPE]
+    ZTHREAD: [ZTHREADTYPE, ZTHREADTOPIC]
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZARRIVALTIME AS arrival,
+      m.ZIMDISPLAYNAME AS display_name,
+      m.ZCONTENT AS content,
+      m.ZFROM AS sender,
+      m.ZTHREADID AS thread_id,
+      COALESCE(m.ZTHREADTYPE, t.ZTHREADTYPE) AS thread_type,
+      t.ZTHREADTOPIC AS thread_topic,
+      COALESCE(t.ZTHREADTOPIC, COALESCE(m.ZTHREADTYPE, t.ZTHREADTYPE) || ' ' || m.ZTHREADID) AS thread_name,
+      m.ZTS_MESSAGEBASETYPE AS base_type,
+      m.ZTS_MESSAGECONTENTTYPE AS content_type,
+      m.ZTS_ISSENTBYME AS sent_by_me
+    FROM ZSMESSAGE m
+    LEFT JOIN ZTHREAD t ON m.ZTHREADID = t.ZTSID
+fields:
+  id:           { from: pk, type: integer, key: true }                      # teams.py:248 ZSMESSAGE
+  timestamp:    { from: arrival, type: datetime, format: apple_cocoa_s, tz: utc }   # teams.py:236 '2001-01-01' + ZARRIVALTIME seconds
+  sent_by_me:   { from: sent_by_me, type: boolean, nullable: true }         # teams.py:247, 272
+  display_name: { from: display_name, type: string, nullable: true }        # teams.py:237, 273
+  body:         { from: content, type: string, nullable: true }             # teams.py:238, 277 raw message (HTML)
+  sender:       { from: sender, type: string, nullable: true }              # teams.py:239, 278 ZFROM (MRI)
+  thread_id:    { from: thread_id, type: string, nullable: true }           # teams.py:240
+  thread_type:  { from: thread_type, type: string, nullable: true }         # teams.py:241
+  thread_topic: { from: thread_topic, type: string, nullable: true }        # teams.py:242
+  thread:       { from: thread_name, type: string, nullable: true }         # teams.py:244, 274
+  base_type:    { from: base_type, type: string, nullable: true }           # teams.py:245
+  content_type: { from: content_type, type: string, nullable: true }        # teams.py:246
+views:
+  chat: { thread: thread, sender: display_name, body: body, time: timestamp, direction: sent_by_me }   # teams.py:15-30 data_views
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.microsoft.skype.teams/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/SkypeSpacesDogfood/00000000-0000-4000-8000-000000000002/Skype.sqlite
+ground_truth:
+  - truth/com.microsoft.skype.teams/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/teams.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

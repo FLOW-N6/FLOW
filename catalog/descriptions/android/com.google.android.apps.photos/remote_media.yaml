@@ -1,0 +1,61 @@
+# Ported from ALEAPP scripts/artifacts/googlePhotos.py (MIT), artifact get_googlePhotos_remote.
+schema: 1
+id: android/com.google.android.apps.photos/remote_media
+version: 3
+title: Google Photos remote (cloud) media
+description: >-
+  remote_media table of gphotos<N>.db: items of the Google Photos cloud library known to the app,
+  with remote URL, capture time and (inferred) location. inferred_latitude/inferred_longitude and
+  upload_status are missing in older generations (googlePhotos.py:262-266).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.photos
+  name: Google Photos
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  # ALEAPP googlePhotos.py:13 (local) / :44 (remote) ('*/com.google.android.apps.photos/databases/gphotos*.db*'), .db only at :199-200.
+  path_glob: "**/com.google.android.apps.photos/databases/gphotos*.db"
+  # Query from ALEAPP googlePhotos.py:270-274; _id added as key. remote_url is kept as stored: ALEAPP strips the
+  # '=s0-d' suffix with replace() (:271), which FLOW's SELECT-only guard rejects as keyword REPLACE.
+  optional_columns:
+    remote_media: [inferred_latitude, inferred_longitude, upload_status, duration, latitude, longitude]
+  query: |
+    SELECT _id, utc_timestamp, filename, remote_url,
+           capture_timestamp, timezone_offset, duration, latitude, longitude,
+           inferred_latitude, inferred_longitude, upload_status
+      FROM remote_media
+fields:
+  id:               { from: _id, type: integer, key: true }                                     # remote_media._id
+  timestamp:        { from: utc_timestamp, type: datetime, format: unix_ms, tz: utc }            # ALEAPP googlePhotos.py:271
+  filename:         { from: filename, type: string, nullable: true }                             # ALEAPP googlePhotos.py:271
+  remote_url:       { from: remote_url, type: string, nullable: true }                           # ALEAPP googlePhotos.py:271 (as stored, incl. '=s0-d' suffix)
+  captured:         { from: capture_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googlePhotos.py:272
+  tz_offset_ms:     { from: timezone_offset, type: integer, nullable: true }                     # ALEAPP googlePhotos.py:272
+  duration_ms:      { from: duration, type: integer, nullable: true }                            # ALEAPP googlePhotos.py:273
+  latitude:         { from: latitude, type: float, nullable: true }                              # ALEAPP googlePhotos.py:273
+  longitude:        { from: longitude, type: float, nullable: true }                             # ALEAPP googlePhotos.py:273
+  inferred_latitude:  { from: inferred_latitude, type: float, nullable: true }                   # ALEAPP googlePhotos.py:263-266
+  inferred_longitude: { from: inferred_longitude, type: float, nullable: true }                  # ALEAPP googlePhotos.py:263-266
+  upload_status:    { from: upload_status, type: integer, nullable: true }                       # ALEAPP googlePhotos.py:262 (as stored)
+views:
+  map: { lat: latitude, lon: longitude, time: captured, label: filename }
+  timeline: [captured, timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.photos/seed/data/data/com.google.android.apps.photos/databases/gphotos0.db
+  - fixtures/com.google.android.apps.photos/legacy/data/data/com.google.android.apps.photos/databases/gphotos0.db
+ground_truth:
+  - truth/com.google.android.apps.photos/seed/truth.jsonl
+  - truth/com.google.android.apps.photos/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googlePhotos.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

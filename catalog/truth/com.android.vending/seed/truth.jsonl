@@ -1,0 +1,6 @@
+{"artifact": "android/com.android.vending/library", "match": {}, "expect_types": {"id": "integer", "doc_id": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.vending/app_state", "match": {}, "expect_types": {"package": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.vending/searches", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.android.vending/frosting", "match": {}, "expect_types": {"package": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.vending/data_usage", "match": {"id": 1}, "expect": {"package": "com.example.notes", "date": "2026-03-02", "bytes": 524288, "data_usage_type": "IN_APP", "connection_type": "WIRED", "foreground_state": "FOREGROUND"}, "origin": "synthesized"}
+{"artifact": "android/com.android.vending/data_usage", "match": {"id": 3}, "expect": {"package": "com.example.maps", "bytes": 31457280, "data_usage_type": "INSTALL", "metered_state": "UNMETERED", "roaming_state": "NOT_ROAMING"}, "origin": "synthesized"}

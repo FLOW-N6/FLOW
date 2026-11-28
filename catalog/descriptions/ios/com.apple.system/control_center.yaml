@@ -1,0 +1,39 @@
+# Control Center configuration (mobile/Library/ControlCenter/ModuleConfiguration.plist), one row: the module
+# identifiers of the three lists module-identifiers (in order), userenabled-fixed-module-identifiers and
+# disabled-module-identifiers, as stored. What places an identifier in each list is not established.
+# Source: iLEAPP scripts/artifacts/controlCenter.py @ ecea871c (MIT), path line 15, keys lines 50-52.
+schema: 1
+id: ios/com.apple.system/control_center
+version: 1
+title: "Control Center modules"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/ControlCenter/ModuleConfiguration.plist"   # controlCenter.py:15
+  path: "$"
+fields:
+  source_file:  { from: $file.path, type: string, key: true }                                        # single row per file
+  modules:      { from: '["module-identifiers"]', type: json, nullable: true }                       # controlCenter.py:50
+  user_enabled: { from: '["userenabled-fixed-module-identifiers"]', type: json, nullable: true }     # controlCenter.py:51
+  disabled:     { from: '["disabled-module-identifiers"]', type: json, nullable: true }              # controlCenter.py:52
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/mobile/Library/ControlCenter/ModuleConfiguration.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/controlCenter.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

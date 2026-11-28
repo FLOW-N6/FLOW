@@ -1,0 +1,41 @@
+# Storage capacity over time (AMDSQLite.db.0, table DeviceStorageUsage).
+# Source: iLEAPP scripts/artifacts/AMDSQLiteDB.py @ ecea871c (MIT), query lines 193-199; time unit by magnitude as in app_events.
+schema: 1
+requires: 5
+id: ios/com.apple.appstored/storage_capacity
+version: 2
+title: "App Store: device storage capacity"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.appstored
+  name: App Store
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/PluginKitPlugin/*/Documents/AMDSQLite.db.0"   # AMDSQLiteDB.py:52
+  query: |
+    SELECT rowid AS row_id, CASE WHEN abs(time) >= 100000000000 THEN time / 1000.0 ELSE time END AS time_s, time AS time_s_raw,
+           availableDeviceCapacityGB AS available_gb, totalDeviceCapacityGB AS total_gb
+    FROM DeviceStorageUsage ORDER BY rowid
+fields:
+  id:           { from: row_id, type: string, key: true }                                 # rowid
+  timestamp:    { from: time_s, type: datetime, format: unix_s, tz: utc, nullable: true, raw: time_s_raw, magnitude: "AMDSQLite rows hold seconds or milliseconds in the same column depending on the writer, without a schema marker; >= 1e11 means milliseconds" } # time
+  available_gb: { from: available_gb, type: float, nullable: true }                       # availableDeviceCapacityGB
+  total_gb:     { from: total_gb, type: float, nullable: true }                           # totalDeviceCapacityGB
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.appstored/seed/private/var/mobile/Containers/Data/PluginKitPlugin/00000000-0000-4000-8000-000000000051/Documents/AMDSQLite.db.0
+ground_truth:
+  - truth/com.apple.appstored/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/AMDSQLiteDB.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

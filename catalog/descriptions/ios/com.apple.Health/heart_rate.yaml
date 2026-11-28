@@ -1,0 +1,64 @@
+# Heart-rate samples (samples.data_type 5, objects.type != 2) from healthdb_secure.sqlite.
+# Source: iLEAPP scripts/artifacts/health.py @ 41ecc6b8 (MIT), function health_heart_rate, query lines 1064-1109.
+# BPM = quantity * 60 (1068). Not covered: source/device names from the ATTACHed healthdb.sqlite (1078-1084, 1105-1106),
+# series values in quantity_series_data (1119-1131).
+schema: 1
+id: ios/com.apple.Health/heart_rate
+version: 1
+title: "Health: Heart rate"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "Health/healthdb_secure.sqlite"   # health.py:29 '*Health/healthdb_secure.sqlite*'
+  query: |
+    SELECT
+      samples.data_id AS data_id,
+      samples.start_date AS start_date,
+      samples.end_date AS end_date,
+      CAST(round(quantity_samples.quantity * 60) AS INT) AS bpm,
+      hr_context.numerical_value AS context,
+      objects.creation_date AS creation_date,
+      data_provenances.source_version AS source_version,
+      data_provenances.tz_name AS tz_name
+    FROM samples
+    LEFT JOIN quantity_samples ON samples.data_id = quantity_samples.data_id
+    LEFT JOIN (
+      SELECT DISTINCT metadata_values.object_id, metadata_values.numerical_value
+      FROM metadata_values
+      JOIN metadata_keys ON metadata_values.key_id = metadata_keys.ROWID
+      WHERE metadata_keys.key = '_HKPrivateHeartRateContext'
+    ) AS hr_context ON samples.data_id = hr_context.object_id
+    LEFT JOIN objects ON samples.data_id = objects.data_id
+    LEFT JOIN data_provenances ON objects.provenance = data_provenances.ROWID
+    WHERE samples.data_type = 5 AND objects.type != 2
+fields:
+  id:        { from: data_id, type: integer, key: true }                          # health.py:1095 samples.data_id
+  start:     { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc } # health.py:1066, 1115
+  end:       { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc }   # health.py:1067, 1116
+  bpm:       { from: bpm, type: integer, nullable: true }                         # health.py:1068 quantity * 60
+  context:   { from: context, type: float, nullable: true }                       # health.py:1069-1080, 1097-1102 (1 background, 2 streaming, 3 sedentary, 4 walking, 5 breathe, 6 workout, 9 ECG, 10 SpO2)
+  added:     { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # health.py:1081, 1117 objects.creation_date
+  source_version: { from: source_version, type: string, nullable: true }          # health.py:1088 data_provenances.source_version
+  tz_name:   { from: tz_name, type: string, nullable: true }                      # health.py:1089 data_provenances.tz_name
+views:
+  timeline: [start, end, added]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.Health/seed/private/var/mobile/Library/Health/healthdb_secure.sqlite
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/health.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

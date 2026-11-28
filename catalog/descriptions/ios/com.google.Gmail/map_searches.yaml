@@ -1,0 +1,47 @@
+# Google Maps place searches in the body parts of Gmail messages (links .../maps/search/<address>), one record per
+# occurrence, with the searched address decoded. Such links come from Maps share and activity mails; a link wrapped
+# in a Google redirect (www.google.com/url?q=…) is percent-encoded twice and decoded twice. Source and body parts as
+# in messages.yaml; the plain-text and the HTML part of one mail each contain the link.
+schema: 1
+id: ios/com.google.Gmail/map_searches
+version: 1
+title: "Gmail: Maps place searches in messages"
+status: tested
+app:
+  package: com.google.Gmail
+  name: Gmail
+  versions: ["18.0"]
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/data/*/sqlitedb"
+  query: |
+    SELECT m.row_id AS row_id, m.server_perm_id AS message_id, i.server_perm_id AS thread_id,
+           m.zipped_message_proto AS zipped_message_proto
+    FROM item_messages m
+    LEFT JOIN items i ON i.row_id = m.items_row_id
+    ORDER BY m.row_id
+  records: "$.zipped_message_proto.6.2[*].3.2"
+  pattern: 'google\.[a-z.]+/maps/search/(?P<query>[^?&"''\s<>]+)'
+  decode:
+    zipped_message_proto: [zlib, protobuf]
+    item_query: [url, url]
+fields:
+  query:      { from: item_query, type: string }   # searched place or address
+  match:      { from: item, type: string }
+  message:    { from: row_id, type: string }                                                   # item_messages.row_id
+  message_id: { from: message_id, type: string, nullable: true }                               # msg-f:…
+  thread_id:  { from: thread_id, type: string, nullable: true }
+  timestamp:  { from: zipped_message_proto.17, type: datetime, format: unix_ms, tz: utc, nullable: true }  # message time
+  subject:    { from: zipped_message_proto.5, type: string, nullable: true }
+  sender_id:  { from: zipped_message_proto.11.17, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.google.Gmail/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000002/Library/Application Support/data/orvel.test@example.com/sqlitedb"
+ground_truth:
+  - truth/com.google.Gmail/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

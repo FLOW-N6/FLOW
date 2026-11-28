@@ -1,0 +1,2 @@
+{"artifact": "android/com.xiaomi.hm.health/heart_rate", "match": {"id": 1792569720}, "expect": {"timestamp": "2026-10-21T08:02:00Z", "heart_rate": 99, "device_id": "KITEBAND00000001", "device_source": 212, "type": 2, "time_zone": 0}, "origin": "synthesized"}
+{"artifact": "android/com.xiaomi.hm.health/heart_rate", "match": {"id": 1792569780}, "expect": {"heart_rate": 131}, "origin": "synthesized"}

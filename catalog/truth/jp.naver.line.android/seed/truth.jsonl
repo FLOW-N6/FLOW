@@ -1,0 +1,2 @@
+{"artifact": "android/jp.naver.line.android/messages", "match": {}, "expect_types": {"id": "integer", "thread": "string", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/jp.naver.line.android/contacts", "match": {}, "expect_types": {"id": "string"}, "origin": "seed"}

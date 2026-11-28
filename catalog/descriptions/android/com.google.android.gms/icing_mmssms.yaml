@@ -1,0 +1,65 @@
+# Ported from ALEAPP scripts/artifacts/playServicesSmsIndex.py (MIT).
+schema: 1
+id: android/com.google.android.gms/icing_mmssms
+version: 2
+title: Google Play services SMS/MMS index (icing)
+description: >-
+  mmssms table of Google Play services' icing_mmssms.db (up to about Android 11): an index copy of
+  SMS/MMS with address, body, thread, type and date. It can keep messages that were deleted from
+  the SMS provider. type uses the Telephony MESSAGE_TYPE_* names for SMS (1 inbox, 2 sent);
+  direction is derived only for 1 and 2. read is as stored and not evidence of unread messages.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP playServicesSmsIndex.py:19 ('*/com.google.android.gms/databases/icing_mmssms.db*').
+  path_glob: "**/com.google.android.gms/databases/icing_mmssms.db"
+  # ALEAPP playServicesSmsIndex.py:149-150 (SELECT _id, msg_type, uri, type, thread_id, address, date, subject,
+  # body, content_type, media_uri, read FROM mmssms ORDER BY date, _id); uri is unique per message.
+  query: |
+    SELECT uri, _id, msg_type, type, thread_id, address, date, subject, body, content_type, media_uri, read,
+           CASE WHEN msg_type = 'sms' AND type = 1 THEN 'incoming'
+                WHEN msg_type = 'sms' AND type IN (2, 3, 4, 5, 6) THEN 'outgoing' END AS direction,
+           CASE WHEN msg_type = 'sms' AND type IN (2, 3, 4, 5, 6) THEN NULL ELSE address END AS sender,
+           CASE WHEN msg_type = 'sms' AND type IN (2, 3, 4, 5, 6) THEN address END AS recipient
+      FROM mmssms
+     ORDER BY date, _id, uri
+fields:
+  id:           { from: uri, type: string, key: true }                                         # mmssms.uri (content://sms/<_id>)
+  message_id:   { from: _id, type: integer, nullable: true }                                    # mmssms._id (= provider _id per module notes)
+  timestamp:    { from: date, type: datetime, format: unix_ms, tz: utc, nullable: true }        # module notes: date read as ms since 1970
+  kind:         { from: msg_type, type: string, nullable: true }                                # msg_type (sms/mms), notes 'Kind'
+  type:         { from: type, type: string, nullable: true, values: {0: all, 1: inbox, 2: sent, 3: draft, 4: outbox, 5: failed, 6: queued} }  # playServicesSmsIndex.py:36, 154 (sms only)
+  direction:    { from: direction, type: string, nullable: true }                               # derived from type: 1 incoming; 2-6 (sent, draft, outbox, failed, queued) outgoing (K6)
+  chat:         { from: thread_id, type: string, nullable: true }                               # thread_id
+  sender_id:    { from: address, type: string, nullable: true }                                 # address (the other party)
+  sender:       { from: sender, type: string, nullable: true }                                  # address, NULL for a message of the owner (sms types 2-6)
+  recipient:    { from: recipient, type: string, nullable: true }                               # address of a message of the owner
+  subject:      { from: subject, type: string, nullable: true }                                 # subject
+  body:         { from: body, type: string, nullable: true }                                    # body
+  mime_type:    { from: content_type, type: string, nullable: true }                            # content_type (e.g. text_plain)
+  media_uri:    { from: media_uri, type: string, nullable: true }                               # media_uri
+  read:         { from: read, type: integer, nullable: true }                                   # read (as stored, notes)
+views:
+  chat: { thread: chat, sender: sender, recipient: recipient, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/icing_mmssms.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/playServicesSmsIndex.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

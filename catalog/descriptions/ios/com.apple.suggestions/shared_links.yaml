@@ -1,0 +1,46 @@
+# Links that Siri Suggestions (suggestd) harvested from received messages (table urls of
+# mobile/Library/Suggestions/entities.db): URL, sender handle, app, conversation and time. Basis of
+# "Shared with You" style link suggestions; a row exists even if the message itself is gone.
+# Structure from `flowN6 inspect` of an iOS 26.3 entities.db; seconds_from_1970 is Unix seconds (REAL, ~1.79e9).
+schema: 1
+id: ios/com.apple.suggestions/shared_links
+version: 1
+title: "Siri Suggestions: links received in messages"
+status: tested
+app:
+  package: com.apple.suggestions
+  name: Siri Suggestions (suggestd)
+  versions: ["26.3"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Suggestions/entities.db"
+  query: |
+    SELECT u.id AS url_id, u.url AS url, u.received_from_handle AS sender_id, u.bundle_id AS app, u.group_id AS chat,
+           u.doc_id AS doc_id, u.seconds_from_1970 AS ts, u.title AS title, u.document_title AS document_title,
+           u.document_seconds_from_1970 AS document_ts, u.flags AS flags
+    FROM urls u
+    ORDER BY u.id
+fields:
+  id:             { from: url_id, type: string, key: true }                                         # urls.id (PK)
+  timestamp:      { from: ts, type: datetime, format: unix_s, tz: utc }                             # urls.seconds_from_1970, ~1.79e9 -> Unix s
+  url:            { from: url, type: string }                                                       # urls.url
+  sender_id:      { from: sender_id, type: string, nullable: true }                                 # urls.received_from_handle (phone/address of the sender)
+  app:            { from: app, type: string }                                                       # urls.bundle_id (app the message came in)
+  chat:           { from: chat, type: string, nullable: true }                                      # urls.group_id (conversation identifier)
+  doc_id:         { from: doc_id, type: string }                                                    # urls.doc_id (identifier of the source message/document)
+  title:          { from: title, type: string, nullable: true }                                     # urls.title (link title)
+  document_title: { from: document_title, type: string, nullable: true }                            # urls.document_title
+  document_time:  { from: document_ts, type: datetime, format: unix_s, tz: utc, nullable: true }    # urls.document_seconds_from_1970 (time of the source message)
+  flags:          { from: flags, type: integer }                                                    # urls.flags (bit field as stored)
+views:
+  chat:     { thread: chat, sender: sender_id, body: url, time: timestamp }
+  timeline: [timestamp, document_time]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/com.apple.suggestions/26.3/private/var/mobile/Library/Suggestions/entities.db
+ground_truth:
+  - truth/com.apple.suggestions/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

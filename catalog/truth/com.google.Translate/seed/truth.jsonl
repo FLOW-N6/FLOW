@@ -1,0 +1,3 @@
+{"artifact": "ios/com.google.Translate/history", "match": {"id": "1"}, "expect": {"timestamp_raw": 1767225600000, "source_language": "en", "target_language": "de", "source_text": "where is the train station", "target_text": "wo ist der Bahnhof", "starred": true}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Translate/history", "match": {"id": "2"}, "expect": {"source_text": "danke schoen", "starred": false}, "origin": "synthesized"}
+{"artifact": "ios/com.google.Translate/starred", "match": {"id": "1"}, "expect": {"source_text": "where is the train station", "target_text": "wo ist der Bahnhof"}, "origin": "synthesized"}

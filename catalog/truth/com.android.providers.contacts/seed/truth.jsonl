@@ -1,0 +1,2 @@
+{"artifact": "android/com.android.providers.contacts/call_log", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "type_raw": "integer", "call_type": "string", "duration_s": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.providers.contacts/contacts", "match": {}, "expect_types": {"id": "integer", "mimetype": "string", "value": "string"}, "origin": "seed"}

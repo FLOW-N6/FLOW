@@ -1,0 +1,4 @@
+{"artifact": "chromeos/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "linux/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "macos/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}
+{"artifact": "windows/com.google.Chrome/top_sites", "match": {"url": "https://mail.example.net/"}, "expect": {"rank": 0, "title": "Harbour Mail"}, "origin": "synthesized"}

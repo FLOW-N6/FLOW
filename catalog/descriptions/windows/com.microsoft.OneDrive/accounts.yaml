@@ -1,0 +1,38 @@
+# OneDrive (sync client): synced libraries per account from settings\<Personal|Business1>\<cid>.ini
+# (UTF-16): library type, account/library ID (personal CID "…!101"), creation time, name, local sync
+# folder. The file name is the account's CID; the account e-mail is not stored here.
+# Format knowledge: public descriptions of the OneDrive client settings files; field order of the
+# "library =" line as observed.
+schema: 1
+requires: 4
+id: windows/com.microsoft.OneDrive/accounts
+version: 1
+title: "OneDrive: synced libraries"
+status: tested
+app:
+  package: com.microsoft.OneDrive
+  name: OneDrive
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: text
+  path_glob: "Users/*/AppData/Local/Microsoft/OneDrive/settings/*/*.ini"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^library = \d+ (?P<state>\d+) (?P<library_id>\S+) (?P<created>\d+) "(?P<name>[^"]*)" (?P<owner>\S+) (?P<kind>\S+) "(?P<sync_root>[^"]*)"'
+fields:
+  library_id: { from: library_id, type: string, key: true }
+  name:       { from: name, type: string, nullable: true }
+  kind:       { from: kind, type: string, nullable: true, label: "Account type" }
+  sync_root:  { from: sync_root, type: string, nullable: true, label: "Local sync folder" }
+  timestamp:  { from: created, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Library added" }
+  account_cid: { from: $file.name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - fixtures/com.microsoft.OneDrive/seed/Users/quorvin/AppData/Local/Microsoft/OneDrive/settings/Personal/0a1b2c3d4e5f6789.ini
+ground_truth:
+  - truth/com.microsoft.OneDrive/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

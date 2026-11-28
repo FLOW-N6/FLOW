@@ -1,0 +1,8 @@
+2026-01-20 02:46:34-0800 logd[61]: libtrace_kic=0
+2026-01-20 02:46:34-0800 logd[61]: Exclaves log server not available
+2026-01-20 02:51:45-0800 logd[61]: Received a Purgeable Request from CacheDelete on volume: /private/var
+2026-01-20 02:51:45-0800 logd[61]: Reporting 0/0 bytes as purgeable
+2026-01-20 16:44:03-0800 logd[61]: No userlevel firehose clients left
+2026-01-21 01:59:17-0800 logd[58]: libtrace_kic=0
+2026-01-21 01:59:18-0800 logd[58]: Error connecting to logd_helper: Connection invalid
+2026-01-21 13:48:42-0800 logd[58]: No userlevel firehose clients left

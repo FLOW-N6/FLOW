@@ -1,0 +1,85 @@
+# Contacts from AddressBook.sqlitedb, one row per ABPerson.
+# Source: iLEAPP scripts/artifacts/addressBook.py @ 41ecc6b8 (MIT), query lines 63-168, conversion 204, 247.
+# Not covered: images (AddressBookImages.sqlitedb is ATTACHed by iLEAPP, addressBook.py:62, 67-72 —
+# ATTACH is not allowed), addresses/IM/profiles (nested CTEs, addressBook.py:95-155).
+schema: 1
+id: ios/com.apple.MobileAddressBook/contacts
+version: 1
+title: Contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.MobileAddressBook
+  name: Contacts
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/AddressBook/AddressBook.sqlitedb"   # addressBook.py paths '*/mobile/Library/AddressBook/AddressBook*.sqlitedb*'
+  query: |
+    SELECT
+      ABPerson.ROWID AS person_id,
+      ABPerson.CreationDate AS creation_date,
+      ABPerson.ModificationDate AS modification_date,
+      ABPerson.Prefix AS prefix,
+      ABPerson.First AS first,
+      ABPerson.Middle AS middle,
+      ABPerson.Last AS last,
+      ABPerson.Suffix AS suffix,
+      ABPerson.DisplayName AS display_name,
+      ABPerson.Organization AS organization,
+      ABPerson.Department AS department,
+      ABPerson.JobTitle AS job_title,
+      (SELECT group_concat(ifnull(ABMultiValueLabel.value, ' ') || ': ' || ABMultiValue.value, ', ')
+         FROM ABMultiValue LEFT JOIN ABMultiValueLabel ON ABMultiValue.label = ABMultiValueLabel.ROWID
+        WHERE ABMultiValue.property = 3 AND ABMultiValue.record_id = ABPerson.ROWID) AS phones,
+      (SELECT group_concat(ifnull(ABMultiValueLabel.value, ' ') || ': ' || ABMultiValue.value, ', ')
+         FROM ABMultiValue LEFT JOIN ABMultiValueLabel ON ABMultiValue.label = ABMultiValueLabel.ROWID
+        WHERE ABMultiValue.property = 4 AND ABMultiValue.record_id = ABPerson.ROWID) AS emails,
+      (SELECT group_concat(ifnull(ABMultiValueLabel.value, ' ') || ': ' || ABMultiValue.value, ', ')
+         FROM ABMultiValue LEFT JOIN ABMultiValueLabel ON ABMultiValue.label = ABMultiValueLabel.ROWID
+        WHERE ABMultiValue.property = 22 AND ABMultiValue.record_id = ABPerson.ROWID) AS urls,
+      ABPerson.Nickname AS nickname,
+      ABPerson.Note AS note,
+      (SELECT group_concat(ABGroup.Name, ', ') FROM ABGroupMembers
+         LEFT JOIN ABGroup ON ABGroupMembers.group_id = ABGroup.ROWID
+        WHERE ABGroupMembers.member_id = ABPerson.ROWID) AS groups,
+      ABStore.Name AS store
+    FROM ABPerson
+    LEFT JOIN ABStore ON ABPerson.StoreID = ABStore.ROWID
+fields:
+  id:            { from: person_id, type: integer, key: true }          # addressBook.py:65
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # addressBook.py:66, 204
+  modified:      { from: modification_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # addressBook.py:165, 247
+  prefix:        { from: prefix, type: string, nullable: true }         # addressBook.py:73
+  first_name:    { from: first, type: string, nullable: true }          # addressBook.py:74
+  middle_name:   { from: middle, type: string, nullable: true }         # addressBook.py:75
+  last_name:     { from: last, type: string, nullable: true }           # addressBook.py:76
+  suffix:        { from: suffix, type: string, nullable: true }         # addressBook.py:77
+  display_name:  { from: display_name, type: string, nullable: true }   # addressBook.py:78
+  organization:  { from: organization, type: string, nullable: true }   # addressBook.py:82
+  department:    { from: department, type: string, nullable: true }     # addressBook.py:83
+  job_title:     { from: job_title, type: string, nullable: true }      # addressBook.py:84
+  phones:        { from: phones, type: string, nullable: true }         # addressBook.py:85-89 ABMultiValue property 3 "label: value"
+  emails:        { from: emails, type: string, nullable: true }         # addressBook.py:90-94 property 4
+  urls:          { from: urls, type: string, nullable: true }           # addressBook.py:132-136 property 22
+  nickname:      { from: nickname, type: string, nullable: true }       # addressBook.py:156
+  note:          { from: note, type: string, nullable: true }           # addressBook.py:157
+  groups:        { from: groups, type: string, nullable: true }         # addressBook.py:159-163
+  store:         { from: store, type: string, nullable: true }          # addressBook.py:164, 167 ABStore.Name (Local, iCloud, Exchange ...)
+views:
+  timeline: [created, modified]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.MobileAddressBook/seed/private/var/mobile/Library/AddressBook/AddressBook.sqlitedb
+ground_truth:
+  - truth/com.apple.MobileAddressBook/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/addressBook.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

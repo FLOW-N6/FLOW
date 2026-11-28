@@ -1,0 +1,42 @@
+# Google Takeout location history, raw records (ADR 0085): Records.json (older exports:
+# "Location History.json") with every position the account reported – read as a stream, files
+# of several GB. Coordinates from E7 integers. Since 2024 Google keeps the timeline on the device;
+# newer Takeouts no longer contain it.
+# Format knowledge: Takeout location history as exported (synthetic export).
+schema: 1
+requires: 5
+id: windows/Export.GoogleTakeout/location_records
+version: 1
+title: "Google Takeout: location history (records)"
+status: tested
+app:
+  package: Export.GoogleTakeout
+  name: Google Takeout
+  versions: []
+platform: windows
+category: location
+source:
+  kind: export
+  layout: takeout_records
+  path_glob: "**/{Records.json,Location History.json}"
+fields:
+  timestamp:    { from: time, type: datetime, format: iso8601, tz: utc, nullable: true }
+  timestamp_ms: { from: timestamp_ms, type: datetime, format: unix_ms, tz: utc, nullable: true, label: "Time (older exports)" }
+  latitude:     { from: latitude, type: float, nullable: true }
+  longitude:    { from: longitude, type: float, nullable: true }
+  accuracy:     { from: accuracy, type: integer, nullable: true, label: "Accuracy (m)" }
+  altitude:     { from: altitude, type: integer, nullable: true }
+  velocity:     { from: velocity, type: integer, nullable: true }
+  heading:      { from: heading, type: integer, nullable: true }
+  source:       { from: source, type: string, nullable: true }
+  device_tag:   { from: device_tag, type: string, nullable: true }
+  activity:     { from: activity, type: string, nullable: true }
+  activity_confidence: { from: activity_confidence, type: integer, nullable: true }
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, subject: device }
+  timeline: [timestamp, timestamp_ms]
+fixtures:
+  - fixtures/Export.GoogleTakeout/seed/Users/quorvin/Downloads/takeout-20261025T080000Z-001/Takeout/Location History (Timeline)/Records.json
+ground_truth:
+  - truth/Export.GoogleTakeout/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

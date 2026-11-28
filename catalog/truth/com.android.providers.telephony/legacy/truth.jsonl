@@ -1,0 +1,1 @@
+{"artifact": "android/com.android.providers.telephony/sms", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "direction": "string"}, "origin": "seed"}

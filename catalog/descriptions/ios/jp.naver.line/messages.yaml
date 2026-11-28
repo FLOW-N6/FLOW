@@ -1,0 +1,52 @@
+# LINE messages from Line.sqlite (ZMESSAGE with sender user).
+# Source: iLEAPP scripts/artifacts/line.py @ 41ecc6b8 (MIT), query lines 158-168, notes 11-24.
+# Not covered: attachment file names from MessageAttachmentInfo.sqlite (second database, line.py:110-137)
+# and the account folder name P_* (path component, line.py:83-87).
+schema: 1
+id: ios/jp.naver.line/messages
+version: 1
+title: LINE messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: jp.naver.line
+  name: LINE
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/Line.sqlite"   # line.py:46
+  query: |
+    SELECT
+      ZMESSAGE.Z_PK AS pk,
+      ZMESSAGE.ZID AS message_id,
+      ZMESSAGE.ZTIMESTAMP AS ts,
+      CASE WHEN ZMESSAGE.ZSENDER IS NULL THEN 1 ELSE 0 END AS from_me,
+      ZUSER.ZNAME AS username,
+      ZMESSAGE.ZTEXT AS text
+    FROM ZMESSAGE
+    LEFT JOIN ZUSER ON ZMESSAGE.ZSENDER = ZUSER.Z_PK
+fields:
+  id:         { from: pk, type: integer, key: true }                        # line.py:165 ZMESSAGE primary key
+  message_id: { from: message_id, type: string, nullable: true }            # line.py:164 ZID (links to attachment info)
+  timestamp:  { from: ts, type: datetime, format: unix_ms, tz: utc }        # line.py:160, 22-23 (Unix milliseconds)
+  from_me:    { from: from_me, type: boolean }                              # line.py:161, 11-14 (ZSENDER NULL = outgoing)
+  username:   { from: username, type: string, nullable: true }              # line.py:162 sender name, blank on outgoing rows
+  body:       { from: text, type: string, nullable: true }                  # line.py:163
+views:
+  chat: { thread: username, sender: username, body: body, time: timestamp, direction: from_me }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - "fixtures/jp.naver.line/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/Library/Application Support/PrivateStore/P_u0000000000000000000000000000000a/Messages/Line.sqlite"
+ground_truth:
+  - truth/jp.naver.line/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/line.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,64 @@
+# Samsung Internet (Chromium-based, read by the same ALEAPP code as Chrome; app_sbrowser at chrome.py:229).
+# Ported from ALEAPP scripts/artifacts/chromeCookies.py (MIT);
+# schema/time format cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_cookies.py (Apache-2.0).
+schema: 1
+id: android/com.sec.android.app.sbrowser/cookies
+version: 1
+title: Samsung Internet cookies
+description: >-
+  Rows of the cookies table of Samsung Internet's Cookies database. A stored 0 time (e.g. session cookies
+  without expiry) is returned as NULL. value is plain text on Android; encrypted_value is not read.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.sec.android.app.sbrowser
+  name: Samsung Internet
+  versions: []
+platform: android
+category: browser_cookies
+source:
+  kind: sqlite
+  # ALEAPP chromeCookies.py:11 (*/app_sbrowser/Default/Cookies*), file name Cookies only at line 53.
+  path_glob: "**/com.sec.android.app.sbrowser/app_sbrowser/Default/Cookies"
+  # Columns from ALEAPP chromeCookies.py:70-104; its CASE ... WHEN "0" THEN "" (lines 72-101)
+  # written as NULLIF, times kept raw (WebKit microseconds, lines 79/91/100).
+  query: |
+    SELECT rowid AS cookie_id,
+           NULLIF(last_access_utc, 0) AS last_access_utc,
+           host_key,
+           name,
+           value,
+           NULLIF(creation_utc, 0) AS creation_utc,
+           NULLIF(expires_utc, 0) AS expires_utc,
+           path
+    FROM cookies
+fields:
+  id:          { from: cookie_id, type: integer, key: true }                                         # SQLite rowid (cookies has no id column, Plaso chrome_cookies.py:230-238)
+  last_access: { from: last_access_utc, type: datetime, format: webkit_us, tz: utc, nullable: true } # ALEAPP chromeCookies.py:72-80
+  host:        { from: host_key, type: string }                                                      # ALEAPP chromeCookies.py:81
+  name:        { from: name, type: string }                                                          # ALEAPP chromeCookies.py:82
+  value:       { from: value, type: string, nullable: true }                                         # ALEAPP chromeCookies.py:83
+  created:     { from: creation_utc, type: datetime, format: webkit_us, tz: utc, nullable: true }    # ALEAPP chromeCookies.py:84-92
+  expires:     { from: expires_utc, type: datetime, format: webkit_us, tz: utc, nullable: true }     # ALEAPP chromeCookies.py:93-101
+  path:        { from: path, type: string }                                                          # ALEAPP chromeCookies.py:102
+views:
+  timeline: [last_access, created, expires]
+maps_to:
+  case: uco-observable:BrowserCookie
+fixtures:
+  - fixtures/com.sec.android.app.sbrowser/seed/data/data/com.sec.android.app.sbrowser/app_sbrowser/Default/Cookies
+ground_truth:
+  - truth/com.sec.android.app.sbrowser/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeCookies.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_cookies.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

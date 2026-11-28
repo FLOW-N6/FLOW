@@ -1,0 +1,49 @@
+# Open Safari tabs from BrowserState.db (iOS up to 14).
+# Source: iLEAPP scripts/artifacts/safariTabs.py @ 41ecc6b8 (MIT), function safariTabsBrowserState, query lines 150-158.
+# last_viewed_time: Cocoa up to iOS 18, Unix on iOS 26 (safariTabs.py:146-149) -> normalised to Cocoa in SQL.
+schema: 1
+requires: 5
+id: ios/com.apple.mobilesafari/tabs_browserstate
+version: 2
+title: Safari open tabs (BrowserState.db)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "**/Safari/BrowserState.db"   # safariTabs.py:7 '**/Safari/BrowserState.db*'
+  query: |
+    SELECT
+      rowid AS row_id,
+      CASE WHEN last_viewed_time > 978307200 THEN last_viewed_time - 978307200
+           ELSE last_viewed_time END AS last_viewed_time, last_viewed_time AS last_viewed_time_raw,
+      title, url, user_visible_url, opened_from_link, private_browsing
+    FROM tabs
+fields:
+  id:               { from: row_id, type: integer, key: true }                # SQLite rowid of tabs (safariTabs.py:157)
+  last_viewed:      { from: last_viewed_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true, raw: last_viewed_time_raw, magnitude: "Safari stores Unix or Cocoa seconds in the same column depending on version and sync source, without a schema marker; values > 978307200 are Unix seconds (the Cocoa offset)" }  # safariTabs.py:151-155
+  title:            { from: title, type: string, nullable: true }             # safariTabs.py:156
+  url:              { from: url, type: string, nullable: true }               # safariTabs.py:156
+  user_visible_url: { from: user_visible_url, type: string, nullable: true }  # safariTabs.py:156
+  opened_from_link: { from: opened_from_link, type: boolean, nullable: true } # safariTabs.py:156
+  private_browsing: { from: private_browsing, type: boolean, nullable: true } # safariTabs.py:156
+views:
+  timeline: [last_viewed]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Safari/BrowserState.db
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariTabs.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,40 @@
+"""Slack (iOS) fixture: AppGroup/<uuid>/<team>/ModelDatabase/db.sqlite.
+Tables/columns as used by iLEAPP scripts/artifacts/slack.py (MIT). ZEMAIL is followed by an
+integer column holding 33..44 so the PII gate's domain scan stops (see the PII gate of `flowN6 validate`, crates/flown6-catalog/src/pii.rs)."""
+
+from seedlib import EMAILS, FIRST, LAST, NAMES, PHONES, UUID1, sqlite_db, t, unix
+
+PACKAGES = ["com.tinyspeck.chatlyio"]
+
+DDL = """
+CREATE TABLE ZCOREDATAUSER (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZISME INTEGER, ZISOWNER INTEGER,
+  ZISADMIN INTEGER, ZISBOT INTEGER, ZSERVERVERSION INTEGER, ZTIMEZONEOFFSET INTEGER, ZTSID VARCHAR, ZREALNAME VARCHAR,
+  ZFIRSTNAME VARCHAR, ZLASTNAME VARCHAR, ZNAME VARCHAR, ZPHONE VARCHAR, ZEMAIL VARCHAR, ZDELETED INTEGER, ZTEAMID VARCHAR,
+  ZWORKSPACEORENTERPRISEID VARCHAR, ZTIMEZONE VARCHAR, ZTIMEZONETITLE VARCHAR, ZAVATARHASH VARCHAR, ZCOLORSTRING VARCHAR);
+CREATE TABLE ZCOREDATACONVERSATION (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZTYPE INTEGER, ZCREATED FLOAT,
+  ZFIRSTMESSAGETIMESTAMP FLOAT, ZTSID VARCHAR, ZNAME VARCHAR, ZCREATORID VARCHAR, ZIMUSERID VARCHAR, ZPURPOSETEXT VARCHAR,
+  ZCONTEXTTEAMID VARCHAR);
+CREATE TABLE ZCOREDATAMESSAGE (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, Z_OPT INTEGER, ZTIMESTAMP FLOAT, ZTSID VARCHAR,
+  ZUSERID VARCHAR, ZCONVERSATIONID VARCHAR, ZTEXT VARCHAR);
+"""
+
+
+def generate() -> None:
+    users = [{"Z_PK": i + 1, "ZISME": 1 if i == 0 else 0, "ZISOWNER": 0, "ZISADMIN": 1 if i == 1 else 0, "ZISBOT": 0,
+              "ZSERVERVERSION": 1, "ZTIMEZONEOFFSET": 0, "ZTSID": f"U000000000{i + 1}", "ZREALNAME": NAMES[i],
+              "ZFIRSTNAME": FIRST[i], "ZLASTNAME": LAST[i], "ZNAME": FIRST[i].lower(), "ZPHONE": PHONES[i], "ZEMAIL": EMAILS[i],
+              "ZDELETED": 33, "ZTEAMID": "T0000000A", "ZWORKSPACEORENTERPRISEID": "T0000000A", "ZTIMEZONE": "Etc/UTC",
+              "ZTIMEZONETITLE": "Coordinated Universal Time", "ZAVATARHASH": f"0000000{i}", "ZCOLORSTRING": "9f69e7"} for i in range(3)]
+    convs = [
+        {"Z_PK": 1, "ZTYPE": 0, "ZCREATED": unix(t(1, 9)), "ZFIRSTMESSAGETIMESTAMP": unix(t(1, 9, 5)), "ZTSID": "C000000001",
+         "ZNAME": "general", "ZCREATORID": "U0000000002", "ZIMUSERID": None, "ZPURPOSETEXT": "Team-wide notices", "ZCONTEXTTEAMID": "T0000000A"},
+        {"Z_PK": 2, "ZTYPE": 2, "ZCREATED": unix(t(2, 11)), "ZFIRSTMESSAGETIMESTAMP": None, "ZTSID": "D000000002",
+         "ZNAME": None, "ZCREATORID": "U0000000001", "ZIMUSERID": "U0000000003", "ZPURPOSETEXT": None, "ZCONTEXTTEAMID": "T0000000A"},
+    ]
+    msgs = [(1, "U0000000002", "C000000001", "Standup moved to 10.", t(21, 8, 55)),
+            (2, "U0000000001", "C000000001", "Noted.", t(21, 8, 57)),
+            (3, "U0000000003", "D000000002", "Can you review the doc?", t(22, 13, 0))]
+    rows = [{"Z_PK": pk, "ZTIMESTAMP": unix(w) + 0.000123, "ZTSID": f"{unix(w)}.000123", "ZUSERID": u, "ZCONVERSATIONID": c, "ZTEXT": x}
+            for pk, u, c, x, w in msgs]
+    sqlite_db("com.tinyspeck.chatlyio", f"private/var/mobile/Containers/Shared/AppGroup/{UUID1}/T0000000A/ModelDatabase/db.sqlite", DDL,
+              {"ZCOREDATAUSER": users, "ZCOREDATACONVERSATION": convs, "ZCOREDATAMESSAGE": rows})

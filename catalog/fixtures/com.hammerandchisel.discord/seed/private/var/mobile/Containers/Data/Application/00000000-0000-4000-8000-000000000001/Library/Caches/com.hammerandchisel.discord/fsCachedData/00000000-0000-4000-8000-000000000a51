@@ -1,0 +1,55 @@
+[
+  {
+    "attachments": [],
+    "author": {
+      "bot": false,
+      "global_name": "Quorvin",
+      "id": "1100000000000000001",
+      "username": "quorvin_z"
+    },
+    "channel_id": "1300000000000000001",
+    "content": "Count me in for the raid.",
+    "edited_timestamp": null,
+    "id": "1400000000000000003",
+    "timestamp": "2026-04-10T20:05:00.000000+00:00",
+    "type": 19
+  },
+  {
+    "attachments": [
+      {
+        "filename": "dungeon.png",
+        "height": 600,
+        "id": "1500000000000000001",
+        "proxy_url": "https://media.discordapp.example/attachments/1300000000000000001/1500000000000000001/dungeon.png",
+        "width": 800
+      }
+    ],
+    "author": {
+      "bot": false,
+      "global_name": null,
+      "id": "1100000000000000002",
+      "username": "ylsabet_m"
+    },
+    "channel_id": "1300000000000000001",
+    "content": "Map of the dungeon",
+    "edited_timestamp": "2026-04-10T20:02:30.000000+00:00",
+    "id": "1400000000000000002",
+    "timestamp": "2026-04-10T20:01:00.000000+00:00",
+    "type": 0
+  },
+  {
+    "attachments": [],
+    "author": {
+      "bot": false,
+      "global_name": null,
+      "id": "1100000000000000002",
+      "username": "ylsabet_m"
+    },
+    "channel_id": "1300000000000000001",
+    "content": "Raid tonight at eight.",
+    "edited_timestamp": null,
+    "id": "1400000000000000001",
+    "timestamp": "2026-04-10T19:55:00.000000+00:00",
+    "type": 0
+  }
+]

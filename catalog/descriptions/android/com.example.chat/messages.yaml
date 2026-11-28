@@ -1,0 +1,37 @@
+# Reference example from the implementation guide (section 3). The app is made up; fixture and
+# ground truth are synthetic (tools/fixtures/com_example_chat.py). Not a seed – do not delete.
+schema: 1
+id: android/com.example.chat/messages
+version: 1
+title: Chat messages
+status: tested
+app:
+  package: com.example.chat
+  name: Example Chat
+  versions: ["14.3.2"]
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "data/data/com.example.chat/databases/msgstore*.db"
+  query: |
+    SELECT m.id, m.ts, m.sender_jid, m.body, m.media_path, c.subject
+    FROM messages m LEFT JOIN chats c ON m.chat_id = c.id
+    ORDER BY m.ts
+fields:
+  id:        { from: id,         type: string, key: true }          # messages.id
+  timestamp: { from: ts,         type: datetime, format: unix_ms, tz: utc }   # messages.ts, milliseconds
+  sender:    { from: sender_jid, type: string }                     # messages.sender_jid
+  body:      { from: body,       type: string, nullable: true }     # messages.body, NULL for media-only messages
+  chat:      { from: subject,    type: string, nullable: true }     # chats.subject
+  media:     { from: media_path, type: media_ref, nullable: true }  # relative to files/
+views:
+  chat:     { thread: chat, sender: sender, body: body, time: timestamp, media: media }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.example.chat/14.3.2/data/data/com.example.chat/databases/msgstore.db
+ground_truth:
+  - truth/com.example.chat/14.3.2/truth.jsonl
+authors: [flown6-maintainers]

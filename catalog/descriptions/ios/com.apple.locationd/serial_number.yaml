@@ -1,0 +1,37 @@
+# Serial number values in the TableInfo table of locationd's consolidated.db (one row per TableInfo row).
+# Source: iLEAPP scripts/artifacts/serialNumber.py @ ecea871c (MIT), query lines 56-57 (DISTINCT dropped to keep the rowid).
+# That a value is the device's serial number is not cross-checked (notes 11-14).
+schema: 1
+id: ios/com.apple.locationd/serial_number
+version: 1
+title: "locationd: device serial number"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "root/Library/Caches/locationd/consolidated.db"   # serialNumber.py paths '*/Library/Caches/locationd/consolidated.db*'
+  query: |
+    SELECT rowid AS row_id, SerialNumber AS serial_number FROM TableInfo ORDER BY rowid
+fields:
+  id:            { from: row_id, type: string, key: true }              # rowid
+  serial_number: { from: serial_number, type: string, nullable: true }  # serialNumber.py:56 TableInfo.SerialNumber
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.locationd/seed/private/var/root/Library/Caches/locationd/consolidated.db
+ground_truth:
+  - truth/com.apple.locationd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/serialNumber.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

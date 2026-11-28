@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/notificationHistory.py (MIT), artifact get_notificationHistory_snoozed.
+schema: 1
+id: android/android/snoozed_notifications
+version: 1
+title: Snoozed notifications (notification_policy.xml)
+description: >-
+  Notifications the user snoozed, from the snoozed-notifications element of
+  data/system/notification_policy.xml: one row per child element with the notification key
+  (user|package|id|tag|uid) and the reminder time (Unix ms) for notifications snoozed until a time;
+  entries snoozed until a context have context_id instead. ABX is read too.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (NotificationManagerService)
+  versions: []
+platform: android
+category: notifications
+source:
+  kind: xml
+  # ALEAPP notificationHistory.py:85 ('**/system/notification_policy.xml').
+  path_glob: "**/system/notification_policy.xml"
+  # ALEAPP notificationHistory.py:137-143 (children of snoozed-notifications: time, key, tag, other attributes).
+  path: '$["notification-policy"]["snoozed-notifications"][*]'
+  records: "$.*[*]"
+fields:
+  key:          { from: "item.@key", type: string, key: true, nullable: true }                                # notificationHistory.py:142
+  reminder_time: { from: "item.@time", type: datetime, format: unix_ms, tz: utc, nullable: true }             # notificationHistory.py:141
+  user_id:      { from: "item.@user-id", type: string, nullable: true }                                      # other attributes (notificationHistory.py:139-140)
+  context_id:   { from: "item.@id", type: string, nullable: true }                                           # other attributes
+views:
+  timeline: [reminder_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/system/notification_policy.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/notificationHistory.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,64 @@
+# Cached place lookups of geod (PDPlaceCache.db: pdplacelookup -> pdplaces). pdplace is a protobuf place record;
+# it is decoded generically (field pdplace_raw), names and addresses appear as text there.
+# Source: iLEAPP scripts/artifacts/geodPDPlaceCache.py @ ecea871c (MIT), query lines 60-62; times are Cocoa seconds (notes 9-10).
+# A cached lookup does not establish that the device was at that place (notes 16-17).
+schema: 1
+id: ios/com.apple.geod/pd_place_cache
+version: 2
+title: "geod: cached place lookups"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.geod
+  name: geod
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/com.apple.geod/Vault/PDPlaceCache.db"   # geodPDPlaceCache.py paths '**/PDPlaceCache.db*'
+  variants:
+    # iOS 26: expiretime moved from pdplacelookup to pdplaces (one expiry per cached place, integer Cocoa seconds);
+    # requestkey/pdplacehash are text. Structure from `flowN6 inspect` of an iOS 26.3 database.
+    - name: expire_in_pdplaces
+      requires:
+        pdplacelookup: [requestkey, pdplacehash, lastaccesstime]
+        pdplaces: [pdplacehash, expiretime, pdplace]
+      versions: ["26.3"]
+      query: |
+        SELECT l.rowid AS row_id, l.requestkey AS request_key, l.pdplacehash AS pdplace_hash,
+               l.lastaccesstime AS last_access, p.expiretime AS expire, p.pdplace AS pdplace
+        FROM pdplacelookup l LEFT JOIN pdplaces p ON l.pdplacehash = p.pdplacehash
+        ORDER BY l.rowid
+    - name: expire_in_lookup
+      requires:
+        pdplacelookup: [requestkey, pdplacehash, lastaccesstime, expiretime]
+        pdplaces: [pdplacehash, pdplace]
+      query: |
+        SELECT l.rowid AS row_id, l.requestkey AS request_key, l.pdplacehash AS pdplace_hash,
+               l.lastaccesstime AS last_access, l.expiretime AS expire, p.pdplace AS pdplace
+        FROM pdplacelookup l LEFT JOIN pdplaces p ON l.pdplacehash = p.pdplacehash
+        ORDER BY l.rowid
+  decode: { pdplace: protobuf }
+fields:
+  id:           { from: row_id, type: string, key: true }                                      # pdplacelookup rowid
+  timestamp:    { from: last_access, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # geodPDPlaceCache.py:60, 65 Cocoa seconds
+  expire_time:  { from: expire, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }      # geodPDPlaceCache.py:60, 65-66 Cocoa seconds; iOS 26: pdplaces.expiretime
+  request_key:  { from: request_key, type: string, nullable: true, binary_as_hex: true }       # geodPDPlaceCache.py:60
+  pdplace_hash: { from: pdplace_hash, type: string, nullable: true }                           # geodPDPlaceCache.py:60
+views:
+  timeline: [timestamp, expire_time]
+fixtures:
+  - fixtures/com.apple.geod/seed/private/var/mobile/Library/Caches/com.apple.geod/Vault/PDPlaceCache.db
+  - fixtures/com.apple.geod/ios26/private/var/mobile/Library/Caches/com.apple.geod/Vault/PDPlaceCache.db
+ground_truth:
+  - truth/com.apple.geod/seed/truth.jsonl
+  - truth/com.apple.geod/ios26/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/geodPDPlaceCache.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

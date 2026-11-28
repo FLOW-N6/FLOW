@@ -1,0 +1,45 @@
+# Saved cities of the Weather app from group.com.apple.weather.plist (list 'Cities').
+# Source: iLEAPP scripts/artifacts/weatherAppLocations.py @ ecea871c (MIT), lines 78-84 (PrefsVersion 2.1)
+# and 108-118 (older layout). 'UpateTime' is spelled like this in the plist (line 109).
+# A saved city is a user choice, not a place the device was at.
+schema: 1
+id: ios/com.apple.weather/saved_cities
+version: 1
+title: "Weather: saved cities"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.weather
+  name: Weather
+  versions: []
+platform: ios
+category: other
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Library/Preferences/group.com.apple.weather.plist"   # weatherAppLocations.py:14
+  path: "$.Cities[*]"                                                                                   # weatherAppLocations.py:78, 108
+fields:
+  position:        { from: $index, type: integer, key: true }                                                        # list position
+  city:            { from: Name, type: string, nullable: true }                                                       # weatherAppLocations.py:81, 116
+  country:         { from: Country, type: string, nullable: true }                                                    # weatherAppLocations.py:82, 117
+  time_zone:       { from: TimeZone, type: string, nullable: true }                                                   # weatherAppLocations.py:83 (PrefsVersion 2.1)
+  seconds_from_gmt: { from: SecondsFromGMT, type: integer, nullable: true }                                           # weatherAppLocations.py:118
+  latitude:        { from: Lat, type: float, nullable: true }                                                         # weatherAppLocations.py:80, 114
+  longitude:       { from: Lon, type: float, nullable: true }                                                         # weatherAppLocations.py:79, 115
+  update_time:     { from: UpateTime, type: datetime, format: iso8601, tz: utc, nullable: true }                      # weatherAppLocations.py:109 plist date
+  time_zone_update: { from: CityTimeZoneUpdateDateKey, type: datetime, format: unix_s, tz: utc, nullable: true }      # weatherAppLocations.py:84 Unix seconds
+views:
+  map: { lat: latitude, lon: longitude, time: update_time, label: city }
+  timeline: [update_time, time_zone_update]
+fixtures:
+  - fixtures/com.apple.weather/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000031/Library/Preferences/group.com.apple.weather.plist
+ground_truth:
+  - truth/com.apple.weather/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/weatherAppLocations.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,43 @@
+# Wi-Fi networks with their private (randomised) MAC address state (com.apple.wifi-private-mac-networks.plist).
+# Structure from `flowN6 inspect` of an iOS 18 plist: one dictionary key holding a list of network dictionaries ($.*[*]);
+# dates are plist dates (ISO, UTC). The private MAC values are bytes and are kept as blob (length + SHA-256).
+schema: 1
+id: ios/com.apple.wifi/private_mac_networks
+version: 1
+title: "Wi-Fi private MAC address networks"
+status: tested
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: ["18.0"]
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "SystemConfiguration/com.apple.wifi-private-mac-networks.plist"
+  path: "$.*[*]"
+fields:
+  ssid:                      { from: SSID_STR, type: string, key: true }                                        # SSID_STR
+  bssid:                     { from: BSSID, type: string, nullable: true }                                      # BSSID
+  added_at:                  { from: addedAt, type: datetime, format: iso8601, tz: utc, nullable: true }        # addedAt
+  last_joined:               { from: lastJoined, type: datetime, format: iso8601, tz: utc, nullable: true }     # lastJoined
+  last_updated:              { from: lastUpdated, type: datetime, format: iso8601, tz: utc, nullable: true }    # lastUpdated
+  first_join_new_mac:        { from: FirstJoinWithNewMacTimestamp, type: datetime, format: iso8601, tz: utc, nullable: true } # FirstJoinWithNewMacTimestamp
+  mac_generated_at:          { from: MacGenerationTimeStamp, type: datetime, format: iso8601, tz: utc, nullable: true }       # MacGenerationTimeStamp
+  link_down_at:              { from: LinkDownTimestamp, type: datetime, format: iso8601, tz: utc, nullable: true }            # LinkDownTimestamp
+  captive_network:           { from: CaptiveNetwork, type: boolean, nullable: true }                            # CaptiveNetwork
+  open_network:              { from: IsOpenNetwork, type: boolean, nullable: true }                             # IsOpenNetwork
+  present_in_known_networks: { from: PresentInKnownNetworks, type: boolean, nullable: true }                     # PresentInKnownNetworks
+  add_reason:                { from: PrivateMacAddReason, type: integer, nullable: true }                       # PrivateMacAddReason (code as stored)
+  private_mac_type:          { from: PRIVATE_MAC_ADDRESS.PRIVATE_MAC_ADDRESS_TYPE, type: integer, nullable: true } # PRIVATE_MAC_ADDRESS_TYPE (code as stored)
+  private_mac:               { from: PRIVATE_MAC_ADDRESS.PRIVATE_MAC_ADDRESS_VALUE, type: blob, nullable: true }   # PRIVATE_MAC_ADDRESS_VALUE (6 bytes)
+  private_mac_in_use:        { from: PRIVATE_MAC_ADDRESS.PRIVATE_MAC_ADDRESS_IN_USE, type: blob, nullable: true }  # PRIVATE_MAC_ADDRESS_IN_USE (6 bytes)
+views:
+  timeline: [last_joined, added_at, last_updated]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.wifi/18.0/private/var/preferences/SystemConfiguration/com.apple.wifi-private-mac-networks.plist
+ground_truth:
+  - truth/com.apple.wifi/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

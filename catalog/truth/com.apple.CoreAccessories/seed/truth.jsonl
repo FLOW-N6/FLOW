@@ -1,0 +1,4 @@
+{"artifact": "ios/com.apple.CoreAccessories/accessoryd_events", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T10:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.CoreAccessories/accessoryd_events", "match": {"id": "2"}, "expect": {"timestamp": "2026-10-24T11:00:00Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.CoreAccessories/user_event_agent_events", "match": {"id": "1"}, "expect": {"timestamp": "2026-10-24T12:00:00Z", "lightning_digital_id": "100C00000000"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.CoreAccessories/user_event_agent_events", "match": {"id": "2"}, "expect": {"timestamp": "2026-10-24T13:00:00Z", "lightning_digital_id": "04F100000000"}, "origin": "synthesized"}

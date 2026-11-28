@@ -1,0 +1,61 @@
+# Pixel connectivity services (com.google.android.apps.scone), nimbus_database (Room), table
+# connectivity_event. Layout checked on a real Android 16 database: three Unix ms times (creation,
+# event, expiration about 28 days after creation), numeric source/type/subtype codes, tags as
+# "key:value|key:value" text (subId = subscription id, slotId = SIM slot), and three protobuf BLOBs.
+# Neither the type codes nor the protobuf fields have a public definition; the type codes and blob
+# contents are therefore reported as stored (blobs decoded generically into *_raw JSON). On real data,
+# types 1000-1024 carry subId/slotId tags (cellular), other types none.
+schema: 1
+id: android/com.google.android.apps.scone/connectivity_events
+version: 1
+title: Connectivity events (Pixel connectivity services)
+description: >-
+  Connectivity telemetry events of the Pixel connectivity services (nimbus_database): event time,
+  creation and expiry time (Unix ms, UTC), source, type and subtype codes, SIM subscription and slot
+  from the tags, and the event data, monitor data and build information protobufs decoded generically
+  (connectivity_event_data_raw, connectivity_monitor_proto_raw, build_metadata_raw). The meaning of the
+  type codes and protobuf fields is not publicly documented; events show when the device had which
+  connectivity activity.
+status: tested
+app:
+  package: com.google.android.apps.scone
+  name: Pixel connectivity services
+  versions: []
+platform: android
+category: network
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.apps.scone/databases/nimbus_database"
+  query: |
+    SELECT id, event_timestamp_ms, creation_timestamp_ms, expiration_timestamp_ms, source, type, subtype, tags,
+           CASE WHEN instr('|' || tags, '|subId:') > 0
+                THEN CAST(substr(tags, instr('|' || tags, '|subId:') + 6) AS INTEGER) END AS sub_id,
+           CASE WHEN instr('|' || tags, '|slotId:') > 0
+                THEN CAST(substr(tags, instr('|' || tags, '|slotId:') + 7) AS INTEGER) END AS slot_id,
+           connectivity_event_data, connectivity_monitor_proto, build_metadata
+      FROM connectivity_event
+     ORDER BY event_timestamp_ms, id
+  decode:
+    connectivity_event_data: protobuf
+    connectivity_monitor_proto: protobuf
+    build_metadata: protobuf
+fields:
+  id:         { from: id, type: string, key: true }                                                # connectivity_event.id (autoincrement PK)
+  timestamp:  { from: event_timestamp_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # .event_timestamp_ms (default 0 = none)
+  created:    { from: creation_timestamp_ms, type: datetime, format: unix_ms, tz: utc }             # .creation_timestamp_ms
+  expires:    { from: expiration_timestamp_ms, type: datetime, format: unix_ms, tz: utc }           # .expiration_timestamp_ms (retention end)
+  source:     { from: source, type: integer, nullable: true }                                       # .source (code, undocumented)
+  type:       { from: type, type: integer, nullable: true }                                         # .type (code, undocumented)
+  subtype:    { from: subtype, type: integer, nullable: true }                                      # .subtype
+  tags:       { from: tags, type: string, nullable: true }                                          # .tags as stored
+  sub_id:     { from: sub_id, type: integer, nullable: true }                                       # tags subId (SIM subscription id)
+  slot_id:    { from: slot_id, type: integer, nullable: true }                                      # tags slotId (SIM slot)
+views:
+  timeline: [timestamp, created]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.scone/seed/data/user_de/0/com.google.android.apps.scone/databases/nimbus_database
+ground_truth:
+  - truth/com.google.android.apps.scone/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

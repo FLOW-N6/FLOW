@@ -1,0 +1,6 @@
+{"artifact": "ios/com.apple.wifianalyticsd/geotags", "match": {"id": "1"}, "expect": {"timestamp": "2025-10-16T14:35:09Z", "latitude": 0.61, "longitude": 0.62, "tagged_count": 3, "bssid": "a0:00:00:00:01:01", "ssid": "Funkhaus Moosgrund"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifianalyticsd/geotags", "match": {"id": "2"}, "expect": {"bssid": "a0:00:00:00:01:02", "channel": 149, "ssid": "Funkhaus Moosgrund"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifianalyticsd/geotags", "match": {"id": "3"}, "expect": {"timestamp": "2025-10-29T13:53:13Z", "ssid": "Gastnetz Sternau", "latitude": 0.65}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifianalyticsd/bss", "match": {"id": "1"}, "expect": {"bssid": "a0:00:00:00:01:01", "last_seen": "2025-10-31T10:33:42Z", "channel": 6, "ssid": "Funkhaus Moosgrund", "is_home": true, "is_work": false, "usage_time_s": 3600}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifianalyticsd/bss", "match": {"id": "2"}, "expect": {"is_edge_for_join": true, "auto_leave_rssi": -70}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.wifianalyticsd/bss", "match": {"id": "3"}, "expect": {"ssid": "Gastnetz Sternau", "is_home": false, "is_work": true, "auto_leave_rssi": null, "usage_rank": 2}, "origin": "synthesized"}

@@ -1,0 +1,35 @@
+# Computer name and time zone of the current ControlSet (SYSTEM).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/computer_info
+version: 1
+title: "Computer name and time zone"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: device_info
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SYSTEM"
+  key: "CurrentControlSet/Control/{ComputerName/ComputerName,TimeZoneInformation}"
+  where:
+    name: "^(ComputerName|TimeZoneKeyName)$"
+fields:
+  id: { from: name, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  setting: { from: name, type: string }
+  value: { from: data, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SYSTEM
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

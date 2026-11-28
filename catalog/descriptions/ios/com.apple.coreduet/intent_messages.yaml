@@ -1,0 +1,80 @@
+# KnowledgeC stream '/app/intents', rows with intent class INSendMessageIntent: messages that apps donate to
+# CoreDuet (iMessage/SMS and third-party messengers). Message fields come from the serialized INInteraction
+# (Z_DKINTENTMETADATAKEY__SERIALIZEDINTERACTION). On iOS 18 that column is an NSKeyedArchiver archive whose root is
+# NSMutableData holding a second bplist (the INInteraction archive); decode: plist resolves both levels, then the
+# INPB backing store of the intent (intent.backingStore.bytes) is decoded as protobuf.
+# _INPBSendMessageIntent field numbers, established on an iOS 18 device by structure only (presence counts,
+# lengths, matches against sms.db/interactionC.db, no values read): 2 recipients (repeated, contact in .1),
+# 5.1.2 message text, 7.2 group name (spoken phrase), 8 conversation identifier (= ZSOURCE.ZGROUPID),
+# 9 service name, 10.1 sender contact. Contact: 4 display name, 7.1 handle (phone number / address).
+# Times: ZOBJECT dates Cocoa seconds UTC; dateInterval NS.startDate is an NSDate (resolved by the engine).
+schema: 1
+id: ios/com.apple.coreduet/intent_messages
+version: 3
+title: "KnowledgeC: Messages from app intents"
+description: >-
+  Messages that apps report to CoreDuet as an intent (INSendMessageIntent): sender, recipient, text,
+  conversation, group name, service and direction. Also messages from messengers whose own database is missing.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  decode:
+    interaction: plist
+    interaction.intent.backingStore.bytes: protobuf
+  optional_columns:
+    ZSTRUCTUREDMETADATA: [Z_DKINTENTMETADATAKEY__DIRECTION, Z_DKINTENTMETADATAKEY__INTERACTIONIDENTIFIER]
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZCREATIONDATE AS creation_date,
+           ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s, ZOBJECT.ZVALUESTRING AS bundle_id,
+           CASE M.Z_DKINTENTMETADATAKEY__DIRECTION WHEN 1 THEN 'outgoing' WHEN 2 THEN 'incoming'
+                WHEN 0 THEN 'unknown' END AS direction,
+           M.Z_DKINTENTMETADATAKEY__INTENTHANDLINGSTATUS AS handling_status,
+           M.Z_DKINTENTMETADATAKEY__INTERACTIONIDENTIFIER AS interaction_id,
+           ZSOURCE.ZGROUPID AS group_id,
+           M.Z_DKINTENTMETADATAKEY__SERIALIZEDINTERACTION AS interaction
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    LEFT JOIN ZSOURCE ON ZOBJECT.ZSOURCE = ZSOURCE.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/app/intents'
+      AND M.Z_DKINTENTMETADATAKEY__INTENTCLASS = 'INSendMessageIntent'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:           { from: pk, type: string, key: true }                                           # ZOBJECT.Z_PK
+  timestamp:    { from: 'interaction.dateInterval["NS.startDate"]', type: datetime, format: iso8601, tz: utc, nullable: true } # INInteraction.dateInterval start (NSDate)
+  donated:      { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }            # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  created:      { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s: { from: utc_offset_s, type: integer, nullable: true }                           # ZOBJECT.ZSECONDSFROMGMT
+  bundle_id:    { from: bundle_id, type: string, nullable: true }                               # ZOBJECT.ZVALUESTRING (messenger app)
+  direction:    { from: direction, type: string, nullable: true }                               # Z_DKINTENTMETADATAKEY__DIRECTION 1 outgoing, 2 incoming (= INInteraction.direction)
+  handling_status: { from: handling_status, type: integer, nullable: true }                     # Z_DKINTENTMETADATAKEY__INTENTHANDLINGSTATUS
+  interaction_id: { from: interaction_id, type: string, nullable: true }                        # Z_DKINTENTMETADATAKEY__INTERACTIONIDENTIFIER
+  source_group_id: { from: group_id, type: string, nullable: true }                             # ZSOURCE.ZGROUPID
+  chat:         { from: interaction.intent.backingStore.bytes.8, type: string, nullable: true }  # INPB field 8 conversation identifier (thread)
+  chat_name:    { from: interaction.intent.backingStore.bytes.7.2, type: string, nullable: true } # INPB 7.2 group name
+  service:      { from: interaction.intent.backingStore.bytes.9, type: string, nullable: true }  # INPB 9 service name
+  body:         { from: interaction.intent.backingStore.bytes.5.1.2, type: string, nullable: true } # INPB 5.1.2 message text
+  sender:       { from: interaction.intent.backingStore.bytes.10.1.4, type: string, nullable: true } # INPB 10.1.4 sender display name
+  sender_id:    { from: interaction.intent.backingStore.bytes.10.1.7.1, type: string, nullable: true } # INPB 10.1.7.1 sender handle
+  recipient:    { from: "interaction.intent.backingStore.bytes.2[0].1.4", type: string, nullable: true } # INPB 2 first recipient, display name
+  recipient_id: { from: "interaction.intent.backingStore.bytes.2[0].1.7.1", type: string, nullable: true } # INPB 2 first recipient, handle
+  recipients:   { from: "interaction.intent.backingStore.bytes.2[*].1.4", type: json, nullable: true } # INPB 2 all recipients, names
+  recipient_ids: { from: "interaction.intent.backingStore.bytes.2[*].1.7.1", type: json, nullable: true } # INPB 2 all recipients, handles
+views:
+  chat: { thread: chat, sender: sender_id, body: body, time: timestamp, direction: direction, recipient: recipient_id }
+  timeline: [timestamp, donated]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+  - fixtures/com.apple.coreduet/ios13/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+  - truth/com.apple.coreduet/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

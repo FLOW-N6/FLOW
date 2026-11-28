@@ -1,0 +1,2 @@
+{"artifact": "ios/com.duckduckgo.mobile.ios/history", "match": {}, "expect_types": {"id": "integer", "last_visit": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.duckduckgo.mobile.ios/page_visits", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime"}, "origin": "seed"}

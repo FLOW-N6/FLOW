@@ -1,0 +1,2 @@
+{"artifact": "linux/Freedesktop/trash", "match": {"trash_entry": "kite plans.xlsx.trashinfo"}, "expect": {"path": "/home/quorvin/Documents/kite plans.xlsx", "timestamp": "2026-10-19T08:30:00Z"}, "origin": "synthesized"}
+{"artifact": "linux/Freedesktop/recently_used", "match": {"location": "file:///home/quorvin/Documents/kite%20plans.xlsx"}, "expect": {"timestamp": "2026-10-19T08:10:00.000003Z", "application": "LibreOffice", "app_count": 3, "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, "origin": "synthesized"}

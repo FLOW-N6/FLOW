@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/wellbeing.py (MIT), artifact get_wellbeing.
+schema: 1
+id: android/com.google.android.apps.wellbeing/app_usage_events
+version: 1
+title: Digital Wellbeing app usage events
+description: >-
+  events table of Digital Wellbeing's app_usage database joined to packages: per-app usage events
+  (activity resumed/paused/stopped, notification interruptions, keyguard, device start/shutdown).
+  event_type decodes the UsageEvents.Event codes listed at wellbeing.py:99-107; other codes stay
+  numeric in type_raw and as text in event_type.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.wellbeing
+  name: Digital Wellbeing
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP wellbeing.py:24 ('*/com.google.android.apps.wellbeing/databases/app_usage*'), file name ends app_usage at :81.
+  path_glob: "**/com.google.android.apps.wellbeing/databases/app_usage"
+  # Query from ALEAPP wellbeing.py:94-111; events._id and raw type added.
+  query: |
+    SELECT events._id AS event_id,
+           events.timestamp,
+           packages.package_name,
+           events.type,
+           CASE events.type
+             WHEN 1 THEN 'ACTIVITY_RESUMED'
+             WHEN 2 THEN 'ACTIVITY_PAUSED'
+             WHEN 12 THEN 'NOTIFICATION_INTERRUPTION'
+             WHEN 18 THEN 'KEYGUARD_HIDDEN'
+             WHEN 19 THEN 'FOREGROUND_SERVICE_START'
+             WHEN 20 THEN 'FOREGROUND_SERVICE_STOP'
+             WHEN 23 THEN 'ACTIVITY_STOPPED'
+             WHEN 26 THEN 'DEVICE_SHUTDOWN'
+             WHEN 27 THEN 'DEVICE_STARTUP'
+             ELSE CAST(events.type AS TEXT)
+           END AS event_type
+      FROM events
+      INNER JOIN packages ON events.package_id = packages._id
+fields:
+  id:         { from: event_id, type: integer, key: true }                      # events._id
+  timestamp:  { from: timestamp, type: datetime, format: unix_ms, tz: utc }     # ALEAPP wellbeing.py:96,115 (_ms_to_utc :72-75)
+  package:    { from: package_name, type: string }                              # ALEAPP wellbeing.py:97
+  type_raw:   { from: type, type: integer }                                     # ALEAPP wellbeing.py:98
+  event_type: { from: event_type, type: string }                                # ALEAPP wellbeing.py:98-109
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.apps.wellbeing/seed/data/data/com.google.android.apps.wellbeing/databases/app_usage
+ground_truth:
+  - truth/com.google.android.apps.wellbeing/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wellbeing.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

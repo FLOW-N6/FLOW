@@ -1,0 +1,50 @@
+# Local user accounts from the SAM hive (SAM\Domains\Account\Users\<RID>): user name, full name and
+# comment (value V), last login, last failed login, password last set, account expiry, login count
+# and failed login count (value F), plus the linked Microsoft account (InternetUserName, Windows 8+).
+# The login count only counts interactive logins handled by the local SAM; flags are the ACB bits
+# (0x0001 disabled, 0x0010 normal account, 0x0200 password does not expire).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format") and the
+# publicly documented layout of the SAM F/V values. A not cleanly written hive is read together with
+# its transaction logs (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/user_accounts
+version: 1
+title: "Local user accounts (SAM)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SAM"
+  key: "SAM/Domains/Account/Users/*"
+  rows: keys
+  where:
+    key_name: "^[0-9A-Fa-f]{8}$"
+fields:
+  id:                { from: key_name, type: string, key: true }
+  username:          { from: sam.username, type: string, nullable: true }
+  full_name:         { from: sam.full_name, type: string, nullable: true }
+  comment:           { from: sam.comment, type: string, nullable: true }
+  rid:               { from: sam.rid, type: integer, nullable: true }
+  logon_count:       { from: sam.logon_count, type: integer, nullable: true, label: "Login count" }
+  failed_count:      { from: sam.failed_count, type: integer, nullable: true, label: "Failed logins" }
+  timestamp:         { from: sam.last_login, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Last login" }
+  last_failed_login: { from: sam.last_failed_login, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Last failed login" }
+  password_last_set: { from: sam.password_last_set, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Password last set" }
+  account_expires:   { from: sam.account_expires, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Account expires" }
+  flags:             { from: sam.flags, type: integer, nullable: true }
+  microsoft_account: { from: sam.microsoft_account, type: string, nullable: true }
+  key_written:       { from: last_written, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true }
+views:
+  timeline: [timestamp, last_failed_login, password_last_set]
+maps_to:
+  case: uco-identity:Identity
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SAM
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

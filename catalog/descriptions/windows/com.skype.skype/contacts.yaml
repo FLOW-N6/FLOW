@@ -1,0 +1,53 @@
+# Skype (classic desktop) contacts from main.db: Skype name, full and display name, location, phone
+# numbers, e-mail, homepage, profile text and the last time the contact was seen online.
+# Format knowledge: Skype classic main.db schema (Contacts table).
+schema: 1
+id: windows/com.skype.skype/contacts
+version: 1
+title: "Skype (classic): contacts"
+status: tested
+app:
+  package: com.skype.skype
+  name: Skype (classic desktop)
+  versions: []
+platform: windows
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Roaming/Skype/*/main.db"
+  query: |
+    SELECT id, skypename, fullname, displayname, given_displayname, birthday, gender, country, province,
+           city, phone_home, phone_office, phone_mobile, emails, homepage, about, mood_text,
+           NULLIF(profile_timestamp, 0) AS profile_timestamp,
+           NULLIF(lastonline_timestamp, 0) AS lastonline_timestamp, pstnnumber
+      FROM Contacts ORDER BY id
+fields:
+  contact_id:    { from: id, type: integer, key: true }
+  skypename:     { from: skypename, type: string, nullable: true }   # NULL for phone-only (PSTN) contacts
+  phone_number:  { from: pstnnumber, type: string, nullable: true, label: "Phone number (phone contact)" }
+  fullname:      { from: fullname, type: string, nullable: true }
+  displayname:   { from: displayname, type: string, nullable: true }
+  given_name:    { from: given_displayname, type: string, nullable: true, label: "Name set by the user" }
+  birthday:      { from: birthday, type: integer, nullable: true, label: "Birthday (YYYYMMDD)" }
+  gender:        { from: gender, type: string, nullable: true, values: { 1: male, 2: female } }
+  country:       { from: country, type: string, nullable: true }
+  province:      { from: province, type: string, nullable: true }
+  city:          { from: city, type: string, nullable: true }
+  phone_home:    { from: phone_home, type: string, nullable: true }
+  phone_office:  { from: phone_office, type: string, nullable: true }
+  phone_mobile:  { from: phone_mobile, type: string, nullable: true }
+  emails:        { from: emails, type: string, nullable: true }
+  homepage:      { from: homepage, type: string, nullable: true }
+  about:         { from: about, type: string, nullable: true }
+  mood:          { from: mood_text, type: string, nullable: true }
+  timestamp:     { from: profile_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Profile changed" }
+  last_online:   { from: lastonline_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+views:
+  timeline: [timestamp, last_online]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - "fixtures/com.skype.skype/seed/Users/quorvin/AppData/Roaming/Skype/live#3aquorvin/main.db"
+ground_truth:
+  - truth/com.skype.skype/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

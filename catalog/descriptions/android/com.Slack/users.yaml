@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/slack.py (MIT): slack_users.
+schema: 1
+id: android/com.Slack/users
+version: 2
+title: Slack users
+description: >-
+  users table of a workspace store databases/org_<team id>. Flags are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.Slack
+  name: Slack
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP slack.py:109 (*/com.Slack/databases/org_*).
+  path_glob: "**/com.Slack/databases/{org_*[0-9A-Z],T*[0-9A-Z]}"   # newer versions: users in the team database <team id>
+  optional_columns:   # org_ database of newer versions has no users table (then empty)
+    users: [id, name, profile_real_name, profile_email, profile_phone, profile_title, tz, tz_label, is_admin, is_owner, is_primary_owner, is_bot, is_restricted, deleted, is_suspended, team_id, updated]
+  # Query from ALEAPP slack.py:444-447.
+  query: |
+    SELECT id, name, profile_real_name, profile_email, profile_phone, profile_title,
+           tz, tz_label, is_admin, is_owner, is_primary_owner, is_bot, is_restricted,
+           deleted, is_suspended, team_id, NULLIF(updated, 0) AS updated
+      FROM users
+fields:
+  id:               { from: id, type: string, key: true }                                    # slack.py:446
+  name:             { from: name, type: string, nullable: true }                             # slack.py:444
+  real_name:        { from: profile_real_name, type: string, nullable: true }                # slack.py:444
+  email:            { from: profile_email, type: string, nullable: true }                    # slack.py:444
+  phone:            { from: profile_phone, type: string, nullable: true }                    # slack.py:444
+  title:            { from: profile_title, type: string, nullable: true }                    # slack.py:444
+  tz:               { from: tz, type: string, nullable: true }                               # slack.py:445
+  tz_label:         { from: tz_label, type: string, nullable: true }                         # slack.py:445
+  is_admin:         { from: is_admin, type: integer, nullable: true }                        # slack.py:445
+  is_owner:         { from: is_owner, type: integer, nullable: true }                        # slack.py:445
+  is_primary_owner: { from: is_primary_owner, type: integer, nullable: true }                # slack.py:445
+  is_bot:           { from: is_bot, type: integer, nullable: true }                          # slack.py:445
+  is_restricted:    { from: is_restricted, type: integer, nullable: true }                   # slack.py:445
+  deleted:          { from: deleted, type: integer, nullable: true }                         # slack.py:446
+  is_suspended:     { from: is_suspended, type: integer, nullable: true }                    # slack.py:446
+  team_id:          { from: team_id, type: string, nullable: true }                          # slack.py:446
+  updated:          { from: updated, type: datetime, format: unix_s, tz: utc, nullable: true } # slack.py:446, 468 (convert_unix_ts_to_utc)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.Slack/seed/data/data/com.Slack/databases/org_T0000TEST1
+ground_truth:
+  - truth/com.Slack/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/slack.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

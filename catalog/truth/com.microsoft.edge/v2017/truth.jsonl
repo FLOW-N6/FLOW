@@ -1,0 +1,3 @@
+{"artifact": "linux/com.microsoft.edge/downloads", "match": {"guid": "7d1f0c2a-0000-4000-8000-000000000001"}, "expect": {"url": "https://www.example.org/files/kite-plans.zip", "start_time": "2026-10-19T08:13:00Z"}, "origin": "synthesized"}
+{"artifact": "macos/com.microsoft.edge/downloads", "match": {"guid": "7d1f0c2a-0000-4000-8000-000000000001"}, "expect": {"url": "https://www.example.org/files/kite-plans.zip", "start_time": "2026-10-19T08:13:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/com.microsoft.edge/downloads", "match": {"guid": "7d1f0c2a-0000-4000-8000-000000000001"}, "expect": {"url": "https://www.example.org/files/kite-plans.zip", "start_time": "2026-10-19T08:13:00Z"}, "origin": "synthesized"}

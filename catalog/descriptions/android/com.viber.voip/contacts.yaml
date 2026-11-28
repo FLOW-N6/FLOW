@@ -1,0 +1,41 @@
+# Ported from ALEAPP scripts/artifacts/Viber.py (MIT): get_Viber_contacts.
+schema: 1
+id: android/com.viber.voip/contacts
+version: 1
+title: Viber contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.viber.voip
+  name: Viber
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP Viber.py:74 paths, file picked by exact name viber_data (Viber.py:137-143).
+  path_glob: "**/com.viber.voip/databases/viber_data"
+  # Query from ALEAPP Viber.py:185-188; D._id added as key.
+  query: |
+    SELECT D._id AS data_id,
+           C.display_name AS display_name,
+           coalesce(D.data2, D.data1, D.data3) AS phone_number
+      FROM phonebookcontact AS C
+      JOIN phonebookdata AS D ON C._id = D.contact_id
+fields:
+  id:           { from: data_id, type: integer, key: true }              # phonebookdata._id
+  display_name: { from: display_name, type: string, nullable: true }     # Viber.py:185
+  phone_number: { from: phone_number, type: string, nullable: true }     # Viber.py:185 (coalesce data2, data1, data3)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.viber.voip/seed/data/data/com.viber.voip/databases/viber_data
+ground_truth:
+  - truth/com.viber.voip/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/Viber.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

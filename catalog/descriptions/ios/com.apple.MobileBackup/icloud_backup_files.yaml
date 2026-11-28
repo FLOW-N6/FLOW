@@ -1,0 +1,55 @@
+# Files listed in the cached iCloud backup manifests (cloudkit_cache.db, Files joined to Manifests), one row
+# per file entry: snapshot, domain and relative path (device path of the backed-up file), size, modification
+# time (Unix seconds), type (0 file, 1 folder) and protection class. Entries flagged deleted are kept (deleted).
+# Source: iLEAPP scripts/artifacts/cloudkit_cache.py @ ecea871c (MIT), path line 64, query lines 292-312,
+# modified as Unix seconds lines 111-116.
+schema: 1
+id: ios/com.apple.MobileBackup/icloud_backup_files
+version: 1
+title: "iCloud backup file list"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileBackup
+  name: iCloud Backup
+  versions: []
+platform: ios
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Caches/Backup/cloudkit_cache.db"   # cloudkit_cache.py:64
+  query: |
+    SELECT Files.rowid AS row_id, Manifests.snapshotID AS snapshot_id, Files.manifestID AS manifest_id, Files.fileID AS file_id,
+           Files.domain AS domain, Files.relativePath AS relative_path, Files.modified AS modified, Files.deleted AS deleted,
+           Files.fileType AS file_type, Files.size AS size, Files.protectionClass AS protection_class
+    FROM Files
+    LEFT JOIN Manifests ON Files.manifestID = Manifests.manifestID
+    ORDER BY Files.rowid
+fields:
+  id:               { from: row_id, type: string, key: true }                                    # rowid (primary key fileID+manifestID)
+  modified:         { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true }  # :111-116, 324
+  snapshot_id:      { from: snapshot_id, type: string, nullable: true }                          # :294
+  domain:           { from: domain, type: string, nullable: true }                               # :298
+  relative_path:    { from: relative_path, type: string, nullable: true }                        # :296
+  file_id:          { from: file_id, type: string, nullable: true }                              # :297
+  deleted:          { from: deleted, type: boolean, nullable: true }                             # :299-302
+  file_type:        { from: file_type, type: string, nullable: true, values: {"0": file, "1": folder} } # :303-307
+  size:             { from: size, type: integer, nullable: true }                                # :308
+  protection_class: { from: protection_class, type: integer, nullable: true }                    # :309
+  manifest_id:      { from: manifest_id, type: string, nullable: true }                          # :310
+views:
+  timeline: [modified]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.MobileBackup/seed/private/var/mobile/Library/Caches/Backup/cloudkit_cache.db
+ground_truth:
+  - truth/com.apple.MobileBackup/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/cloudkit_cache.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,80 @@
+# Per-process cellular / Wi-Fi data usage from DataUsage.sqlite (ZLIVEUSAGE joined to ZPROCESS, ZKIND 257 excluded).
+# Sources: iLEAPP scripts/artifacts/DataUsage.py @ 41ecc6b8 (MIT), query lines 52-66, Cocoa times 71-73;
+#          Plaso plaso/parsers/sqlite_plugins/ios_datausage.py @ ee5a0ab4 (Apache-2.0), lines 75-78.
+# Variant wwan_only (iOS 18, no ZWIFIIN/ZWIFIOUT) added from the structure of an iOS 18 store.
+# Rows recovered from free space (deleted: true) can lack the time and hold '' in numeric columns; the time is
+# therefore nullable and '' is read as NULL (NULLIF), so such rows are kept without conversion errors.
+schema: 1
+id: ios/com.apple.commcenter/data_usage
+version: 3
+title: "Data usage per process"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.commcenter
+  name: CommCenter
+  versions: []
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "wireless/Library/Databases/DataUsage.sqlite"   # DataUsage.py:14 '*/wireless/Library/Databases/DataUsage.sqlite*'
+  variants:
+    - name: wifi_columns
+      requires: { ZLIVEUSAGE: [Z_PK, ZTIMESTAMP, ZKIND, ZHASPROCESS, ZWIFIIN, ZWIFIOUT, ZWWANIN, ZWWANOUT] }
+      query: |
+        SELECT ZLIVEUSAGE.Z_PK AS pk, ZLIVEUSAGE.ZTIMESTAMP AS usage_ts, ZPROCESS.ZFIRSTTIMESTAMP AS process_first_ts,
+               ZPROCESS.ZTIMESTAMP AS process_ts, ZPROCESS.ZBUNDLENAME AS bundle_name, ZPROCESS.ZPROCNAME AS process_name,
+               NULLIF(ZLIVEUSAGE.ZKIND, '') AS kind, NULLIF(ZLIVEUSAGE.ZWIFIIN, '') AS wifi_in, NULLIF(ZLIVEUSAGE.ZWIFIOUT, '') AS wifi_out,
+               NULLIF(ZLIVEUSAGE.ZWWANIN, '') AS wwan_in, NULLIF(ZLIVEUSAGE.ZWWANOUT, '') AS wwan_out
+        FROM ZLIVEUSAGE
+        LEFT JOIN ZPROCESS ON ZPROCESS.Z_PK = ZLIVEUSAGE.ZHASPROCESS
+        WHERE ZLIVEUSAGE.ZKIND != 257
+    # iOS 18: ZLIVEUSAGE has no Wi-Fi counters (only ZWWANIN/ZWWANOUT, plus own ZBUNDLENAME/ZPROCNAME,
+    # which are empty when ZHASPROCESS is set). Wi-Fi columns stay NULL.
+    - name: wwan_only
+      requires: { ZLIVEUSAGE: [Z_PK, ZTIMESTAMP, ZKIND, ZHASPROCESS, ZWWANIN, ZWWANOUT] }
+      versions: ["18.0"]
+      query: |
+        SELECT ZLIVEUSAGE.Z_PK AS pk, ZLIVEUSAGE.ZTIMESTAMP AS usage_ts, ZPROCESS.ZFIRSTTIMESTAMP AS process_first_ts,
+               ZPROCESS.ZTIMESTAMP AS process_ts, ZPROCESS.ZBUNDLENAME AS bundle_name, ZPROCESS.ZPROCNAME AS process_name,
+               NULLIF(ZLIVEUSAGE.ZKIND, '') AS kind, NULL AS wifi_in, NULL AS wifi_out,
+               NULLIF(ZLIVEUSAGE.ZWWANIN, '') AS wwan_in, NULLIF(ZLIVEUSAGE.ZWWANOUT, '') AS wwan_out
+        FROM ZLIVEUSAGE
+        LEFT JOIN ZPROCESS ON ZPROCESS.Z_PK = ZLIVEUSAGE.ZHASPROCESS
+        WHERE ZLIVEUSAGE.ZKIND != 257
+fields:
+  id:            { from: pk, type: integer, key: true }                                    # ZLIVEUSAGE Core Data key (DataUsage.py:63)
+  timestamp:     { from: usage_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }        # DataUsage.py:53, 71
+  process_first: { from: process_first_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # DataUsage.py:54, 72
+  process_last:  { from: process_ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }       # DataUsage.py:55, 73
+  bundle_name:   { from: bundle_name, type: string, nullable: true }   # DataUsage.py:56
+  process_name:  { from: process_name, type: string, nullable: true }  # DataUsage.py:57
+  kind:          { from: kind, type: integer, nullable: true }         # DataUsage.py:58, 65 (as stored)
+  wifi_in:       { from: wifi_in, type: float, nullable: true }        # DataUsage.py:59 (bytes)
+  wifi_out:      { from: wifi_out, type: float, nullable: true }       # DataUsage.py:60
+  wwan_in:       { from: wwan_in, type: float, nullable: true }        # DataUsage.py:61
+  wwan_out:      { from: wwan_out, type: float, nullable: true }       # DataUsage.py:62
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.commcenter/seed/private/var/wireless/Library/Databases/DataUsage.sqlite
+  - fixtures/com.apple.commcenter/18.0/private/var/wireless/Library/Databases/DataUsage.sqlite
+ground_truth:
+  - truth/com.apple.commcenter/seed/truth.jsonl
+  - truth/com.apple.commcenter/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/DataUsage.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/ios_datausage.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

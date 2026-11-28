@@ -1,0 +1,1 @@
+{"artifact": "ios/jp.naver.line/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "from_me": "boolean"}, "origin": "seed"}

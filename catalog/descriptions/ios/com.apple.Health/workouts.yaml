@@ -1,0 +1,100 @@
+# Workouts (iOS 16+ workout_activities) from healthdb_secure.sqlite.
+# Source: iLEAPP scripts/artifacts/health.py @ 41ecc6b8 (MIT), function health_workouts, query lines 835-874.
+# Energy: MAX(workout_statistics.quantity) for data_type 10 (active) / 9 (resting) (850-861), as correlated subqueries.
+# Variant workouts_legacy: pre-iOS 16 'workouts' table (877-901; energy in kcal, verified on an iOS 13 schema).
+# Not covered: distance/goal/weather/elevation metadata (activity-type dependent CASE blocks),
+# device and source names from ATTACHed healthdb.sqlite (870-871).
+schema: 1
+id: ios/com.apple.Health/workouts
+version: 2
+title: "Health: Workouts"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "Health/healthdb_secure.sqlite"   # health.py:29 '*Health/healthdb_secure.sqlite*'
+  variants:
+    - name: workout_activities
+      requires:
+        workout_activities: [owner_id, start_date, end_date, activity_type, duration]
+      versions: ["16", "17", "18"]
+      query: |
+        SELECT
+          workout_activities.ROWID AS activity_id,
+          workout_activities.owner_id AS owner_id,
+          workout_activities.start_date AS start_date,
+          workout_activities.end_date AS end_date,
+          workout_activities.activity_type AS activity_type,
+          workout_activities.location_type AS location_type,
+          workout_activities.duration AS duration_s,
+          (SELECT MAX(ws.quantity) FROM workout_statistics ws
+            WHERE ws.workout_activity_id = workout_activities.ROWID AND ws.data_type = 10) AS active_energy_kcal,
+          (SELECT MAX(ws.quantity) FROM workout_statistics ws
+            WHERE ws.workout_activity_id = workout_activities.ROWID AND ws.data_type = 9) AS resting_energy_kcal,
+          data_provenances.source_version AS source_version,
+          data_provenances.tz_name AS tz_name,
+          objects.creation_date AS creation_date
+        FROM workout_activities
+        LEFT OUTER JOIN objects ON objects.data_id = workout_activities.owner_id
+        LEFT OUTER JOIN data_provenances ON data_provenances.ROWID = objects.provenance
+    # Before iOS 16: one row per workout in 'workouts' (activity type, duration and energy as columns),
+    # start/end in 'samples'; no location type column (indoor/outdoor only in metadata), id = workouts.data_id.
+    - name: workouts_legacy
+      requires:
+        workouts: [data_id, activity_type, duration, total_energy_burned, total_basal_energy_burned]
+        samples: [data_id, start_date, end_date]
+      versions: ["13"]
+      query: |
+        SELECT
+          workouts.data_id AS activity_id,
+          workouts.data_id AS owner_id,
+          samples.start_date AS start_date,
+          samples.end_date AS end_date,
+          workouts.activity_type AS activity_type,
+          NULL AS location_type,
+          workouts.duration AS duration_s,
+          workouts.total_energy_burned AS active_energy_kcal,
+          workouts.total_basal_energy_burned AS resting_energy_kcal,
+          data_provenances.source_version AS source_version,
+          data_provenances.tz_name AS tz_name,
+          objects.creation_date AS creation_date
+        FROM workouts
+        LEFT OUTER JOIN samples ON samples.data_id = workouts.data_id
+        LEFT OUTER JOIN objects ON objects.data_id = workouts.data_id
+        LEFT OUTER JOIN data_provenances ON data_provenances.ROWID = objects.provenance
+fields:
+  id:            { from: activity_id, type: integer, key: true }                      # health.py:865 workout_activities.ROWID
+  workout_id:    { from: owner_id, type: integer }                                    # health.py:864 workout_activities.owner_id = workouts.data_id
+  start:         { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc } # health.py:837, 922
+  end:           { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # health.py:838, 923
+  activity_type: { from: activity_type, type: integer }                               # health.py:839-841 (HKWorkoutActivityType number)
+  location_type: { from: location_type, type: integer, nullable: true }               # health.py:842-846 2 indoor, 3 outdoor
+  duration_s:    { from: duration_s, type: float, nullable: true }                    # health.py:848 workout_activities.duration
+  active_energy_kcal:  { from: active_energy_kcal, type: float, nullable: true }      # health.py:850-855
+  resting_energy_kcal: { from: resting_energy_kcal, type: float, nullable: true }     # health.py:856-861
+  source_version: { from: source_version, type: string, nullable: true }              # health.py:825
+  tz_name:       { from: tz_name, type: string, nullable: true }                      # health.py:826
+  added:         { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # health.py:827, 924
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.Health/seed/private/var/mobile/Library/Health/healthdb_secure.sqlite
+  - fixtures/com.apple.Health/ios13/private/var/mobile/Library/Health/healthdb_secure.sqlite
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+  - truth/com.apple.Health/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/health.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

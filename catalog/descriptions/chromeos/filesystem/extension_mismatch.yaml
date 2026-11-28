@@ -1,0 +1,43 @@
+# Files whose extension does not match their content (chromeos), one row per file (ADR 0037).
+# Engine-native: the file source compares the signature at the start of the file
+# (flown6_case::signature) with the extension. A file is listed when its content carries a known
+# signature that the extension does not belong to (a ZIP archive named `.jpg`), or when the
+# extension requires a signature (`.jpg`, `.pdf`, `.docx`, `.exe` ...) that the content lacks.
+# No verdict without an extension, for neutral extensions (`.bin`, `.dat`, `.tmp` ...), numeric
+# extensions (`.1`, `.001`) and empty files.
+schema: 1
+id: chromeos/filesystem/extension_mismatch
+version: 1
+title: Wrong file extension (chromeos)
+status: tested
+app:
+  package: filesystem
+  name: File system
+  versions: []
+platform: chromeos
+category: extension_mismatch
+source:
+  kind: file
+  path_glob: "**/*"   # every file in the image; `types` keeps only mismatching ones
+  types: [extension_mismatch]
+fields:
+  path:                { from: path, type: string, key: true }
+  name:                { from: name, type: string }
+  extension:           { from: extension, type: string, nullable: true }
+  detected_type:       { from: detected_type, type: string }   # format found in the content, or "unknown" (older cases: "unbekannt")
+  detected_mime:       { from: detected_mime, type: string, nullable: true }
+  claimed_type:        { from: claimed_type, type: string, nullable: true }          # format the extension promises
+  expected_extensions: { from: expected_extensions, type: string, nullable: true }   # usual extensions of the detected format
+  size:                { from: size, type: integer }
+  mtime:               { from: mtime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  btime:               { from: btime, type: datetime, format: unix_s, tz: utc, nullable: true }
+  sha256:              { from: sha256, type: string }
+  content:             { from: content, type: media_ref }
+views:
+  timeline: [mtime, btime]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/filesystem/seed/Users/quorvin/Pictures/postcard.jpg
+ground_truth:
+  - truth/filesystem/seed/truth.jsonl

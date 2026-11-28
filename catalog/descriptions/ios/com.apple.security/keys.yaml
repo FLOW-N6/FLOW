@@ -1,0 +1,50 @@
+# Cryptographic keys (class keys) from a decrypted keychain dump (see generic_passwords.yaml).
+# Key material is binary and appears as 0x… hex. key_class: 0 public, 1 private, 2 symmetric;
+# key_type: 42 RSA, 73 EC (kSecAttrKeyType), other values as stored.
+schema: 1
+id: ios/com.apple.security/keys
+version: 1
+title: "Keychain: keys"
+status: tested
+app:
+  package: com.apple.security
+  name: Keychain
+  versions: ["18.0"]
+platform: ios
+category: credentials
+source:
+  kind: plist
+  path_glob: "*keychain{,_v2}.plist"
+  path: "$.keys[*]"
+fields:
+  id:            { from: rowid, type: string, key: true }
+  label:         { from: labl, type: string, nullable: true, binary_as_hex: true }
+  application_tag: { from: atag, type: string, nullable: true, binary_as_hex: true }      # kSecAttrApplicationTag
+  application_label: { from: klbl, type: string, nullable: true, binary_as_hex: true }    # kSecAttrApplicationLabel (usually a hash)
+  key_class:     { from: kcls, type: integer, nullable: true }
+  key_type:      { from: type, type: string, nullable: true, binary_as_hex: true }
+  key_size_bits: { from: bsiz, type: integer, nullable: true }
+  effective_size_bits: { from: esiz, type: integer, nullable: true }
+  key_data:      { from: v_Data, type: string, nullable: true, binary_as_hex: true }      # key material
+  can_sign:      { from: sign, type: boolean, nullable: true }
+  can_verify:    { from: vrfy, type: boolean, nullable: true }
+  can_encrypt:   { from: encr, type: boolean, nullable: true }
+  can_decrypt:   { from: decr, type: boolean, nullable: true }
+  can_wrap:      { from: wrap, type: boolean, nullable: true }
+  can_unwrap:    { from: unwp, type: boolean, nullable: true }
+  permanent:     { from: perm, type: boolean, nullable: true }
+  access_group:  { from: agrp, type: string, nullable: true, binary_as_hex: true }
+  accessible:    { from: pdmn, type: string, nullable: true }
+  protection_class: { from: clas, type: integer, nullable: true }
+  created:       { from: cdat, type: datetime, format: iso8601, tz: utc, nullable: true }
+  modified:      { from: mdat, type: datetime, format: iso8601, tz: utc, nullable: true }
+  synchronizable: { from: sync, type: boolean, nullable: true }
+  deleted:       { from: tomb, type: boolean, nullable: true }
+  uuid:          { from: UUID, type: string, nullable: true, binary_as_hex: true }
+views:
+  timeline: [created, modified]
+fixtures:
+  - fixtures/com.apple.security/18.0/device_keychain.plist
+ground_truth:
+  - truth/com.apple.security/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

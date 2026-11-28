@@ -1,0 +1,41 @@
+# ChromeOS battery and power source over time from the power manager log
+# (var/log/power_manager/powerd.*): each status line with power source (on AC: type and voltage /
+# on battery), charge level in percent (and as displayed to the user), charge and remaining time.
+# Answers "when was the Chromebook in use, plugged in or on battery, and what was the last charge
+# level?".
+# Format knowledge: ChromeOS powerd status line format ("On AC … with battery at N%" / "On battery at
+# N%").
+schema: 1
+requires: 4
+id: chromeos/ChromeOS.System/battery
+version: 1
+title: "ChromeOS battery and power source"
+status: tested
+app:
+  package: ChromeOS.System
+  name: ChromeOS
+  versions: []
+platform: chromeos
+category: power
+source:
+  kind: text
+  path_glob: "var/log/power_manager/powerd.*"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) \S+ powerd: \[[^\]]*\] (?P<source>On AC(?: \((?P<ac>[^)]*)\))?|On battery)(?: with battery)? at (?P<percent>\d+(?:\.\d+)?)%(?: \(displayed as (?P<displayed>\d+(?:\.\d+)?)%\))?,? ?(?P<detail>.*)$'
+fields:
+  line:      { from: line, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  source:    { from: source, type: string, label: "Power source" }
+  charger:   { from: ac, type: string, nullable: true }
+  percent:   { from: percent, type: float, label: "Battery %" }
+  displayed: { from: displayed, type: float, nullable: true, label: "Battery % shown" }
+  detail:    { from: detail, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/ChromeOS.System/seed/var/log/power_manager/powerd.20261019-080000
+ground_truth:
+  - truth/ChromeOS.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

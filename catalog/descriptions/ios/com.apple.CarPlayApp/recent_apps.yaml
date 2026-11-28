@@ -1,0 +1,35 @@
+# CarPlay recent app history from com.apple.CarPlayApp.plist (dictionary 'CARRecentAppHistory': bundle ID -> Unix seconds).
+# Source: iLEAPP scripts/artifacts/recentApphistory.py @ ecea871c (MIT), lines 53-55; what event the time marks is not established (notes 10).
+schema: 1
+id: ios/com.apple.CarPlayApp/recent_apps
+version: 1
+title: "CarPlay: recent apps"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CarPlayApp
+  name: CarPlay
+  versions: []
+platform: ios
+category: app_usage
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.CarPlayApp.plist"   # recentApphistory.py paths '*/com.apple.CarPlayApp.plist'
+  path: "$.CARRecentAppHistory.*"                                      # recentApphistory.py:53
+fields:
+  bundle_id: { from: $key, type: string, key: true }                         # recentApphistory.py:53 dictionary key
+  timestamp: { from: ., type: datetime, format: unix_s, tz: utc, nullable: true } # recentApphistory.py:55 Unix seconds
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.CarPlayApp/seed/private/var/mobile/Library/Preferences/com.apple.CarPlayApp.plist
+ground_truth:
+  - truth/com.apple.CarPlayApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/recentApphistory.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

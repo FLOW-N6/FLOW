@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<roles version="1" packagesHash="0A1B2C3D4E5F">
+  <role name="android.app.role.SMS">
+    <holder name="com.example.messages" />
+  </role>
+  <role name="android.app.role.DIALER">
+    <holder name="com.example.dialer" />
+  </role>
+  <role name="android.app.role.BROWSER">
+    <holder name="org.example.browser" />
+  </role>
+  <role name="android.app.role.HOME">
+    <holder name="com.example.launcher" />
+  </role>
+</roles>

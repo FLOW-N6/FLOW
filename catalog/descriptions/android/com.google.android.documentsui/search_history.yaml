@@ -1,0 +1,38 @@
+# Google DocumentsUI ("Files" system picker): search terms typed into the picker's search box.
+# No ALEAPP module exists (ALEAPP commit ffd4b191810fcb4c41e8568ef16dc682f0a2d336 has none for
+# documentsui); described from the plain SQLite table. Schema checked against real search_history.db
+# files (user_version 1, Android 10-15): search_history(keyword TEXT NOT NULL, last_updated_time INTEGER).
+# last_updated_time is Unix milliseconds (AOSP DocumentsUI writes System.currentTimeMillis()); all
+# observed real tables were empty, the unit is therefore not confirmed on real rows.
+schema: 1
+id: android/com.google.android.documentsui/search_history
+version: 1
+title: Files picker (DocumentsUI) search history
+description: >-
+  Search terms entered in the Android system file picker / Files app (DocumentsUI), one row per
+  term with the time it was last used.
+status: tested
+app:
+  package: com.google.android.documentsui
+  name: Files (DocumentsUI)
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  path_glob: "**/com.google.android.documentsui/databases/search_history.db"
+  query: |
+    SELECT keyword, last_updated_time
+      FROM search_history
+fields:
+  keyword:      { from: keyword, type: string, key: true }                                         # search_history.keyword (unique per term)
+  last_updated: { from: last_updated_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # search_history.last_updated_time
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.google.android.documentsui/seed/data/data/com.google.android.documentsui/databases/search_history.db
+ground_truth:
+  - truth/com.google.android.documentsui/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

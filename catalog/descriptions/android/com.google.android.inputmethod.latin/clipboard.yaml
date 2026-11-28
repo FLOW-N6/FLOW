@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/gboard.py (MIT), artifact get_gboardCache.
+schema: 1
+id: android/com.google.android.inputmethod.latin/clipboard
+version: 2
+title: Gboard clipboard
+description: >-
+  clips table of Gboard's gboard_clipboard.db: text, HTML and image clips with time. For image clips
+  the file named by the last segment of `uri` is kept under files/clipboard_image/
+  (gboard.py:11-12, 223-238). That file name is not split off here (ALEAPP uses replace()/rtrim() at :223,
+  which FLOW's SELECT-only guard rejects as keyword REPLACE); take it from the end of `uri`.
+  item_type/entity_type are reported as stored.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.inputmethod.latin
+  name: Gboard
+  versions: []
+platform: android
+category: clipboard
+source:
+  kind: sqlite
+  # ALEAPP gboard.py:11 ('*/com.google.android.inputmethod.latin/databases/gboard_clipboard.db*'), file name at :213.
+  path_glob: "**/com.google.android.inputmethod.latin/databases/gboard_clipboard.db"
+  # Query from ALEAPP gboard.py:218-225 without the last-path-segment expression (:223); timestamp kept raw.
+  optional_columns:
+    clips: [entity_type, html_text, uri]
+  query: |
+    SELECT _id, timestamp, text, html_text, uri, item_type, entity_type
+      FROM clips
+fields:
+  id:          { from: _id, type: integer, key: true }                                 # ALEAPP gboard.py:222
+  timestamp:   { from: timestamp, type: datetime, format: unix_ms, tz: utc }           # ALEAPP gboard.py:219 (timestamp/1000)
+  text:        { from: text, type: string, nullable: true }                            # ALEAPP gboard.py:219
+  html_text:   { from: html_text, type: string, nullable: true }                       # ALEAPP gboard.py:219
+  uri:         { from: uri, type: string, nullable: true }                             # ALEAPP gboard.py:219
+  item_type:   { from: item_type, type: integer, nullable: true }                      # ALEAPP gboard.py:220 (as stored)
+  entity_type: { from: entity_type, type: integer, nullable: true }                    # ALEAPP gboard.py:221 (as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Note
+fixtures:
+  - fixtures/com.google.android.inputmethod.latin/seed/data/data/com.google.android.inputmethod.latin/databases/gboard_clipboard.db
+  - fixtures/com.google.android.inputmethod.latin/legacy/data/data/com.google.android.inputmethod.latin/databases/gboard_clipboard.db
+ground_truth:
+  - truth/com.google.android.inputmethod.latin/seed/truth.jsonl
+  - truth/com.google.android.inputmethod.latin/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gboard.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

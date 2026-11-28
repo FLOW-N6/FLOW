@@ -1,0 +1,50 @@
+# Apple Maps search history from the Core Data store Maps/MapsSync_0.0.1 in the Maps app group
+# container. Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# Rows of ZHISTORYITEM with a search query (ZQUERY); the other history rows are in
+# ios/com.apple.Maps/history. Times are Cocoa seconds. ZLOCATIONDISPLAY is the area shown with the
+# query; ZSUPERSEDEDSEARCHID points to the ZIDENTIFIER of an earlier query this one replaced.
+schema: 1
+id: ios/com.apple.Maps/history_searches
+version: 1
+title: Apple Maps searches
+description: >-
+  One row per search query in the Maps history, with the language and the displayed area.
+status: tested
+app:
+  package: com.apple.Maps
+  name: Maps
+  versions: ["18.0"]
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Maps/MapsSync_0.0.1"
+  query: |
+    SELECT
+      h.Z_PK AS pk,
+      h.ZCREATETIME AS created,
+      h.ZMODIFICATIONTIME AS modified,
+      h.ZQUERY AS term,
+      h.ZLOCATIONDISPLAY AS location_display,
+      h.ZLANGUAGE AS language,
+      lower(hex(h.ZIDENTIFIER)) AS identifier,
+      lower(hex(h.ZSUPERSEDEDSEARCHID)) AS superseded_search
+    FROM ZHISTORYITEM h
+    WHERE h.ZQUERY IS NOT NULL
+    ORDER BY h.ZCREATETIME, h.Z_PK
+fields:
+  id:                { from: pk, type: string, key: true }                                           # ZHISTORYITEM.Z_PK
+  timestamp:         { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # ZCREATETIME -> Cocoa s
+  modified:          { from: modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZMODIFICATIONTIME
+  term:              { from: term, type: string }                                                    # ZQUERY
+  location:          { from: location_display, type: string, nullable: true }                        # ZLOCATIONDISPLAY
+  language:          { from: language, type: string, nullable: true }                                # ZLANGUAGE
+  identifier:        { from: identifier, type: string, nullable: true }                              # ZIDENTIFIER (16-byte UUID, hex)
+  superseded_search: { from: superseded_search, type: string, nullable: true }                       # ZSUPERSEDEDSEARCHID (hex)
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.Maps/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/Maps/MapsSync_0.0.1
+ground_truth:
+  - truth/com.apple.Maps/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

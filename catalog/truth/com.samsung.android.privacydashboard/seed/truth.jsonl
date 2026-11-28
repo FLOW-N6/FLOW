@@ -1,0 +1,2 @@
+{"artifact": "android/com.samsung.android.privacydashboard/permission_access", "match": {"app": "com.example.camera"}, "expect": {"timestamp": "2026-03-02T10:00:05Z", "permission_group": "android.permission-group.CAMERA", "background": 0, "uid": 10234}, "origin": "synthesized"}
+{"artifact": "android/com.samsung.android.privacydashboard/permission_access", "match": {"app": "com.example.maps"}, "expect": {"proxy_name": "com.google.android.gms", "background": 1}, "origin": "synthesized"}

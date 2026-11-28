@@ -1,0 +1,40 @@
+[package]
+name = "flown6-case"
+description = "FLOW case file: SQLite schema, migrations, writer, provenance, media store, notes sidecar"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flown6-catalog.workspace = true
+# Error log `fall.errors.jsonl` (damaged exhibits, ADR 0065) in the same format as runs.
+flown6-guard.workspace = true
+rusqlite = { workspace = true, features = ["hooks"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+md-5.workspace = true
+regex.workspace = true
+# Thumbnails (section 5): decoders for common image formats + deterministic JPEG encoder.
+# Rationale in docs/decisions/0004-additional-crates.md.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
+# Embedded preview images of Office/OpenDocument files (ZIP); already in the workspace (flown6-image).
+zip.workspace = true
+# Media store as ZIP (ADR 0036): CRC-32 per entry.
+crc32fast.workspace = true
+# Device verification (ADR 0024): sign and check submissions, generate keys and seed,
+# keys and signature as Base64. getrandom and base64 are already in the tree.
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.3"
+base64 = "0.23.1"
+
+[dev-dependencies]
+tempfile.workspace = true
+# TypeScript form of the annotation records for the frontend (ADR 0081), test builds only.
+ts-rs = { version = "12.0.1", default-features = false, features = ["serde-compat"] }
+
+[lints]
+workspace = true

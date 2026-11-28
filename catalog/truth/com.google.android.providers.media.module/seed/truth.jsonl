@@ -1,0 +1,4 @@
+{"artifact": "android/com.google.android.providers.media.module/images", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.google.android.providers.media.module/videos", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.google.android.providers.media.module/audio", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.google.android.providers.media.module/downloads", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

@@ -1,0 +1,45 @@
+# Clock timers from mobile/Library/Preferences/com.apple.mobiletimerd.plist (MTTimers.MTTimers), one row per
+# timer: fire time (MTTimerFireTime.$MTTimerDate.MTTimerTimeDate), last modified (plist dates, UTC), title,
+# state (as stored), duration in seconds and sound tone. No stable ID in the source, so there is no key field.
+# Source: iLEAPP scripts/artifacts/appleTimers.py @ ecea871c (MIT), notes lines 11-12, path line 14, keys
+# lines 49-70.
+schema: 1
+id: ios/com.apple.mobiletimer/timers
+version: 1
+title: "Clock timers"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobiletimer
+  name: Clock
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.mobiletimerd.plist"   # appleTimers.py:14
+  path: "$.MTTimers.MTTimers[*]"                                         # appleTimers.py:49-51
+fields:
+  fire_date:     { from: '["$MTTimer"].MTTimerFireTime["$MTTimerDate"].MTTimerTimeDate', type: datetime, format: iso8601, tz: utc, nullable: true } # :57-60
+  last_modified: { from: '["$MTTimer"].MTTimerLastModifiedDate', type: datetime, format: iso8601, tz: utc, nullable: true } # :56
+  position:      { from: $index, type: integer }
+  title:         { from: '["$MTTimer"].MTTimerTitle', type: string, nullable: true }        # :53
+  state:         { from: '["$MTTimer"].MTTimerState', type: integer, nullable: true }       # :54, as stored
+  duration_s:    { from: '["$MTTimer"].MTTimerDuration', type: float, nullable: true }      # :55 (seconds)
+  sound_tone:    { from: '["$MTTimer"].MTTimerSound["$MTSound"].MTSoundToneID', type: string, nullable: true } # :67
+views:
+  timeline: [fire_date, last_modified]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobiletimer/seed/private/var/mobile/Library/Preferences/com.apple.mobiletimerd.plist
+ground_truth:
+  - truth/com.apple.mobiletimer/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleTimers.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

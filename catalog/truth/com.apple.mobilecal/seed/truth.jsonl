@@ -1,0 +1,1 @@
+{"artifact": "ios/com.apple.mobilecal/events", "match": {}, "expect_types": {"id": "integer", "start": "datetime"}, "origin": "seed"}

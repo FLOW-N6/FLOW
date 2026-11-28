@@ -1,0 +1,115 @@
+# Ported from ALEAPP scripts/artifacts/skype.py (MIT): get_skype_contacts (variant chatitem).
+# Variants s4l and classic written from the schemas observed on real devices (ALEAPP reads neither).
+schema: 1
+id: android/com.skype.raider/contacts
+version: 2
+title: Skype contacts
+description: >-
+  Skype contacts in three storage layouts. chatitem: person rows of databases/live*.db with a display
+  name built from first and last name, else the entry id (ALEAPP also strips commas from the names,
+  skype.py:198-200; omitted because the catalog's SELECT-only check rejects the word REPLACE even as a
+  function name). s4l: profiles cached in profilecachev8 of databases/s4l-<account>.db (one JSON per
+  Skype id incl. the account itself and bots) plus phone-book entries the app uploaded
+  (localAddressBookContacts, ids abc:…); source tells which. classic: Contacts of
+  files/<account>/main.db (same format as Skype for Windows 6/7); phone-only contacts have no Skype
+  name and use the number as id.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.skype.raider
+  name: Skype
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP skype.py:61 paths, journals excluded (skype.py:75); s4l-<account>.db and
+  # files/live#3a<account>/main.db observed on real devices.
+  path_glob: "**/com.skype.raider/**/{live*.db,s4l-*.db,main.db}"
+  variants:
+    - name: s4l
+      requires: { profilecachev8: [nsp_pk, nsp_data], localAddressBookContacts: [nsp_pk, nsp_data] }
+      query: |
+        SELECT COALESCE(json_extract(p.nsp_data, '$.mri'), p.nsp_pk) AS entry_id,
+               COALESCE(json_extract(p.nsp_data, '$.displayNameOverride'), json_extract(p.nsp_data, '$.fullName'),
+                        json_extract(p.nsp_data, '$.mri'), p.nsp_pk) AS name,
+               json_extract(p.nsp_data, '$.firstName') AS first_name,
+               json_extract(p.nsp_data, '$.lastName') AS last_name,
+               (SELECT group_concat(json_extract(j.value, '$.number'), ', ') FROM json_each(p.nsp_data, '$.phones') AS j) AS phones,
+               (SELECT group_concat(j.value, ', ') FROM json_each(p.nsp_data, '$.emails') AS j) AS emails,
+               json_extract(p.nsp_data, '$.city') AS city,
+               json_extract(p.nsp_data, '$.country') AS country,
+               json_extract(p.nsp_data, '$.isBlocked') AS blocked,
+               json_extract(p.nsp_data, '$.fetchedDate') AS updated_ms,
+               'profile' AS source
+          FROM profilecachev8 AS p
+         WHERE json_valid(p.nsp_data)
+        UNION ALL
+        SELECT COALESCE(json_extract(a.nsp_data, '$.id'), a.nsp_pk),
+               COALESCE(NULLIF(trim(ifnull(json_extract(a.nsp_data, '$.firstName'), '') ||
+                                    ifnull(' ' || NULLIF(json_extract(a.nsp_data, '$.middleName'), ''), '') || ' ' ||
+                                    ifnull(json_extract(a.nsp_data, '$.lastName'), '')), ''), a.nsp_pk),
+               json_extract(a.nsp_data, '$.firstName'),
+               json_extract(a.nsp_data, '$.lastName'),
+               (SELECT group_concat(json_extract(j.value, '$.number'), ', ') FROM json_each(a.nsp_data, '$.phones') AS j),
+               (SELECT group_concat(j.value, ', ') FROM json_each(a.nsp_data, '$.emails') AS j),
+               NULL, NULL, NULL, NULL,
+               'address_book'
+          FROM localAddressBookContacts AS a
+         WHERE json_valid(a.nsp_data)
+    - name: classic
+      requires: { Contacts: [id, skypename, pstnnumber, fullname, displayname, given_displayname, firstname, lastname, phone_mobile, phone_home, phone_office, emails, city, country, isblocked, profile_timestamp] }
+      query: |
+        SELECT COALESCE(skypename, pstnnumber, 'contact:' || id) AS entry_id,
+               COALESCE(displayname, fullname, given_displayname, skypename, pstnnumber, 'contact:' || id) AS name,
+               firstname AS first_name, lastname AS last_name,
+               NULLIF(trim(ifnull(phone_mobile, '') || ' ' || ifnull(phone_home, '') || ' ' || ifnull(phone_office, '') || ' ' || ifnull(pstnnumber, '')), '') AS phones,
+               emails, city, country, isblocked AS blocked,
+               CASE WHEN profile_timestamp > 0 THEN profile_timestamp * 1000 END AS updated_ms,
+               'contacts' AS source
+          FROM Contacts
+         ORDER BY id
+    - name: chatitem
+      # Query from ALEAPP skype.py:195-202 (without comma stripping, see description).
+      requires: { person: [entry_id, first_name, last_name] }
+      query: |
+        SELECT entry_id,
+               CASE
+                 WHEN ifnull(first_name, '') = '' AND ifnull(last_name, '') = '' THEN entry_id
+                 WHEN first_name IS NULL THEN last_name
+                 WHEN last_name IS NULL THEN first_name
+                 ELSE first_name || ' ' || last_name
+               END AS name,
+               first_name, last_name,
+               NULL AS phones, NULL AS emails, NULL AS city, NULL AS country, NULL AS blocked, NULL AS updated_ms,
+               'person' AS source
+          FROM person
+fields:
+  id:         { from: entry_id, type: string, key: true }                    # skype.py:195; s4l mri / address-book id; classic skypename
+  name:       { from: name, type: string }                                   # skype.py:196-201; s4l displayNameOverride/fullName; classic displayname/fullname
+  first_name: { from: first_name, type: string, nullable: true }             # person.first_name; s4l firstName; classic firstname
+  last_name:  { from: last_name, type: string, nullable: true }              # person.last_name; s4l lastName; classic lastname
+  phones:     { from: phones, type: string, nullable: true }                 # s4l phones[].number; classic phone_* and pstnnumber
+  emails:     { from: emails, type: string, nullable: true }                 # s4l emails[]; classic emails
+  city:       { from: city, type: string, nullable: true }
+  country:    { from: country, type: string, nullable: true }
+  blocked:    { from: blocked, type: boolean, nullable: true }               # s4l isBlocked; classic isblocked
+  updated:    { from: updated_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # s4l fetchedDate; classic profile_timestamp
+  source:     { from: source, type: string }                                 # table the row comes from
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.skype.raider/seed/data/data/com.skype.raider/databases/live_orrin.db
+  - fixtures/com.skype.raider/s4l/data/data/com.skype.raider/databases/s4l-live_00000000000000aa.db
+  - fixtures/com.skype.raider/classic/data/data/com.skype.raider/files/live#3aquorvin/main.db
+ground_truth:
+  - truth/com.skype.raider/seed/truth.jsonl
+  - truth/com.skype.raider/s4l/truth.jsonl
+  - truth/com.skype.raider/classic/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/skype.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

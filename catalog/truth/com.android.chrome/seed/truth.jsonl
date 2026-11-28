@@ -1,0 +1,11 @@
+{"artifact": "android/com.android.chrome/history", "match": {}, "expect_types": {"id": "integer", "last_visit_time": "datetime", "url": "string", "visit_count": "integer", "typed_count": "integer", "hidden": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/visits", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime", "visit_duration_us": "integer", "transition_raw": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/search_terms", "match": {}, "expect_types": {"url_id": "integer", "term": "string", "url": "string", "last_visit_time": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/downloads", "match": {}, "expect_types": {"id": "integer", "start_time": "datetime", "target_path": "media_ref", "state": "integer", "danger_type": "integer", "interrupt_reason": "integer", "opened": "integer", "received_bytes": "integer", "total_bytes": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/cookies", "match": {}, "expect_types": {"id": "integer", "host": "string", "name": "string", "path": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/autofill", "match": {}, "expect_types": {"id": "integer", "date_created": "datetime", "name": "string", "value": "string", "count": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/autofill_profiles", "match": {}, "expect_types": {"guid": "string", "date_modified": "datetime", "use_count": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/bookmarks", "match": {}, "expect_types": {"id": "string", "name": "string", "type": "string", "date_added": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/login_data", "match": {}, "expect_types": {"id": "integer", "origin_url": "string", "blacklisted_by_user": "integer"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/top_sites", "match": {}, "expect_types": {"url": "string", "rank": "integer", "title": "string", "redirects": "string"}, "origin": "seed"}
+{"artifact": "android/com.android.chrome/media_history", "match": {}, "expect_types": {"id": "integer", "last_updated": "datetime", "origin_id": "integer"}, "origin": "seed"}

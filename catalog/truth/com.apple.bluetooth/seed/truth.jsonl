@@ -1,0 +1,4 @@
+{"artifact": "ios/com.apple.bluetooth/paired_devices", "match": {}, "expect_types": {"mac_address": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.bluetooth/paired_le", "match": {}, "expect_types": {"uuid": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.bluetooth/other_le", "match": {"uuid": "00000000-0000-4000-8000-0000000000B1"}, "expect": {"name": "Example Earbuds", "address": "Public 02:00:00:00:00:B1", "last_seen_raw": 1792836000.0}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.bluetooth/other_le", "match": {"uuid": "00000000-0000-4000-8000-0000000000B2"}, "expect": {"name": null, "address": "Random 52:00:00:00:00:B2"}, "origin": "synthesized"}

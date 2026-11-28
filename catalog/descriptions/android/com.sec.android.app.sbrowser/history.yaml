@@ -1,0 +1,55 @@
+# Samsung Internet (Chromium-based, read by the same ALEAPP code as Chrome; app_sbrowser at chrome.py:229).
+# Ported from ALEAPP scripts/artifacts/chrome.py (MIT), get_chrome (Web History);
+# schema/time format cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_history.py (Apache-2.0).
+schema: 1
+id: android/com.sec.android.app.sbrowser/history
+version: 2
+title: Samsung Internet web history (URLs)
+description: >-
+  One row per entry of the urls table of Samsung Internet's History database (last visit time, URL, title,
+  visit and typed counts). Individual visits are in android/com.sec.android.app.sbrowser/visits.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.sec.android.app.sbrowser
+  name: Samsung Internet
+  versions: []
+platform: android
+category: browser_history
+source:
+  kind: sqlite
+  # ALEAPP chrome.py:12 (*/app_sbrowser/Default/History*), file name History only at chrome.py:224.
+  path_glob: "**/com.sec.android.app.sbrowser/app_sbrowser/Default/History"
+  # Query from ALEAPP chrome.py:267-271; `hidden` kept raw instead of the 'Yes'/'' label.
+  query: |
+    SELECT id, last_visit_time, url, title, visit_count, typed_count, hidden
+    FROM urls
+fields:
+  id:              { from: id, type: integer, key: true }                                  # ALEAPP chrome.py:268
+  last_visit_time: { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # ALEAPP chrome.py:213-217, 276; Plaso chrome_history.py:1229
+  url:             { from: url, type: string }                                             # ALEAPP chrome.py:268
+  title:           { from: title, type: string, nullable: true }                           # ALEAPP chrome.py:268
+  visit_count:     { from: visit_count, type: integer }                                    # ALEAPP chrome.py:268
+  typed_count:     { from: typed_count, type: integer }                                    # ALEAPP chrome.py:268
+  hidden:          { from: hidden, type: integer }                                         # ALEAPP chrome.py:269
+views:
+  timeline: [last_visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.sec.android.app.sbrowser/seed/data/data/com.sec.android.app.sbrowser/app_sbrowser/Default/History
+ground_truth:
+  - truth/com.sec.android.app.sbrowser/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

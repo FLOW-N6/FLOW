@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<settings version="191">
+  <setting id="20" name="screen_brightness" value="102" package="android" defaultValue="102" defaultSysSet="true" />
+  <setting id="21" name="screen_off_timeout" value="60000" package="com.android.settings" defaultValue="60000" defaultSysSet="true" />
+  <setting id="22" name="ringtone" value="content://media/internal/audio/media/42" package="com.android.settings" />
+</settings>

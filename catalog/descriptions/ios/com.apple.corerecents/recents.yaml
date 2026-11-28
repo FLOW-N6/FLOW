@@ -1,0 +1,57 @@
+# CoreRecents database (Library/Recents/Recents): recently used addresses (phone numbers, e-mail addresses,
+# group conversations) per app. One row per recents entry; the participants from table contacts are joined
+# in ascending ROWID order. recents.last_date is Unix milliseconds (1.76e12), recents.dates holds all use times
+# as ':'-separated Unix milliseconds (kept as text).
+schema: 1
+id: ios/com.apple.corerecents/recents
+version: 1
+title: "Recents: Recently used addresses"
+description: >-
+  Recently used recipients from Messages, Mail etc. (address, name, app, own sender account,
+  times of use).
+status: tested
+app:
+  package: com.apple.corerecents
+  name: CoreRecents
+  versions: ["18.0"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Recents/Recents"
+  query: |
+    SELECT recents.ROWID AS rid, recents.last_date AS last_date, recents.display_name AS display_name,
+           recents.bundle_identifier AS bundle_id, recents.sending_address AS sending_address,
+           recents.original_source AS original_source, recents.dates AS dates, recents.count AS use_count,
+           recents.weight AS weight, recents.group_kind AS group_kind,
+           (SELECT group_concat(a, ', ') FROM (SELECT C.address AS a FROM contacts AS C
+             WHERE C.recent_id = recents.ROWID ORDER BY C.ROWID)) AS addresses,
+           (SELECT group_concat(n, ', ') FROM (SELECT C.display_name AS n FROM contacts AS C
+             WHERE C.recent_id = recents.ROWID ORDER BY C.ROWID)) AS names,
+           (SELECT group_concat(k, ', ') FROM (SELECT C.kind AS k FROM contacts AS C
+             WHERE C.recent_id = recents.ROWID ORDER BY C.ROWID)) AS kinds
+    FROM recents
+    ORDER BY recents.ROWID
+fields:
+  id:              { from: rid, type: string, key: true }                                       # recents.ROWID
+  timestamp:       { from: last_date, type: datetime, format: unix_ms, tz: utc, nullable: true } # recents.last_date, 1.76e12 → ms
+  title:           { from: display_name, type: string, nullable: true }                         # recents.display_name (group or person name)
+  bundle_id:       { from: bundle_id, type: string, nullable: true }                            # recents.bundle_identifier
+  account:         { from: sending_address, type: string, nullable: true }                      # recents.sending_address (own sending address)
+  original_source: { from: original_source, type: string, nullable: true }                      # recents.original_source
+  addresses:       { from: addresses, type: string, nullable: true }                            # contacts.address, ", "
+  names:           { from: names, type: string, nullable: true }                                # contacts.display_name, ", "
+  kinds:           { from: kinds, type: string, nullable: true }                                # contacts.kind (phone, email …), ", "
+  dates:           { from: dates, type: string }                                                # recents.dates, ':'-separated Unix ms
+  count:           { from: use_count, type: integer, nullable: true }                           # recents.count
+  weight:          { from: weight, type: float, nullable: true }                                # recents.weight
+  group_kind:      { from: group_kind, type: integer, nullable: true }                          # recents.group_kind
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.apple.corerecents/18.0/private/var/mobile/Library/Recents/Recents
+ground_truth:
+  - truth/com.apple.corerecents/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,9 @@
+{"artifact": "ios/com.apple.commcenter/data_usage", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.apple.commcenter/sim_labels", "match": {}, "expect_types": {"store_id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.commcenter/sim_wallet", "match": {}, "expect_types": {"entry_key": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.commcenter/device_identifiers", "match": {"file": "com.apple.commcenter.plist"}, "expect": {"reported_phone_number": "+99955501001", "imei": "990000000000017", "last_known_iccid": "89999000000000000017", "meid": "99000000000001"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.commcenter/device_identifiers", "match": {"file": "com.apple.commcenter.device_specific_nobackup.plist"}, "expect": {"reported_phone_number": "+99955501002", "account_created": "2026-08-01T12:00:00Z", "imei": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.commcenter/carrier_entitlements", "match": {"wallet_key": "00000000-0000-4000-8000-0000000000b1"}, "expect": {"last_good_imsi": "999990000000017", "self_registration_imei": "990000000000017"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.commcenter/carrier_entitlements", "match": {"wallet_key": "00000000-0000-4000-8000-0000000000b2"}, "expect": {"last_good_imsi": "999990000000025", "self_registration_imsi": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.commcenter/subscriber_info", "match": {"id": "1"}, "expect": {"last_update_time": "2026-10-12T09:00:00Z", "slot_id": 1, "subscriber_id": "89999000000000000017", "subscriber_mdn": "+99955501001"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.commcenter/subscriber_info", "match": {"id": "2"}, "expect": {"slot_id": 2, "subscriber_mdn": null}, "origin": "synthesized"}

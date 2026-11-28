@@ -1,0 +1,46 @@
+# Vehicles known to routined, e.g. CarPlay / Bluetooth cars (ZRTVEHICLEMO in Local.sqlite).
+# Source: iLEAPP scripts/artifacts/routinedParkedCar.py @ 41ecc6b8 (MIT), function routinedVehicles, query lines 148-152.
+schema: 1
+id: ios/com.apple.routined/vehicles
+version: 2
+title: "Routined: Vehicles"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Local.sqlite"   # routinedParkedCar.py:74 '*/Library/Caches/com.apple.routined/Local.sqlite*'
+  optional_columns:   # iOS 13 has no ZRTVEHICLEMO (parked car is in ZRTVEHICLEEVENTMO, see vehicle_events) -> empty
+    ZRTVEHICLEMO: [Z_PK, ZSTARTDATE, ZENDDATE, ZVEHICLENAME, ZVEHICLEMODELNAME, ZBLUETOOTHADDRESS]
+  query: |
+    SELECT Z_PK AS pk, NULLIF(ZSTARTDATE, 0) AS start_date, NULLIF(ZENDDATE, 0) AS end_date,
+           ZVEHICLENAME AS vehicle_name, ZVEHICLEMODELNAME AS vehicle_model, ZBLUETOOTHADDRESS AS bluetooth_address
+    FROM ZRTVEHICLEMO
+fields:
+  id:                { from: pk, type: integer, key: true }                  # ZRTVEHICLEMO key (routinedParkedCar.py:150)
+  start:             { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # routinedParkedCar.py:149, 155
+  end:               { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # routinedParkedCar.py:149
+  vehicle_name:      { from: vehicle_name, type: string, nullable: true }    # routinedParkedCar.py:149
+  vehicle_model:     { from: vehicle_model, type: string, nullable: true }   # routinedParkedCar.py:149
+  bluetooth_address: { from: bluetooth_address, type: string, nullable: true } # routinedParkedCar.py:149
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.routined/seed/private/var/mobile/Library/Caches/com.apple.routined/Local.sqlite
+  - fixtures/com.apple.routined/ios13/private/var/mobile/Library/Caches/com.apple.routined/Local.sqlite
+ground_truth:
+  - truth/com.apple.routined/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/routinedParkedCar.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

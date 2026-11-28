@@ -1,0 +1,55 @@
+# Slack conversations/channels (ZCOREDATACONVERSATION) from the ModelDatabase.
+# Source: iLEAPP scripts/artifacts/slack.py @ 41ecc6b8 (MIT), query lines 218-231 (slackModelChannels).
+schema: 1
+id: ios/com.tinyspeck.chatlyio/channels
+version: 1
+title: Slack channels
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.tinyspeck.chatlyio
+  name: Slack
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/*/ModelDatabase/db.sqlite"   # slack.py:11
+  query: |
+    SELECT
+      ZCOREDATACONVERSATION.ZTSID AS channel_id,
+      NULLIF(ZCOREDATACONVERSATION.ZCREATED, 0) AS created,
+      NULLIF(ZCOREDATACONVERSATION.ZFIRSTMESSAGETIMESTAMP, 0) AS first_message,
+      ZCOREDATACONVERSATION.ZCREATORID AS creator_id,
+      ZCOREDATAUSER.ZREALNAME AS creator_name,
+      ZCOREDATACONVERSATION.ZNAME AS name,
+      ZCOREDATACONVERSATION.ZIMUSERID AS dm_user_id,
+      ZCOREDATACONVERSATION.ZPURPOSETEXT AS purpose,
+      ZCOREDATACONVERSATION.ZTYPE AS channel_type
+    FROM ZCOREDATACONVERSATION
+    LEFT OUTER JOIN ZCOREDATAUSER ON ZCOREDATACONVERSATION.ZCREATORID = ZCOREDATAUSER.ZTSID
+fields:
+  id:            { from: channel_id, type: string, key: true }              # slack.py:225 ZTSID
+  created:       { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }        # slack.py:220
+  first_message: { from: first_message, type: datetime, format: unix_s, tz: utc, nullable: true }  # slack.py:221
+  creator_id:    { from: creator_id, type: string, nullable: true }         # slack.py:222
+  creator_name:  { from: creator_name, type: string, nullable: true }       # slack.py:223
+  name:          { from: name, type: string, nullable: true }               # slack.py:224
+  dm_user_id:    { from: dm_user_id, type: string, nullable: true }         # slack.py:226
+  purpose:       { from: purpose, type: string, nullable: true }            # slack.py:227
+  type:          { from: channel_type, type: integer, nullable: true }      # slack.py:228 (0 channel, 2 direct message)
+views:
+  timeline: [created, first_message]
+maps_to:
+  case: uco-observable:MessageThread
+fixtures:
+  - fixtures/com.tinyspeck.chatlyio/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/T0000000A/ModelDatabase/db.sqlite
+ground_truth:
+  - truth/com.tinyspeck.chatlyio/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/slack.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

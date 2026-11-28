@@ -1,0 +1,34 @@
+# Google Takeout "My Activity" (ADR 0085): MyActivity.json per product (Search, YouTube, Maps,
+# Chrome …) – searches, visited results, watched videos, with time and product.
+# Format knowledge: Takeout My Activity as JSON (synthetic export).
+schema: 1
+id: windows/Export.GoogleTakeout/my_activity
+version: 1
+title: "Google Takeout: My Activity"
+status: tested
+app:
+  package: Export.GoogleTakeout
+  name: Google Takeout
+  versions: []
+platform: windows
+category: searches
+source:
+  kind: json
+  path_glob: "**/My Activity/*/MyActivity.json"
+  path: "$[*]"
+fields:
+  timestamp:    { from: time, type: datetime, format: iso8601, tz: utc, nullable: true }
+  product:      { from: header, type: string, nullable: true }
+  title:        { from: title, type: string, nullable: true }
+  url:          { from: titleUrl, type: string, nullable: true }
+  products:     { from: products, type: json, nullable: true }
+  details:      { from: details, type: json, nullable: true }
+  subtitles:    { from: subtitles, type: json, nullable: true }
+  folder:       { from: "$file.dir", type: string, label: "Activity area" }
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/Export.GoogleTakeout/seed/Users/quorvin/Downloads/takeout-20261025T080000Z-001/Takeout/My Activity/Search/MyActivity.json
+ground_truth:
+  - truth/Export.GoogleTakeout/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

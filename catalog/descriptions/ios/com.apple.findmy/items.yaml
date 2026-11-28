@@ -1,0 +1,64 @@
+# Find My items cache (fmipcore Items.data, JSON list): AirTags and third-party items with owner, product, last location
+# and address. Source: iLEAPP scripts/artifacts/findMyItems.py @ ecea871c (MIT), findMyItemsLocations 177-237;
+# location.timeStamp Unix milliseconds.
+# Up to iOS 17 the cache is JSON; on newer versions it is a binary plist with encryptedData (findMyCaches.py _load_json
+# 267-279) – such files are not JSON and end as a file error here, which only says the cache is encrypted.
+schema: 1
+id: ios/com.apple.findmy/items
+version: 2
+title: "Find My: items / AirTags (cache)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.findmy
+  name: Find My
+  versions: []
+platform: ios
+category: location
+source:
+  kind: json
+  path_glob: "mobile/Library/Caches/com.apple.findmy.fmipcore/Items.data"   # findMyItems.py:18
+  # Since iOS 17 the cache is a plist {signature, encryptedData}: ChaCha20-Poly1305 with the
+  # CryptoKit key of keychain entry FMIPDataManager; the plaintext is a plist with the same
+  # structure as the older JSON. Unencrypted files are read as before.
+  cipher:
+    kind: chachapoly_record
+    key:
+      keychain: { service: FMIPDataManager }
+      format: cryptokit_plist
+  path: "$[*]"
+fields:
+  id:                  { from: identifier, type: string, key: true }                                          # identifier
+  timestamp:           { from: location.timeStamp, type: datetime, format: unix_ms, tz: utc, nullable: true } # location.timeStamp
+  title:               { from: name, type: string, nullable: true }                                           # name
+  serial_number:       { from: serialNumber, type: string, nullable: true }
+  owner:               { from: owner, type: string, nullable: true }
+  role:                { from: role.name, type: string, nullable: true }
+  product_type:        { from: productType.type, type: string, nullable: true }
+  manufacturer:        { from: productType.productInformation.manufacturerName, type: string, nullable: true }
+  group_id:            { from: groupIdentifier, type: string, nullable: true }
+  battery_status:      { from: batteryStatus, type: integer, nullable: true }
+  system_version:      { from: systemVersion, type: string, nullable: true }
+  latitude:            { from: location.latitude, type: float, nullable: true }
+  longitude:           { from: location.longitude, type: float, nullable: true }
+  horizontal_accuracy: { from: location.horizontalAccuracy, type: float, nullable: true }
+  position_type:       { from: location.positionType, type: string, nullable: true }
+  is_old:              { from: location.isOld, type: boolean, nullable: true }
+  location:            { from: address.mapItemFullAddress, type: string, nullable: true }
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.findmy/seed/private/var/mobile/Library/Caches/com.apple.findmy.fmipcore/Items.data
+ground_truth:
+  - truth/com.apple.findmy/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/findMyItems.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

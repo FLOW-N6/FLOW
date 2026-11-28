@@ -1,0 +1,4 @@
+{"artifact": "ios/com.apple.MobileSMS/attachments", "match": {}, "expect_types": {"id": "integer", "message_id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.MobileSMS/messages", "match": {}, "expect_types": {"id": "integer", "guid": "string", "timestamp": "datetime", "from_me": "boolean"}, "origin": "seed"}
+{"artifact": "ios/com.apple.MobileSMS/message_retention", "match": {}, "expect": {"keep_message_for_days": "30_days", "ss_keep_messages": "30_days"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileSMS/messages", "match": {"guid": "00000000-0000-4000-8000-000000000106"}, "expect": {"timestamp": "2016-11-05T00:53:20Z", "read_time": "2016-11-05T00:54:20Z", "body": "Old phone, old dates.", "from_me": false}, "origin": "seed"}

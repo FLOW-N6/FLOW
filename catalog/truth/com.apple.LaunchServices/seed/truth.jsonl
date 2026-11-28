@@ -1,0 +1,1 @@
+{"artifact": "macos/com.apple.LaunchServices/quarantine_events", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime"}, "origin": "seed"}

@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/samsungPrivacyDashboard.py (MIT), artifact samsungPrivacyDashboardAccess.
+schema: 1
+id: android/com.samsung.android.privacydashboard/permission_access
+version: 1
+title: Samsung Privacy Dashboard permission accesses
+description: >-
+  permissionAccessInformations table of the Samsung Privacy Dashboard permission_db: which package
+  used which permission group (camera, microphone, location, ...) when, whether in the background,
+  through which proxy app, and the operation code (raw AppOps integer, as stored). ACCESS_TIME is read
+  as Unix milliseconds (ALEAPP derives the unit from the magnitude). Older One UI versions lack UID.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.android.privacydashboard
+  name: Samsung Privacy Dashboard
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP samsungPrivacyDashboard.py:15 ('*/com.samsung.android.privacydashboard/databases/permission_db*').
+  path_glob: "**/com.samsung.android.privacydashboard/databases/permission_db"
+  # Query from ALEAPP samsungPrivacyDashboard.py:67-72; UID missing on older versions (:65-66).
+  optional_columns:
+    permissionAccessInformations: [UID, PROXY_NAME, PROXY_ATTRIBUTION_TAG]
+  query: |
+    SELECT rowid AS row_id, ACCESS_TIME, PACKAGE_NAME, PERMISSION_GROUP_ID, OPERATION_CODE,
+           BACKGROUND, PROXY_NAME, PROXY_ATTRIBUTION_TAG, UID
+      FROM permissionAccessInformations
+     ORDER BY ACCESS_TIME, rowid
+fields:
+  id:               { from: row_id, type: integer, key: true }                                            # rowid (row identity)
+  timestamp:        { from: ACCESS_TIME, type: datetime, format: unix_ms, tz: utc, nullable: true }       # samsungPrivacyDashboard.py:68
+  app:              { from: PACKAGE_NAME, type: string, nullable: true }                                  # samsungPrivacyDashboard.py:68
+  permission_group: { from: PERMISSION_GROUP_ID, type: string, nullable: true }                           # samsungPrivacyDashboard.py:68
+  operation_code:   { from: OPERATION_CODE, type: integer, nullable: true }                               # samsungPrivacyDashboard.py:68 (raw)
+  background:       { from: BACKGROUND, type: integer, nullable: true }                                   # samsungPrivacyDashboard.py:69 (as stored)
+  proxy_name:       { from: PROXY_NAME, type: string, nullable: true }                                    # samsungPrivacyDashboard.py:69
+  proxy_attribution_tag: { from: PROXY_ATTRIBUTION_TAG, type: string, nullable: true }                    # samsungPrivacyDashboard.py:69
+  uid:              { from: UID, type: integer, nullable: true }                                          # samsungPrivacyDashboard.py:65
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.samsung.android.privacydashboard/seed/data/data/com.samsung.android.privacydashboard/databases/permission_db
+ground_truth:
+  - truth/com.samsung.android.privacydashboard/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungPrivacyDashboard.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

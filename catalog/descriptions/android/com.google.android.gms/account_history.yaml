@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/googleAccountHistory.py (MIT).
+schema: 1
+id: android/com.google.android.gms/account_history
+version: 1
+title: Google account history (Play services)
+description: >-
+  AccountHistory table of Google Play services' google_account_history.db: Google accounts that
+  were on the device, with change type (raw integer, meaning not sourced), event index and change
+  data as stored. The table holds no time.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: sqlite
+  # ALEAPP googleAccountHistory.py:15 ('*/com.google.android.gms/databases/google_account_history.db*').
+  path_glob: "**/com.google.android.gms/databases/google_account_history.db"
+  # ALEAPP googleAccountHistory.py:69-73.
+  query: |
+    SELECT id, account_name, change_type, event_index, change_data
+      FROM AccountHistory
+     ORDER BY id
+fields:
+  id:           { from: id, type: integer, key: true }                 # googleAccountHistory.py:72 (ORDER BY id)
+  account:      { from: account_name, type: string, nullable: true }   # googleAccountHistory.py:70
+  change_type:  { from: change_type, type: integer, nullable: true }   # googleAccountHistory.py:70, description (raw integer)
+  event_index:  { from: event_index, type: integer, nullable: true }   # googleAccountHistory.py:70
+  change_data:  { from: change_data, type: string, nullable: true, binary_as_hex: true }   # googleAccountHistory.py:70
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/google_account_history.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleAccountHistory.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

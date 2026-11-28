@@ -1,0 +1,14 @@
+# Example of an own importer (ADR 0089): call records of a phone system as XML.
+title: "Telefonanlage"
+category: calls
+source:
+  kind: xml
+  path_glob: "**/telefonanlage*.xml"
+  path: "$.calls.call[*]"
+fields:
+  timestamp: { from: "@start", type: datetime, format: pattern, pattern: "%Y-%m-%d %H:%M:%S", tz: utc }
+  von:       { from: "from[0].#text", type: string }
+  an:        { from: "to[0].#text", type: string }
+  dauer:     { from: "@seconds", type: integer, nullable: true, label: "Dauer (s)" }
+views:
+  timeline: [timestamp]

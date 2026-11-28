@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.tccd/access", "match": {"service": "kTCCServiceMicrophone"}, "expect": {"client": "com.example.recorder", "access": "allowed", "prompt_count": 1, "last_modified": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.tccd/access", "match": {"service": "kTCCServiceCalendar"}, "expect": {"access": "not_allowed"}, "origin": "synthesized"}

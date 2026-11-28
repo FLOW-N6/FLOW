@@ -1,0 +1,14 @@
+# Example of an own importer (ADR 0089): door access events from a JSON export.
+title: "Zutrittskontrolle"
+category: activity
+source:
+  kind: json
+  path_glob: "**/zutritt*.json"
+  path: "$.events[*]"
+fields:
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  karte:     { from: card, type: string }
+  tuer:      { from: door, type: string }
+  ergebnis:  { from: result, type: string, values: { ok: granted, denied: refused } }
+views:
+  timeline: [timestamp]

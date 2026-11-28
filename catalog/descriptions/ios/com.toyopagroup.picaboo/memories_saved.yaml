@@ -1,0 +1,58 @@
+# Snapchat Memories (saved snaps) from the newer Valdi store Documents/Valdi/sqlite/<user id>/memtwo, table Snap.
+# Complements memories.yaml (older gallery_data_object/.../scdb-27.sqlite3). local_time_by_UTC is the capture time
+# as Unix ms (13 digits); latitude/longitude where the snap was taken; is_private = "My Eyes Only".
+# The media itself is stored encrypted (thumbnail_key/iv, remote media); not resolved here.
+# Structure from `flowN6 inspect` of an iOS 26.3 device (memtwo user_version 35). An iOS 26.5 device's Snap table
+# has no media_size, overlay_size and venue_id (optional_columns -> NULL).
+schema: 1
+id: ios/com.toyopagroup.picaboo/memories_saved
+version: 2
+title: "Snapchat: Memories (memtwo)"
+status: tested
+app:
+  package: com.toyopagroup.picaboo
+  name: Snapchat
+  versions: ["26.3"]
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/Valdi/sqlite/*/memtwo"
+  optional_columns:
+    Snap: [media_size, overlay_size, venue_id]
+  query: |
+    SELECT s.id AS snap_id, s.local_time_by_UTC AS captured_ms, s.latitude AS latitude, s.longitude AS longitude,
+           s.duration_millis / 1000.0 AS duration_s, s.media_width AS width, s.media_height AS height, s.media_size AS media_size,
+           s.overlay_size AS overlay_size, s.is_private AS is_private, s.is_highlighted AS highlighted, s.media_segments AS media_segments,
+           s.spectacles_type AS spectacles_type, s.venue_id AS venue_id, s.media_state AS media_state, s.state AS state,
+           s.entry_source AS entry_source
+    FROM Snap s
+    ORDER BY s.local_time_by_UTC, s.id
+fields:
+  id:              { from: snap_id, type: string, key: true }                                  # Snap.id (PK)
+  timestamp:       { from: captured_ms, type: datetime, format: unix_ms, tz: utc }             # Snap.local_time_by_UTC, 13 digits -> ms
+  latitude:        { from: latitude, type: float, nullable: true }                             # Snap.latitude (K7 pair)
+  longitude:       { from: longitude, type: float, nullable: true }                            # Snap.longitude
+  duration_s:      { from: duration_s, type: float }                                           # Snap.duration_millis / 1000 (0 = photo)
+  width:           { from: width, type: integer }                                              # Snap.media_width
+  height:          { from: height, type: integer }                                             # Snap.media_height
+  media_size:      { from: media_size, type: integer, nullable: true }                         # Snap.media_size, bytes
+  overlay_size:    { from: overlay_size, type: integer, nullable: true }                       # Snap.overlay_size, bytes (caption/drawing layer)
+  is_private:      { from: is_private, type: boolean }                                         # Snap.is_private ("My Eyes Only")
+  highlighted:     { from: highlighted, type: boolean }                                        # Snap.is_highlighted
+  media_segments:  { from: media_segments, type: integer }                                     # Snap.media_segments
+  spectacles_type: { from: spectacles_type, type: integer, nullable: true }                    # Snap.spectacles_type (captured with Spectacles)
+  venue_id:        { from: venue_id, type: string, nullable: true }                            # Snap.venue_id
+  media_state:     { from: media_state, type: integer }                                        # Snap.media_state (code as stored)
+  state:           { from: state, type: integer }                                              # Snap.state (code as stored)
+  entry_source:    { from: entry_source, type: integer }                                       # Snap.entry_source (code as stored)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.toyopagroup.picaboo/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/Valdi/sqlite/00000000-0000-4000-8000-00000000c001/memtwo
+ground_truth:
+  - truth/com.toyopagroup.picaboo/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

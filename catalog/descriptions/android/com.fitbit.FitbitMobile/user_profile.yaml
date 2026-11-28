@@ -1,0 +1,75 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/user_profile
+version: 1
+title: Fitbit user profile
+description: >-
+  USER_PROFILE of Fitbit's social_db: the account owner's profile (encoded user ID, display and
+  full name, location, join date, date of birth, height, weight, gender). DATE_OF_BIRTH is stored
+  as epoch milliseconds of local midnight.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/social_db*'), file name at :236.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/social_db"
+  # Query from ALEAPP fitbit.py:258-276. Changes: _id and ENCODED_ID added, times kept raw.
+  query: |
+    SELECT _id AS profile_id,
+           ENCODED_ID AS encoded_id,
+           LAST_UPDATED AS last_updated,
+           DISPLAY_NAME AS display_name,
+           FULL_NAME AS full_name,
+           ABOUT_ME AS about_me,
+           AVATAR_URL AS avatar_url,
+           COVER_PHOTO_URL AS cover_photo_url,
+           CITY AS city,
+           STATE AS state,
+           COUNTRY AS country,
+           JOINED_DATE AS joined,
+           DATE_OF_BIRTH AS date_of_birth,
+           HEIGHT AS height,
+           WEIGHT AS weight,
+           GENDER AS gender,
+           COACH AS coach
+      FROM USER_PROFILE
+     ORDER BY _id
+fields:
+  id:              { from: profile_id, type: integer, key: true }                                 # USER_PROFILE._id
+  encoded_id:      { from: encoded_id, type: string }                                             # USER_PROFILE.ENCODED_ID (not in ALEAPP)
+  last_updated:    { from: last_updated, type: datetime, format: unix_ms, tz: utc }               # ALEAPP fitbit.py:260,281
+  display_name:    { from: display_name, type: string }                                           # ALEAPP fitbit.py:261
+  full_name:       { from: full_name, type: string, nullable: true }                              # ALEAPP fitbit.py:262
+  about_me:        { from: about_me, type: string, nullable: true }                               # ALEAPP fitbit.py:263
+  avatar_url:      { from: avatar_url, type: string, nullable: true }                             # ALEAPP fitbit.py:264
+  cover_photo_url: { from: cover_photo_url, type: string, nullable: true }                        # ALEAPP fitbit.py:265
+  city:            { from: city, type: string, nullable: true }                                   # ALEAPP fitbit.py:266
+  state:           { from: state, type: string, nullable: true }                                  # ALEAPP fitbit.py:267
+  country:         { from: country, type: string, nullable: true }                                # ALEAPP fitbit.py:268
+  joined:          { from: joined, type: datetime, format: unix_ms, tz: utc, nullable: true }     # ALEAPP fitbit.py:269,282
+  date_of_birth:   { from: date_of_birth, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:270,283
+  height:          { from: height, type: float, nullable: true }                                  # ALEAPP fitbit.py:271
+  weight:          { from: weight, type: float, nullable: true }                                  # ALEAPP fitbit.py:272
+  gender:          { from: gender, type: string, nullable: true }                                 # ALEAPP fitbit.py:273
+  coach:           { from: coach, type: boolean, nullable: true }                                 # ALEAPP fitbit.py:274
+views:
+  timeline: [last_updated]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/social_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

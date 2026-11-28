@@ -1,0 +1,40 @@
+# Find My iPhone account settings (mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist),
+# one row: addTime (Unix seconds, UTC; what the time marks is not established by the source) and all keys
+# as stored in values.
+# Source: iLEAPP scripts/artifacts/findMy.py @ ecea871c (MIT), notes lines 10-12, path line 13, addTime line 59-62.
+schema: 1
+id: ios/com.apple.icloud.findmydeviced/fmip_accounts
+version: 1
+title: "Find My iPhone account"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.icloud.findmydeviced
+  name: Find My (findmydeviced)
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist"   # findMy.py:13
+  path: "$"
+fields:
+  source_file: { from: $file.path, type: string, key: true }                                  # single row per file
+  add_time:    { from: addTime, type: datetime, format: unix_s, tz: utc, nullable: true }     # findMy.py:59-61
+  values:      { from: ".", type: json }                                                      # findMy.py:58-64 every key
+views:
+  timeline: [add_time]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.apple.icloud.findmydeviced/seed/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist
+ground_truth:
+  - truth/com.apple.icloud.findmydeviced/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/findMy.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

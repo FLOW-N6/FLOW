@@ -1,0 +1,36 @@
+# Background Activity Moderator (Windows 10 1709+): per user SID, the last execution time of programs
+# (first 8 bytes of the value: FILETIME). Values Version and SequenceNumber are bookkeeping.
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/bam
+version: 1
+title: "Background Activity Moderator (last execution)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SYSTEM"
+  key: "CurrentControlSet/Services/{bam,dam}/**/UserSettings/*"
+  where:
+    type: "^REG_BINARY$"
+fields:
+  id: { from: name, type: string, key: true }
+  timestamp: { from: "data_u64[0]", type: datetime, format: filetime, tz: utc, label: "Last executed" }
+  program: { from: name, type: string }
+  user_sid: { from: key_name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SYSTEM
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

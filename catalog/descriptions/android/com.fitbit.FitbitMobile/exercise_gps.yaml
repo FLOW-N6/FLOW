@@ -1,0 +1,68 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+requires: 5
+id: android/com.fitbit.FitbitMobile/exercise_gps
+version: 1
+title: Fitbit exercise GPS track points
+description: >-
+  EXERCISE_EVENT of Fitbit's exercise_db: GPS points recorded by the phone during a tracked
+  exercise, one row per point with label (start, pulse, pause, finish …), position, accuracy,
+  altitude, speed and pace. SESSION_ID groups the points of one exercise and equals
+  ACTIVITY_LOG_ENTRY.DETAILS_ID in activity_db (see activities). ALEAPP reads the table once per
+  session (fitbit.py:132-154); here one query ordered by session and time gives the same rows.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/exercise_db*'), file name at :128.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/exercise_db"
+  # Query from ALEAPP fitbit.py:141-154. Changes: _id added as key, BEARING added, time kept raw,
+  # the per-session loop replaced by ORDER BY SESSION_ID, TIME.
+  query: |
+    SELECT _id AS event_id,
+           TIME AS time,
+           LABEL AS label,
+           LATITUDE AS latitude,
+           LONGITUDE AS longitude,
+           ACCURACY AS accuracy,
+           ALTITUDE AS altitude,
+           BEARING AS bearing,
+           SPEED AS speed,
+           PACE AS pace,
+           SESSION_ID AS session_id
+      FROM EXERCISE_EVENT
+     ORDER BY SESSION_ID, TIME, _id
+fields:
+  id:         { from: event_id, type: integer, key: true }                        # EXERCISE_EVENT._id
+  timestamp:  { from: time, type: datetime, format: unix_ms, tz: utc }            # ALEAPP fitbit.py:143,161
+  label:      { from: label, type: string, nullable: true }                       # ALEAPP fitbit.py:144
+  latitude:   { from: latitude, type: float, nullable: true }                     # ALEAPP fitbit.py:145
+  longitude:  { from: longitude, type: float, nullable: true }                    # ALEAPP fitbit.py:146
+  accuracy:   { from: accuracy, type: float, nullable: true }                     # ALEAPP fitbit.py:147
+  altitude:   { from: altitude, type: float, nullable: true }                     # ALEAPP fitbit.py:148
+  bearing:    { from: bearing, type: float, nullable: true }                      # EXERCISE_EVENT.BEARING (not in ALEAPP)
+  speed:      { from: speed, type: float, nullable: true }                        # ALEAPP fitbit.py:149
+  pace:       { from: pace, type: float, nullable: true }                         # ALEAPP fitbit.py:150
+  session_id: { from: session_id, type: string, nullable: true }                  # ALEAPP fitbit.py:151
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: label, subject: device }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/exercise_db
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

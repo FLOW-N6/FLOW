@@ -1,0 +1,4 @@
+{"artifact": "ios/com.loki-project.loki-messenger/messages", "match": {"id": "1"}, "expect": {"body": "Hast du die Karte?", "direction": "incoming", "sender": "Zeph", "chat": "Zeph", "timestamp": "2026-01-01T12:00:05Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.loki-project.loki-messenger/messages", "match": {"id": "2"}, "expect": {"body": "Liegt im Rucksack.", "direction": "outgoing", "sender": "Moss", "url": "https://maps.example.org/x"}, "origin": "synthesized"}
+{"artifact": "ios/com.loki-project.loki-messenger/messages", "match": {"id": "3"}, "expect": {"chat": "Lobby der Wanderer", "thread_variant": 3, "was_read": false}, "origin": "synthesized"}
+{"artifact": "ios/com.loki-project.loki-messenger/messages", "match": {"id": "4"}, "expect": {"variant": 4000, "direction": "unknown", "body": null}, "origin": "synthesized"}

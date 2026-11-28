@@ -1,0 +1,36 @@
+{
+  "accessChallengeData": {},
+  "currentRecordId": "-1000000000000000001",
+  "records": [
+    {
+      "attributes": [
+        {
+          "sortOrder": {
+            "order": 0
+          }
+        },
+        {
+          "environment": {
+            "environment": 0
+          }
+        }
+      ],
+      "id": "-1000000000000000001"
+    },
+    {
+      "attributes": [
+        {
+          "environment": {
+            "environment": 1
+          }
+        },
+        {
+          "sortOrder": {
+            "order": 1
+          }
+        }
+      ],
+      "id": "-1000000000000000002"
+    }
+  ]
+}

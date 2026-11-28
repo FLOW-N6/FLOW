@@ -1,0 +1,74 @@
+# Suggestions shown by DuetExpertCenter (notificationAndSuggestionDB.db, table suggestions), e.g. after a notification.
+# Source: iLEAPP scripts/artifacts/duetNotificationSuggestions.py @ ecea871c (MIT), duetNotificationSuggestions query
+# lines 121-136; Cocoa seconds (139-141). triggerNotificationUUID links to notification_history.uuid (notes 35-38).
+schema: 1
+id: ios/com.apple.duetexpertd/notification_suggestions
+version: 2
+title: "Notification suggestions (DuetExpertCenter)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.duetexpertd
+  name: DuetExpertCenter
+  versions: []
+platform: ios
+category: notifications
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db"
+  variants:
+    # iOS 26: suggestions is a WITHOUT ROWID table keyed by uuid (no rowid); uuid is the record key.
+    # Structure from `flowN6 inspect` of an iOS 26.3 database.
+    - name: without_rowid
+      requires:
+        suggestions: [uuid, createdTimestamp]
+      when: SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'suggestions' AND upper(sql) LIKE '%WITHOUT ROWID%')
+      versions: ["26.3"]
+      query: |
+        SELECT uuid AS row_id, uuid, createdTimestamp AS created, shownTimestamp AS shown, suggestionType AS suggestion_type,
+               scope, entityIdentifier AS entity_identifier, latestOutcome AS latest_outcome,
+               latestOutcomeTimestamp AS latest_outcome_time, isActive AS is_active, feedbackKey AS feedback_key,
+               triggerNotificationUUID AS trigger_notification_uuid
+        FROM suggestions
+        ORDER BY createdTimestamp, uuid
+    - name: rowid
+      requires:
+        suggestions: [uuid, createdTimestamp]
+      query: |
+        SELECT rowid AS row_id, uuid, createdTimestamp AS created, shownTimestamp AS shown, suggestionType AS suggestion_type,
+               scope, entityIdentifier AS entity_identifier, latestOutcome AS latest_outcome,
+               latestOutcomeTimestamp AS latest_outcome_time, isActive AS is_active, feedbackKey AS feedback_key,
+               triggerNotificationUUID AS trigger_notification_uuid
+        FROM suggestions
+        ORDER BY createdTimestamp, rowid
+fields:
+  id:                        { from: row_id, type: string, key: true }                                                 # rowid; without_rowid: uuid
+  uuid:                      { from: uuid, type: string, nullable: true }                                              # suggestions.uuid
+  timestamp:                 { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }         # createdTimestamp
+  shown_time:                { from: shown, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }           # shownTimestamp
+  latest_outcome_time:       { from: latest_outcome_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # latestOutcomeTimestamp
+  suggestion_type:           { from: suggestion_type, type: integer, nullable: true }                                  # code as stored
+  scope:                     { from: scope, type: integer, nullable: true }                                            # code as stored
+  entity_identifier:         { from: entity_identifier, type: string, nullable: true }                                 # entityIdentifier
+  latest_outcome:            { from: latest_outcome, type: integer, nullable: true }                                   # code as stored
+  is_active:                 { from: is_active, type: boolean, nullable: true }                                        # isActive
+  feedback_key:              { from: feedback_key, type: string, nullable: true }                                      # feedbackKey
+  trigger_notification_uuid: { from: trigger_notification_uuid, type: string, nullable: true }                         # triggerNotificationUUID
+views:
+  timeline: [timestamp, shown_time, latest_outcome_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.duetexpertd/seed/private/var/mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db
+  - fixtures/com.apple.duetexpertd/ios26/private/var/mobile/Library/DuetExpertCenter/notificationAndSuggestionDB.db
+ground_truth:
+  - truth/com.apple.duetexpertd/seed/truth.jsonl
+  - truth/com.apple.duetexpertd/ios26/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/duetNotificationSuggestions.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,63 @@
+# Google Drive for desktop (DriveFS, 2021+; earlier "Drive File Stream"): files and folders of an
+# account as the client knows them (<account id>\metadata_sqlite_db, table items) with the path in
+# Drive rebuilt from stable_parents, MIME type, size, modified and last-viewed time, owner flag,
+# shared with me and trashed. Lists cloud content that was never downloaded (streaming) and items in
+# the Drive trash. The account folder name (21 digits) is the Google account ID; the account e-mail
+# appears in DriveFS\Logs\drive_fs*.txt. Checked against a real Windows 11 client (2024).
+# Format knowledge: public descriptions of the DriveFS metadata_sqlite_db (e.g. the open-source tool
+# DriveFS Sleuth); table and column names as documented there. Times are milliseconds since 1970.
+schema: 1
+id: windows/com.google.drivefs/items
+version: 1
+title: "Google Drive for desktop (DriveFS): files"
+status: tested
+app:
+  package: com.google.drivefs
+  name: Google Drive for desktop
+  versions: []
+platform: windows
+category: filesystem
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Google/DriveFS/*/metadata_sqlite_db"
+  query: |
+    WITH RECURSIVE tree(stable_id, path, depth) AS (
+      SELECT i.stable_id, i.local_title, 0 FROM items i
+       WHERE NOT EXISTS (SELECT 1 FROM stable_parents p WHERE p.item_stable_id = i.stable_id)
+      UNION ALL
+      SELECT p.item_stable_id, tree.path || '/' || i.local_title, tree.depth + 1
+        FROM tree JOIN stable_parents p ON p.parent_stable_id = tree.stable_id
+        JOIN items i ON i.stable_id = p.item_stable_id
+       WHERE tree.depth < 64
+    )
+    SELECT i.stable_id, i.id, i.local_title, (SELECT MIN(t.path) FROM tree t WHERE t.stable_id = i.stable_id) AS drive_path,
+           i.mime_type, i.is_folder, i.is_owner, i.file_size, NULLIF(i.modified_date, 0) AS modified_date,
+           NULLIF(i.viewed_by_me_date, 0) AS viewed_by_me_date,
+           CASE WHEN i.shared_with_me_date > 0 THEN 1 ELSE 0 END AS shared_with_me, i.trashed,
+           i.starred, i.is_tombstone
+      FROM items i ORDER BY i.stable_id
+fields:
+  stable_id:      { from: stable_id, type: integer, key: true }
+  cloud_id:       { from: id, type: string, nullable: true, label: "Drive file ID" }
+  name:           { from: local_title, type: string, nullable: true }
+  drive_path:     { from: drive_path, type: string, nullable: true, label: "Path in Drive" }
+  mime_type:      { from: mime_type, type: string, nullable: true }
+  is_folder:      { from: is_folder, type: boolean, nullable: true }
+  is_owner:       { from: is_owner, type: boolean, nullable: true }
+  size:           { from: file_size, type: integer, nullable: true }
+  timestamp:      { from: modified_date, type: datetime, format: unix_ms, tz: utc, nullable: true, label: "Modified" }
+  viewed_by_me:   { from: viewed_by_me_date, type: datetime, format: unix_ms, tz: utc, nullable: true, label: "Last viewed by the account" }
+  shared_with_me: { from: shared_with_me, type: boolean, nullable: true }
+  trashed:        { from: trashed, type: boolean, nullable: true, label: "In the Drive trash" }
+  starred:        { from: starred, type: boolean, nullable: true }
+  tombstone:      { from: is_tombstone, type: boolean, nullable: true, label: "Deleted (tombstone)" }
+  account_id:     { from: $file.dir, type: string }
+views:
+  timeline: [timestamp, viewed_by_me]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.drivefs/seed/Users/quorvin/AppData/Local/Google/DriveFS/100000000000000000042/metadata_sqlite_db
+ground_truth:
+  - truth/com.google.drivefs/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

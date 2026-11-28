@@ -1,0 +1,46 @@
+# nRF Connect for Mobile (no.nordicsemi.android.mcp), databases/mcp.db, table devices, with the user's own
+# label and colour for an address from names_and_colors. Table layout checked on a real Android 16
+# installation (version with tables services, characteristics, descriptors, devices, cccd, saved_packets,
+# names_and_colors, server_configurations, advertising_packets, eddystone_keys, macros); the devices table
+# was empty there, so the unit of `added` and `last_seen` could not be confirmed and both are reported as
+# stored integers (not converted to times). appearance is the Bluetooth GAP Appearance value as stored.
+# services/characteristics/descriptors are the app's UUID name library, not device data.
+schema: 1
+id: android/no.nordicsemi.android.mcp/devices
+version: 1
+title: Bluetooth LE devices (nRF Connect)
+description: >-
+  Bluetooth Low Energy devices kept in nRF Connect for Mobile's device list: Bluetooth address, device
+  name, a label the user gave the address, GAP appearance and the stored added/last seen values (raw
+  integers, unit not confirmed).
+status: tested
+app:
+  package: no.nordicsemi.android.mcp
+  name: nRF Connect for Mobile
+  versions: []
+platform: android
+category: bluetooth
+source:
+  kind: sqlite
+  path_glob: "**/no.nordicsemi.android.mcp/databases/mcp.db"
+  query: |
+    SELECT d._id, d.address, d.name, d.appearance, d.added, d.last_seen, n.name AS user_label, n.color
+      FROM devices d
+      LEFT JOIN names_and_colors n ON n.address = d.address
+     ORDER BY d._id
+fields:
+  id:         { from: _id, type: string, key: true }                  # devices._id (autoincrement PK)
+  address:    { from: address, type: string }                         # devices.address (Bluetooth address)
+  name:       { from: name, type: string, nullable: true }            # devices.name (advertised/device name)
+  user_label: { from: user_label, type: string, nullable: true }      # names_and_colors.name (label set in the app)
+  color:      { from: color, type: integer, nullable: true }          # names_and_colors.color (ARGB as stored)
+  appearance: { from: appearance, type: integer, nullable: true }     # devices.appearance (GAP Appearance, as stored)
+  added_raw:  { from: added, type: integer, nullable: true }          # devices.added (unit not confirmed)
+  last_seen_raw: { from: last_seen, type: integer, nullable: true }   # devices.last_seen (unit not confirmed)
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/no.nordicsemi.android.mcp/seed/data/data/no.nordicsemi.android.mcp/databases/mcp.db
+ground_truth:
+  - truth/no.nordicsemi.android.mcp/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

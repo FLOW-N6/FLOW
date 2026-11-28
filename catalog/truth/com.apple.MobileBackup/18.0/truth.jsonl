@@ -1,0 +1,3 @@
+{"artifact": "ios/com.apple.MobileBackup/cloud_backup", "match": {"version": "7.7"}, "expect": {"last_backup": "2026-09-07T04:39:53Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileBackup/cloud_backup", "match": {"version": "7.7"}, "expect": {"backup_enabled": true}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileBackup/cloud_backup", "match": {"version": "7.7"}, "expect": {"last_backup_tz": "GMT+2"}, "origin": "synthesized"}

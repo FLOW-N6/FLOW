@@ -1,0 +1,77 @@
+# Ported from ALEAPP scripts/artifacts/smsmms.py (MIT).
+schema: 1
+id: android/com.android.providers.telephony/mms
+version: 2
+title: MMS messages (one row per part)
+description: >-
+  MMS from mmssms.db: one row per non-SMIL part of a pdu, with From/To/Cc/Bcc taken from addr by
+  PduHeaders type (0x89 from, 0x97 to, 0x82 cc, 0x81 bcc). pdu.date is in seconds (unlike sms.date).
+  part._data is the attachment path on the device.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.telephony
+  name: Phone and Messaging Storage
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP smsmms.py:80 (*/com.android.providers.telephony/databases/mmssms*).
+  path_glob: "**/com.android.providers.telephony/databases/mmssms.db"
+  # Query from ALEAPP smsmms.py:284-293 (_MMS_QUERY); SMIL parts excluded in SQL as done in Python at line 513;
+  # msg_box decoded with the mapping of line 314; row_key added (pdu._id + part._id) as unique key.
+  query: |
+    SELECT pdu._id || ':' || IFNULL(part._id, '') AS row_key,
+           pdu._id AS mms_id, pdu.thread_id AS thread_id, pdu.date AS date, pdu.date_sent AS date_sent,
+           pdu.read AS read, pdu.msg_box AS msg_box,
+           CASE pdu.msg_box WHEN 0 THEN 'All messages' WHEN 1 THEN 'Received' WHEN 2 THEN 'Sent'
+                WHEN 3 THEN 'Draft' WHEN 4 THEN 'Outbox' WHEN 5 THEN 'Failed'
+                ELSE CAST(pdu.msg_box AS TEXT) END AS direction,
+           (SELECT address FROM addr WHERE pdu._id = addr.msg_id AND addr.type = 137) AS from_address,
+           CASE WHEN pdu.msg_box IN (2, 3, 4, 5) THEN NULL
+                ELSE (SELECT address FROM addr WHERE pdu._id = addr.msg_id AND addr.type = 137) END AS sender,
+           (SELECT address FROM addr WHERE pdu._id = addr.msg_id AND addr.type = 151) AS to_address,
+           (SELECT address FROM addr WHERE pdu._id = addr.msg_id AND addr.type = 130) AS cc_address,
+           (SELECT address FROM addr WHERE pdu._id = addr.msg_id AND addr.type = 129) AS bcc_address,
+           part._id AS part_id, part.seq AS seq, part.ct AS content_type, part.cl AS content_location,
+           part._data AS data_path, part.text AS text
+      FROM pdu LEFT JOIN part ON part.mid = pdu._id
+     WHERE part.ct IS NULL OR part.ct <> 'application/smil'
+     ORDER BY pdu._id, pdu.date, part._id
+fields:
+  id:               { from: row_key, type: string, key: true }                          # pdu._id + part._id (part rows repeat MSG ID, smsmms.py:133 notes)
+  mms_id:           { from: mms_id, type: integer }                                     # ALEAPP smsmms.py:285
+  thread_id:        { from: thread_id, type: integer, nullable: true }                  # ALEAPP smsmms.py:285
+  timestamp:        { from: date, type: datetime, format: unix_s, tz: utc }             # ALEAPP smsmms.py:519 (_sec_to_utc, line 329-333)
+  sent_at:          { from: date_sent, type: datetime, format: unix_s, tz: utc, nullable: true }  # ALEAPP smsmms.py:520
+  read:             { from: read, type: boolean, nullable: true }                       # ALEAPP smsmms.py:285
+  msg_box:          { from: msg_box, type: integer, nullable: true }                    # ALEAPP smsmms.py:285
+  direction:        { from: direction, type: string }                                   # ALEAPP smsmms.py:314, 517
+  from_address:     { from: from_address, type: string, nullable: true }                # ALEAPP smsmms.py:286 (0x89)
+  sender:           { from: sender, type: string, nullable: true }                      # from_address, NULL for a message of the owner (msg_box 2-5)
+  to_address:       { from: to_address, type: string, nullable: true }                  # ALEAPP smsmms.py:287 (0x97)
+  cc_address:       { from: cc_address, type: string, nullable: true }                  # ALEAPP smsmms.py:288 (0x82)
+  bcc_address:      { from: bcc_address, type: string, nullable: true }                 # ALEAPP smsmms.py:289 (0x81)
+  part_id:          { from: part_id, type: integer, nullable: true }                    # ALEAPP smsmms.py:290
+  seq:              { from: seq, type: integer, nullable: true }                        # ALEAPP smsmms.py:290
+  content_type:     { from: content_type, type: string, nullable: true }                # ALEAPP smsmms.py:290 (ct)
+  content_location: { from: content_location, type: string, nullable: true }            # ALEAPP smsmms.py:290 (cl)
+  media:            { from: data_path, type: media_ref, nullable: true }                # ALEAPP smsmms.py:290 (_data), media at line 443-457
+  text:             { from: text, type: string, nullable: true }                        # ALEAPP smsmms.py:290
+views:
+  chat: { thread: thread_id, sender: sender, body: text, time: timestamp, direction: direction, recipient: to_address, media: media }
+  timeline: [timestamp, sent_at]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.android.providers.telephony/seed/data/user_de/0/com.android.providers.telephony/databases/mmssms.db
+ground_truth:
+  - truth/com.android.providers.telephony/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/smsmms.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

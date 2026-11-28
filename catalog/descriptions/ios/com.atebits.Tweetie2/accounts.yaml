@@ -1,0 +1,39 @@
+# X (Twitter) accounts signed in on the device: $.twitter.accounts[*] in com.atebits.Tweetie2.plist.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# lastActiveDate, lastTweetedFromDevice and credentialsVerificationLastUpdate are stored as
+# floating-point Unix seconds (range 1.765e9). Tokens (oAuthToken) are deliberately left out.
+schema: 1
+id: ios/com.atebits.Tweetie2/accounts
+version: 1
+title: X accounts
+status: tested
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: ["18.0"]
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Preferences/com.atebits.Tweetie2.plist"
+  path: "$.twitter.accounts[*]"
+fields:
+  user_id:          { from: userID, type: string, key: true }                                                # accounts[].userID
+  username:         { from: username, type: string, nullable: true }                                         # accounts[].username (screen name)
+  account_id:       { from: accountID, type: string, nullable: true }                                        # accounts[].accountID ("<name>-<number>")
+  last_active:      { from: lastActiveDate, type: datetime, format: unix_s, tz: utc, nullable: true }        # accounts[].lastActiveDate, 1.765e9
+  last_tweeted:     { from: lastTweetedFromDevice, type: datetime, format: unix_s, tz: utc, nullable: true } # accounts[].lastTweetedFromDevice
+  credentials_verified: { from: credentialsVerificationLastUpdate, type: datetime, format: unix_s, tz: utc, nullable: true } # accounts[].credentialsVerificationLastUpdate
+  is_owner:         { from: isOwner, type: boolean, nullable: true }                                         # accounts[].isOwner
+  verified:         { from: verified, type: boolean, nullable: true }                                        # accounts[].verified
+  user_type:        { from: userType, type: string, nullable: true }                                         # accounts[].userType as stored
+  login_verification: { from: loginVerificationEnabled, type: boolean, nullable: true }                      # accounts[].loginVerificationEnabled
+views:
+  timeline: [last_active, last_tweeted, credentials_verified]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.atebits.Tweetie2/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000004/Library/Preferences/com.atebits.Tweetie2.plist
+ground_truth:
+  - truth/com.atebits.Tweetie2/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

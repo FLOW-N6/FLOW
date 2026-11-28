@@ -1,0 +1,41 @@
+# Windows kernel crash dumps ("blue screens"): Windows\Minidump\*.dmp, MEMORY.DMP and
+# LiveKernelReports. One row per dump with the bug check code and name, the four bug check
+# parameters, the time of the crash, the Windows build and the processor count. Repeated crashes
+# with the same code often point to a faulty or malicious driver; a crash time also proves the
+# system was running then. Only the 4 KiB dump header is read (full dumps can be gigabytes).
+# Format knowledge: DUMP_HEADER32/64 as publicly described for debuggers and memory forensics tools.
+schema: 1
+id: windows/Microsoft.Windows.CrashDumps/kernel_dumps
+version: 1
+title: "Kernel crash dumps (bug checks)"
+status: tested
+app:
+  package: Microsoft.Windows.CrashDumps
+  name: Windows Error Reporting
+  versions: []
+platform: windows
+category: logs
+source:
+  kind: crashdump
+  path_glob: "**/*.{dmp,DMP}"
+  where:
+    dump_type: "^kernel$"
+fields:
+  id:            { from: format, type: string, key: true }
+  timestamp:     { from: time_filetime, type: datetime, format: filetime, tz: utc, nullable: true, label: "Crash time" }
+  bugcheck_code: { from: bugcheck_code, type: string }
+  bugcheck_name: { from: bugcheck_name, type: string, nullable: true }
+  parameters:    { from: bugcheck_parameters, type: string, nullable: true }
+  os_build:      { from: os_build, type: integer, nullable: true }
+  processors:    { from: processors, type: integer, nullable: true }
+  dump_file:     { from: $file.name, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.CrashDumps/seed/Windows/Minidump/101926-6011-01.dmp
+  - fixtures/Microsoft.Windows.CrashDumps/seed/Windows/Minidump/101926-7022-01.dmp
+ground_truth:
+  - truth/Microsoft.Windows.CrashDumps/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

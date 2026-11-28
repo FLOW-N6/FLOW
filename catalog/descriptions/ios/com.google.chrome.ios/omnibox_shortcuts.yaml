@@ -1,0 +1,48 @@
+# Chrome for iOS omnibox shortcuts (Shortcuts database in the profile folder
+# Library/Application Support/Google/Chrome/<profile uuid>/, table omni_box_shortcuts): what the user typed in the
+# address bar (text), the suggestion it was completed to (fill_into_edit, url, contents/description) and when it was
+# last used. Shows typed input even when the history entry is gone. last_access_time is WebKit microseconds
+# (~1.343e16); transition and type are Chromium page transition / match type codes as stored.
+# Structure from `flowN6 inspect` of an iOS 26.5 container.
+schema: 1
+id: ios/com.google.chrome.ios/omnibox_shortcuts
+version: 1
+title: Chrome omnibox shortcuts (typed input)
+description: >-
+  Address bar input the user typed and the suggestion it led to, with last use and number of uses.
+status: tested
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: ["26.5"]
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/Shortcuts"
+  query: |
+    SELECT id, text, fill_into_edit, url, contents, NULLIF(description, '') AS description, NULLIF(keyword, '') AS keyword,
+           transition, type, NULLIF(last_access_time, 0) AS last_access_time, number_of_hits
+    FROM omni_box_shortcuts
+    ORDER BY last_access_time, id
+fields:
+  id:             { from: id, type: string, key: true }                                                   # omni_box_shortcuts.id (GUID)
+  last_access:    { from: last_access_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # last_access_time, ~1.343e16 -> WebKit us
+  typed:          { from: text, type: string, nullable: true }                                            # text (what was typed)
+  fill_into_edit: { from: fill_into_edit, type: string, nullable: true }                                  # fill_into_edit (completed text)
+  url:            { from: url, type: string, nullable: true }                                             # url opened
+  contents:       { from: contents, type: string, nullable: true }                                        # contents (suggestion text)
+  description:    { from: description, type: string, nullable: true }                                     # description (page title)
+  keyword:        { from: keyword, type: string, nullable: true }                                         # keyword (search engine)
+  transition:     { from: transition, type: integer, nullable: true }                                     # transition (page transition code)
+  match_type:     { from: type, type: integer, nullable: true }                                           # type (autocomplete match type code)
+  hits:           { from: number_of_hits, type: integer, nullable: true }                                 # number_of_hits
+views:
+  timeline: [last_access]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.google.chrome.ios/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000c1/Library/Application Support/Google/Chrome/00000000-0000-4000-8000-0000000000c9/Shortcuts"
+ground_truth:
+  - truth/com.google.chrome.ios/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

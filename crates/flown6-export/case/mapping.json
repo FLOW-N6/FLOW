@@ -1,0 +1,231 @@
+{
+  "comment": "Mapping description file -> CASE/UCO. Data, not code: `classes` names, per class from `maps_to.case`, the facets and which fields fill them. Selectors: `view:<view>.<key>` (field name from `views:`), `view:timeline.0`, `primary_time` (primary datetime field), `field:<name>` (field name). The first selector that hits a field with a value wins. kind: string|integer|decimal|boolean|datetime|anyURI (literal), object (separate, deduplicated object with one facet value, e.g. account, URL), inline (embedded node, e.g. URLHistoryEntry).",
+  "case_version": "1.5.0",
+  "uco_version": "1.5.0",
+  "fallback_class": "uco-observable:ObservableObject",
+  "class_aliases": {
+    "uco-observable:Event": "uco-observable:EventRecord",
+    "uco-configuration:ConfigurationEntry": "uco-observable:ObservableObject"
+  },
+  "extra_types": {
+    "uco-observable:OperatingSystem": ["uco-observable:Software"]
+  },
+  "objects": {
+    "account": { "class": "uco-observable:ApplicationAccount", "facet": "uco-observable:AccountFacet", "property": "uco-observable:accountIdentifier" },
+    "url": { "class": "uco-observable:URL", "facet": "uco-observable:URLFacet", "property": "uco-observable:fullValue" },
+    "phone_account": { "class": "uco-observable:PhoneAccount", "facet": "uco-observable:PhoneAccountFacet", "property": "uco-observable:phoneNumber" }
+  },
+  "classes": {
+    "uco-observable:Message": {
+      "facets": [
+        { "type": "uco-observable:MessageFacet", "properties": [
+          { "property": "uco-observable:messageText", "kind": "string", "from": ["view:chat.body", "field:body", "field:text", "field:message"] },
+          { "property": "uco-observable:sentTime", "kind": "datetime", "from": ["view:chat.time", "primary_time"] },
+          { "property": "uco-observable:from", "kind": "object", "object": "account", "from": ["view:chat.sender", "field:sender", "field:from", "field:sender_id"] },
+          { "property": "uco-observable:to", "kind": "object", "object": "account", "multi": true, "from": ["view:chat.recipient", "field:recipient", "field:to", "field:receiver"] },
+          { "property": "uco-observable:messageID", "kind": "string", "from": ["field:message_id", "field:id"] },
+          { "property": "uco-observable:sessionID", "kind": "string", "from": ["view:chat.thread", "field:thread_id", "field:conversation_id"] },
+          { "property": "uco-observable:messageType", "kind": "string", "from": ["field:message_type"] }
+        ] }
+      ]
+    },
+    "uco-observable:EmailMessage": {
+      "facets": [
+        { "type": "uco-observable:EmailMessageFacet", "properties": [
+          { "property": "uco-observable:body", "kind": "string", "from": ["view:chat.body", "field:body"] },
+          { "property": "uco-observable:subject", "kind": "string", "from": ["field:subject"] },
+          { "property": "uco-observable:sentTime", "kind": "datetime", "from": ["view:chat.time", "primary_time"] },
+          { "property": "uco-observable:messageID", "kind": "string", "from": ["field:message_id"] },
+          { "property": "uco-observable:from", "kind": "object", "object": "account", "from": ["view:chat.sender", "field:sender", "field:from"] },
+          { "property": "uco-observable:to", "kind": "object", "object": "account", "multi": true, "from": ["view:chat.recipient", "field:receiver", "field:to"] },
+          { "property": "uco-observable:cc", "kind": "object", "object": "account", "multi": true, "from": ["field:cc"] },
+          { "property": "uco-observable:bcc", "kind": "object", "object": "account", "multi": true, "from": ["field:bcc"] }
+        ] }
+      ]
+    },
+    "uco-observable:Call": {
+      "facets": [
+        { "type": "uco-observable:CallFacet", "properties": [
+          { "property": "uco-observable:startTime", "kind": "datetime", "from": ["field:start", "primary_time"] },
+          { "property": "uco-observable:endTime", "kind": "datetime", "from": ["field:end"] },
+          { "property": "uco-observable:duration", "kind": "integer", "from": ["field:duration_s", "field:duration"] },
+          { "property": "uco-observable:callType", "kind": "string", "from": ["field:call_type", "field:direction"] },
+          { "property": "uco-observable:from", "kind": "object", "object": "phone_account", "from": ["field:sender", "field:from"] },
+          { "property": "uco-observable:to", "kind": "object", "object": "phone_account", "multi": true, "from": ["field:receiver", "field:to"] },
+          { "property": "uco-observable:participant", "kind": "object", "object": "phone_account", "multi": true, "from": ["field:number", "field:phone", "field:address", "field:formatted_number"] }
+        ] }
+      ]
+    },
+    "uco-observable:Contact": {
+      "facets": [
+        { "type": "uco-observable:ContactFacet", "properties": [
+          { "property": "uco-observable:displayName", "kind": "string", "from": ["field:display_name", "field:name"] },
+          { "property": "uco-observable:firstName", "kind": "string", "from": ["field:first_name"] },
+          { "property": "uco-observable:lastName", "kind": "string", "from": ["field:last_name"] },
+          { "property": "uco-observable:middleName", "kind": "string", "from": ["field:middle_name"] },
+          { "property": "uco-observable:namePrefix", "kind": "string", "from": ["field:prefix"] },
+          { "property": "uco-observable:nameSuffix", "kind": "string", "from": ["field:suffix"] },
+          { "property": "uco-observable:nickname", "kind": "string", "from": ["field:nickname"] },
+          { "property": "uco-observable:contactID", "kind": "string", "from": ["field:contact_id", "field:id"] },
+          { "property": "uco-observable:contactNote", "kind": "string", "from": ["field:note"] },
+          { "property": "uco-observable:lastTimeContacted", "kind": "datetime", "from": ["field:last_contacted"] }
+        ] }
+      ]
+    },
+    "uco-observable:URLHistory": {
+      "facets": [
+        { "type": "uco-observable:URLHistoryFacet", "properties": [
+          { "property": "uco-observable:urlHistoryEntry", "kind": "inline", "type": "uco-observable:URLHistoryEntry", "properties": [
+            { "property": "uco-observable:url", "kind": "object", "object": "url", "from": ["field:url"] },
+            { "property": "uco-observable:pageTitle", "kind": "string", "from": ["field:title"] },
+            { "property": "uco-observable:visitCount", "kind": "integer", "from": ["field:visit_count"] },
+            { "property": "uco-observable:lastVisit", "kind": "datetime", "from": ["field:last_visit_time", "field:last_visit", "field:visit_time", "primary_time"] },
+            { "property": "uco-observable:keywordSearchTerm", "kind": "string", "from": ["field:term"] },
+            { "property": "uco-observable:referrerUrl", "kind": "object", "object": "url", "from": ["field:from_url"] }
+          ] }
+        ] }
+      ]
+    },
+    "uco-observable:URL": {
+      "facets": [
+        { "type": "uco-observable:URLFacet", "properties": [
+          { "property": "uco-observable:fullValue", "kind": "string", "from": ["field:url"] }
+        ] }
+      ]
+    },
+    "uco-observable:BrowserBookmark": {
+      "facets": [
+        { "type": "uco-observable:BrowserBookmarkFacet", "properties": [
+          { "property": "uco-observable:urlTargeted", "kind": "anyURI", "from": ["field:url"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:date_added", "field:created"] },
+          { "property": "uco-observable:modifiedTime", "kind": "datetime", "from": ["field:last_modified"] },
+          { "property": "uco-observable:accessedTime", "kind": "datetime", "from": ["field:last_visited"] },
+          { "property": "uco-observable:visitCount", "kind": "integer", "from": ["field:visit_count", "field:visits"] },
+          { "property": "uco-observable:bookmarkPath", "kind": "string", "from": ["field:folder_path", "field:folder"] }
+        ] }
+      ]
+    },
+    "uco-observable:BrowserCookie": {
+      "facets": [
+        { "type": "uco-observable:BrowserCookieFacet", "properties": [
+          { "property": "uco-observable:cookieName", "kind": "string", "from": ["field:name"] },
+          { "property": "uco-observable:cookiePath", "kind": "string", "from": ["field:path"] },
+          { "property": "uco-observable:isSecure", "kind": "boolean", "from": ["field:secure"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:created"] },
+          { "property": "uco-observable:expirationTime", "kind": "datetime", "from": ["field:expires"] },
+          { "property": "uco-observable:accessedTime", "kind": "datetime", "from": ["field:last_access", "field:last_accessed"] }
+        ] }
+      ]
+    },
+    "uco-location:Location": {
+      "facets": [
+        { "type": "uco-location:LatLongCoordinatesFacet", "properties": [
+          { "property": "uco-location:latitude", "kind": "decimal", "from": ["view:map.lat", "field:latitude", "field:lat"] },
+          { "property": "uco-location:longitude", "kind": "decimal", "from": ["view:map.lon", "field:longitude", "field:lon"] },
+          { "property": "uco-location:altitude", "kind": "decimal", "from": ["field:altitude"] }
+        ] }
+      ]
+    },
+    "uco-observable:File": {
+      "facets": [
+        { "type": "uco-observable:FileFacet", "properties": [
+          { "property": "uco-observable:fileName", "kind": "string", "from": ["field:name", "field:file_name"] },
+          { "property": "uco-observable:filePath", "kind": "string", "from": ["field:path", "field:target_path", "field:current_path", "field:file_path"] },
+          { "property": "uco-observable:extension", "kind": "string", "from": ["field:extension"] },
+          { "property": "uco-observable:sizeInBytes", "kind": "integer", "from": ["field:size", "field:total_bytes"] },
+          { "property": "uco-observable:modifiedTime", "kind": "datetime", "from": ["field:mtime", "field:date_modified"] },
+          { "property": "uco-observable:accessedTime", "kind": "datetime", "from": ["field:atime", "field:last_access_time"] },
+          { "property": "uco-observable:metadataChangeTime", "kind": "datetime", "from": ["field:ctime"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:btime", "field:date_added", "field:start_time"] }
+        ] },
+        { "type": "uco-observable:ContentDataFacet", "properties": [
+          { "property": "uco-observable:mimeType", "kind": "string", "from": ["field:mime_type", "field:mime"] }
+        ] }
+      ]
+    },
+    "uco-observable:EventRecord": {
+      "facets": [
+        { "type": "uco-observable:EventRecordFacet", "properties": [
+          { "property": "uco-observable:startTime", "kind": "datetime", "from": ["field:start", "primary_time"] },
+          { "property": "uco-observable:endTime", "kind": "datetime", "from": ["field:end"] },
+          { "property": "uco-observable:eventType", "kind": "string", "from": ["field:type", "field:event_type"] },
+          { "property": "uco-observable:eventRecordText", "kind": "string", "from": ["field:description", "field:title", "field:value"] }
+        ] }
+      ]
+    },
+    "uco-observable:Note": {
+      "facets": [
+        { "type": "uco-observable:NoteFacet", "properties": [
+          { "property": "uco-observable:text", "kind": "string", "from": ["field:text", "field:content", "field:snippet", "field:title"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:created", "field:created_at"] },
+          { "property": "uco-observable:modifiedTime", "kind": "datetime", "from": ["field:modified", "field:modified_at", "field:last_updated"] }
+        ] }
+      ]
+    },
+    "uco-observable:CalendarEntry": {
+      "facets": [
+        { "type": "uco-observable:CalendarEntryFacet", "properties": [
+          { "property": "uco-observable:subject", "kind": "string", "from": ["field:title"] },
+          { "property": "uco-observable:startTime", "kind": "datetime", "from": ["field:start", "primary_time"] },
+          { "property": "uco-observable:endTime", "kind": "datetime", "from": ["field:end"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:created"] },
+          { "property": "uco-observable:modifiedTime", "kind": "datetime", "from": ["field:modified"] }
+        ] }
+      ]
+    },
+    "uco-observable:Account": {
+      "facets": [
+        { "type": "uco-observable:AccountFacet", "properties": [
+          { "property": "uco-observable:accountIdentifier", "kind": "string", "from": ["field:account_id", "field:account_name", "field:username", "field:user_name", "field:identifier", "field:name"] },
+          { "property": "uco-observable:observableCreatedTime", "kind": "datetime", "from": ["field:created", "field:date_created"] }
+        ] }
+      ]
+    },
+    "uco-observable:Application": {
+      "facets": [
+        { "type": "uco-observable:ApplicationFacet", "properties": [
+          { "property": "uco-observable:applicationIdentifier", "kind": "string", "from": ["field:package", "field:bundle_id", "field:doc_id"] },
+          { "property": "uco-observable:version", "kind": "string", "from": ["field:version"] }
+        ] }
+      ]
+    },
+    "uco-observable:PhoneAccount": {
+      "facets": [
+        { "type": "uco-observable:PhoneAccountFacet", "properties": [
+          { "property": "uco-observable:phoneNumber", "kind": "string", "from": ["field:e164_number", "field:original_number", "field:number"] }
+        ] }
+      ]
+    },
+    "uco-observable:SIMCard": {
+      "facets": [
+        { "type": "uco-observable:SIMCardFacet", "properties": [
+          { "property": "uco-observable:ICCID", "kind": "string", "from": ["field:iccid"] },
+          { "property": "uco-observable:IMSI", "kind": "string", "from": ["field:imsi"] }
+        ] }
+      ]
+    },
+    "uco-observable:WirelessNetworkConnection": {
+      "facets": [
+        { "type": "uco-observable:WirelessNetworkConnectionFacet", "properties": [
+          { "property": "uco-observable:ssid", "kind": "string", "from": ["field:ssid", "field:config_key"] }
+        ] }
+      ]
+    },
+    "uco-observable:WifiAddress": {
+      "facets": [
+        { "type": "uco-observable:WifiAddressFacet", "properties": [
+          { "property": "uco-observable:addressValue", "kind": "string", "from": ["field:bssid"] },
+          { "property": "uco-observable:displayName", "kind": "string", "from": ["field:ssid"] }
+        ] }
+      ]
+    },
+    "uco-observable:Device": {
+      "facets": [
+        { "type": "uco-observable:DeviceFacet", "properties": [
+          { "property": "uco-observable:model", "kind": "string", "from": ["field:vehicle_model", "field:model"] },
+          { "property": "uco-observable:serialNumber", "kind": "string", "from": ["field:serial_number"] }
+        ] }
+      ]
+    }
+  }
+}

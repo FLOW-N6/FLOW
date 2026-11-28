@@ -1,0 +1,36 @@
+# Ported from ALEAPP scripts/artifacts/line.py (MIT): get_line.
+schema: 1
+id: android/jp.naver.line.android/contacts
+version: 1
+title: LINE contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: jp.naver.line.android
+  name: LINE
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP line.py:26 (*/jp.naver.line.android/databases/**), file name naver_line (line.py:298).
+  path_glob: "**/jp.naver.line.android/databases/naver_line"
+  # Query from ALEAPP line.py:331.
+  query: |
+    SELECT m_id, server_name FROM contacts
+fields:
+  id:        { from: m_id, type: string, key: true }                  # line.py:331, 340 (user_id)
+  user_name: { from: server_name, type: string, nullable: true }      # line.py:331, 340 (user_name)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/jp.naver.line.android/seed/data/data/jp.naver.line.android/databases/naver_line
+ground_truth:
+  - truth/jp.naver.line.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/line.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

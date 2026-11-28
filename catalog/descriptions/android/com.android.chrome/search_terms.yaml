@@ -1,0 +1,55 @@
+# Ported from ALEAPP scripts/artifacts/chrome.py (MIT), get_chromeKeywordSearchTerms;
+# schema cross-checked with Plaso plaso/parsers/sqlite_plugins/chrome_history.py (Apache-2.0).
+schema: 1
+id: android/com.android.chrome/search_terms
+version: 2
+title: Chrome keyword search terms
+description: >-
+  Search terms Chrome recorded in keyword_search_terms, with the result URL and its last visit time.
+  (ALEAPP's separate "search?q=" URL extraction needs URL decoding and is not expressible as a query.)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP chrome.py:143 (*/app_chrome/Default/History*), file name History only at chrome.py:224.
+  path_glob: "**/com.android.chrome/app_chrome/Default/History"
+  # Query from ALEAPP chrome.py:443-445 (implicit join written as JOIN, column aliases added).
+  query: |
+    SELECT keyword_search_terms.url_id AS url_id,
+           keyword_search_terms.term AS term,
+           urls.url AS url,
+           urls.last_visit_time AS last_visit_time
+    FROM keyword_search_terms
+    JOIN urls ON keyword_search_terms.url_id = urls.id
+fields:
+  url_id:          { from: url_id, type: integer, key: true }                              # ALEAPP chrome.py:443
+  term:            { from: term, type: string }                                            # ALEAPP chrome.py:443
+  url:             { from: url, type: string }                                             # ALEAPP chrome.py:443
+  last_visit_time: { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }  # ALEAPP chrome.py:443, 451
+views:
+  timeline: [last_visit_time]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/History
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/chrome_history.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

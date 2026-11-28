@@ -1,0 +1,46 @@
+# Positions at which wifianalyticsd geotagged a Wi-Fi access point (ZGEOTAG joined to ZBSS and ZNETWORK in DeviceAnalyticsModel.sqlite).
+# Structure from `flowN6 inspect` of an iOS 18 DeviceAnalyticsModel.sqlite; ZDATE is Cocoa seconds (~7.86e8).
+schema: 1
+id: ios/com.apple.wifianalyticsd/geotags
+version: 2
+title: "Wi-Fi analytics: Geotagged access points"
+status: tested
+app:
+  package: com.apple.wifianalyticsd
+  name: wifianalyticsd
+  versions: ["18.0", "26.3"]
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite"
+  optional_columns:
+    ZBSS: [ZCHANNEL, ZMOSTRECENTCHANNEL]   # iOS 26: ZCHANNEL -> ZMOSTRECENTCHANNEL
+  query: |
+    SELECT g.Z_PK AS pk, g.ZDATE AS ts, g.ZLATITUDE AS latitude, g.ZLONGITUDE AS longitude, g.ZTAGGEDCOUNT AS tagged_count,
+           b.ZBSSID AS bssid, COALESCE(b.ZCHANNEL, b.ZMOSTRECENTCHANNEL) AS channel, n.ZSSID AS ssid
+    FROM ZGEOTAG g
+    LEFT JOIN ZBSS b ON b.Z_PK = g.ZBSS
+    LEFT JOIN ZNETWORK n ON n.Z_PK = b.ZNETWORK
+    ORDER BY g.Z_PK
+fields:
+  id:           { from: pk, type: string, key: true }                          # ZGEOTAG.Z_PK
+  timestamp:    { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZGEOTAG.ZDATE, Cocoa s
+  latitude:     { from: latitude, type: float, nullable: true }                # ZGEOTAG.ZLATITUDE
+  longitude:    { from: longitude, type: float, nullable: true }               # ZGEOTAG.ZLONGITUDE
+  tagged_count: { from: tagged_count, type: integer, nullable: true }          # ZGEOTAG.ZTAGGEDCOUNT
+  bssid:        { from: bssid, type: string, nullable: true }                  # ZBSS.ZBSSID
+  channel:      { from: channel, type: integer, nullable: true }               # ZBSS.ZCHANNEL (iOS 26: ZMOSTRECENTCHANNEL)
+  ssid:         { from: ssid, type: string, nullable: true }                   # ZNETWORK.ZSSID
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: ssid }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.wifianalyticsd/18.0/private/var/root/Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite
+  - fixtures/com.apple.wifianalyticsd/26.3/private/var/root/Library/Application Support/com.apple.wifianalyticsd/DeviceAnalyticsModel.sqlite
+ground_truth:
+  - truth/com.apple.wifianalyticsd/18.0/truth.jsonl
+  - truth/com.apple.wifianalyticsd/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

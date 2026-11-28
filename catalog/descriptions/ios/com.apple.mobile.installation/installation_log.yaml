@@ -1,0 +1,53 @@
+# App installation history from the MobileInstallation log (installd/Library/Logs/MobileInstallation/
+# mobile_installation.log.N): one row per selected line – install started (Installing <MIInstallable…>),
+# install successful (with install kind Placeholder/Customer/System/Developer), patch update attempted,
+# data container moved / made live, uninstall, container destroyed, and "Reboot detected". Covers apps that
+# were deleted later. The time is written without a zone (in the source's tested corpora consistent with
+# device-local time); `timestamp` puts it on the timeline as wall-clock time marked "local time, zone
+# unknown" (`tz: local`), `time_local` keeps the text as written.
+# Source: iLEAPP scripts/artifacts/mobileInstall.py @ ecea871c (MIT), notes lines 10-25, paths line 26,
+# line patterns lines 213-251 (install, destroy, uninstall, container, patch, installable, reboot).
+schema: 1
+requires: 5
+id: ios/com.apple.mobile.installation/installation_log
+version: 2
+title: "MobileInstallation log (installs, uninstalls, reboots)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobile.installation
+  name: iOS app installation
+  versions: []
+platform: ios
+category: apps
+source:
+  kind: text
+  path_glob: "installd/Library/Logs/MobileInstallation/mobile_installation.log*"   # mobileInstall.py:26
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>[A-Z][a-z]{2} (?P<time_md>[A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d \d{4})) \[(?P<pid>\d+)\] <\w+> \([^)]*\) (?P<message>.*?(?P<action>Install [Ss]uccessful for|Uninstalling identifier|Destroying container|Data container for|Made container live for|Attempting [A-Za-z]+ patch update of|Installing <MIInstallable[A-Za-z]*|main: Reboot detected)(?:(?: \((?P<kind>[A-Za-z]+):| with identifier | ID=| )(?P<bundle>[^\s;)>]+))?(?:.*? (?:is now at|at) (?P<path>/\S+))?.*)$'
+fields:
+  line:       { from: line, type: integer, key: true }
+  timestamp:  { from: time_md, type: datetime, format: pattern, pattern: "%b %d %H:%M:%S %Y", tz: local, label: "Time (device local time)" }   # the line's date without the weekday
+  time_local: { from: time, type: string, label: "Time (as stored, no zone)" }    # mobileInstall.py:254-265 (leading date, no zone)
+  action:     { from: action, type: string, values: {"Install Successful for": install_successful, "Install successful for": install_successful, "Uninstalling identifier": uninstall, "Destroying container": container_destroyed, "Data container for": data_container_moved, "Made container live for": container_live, "main: Reboot detected": reboot, "Installing <MIInstallableBundle": installing_bundle, "Installing <MIInstallableBundlePatch": installing_bundle_patch, "Installing <MIInstallableParallelPlaceholder": installing_parallel_placeholder} } # mobileInstall.py:224-251, 304; other actions as stored
+  bundle_id:  { from: bundle, type: string, nullable: true }                      # bundle or container identifier from the line
+  install_kind: { from: kind, type: string, nullable: true }                      # mobileInstall.py:224 (Placeholder, Customer, System, Developer)
+  path:       { from: path, type: string, nullable: true }                        # container path (mobileInstall.py:229-234)
+  pid:        { from: pid, type: integer }
+  message:    { from: message, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobile.installation/seed/private/var/installd/Library/Logs/MobileInstallation/mobile_installation.log.0
+ground_truth:
+  - truth/com.apple.mobile.installation/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mobileInstall.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

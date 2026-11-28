@@ -1,0 +1,43 @@
+# Paired Bluetooth LE devices from com.apple.MobileBluetooth.ledevices.paired.db (table PairedDevices).
+# Source: iLEAPP scripts/artifacts/bluetoothPairedLE.py @ 41ecc6b8 (MIT), query lines 47-57.
+# LastSeenTime / LastConnectionTime are reported 'as stored' by iLEAPP (66-67), so no epoch is asserted here.
+schema: 1
+id: ios/com.apple.bluetooth/paired_le
+version: 1
+title: "Bluetooth paired LE devices"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.bluetooth
+  name: Bluetooth
+  versions: []
+platform: ios
+category: bluetooth
+source:
+  kind: sqlite
+  path_glob: "com.apple.MobileBluetooth.ledevices.paired.db"   # bluetoothPairedLE.py paths '*/com.apple.MobileBluetooth.ledevices.paired.db*'
+  query: |
+    SELECT Uuid AS uuid, Name AS name, NameOrigin AS name_origin, Address AS address, ResolvedAddress AS resolved_address,
+           LastSeenTime AS last_seen_raw, LastConnectionTime AS last_connection_raw
+    FROM PairedDevices
+fields:
+  uuid:             { from: uuid, type: string, key: true }              # bluetoothPairedLE.py:49
+  name:             { from: name, type: string, nullable: true }         # bluetoothPairedLE.py:50
+  name_origin:      { from: name_origin, type: integer, nullable: true } # bluetoothPairedLE.py:51
+  address:          { from: address, type: string, nullable: true }      # bluetoothPairedLE.py:52
+  resolved_address: { from: resolved_address, type: string, nullable: true } # bluetoothPairedLE.py:53
+  last_seen_raw:    { from: last_seen_raw, type: float, nullable: true } # bluetoothPairedLE.py:54, 66 (as stored)
+  last_connection_raw: { from: last_connection_raw, type: float, nullable: true } # bluetoothPairedLE.py:55, 66 (as stored)
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.bluetooth/seed/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000002/Library/Database/com.apple.MobileBluetooth.ledevices.paired.db
+ground_truth:
+  - truth/com.apple.bluetooth/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/bluetoothPairedLE.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

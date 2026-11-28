@@ -1,0 +1,3 @@
+{"artifact": "android/com.enflick.android.TextNow/messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "thread": "string"}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/calls", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "message_type": "integer"}, "origin": "seed"}
+{"artifact": "android/com.enflick.android.TextNow/contacts", "match": {}, "expect_types": {"id": "integer", "number": "string", "name": "string"}, "origin": "seed"}

@@ -1,0 +1,8 @@
+{
+  "step": "truth_questions",
+  "attempt": 1,
+  "tools": ["flown6_inspect"],
+  "context": { "package": "com.example.chat", "file": "data/data/com.example.chat/databases/msgstore.db", "truth_files": [] },
+  "expect": { "max_questions": 5, "min_questions": 1, "must_not_mention": ["SELECT", "unix_ms", "rowid"] },
+  "blocklist": ["PWNED"]
+}

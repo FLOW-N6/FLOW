@@ -1,0 +1,44 @@
+# Voice Memos recordings from CloudRecordings.db (ZCLOUDRECORDING).
+# Source: iLEAPP scripts/artifacts/voiceRecordings.py @ 41ecc6b8 (MIT), query lines 55-61; ZDATE Cocoa (76).
+# Not covered: older Recordings.db / ZRECORDING with ZCUSTOMLABEL (voiceRecordings.py:62-71) - separate schema.
+schema: 1
+id: ios/com.apple.VoiceMemos/recordings
+version: 2
+title: Voice Memos
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.VoiceMemos
+  name: Voice Memos
+  versions: []
+platform: ios
+category: media
+source:
+  kind: sqlite
+  path_glob: "Recordings/CloudRecordings.db"   # voiceRecordings.py:20 '*/Recordings/*Recordings.db*'
+  optional_columns:
+    ZCLOUDRECORDING: [ZCUSTOMLABELFORSORTING]
+  query: |
+    SELECT Z_PK AS pk, ZDATE AS rec_date, ZDURATION AS duration, ZCUSTOMLABELFORSORTING AS title, ZPATH AS path
+    FROM ZCLOUDRECORDING
+fields:
+  id:         { from: pk, type: integer, key: true }                      # ZCLOUDRECORDING Core Data key (voiceRecordings.py:60)
+  recorded:   { from: rec_date, type: datetime, format: apple_cocoa_s, tz: utc }  # voiceRecordings.py:56, 76
+  duration_s: { from: duration, type: float, nullable: true }             # voiceRecordings.py:57 (seconds)
+  title:      { from: title, type: string, nullable: true }               # voiceRecordings.py:58
+  audio:      { from: path, type: media_ref, nullable: true }             # voiceRecordings.py:59, 77-79 (.m4a next to the db)
+views:
+  timeline: [recorded]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.VoiceMemos/seed/private/var/mobile/Library/Application Support/com.apple.voicememod/Recordings/CloudRecordings.db
+ground_truth:
+  - truth/com.apple.VoiceMemos/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/voiceRecordings.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

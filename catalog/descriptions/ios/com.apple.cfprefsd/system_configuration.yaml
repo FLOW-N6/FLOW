@@ -1,0 +1,39 @@
+# System configuration plists of iOS under /private/var/preferences/SystemConfiguration: preferences.plist
+# (device name, model), NetworkInterfaces.plist (MAC addresses), com.apple.radios.plist (airplane mode),
+# com.apple.accounts.exists.plist. The plists directly in preferences/ are in ios/com.apple.cfprefsd/network_preferences.
+# One row per top-level key with its value as text. Values are not interpreted.
+# Source: iLEAPP scripts/artifacts/userDefaults.py @ ecea871c (MIT) for the key/value approach (lines 111-118);
+# file locations: iLEAPP preferencesPlist.py, wifiIdentifiers.py, accountConfig.py, sdl_network_extension.py (paths).
+schema: 1
+id: ios/com.apple.cfprefsd/system_configuration
+version: 1
+title: System configuration
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.cfprefsd
+  name: Preferences (user defaults)
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "preferences/SystemConfiguration/*.plist"
+  path: "$.*"                                                                                         # every top-level key
+fields:
+  key:    { from: $key, type: string, key: true }        # preference key
+  value:  { from: ".", type: string, binary_as_hex: true, nullable: true }   # value as text: arrays/dictionaries as JSON, dates ISO 8601, data as hex
+maps_to:
+  case: uco-configuration:ConfigurationEntry
+fixtures:
+  - fixtures/com.apple.cfprefsd/seed/private/var/preferences/SystemConfiguration/com.apple.example.radios.plist
+ground_truth:
+  - truth/com.apple.cfprefsd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/userDefaults.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: one row per top-level key of a preference plist
+generated_by: "claude-code/claude-opus-5-5"

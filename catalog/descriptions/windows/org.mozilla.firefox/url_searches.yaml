@@ -1,0 +1,46 @@
+# Search terms from search-result URLs in the Firefox history (places.sqlite, moz_places). Firefox
+# keeps typed searches in formhistory.sqlite only when entered into a search box; searches on an
+# engine's own page or inside a site appear only as result URLs. One row per such URL with the decoded
+# term, its last visit and visit count. Rule: the URL is a result page (/search?, DuckDuckGo /?,
+# YouTube /results?, Amazon /s?, Baidu /s?) and carries a query parameter q, p, query, text, wd,
+# search_query or k.
+# Format knowledge: Firefox places.sqlite schema (moz_places) and the query parameters of common engines.
+schema: 1
+id: windows/org.mozilla.firefox/url_searches
+version: 1
+title: "Firefox: searches from result URLs"
+status: tested
+app:
+  package: org.mozilla.firefox
+  name: Mozilla Firefox
+  versions: []
+platform: windows
+category: searches
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/*/Mozilla/Firefox/Profiles/*/places.sqlite"
+  query: |
+    SELECT id, url, title, visit_count, NULLIF(last_visit_date, 0) AS last_visit_date
+    FROM moz_places
+    WHERE url LIKE '%/search?%' OR url LIKE '%/search/?%' OR url LIKE '%duckduckgo.com/?%'
+       OR url LIKE '%/results?search_query=%' OR url LIKE '%amazon.%/s?%' OR url LIKE '%baidu.com/s?%'
+    ORDER BY id
+  records: "$.url"
+  pattern: '[?&](?:q|p|query|text|wd|search_query|k)=(?P<term>[^&#]+)'
+  decode: { item_term: url }
+fields:
+  id:          { from: id, type: string, key: true }
+  term:        { from: item_term, type: string }
+  timestamp:   { from: last_visit_date, type: datetime, format: unix_us, tz: utc, nullable: true, label: "Last visit" }
+  visit_count: { from: visit_count, type: integer, nullable: true }
+  title:       { from: title, type: string, nullable: true }
+  url:         { from: url, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/Users/quorvin/AppData/Roaming/Mozilla/Firefox/Profiles/q1w2e3r4.default-release/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

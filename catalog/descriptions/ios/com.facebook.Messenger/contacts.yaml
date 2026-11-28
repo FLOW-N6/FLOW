@@ -1,0 +1,39 @@
+# Facebook Messenger contacts (contacts table) from the msys mailbox in lightspeed-userDatabases/*.db.
+# Source: iLEAPP scripts/artifacts/facebookMessenger.py @ 41ecc6b8 (MIT), query lines 995-1006.
+schema: 1
+id: ios/com.facebook.Messenger/contacts
+version: 2
+title: Facebook Messenger contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.Messenger
+  name: Messenger
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "lightspeed-userDatabases/{0,1,2,3,4,5,6,7,8,9}*.db"   # facebookMessenger.py:88 (the second location, FBMessagingMailboxCaskStore/*/fb-msys-*.db in the Facebook app group, needs its own glob and is not covered)
+  query: |
+    SELECT id, name, normalized_name_for_search, profile_picture_url, is_messenger_user
+    FROM contacts
+fields:
+  id:              { from: id, type: string, key: true }                    # facebookMessenger.py:997 user id
+  name:            { from: name, type: string, nullable: true }             # facebookMessenger.py:998
+  normalized_name: { from: normalized_name_for_search, type: string, nullable: true }   # facebookMessenger.py:999
+  profile_pic_url: { from: profile_picture_url, type: string, nullable: true }  # facebookMessenger.py:1000
+  is_messenger_user: { from: is_messenger_user, type: boolean, nullable: true } # facebookMessenger.py:1001-1004
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.facebook.Messenger/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/lightspeed-userDatabases/100000000000001.db
+ground_truth:
+  - truth/com.facebook.Messenger/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/facebookMessenger.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

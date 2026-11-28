@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/calllogs.py (MIT), Samsung LogsProvider branch.
+schema: 1
+id: android/com.sec.android.provider.logsprovider/call_log
+version: 1
+title: Samsung LogsProvider call log (logs.db)
+description: >-
+  logs table of the Samsung LogsProvider logs.db (older Samsung devices, up to Android 9): number,
+  date, duration, type and name. calllogs.py applies the AOSP CallLog.Calls type codes (1 incoming,
+  2 outgoing, 3 missed, 4 voicemail, 5 rejected, 6 blocked, 7 answered externally) and reads date as
+  Unix milliseconds; for this table neither the codes, the unit nor that every row is a call is
+  established (calllogs.py notes). Direction is only set for codes 1 and 2.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.provider.logsprovider
+  name: Samsung LogsProvider
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP calllogs.py:12 ('*/com.sec.android.provider.logsprovider/databases/logs.db*'), name filter :64.
+  path_glob: "**/com.sec.android.provider.logsprovider/databases/logs.db"
+  # Query from ALEAPP calllogs.py:82-83 (FROM logs); type labels and direction from CALL_TYPES/CALL_DIRECTIONS (:32-43).
+  query: |
+    SELECT rowid AS row_id, number, date, duration, type,
+           CASE type WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing' WHEN 3 THEN 'Missed' WHEN 4 THEN 'Voicemail'
+                     WHEN 5 THEN 'Rejected' WHEN 6 THEN 'Blocked' WHEN 7 THEN 'Answered Externally' END AS call_type,
+           CASE type WHEN 1 THEN 'incoming' WHEN 2 THEN 'outgoing' END AS direction,
+           name
+      FROM logs
+     ORDER BY rowid
+fields:
+  id:         { from: row_id, type: integer, key: true }                                        # rowid (row identity)
+  start:      { from: date, type: datetime, format: unix_ms, tz: utc, nullable: true }          # calllogs.py:83 + notes (date as ms, not established for logs)
+  number:     { from: number, type: string, nullable: true }                                    # calllogs.py:82
+  duration_s: { from: duration, type: integer, nullable: true }                                 # calllogs.py:82 (as stored; unit not established for logs)
+  type_code:  { from: type, type: integer, nullable: true }                                     # calllogs.py:83 (as stored)
+  call_type:  { from: call_type, type: string, nullable: true }                                 # calllogs.py:32-40 (AOSP codes applied)
+  direction:  { from: direction, type: string, nullable: true }                                 # calllogs.py:43 (only codes 1 and 2)
+  name:       { from: name, type: string, nullable: true }                                      # calllogs.py:83
+views:
+  timeline: [start]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.sec.android.provider.logsprovider/seed/data/data/com.sec.android.provider.logsprovider/databases/logs.db
+ground_truth:
+  - truth/com.sec.android.provider.logsprovider/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/calllogs.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

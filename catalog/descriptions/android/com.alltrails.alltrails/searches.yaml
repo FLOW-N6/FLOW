@@ -1,0 +1,35 @@
+# Written from the schema of databases/alltrails observed on a real device (no ALEAPP module reads AllTrails).
+schema: 1
+id: android/com.alltrails.alltrails/searches
+version: 1
+title: AllTrails search history
+description: >-
+  Recent searches of the explore screen (SearchHistoryItem of databases/alltrails): the selected result
+  (name, subtext such as region or park), its type and search-index id, and when it was chosen.
+status: tested
+app:
+  package: com.alltrails.alltrails
+  name: AllTrails
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  path_glob: "**/com.alltrails.alltrails/databases/alltrails"
+  query: |
+    SELECT id, name, subtext, type, algoliaId AS algolia_id, created_at FROM SearchHistoryItem ORDER BY created_at, id
+fields:
+  id:         { from: id, type: integer, key: true }                                    # SearchHistoryItem.id
+  name:       { from: name, type: string, nullable: true }                              # SearchHistoryItem.name
+  subtext:    { from: subtext, type: string, nullable: true }                           # SearchHistoryItem.subtext
+  type:       { from: type, type: string, nullable: true }                              # SearchHistoryItem.type
+  algolia_id: { from: algolia_id, type: string, nullable: true }                        # SearchHistoryItem.algoliaId
+  timestamp:  { from: created_at, type: datetime, format: unix_ms, tz: utc }            # SearchHistoryItem.created_at
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.alltrails.alltrails/seed/data/data/com.alltrails.alltrails/databases/alltrails
+ground_truth:
+  - truth/com.alltrails.alltrails/seed/truth.jsonl

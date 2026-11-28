@@ -1,0 +1,1 @@
+{"artifact": "ios/com.apple.frontboard/application_state", "match": {}, "expect_types": {"id": "integer", "bundle_id": "string"}, "origin": "seed"}

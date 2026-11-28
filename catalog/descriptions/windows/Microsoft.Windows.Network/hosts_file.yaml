@@ -1,0 +1,34 @@
+# The hosts file (Windows/System32/drivers/etc/hosts): static name-to-IP mappings the resolver uses
+# before DNS. One row per entry (comment lines starting with # are skipped). Entries here override DNS,
+# so they are a common sign of a redirect: malware pointing a domain at an attacker host, a blocked
+# site made reachable, or a local alias for a self-hosted service. `hosts` holds all names on the line.
+# Format knowledge: the hosts file format (IP followed by one or more host names, # starts a comment).
+schema: 1
+requires: 4
+id: windows/Microsoft.Windows.Network/hosts_file
+version: 1
+title: "Hosts file (static name resolution)"
+status: tested
+app:
+  package: Microsoft.Windows.Network
+  name: Windows network configuration
+  versions: []
+platform: windows
+category: network
+source:
+  kind: text
+  path_glob: "**/drivers/etc/hosts"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^[ \t]*(?P<ip>[0-9A-Fa-f.:]+)[ \t]+(?P<hosts>[^#\r\n]*[^#\s])'
+fields:
+  line:    { from: line, type: integer, key: true }
+  ip:      { from: ip, type: string, label: "IP address" }
+  hosts:   { from: hosts, type: string, label: "Host names" }
+  message: { from: text, type: string }
+maps_to:
+  case: uco-observable:DomainName
+fixtures:
+  - fixtures/Microsoft.Windows.Network/seed/Windows/System32/drivers/etc/hosts
+ground_truth:
+  - truth/Microsoft.Windows.Network/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

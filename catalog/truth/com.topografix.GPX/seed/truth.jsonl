@@ -1,0 +1,2 @@
+{"artifact": "windows/com.topografix.GPX/waypoints", "match": {"name": "GCQRV01"}, "expect": {"latitude": 46.948042, "longitude": 7.447431, "cache_name": "Lantern Bridge", "cache_owner": "quorvin", "cache_type": "Traditional Cache", "difficulty": "2", "terrain": "1.5", "hint": "under the third lantern", "timestamp": "2026-09-02T00:00:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/com.topografix.GPX/track_points", "match": {"timestamp": "2026-10-12T07:03:30Z"}, "expect": {"latitude": 46.9476, "longitude": 7.4459, "elevation": 543.5}, "origin": "synthesized"}

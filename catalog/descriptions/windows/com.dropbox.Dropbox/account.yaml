@@ -1,0 +1,33 @@
+# Dropbox desktop client: linked accounts (info.json – personal and/or business) with the local
+# Dropbox folder, host ID, team flag and subscription. The client's file databases (*.dbx) are
+# encrypted with Windows DPAPI and not read; the synced files themselves lie in the Dropbox folder
+# (NTFS streams com.dropbox.attrs mark them).
+# Format knowledge: Dropbox help article on locating the Dropbox folder via info.json.
+schema: 1
+id: windows/com.dropbox.Dropbox/account
+version: 1
+title: "Dropbox: linked accounts and sync folder"
+status: tested
+app:
+  package: com.dropbox.Dropbox
+  name: Dropbox
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: json
+  path_glob: "Users/*/AppData/{Local,Roaming}/Dropbox/info.json"
+  path: "$.*"
+fields:
+  account_type:      { from: $key, type: string, key: true }
+  sync_root:         { from: path, type: string, nullable: true, label: "Local sync folder" }
+  host:              { from: host, type: string, nullable: true }
+  is_team:           { from: is_team, type: boolean, nullable: true }
+  subscription_type: { from: subscription_type, type: string, nullable: true }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - fixtures/com.dropbox.Dropbox/seed/Users/quorvin/AppData/Local/Dropbox/info.json
+ground_truth:
+  - truth/com.dropbox.Dropbox/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

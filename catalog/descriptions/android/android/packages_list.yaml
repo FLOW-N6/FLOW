@@ -1,0 +1,54 @@
+# Ported from ALEAPP scripts/artifacts/packageGplinks.py (MIT); further columns per AOSP packages.list format.
+schema: 1
+id: android/android/packages_list
+version: 1
+title: Installed packages (packages.list)
+description: >-
+  One row per line of data/system/packages.list, the package list the package manager writes for
+  native code: package name, app UID, debuggable flag, data directory, SELinux seinfo and
+  supplementary GIDs. Newer Android versions append further space-separated values (for example a
+  profileable flag and the version code); they are kept unparsed in extra because their number and
+  meaning differ by version. Also lists system
+  packages; a deleted app disappears from this file (compare packages.xml).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (PackageManager)
+  versions: []
+platform: android
+category: apps
+source:
+  kind: text
+  # ALEAPP packageGplinks.py:13 ('*/system/packages.list').
+  path_glob: "**/system/packages.list"
+  # ALEAPP packageGplinks.py:51 (package name = first space-separated value); further columns per AOSP format.
+  pattern: '^(?P<package>[A-Za-z0-9_.]+) (?P<uid>\d+) (?P<debuggable>[01]) (?P<data_dir>\S+) (?P<seinfo>\S+) (?P<gids>\S+)(?: (?P<extra>.*?))?\s*$'
+fields:
+  package:    { from: package, type: string, key: true }          # packageGplinks.py:51 (Bundle ID)
+  uid:        { from: uid, type: integer }                        # app UID (androidKeystore.py notes line 52: app ID owner lookup)
+  debuggable: { from: debuggable, type: boolean }                 # 1 = debuggable build of the app
+  data_dir:   { from: data_dir, type: string }                    # app data directory
+  seinfo:     { from: seinfo, type: string }                      # SELinux seinfo with targetSdkVersion
+  gids:       { from: gids, type: string }                        # supplementary GIDs, 'none' if none
+  extra:      { from: extra, type: string, nullable: true }       # version dependent tail, kept as stored
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system/packages.list
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/packageGplinks.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: paths only
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/androidKeystore.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

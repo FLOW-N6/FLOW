@@ -1,0 +1,60 @@
+# Ported from ALEAPP scripts/artifacts/samsungWifiDatabases.py (MIT), artifact samsungWifiGeofence.
+schema: 1
+id: android/android/samsung_wifi_geofence
+version: 1
+title: Samsung Wi-Fi geofence locations
+description: >-
+  Locations recorded per Wi-Fi network in Samsung's wifigeofence.db (table geofence_wifi). Coordinates
+  1000.0 (column default) and -1.0 mean "unset" and are returned as NULL; when latitude/longitude are
+  unset the *_major pair is used (ALEAPP samsungWifiDatabases.py:139-143). time and time_major are kept as
+  raw integers: ALEAPP converts them with magnitude-based unit detection, the unit is not documented.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: android
+  name: Android system (Samsung Wi-Fi service)
+  versions: []
+platform: android
+category: wifi_location
+source:
+  kind: sqlite
+  # ALEAPP samsungWifiDatabases.py:40 (*/system/wifigeofence.db*).
+  path_glob: "**/system/wifigeofence.db"
+  # Query from ALEAPP samsungWifiDatabases.py:132-136; sentinel handling and fallback of lines 57, 76-80, 139-143 in SQL.
+  query: |
+    SELECT _id, time, time_major, config_key, bssid,
+           CASE WHEN latitude NOT IN (-1.0, 1000.0) AND longitude NOT IN (-1.0, 1000.0) THEN latitude
+                WHEN latitude_major NOT IN (-1.0, 1000.0) THEN latitude_major END AS lat,
+           CASE WHEN latitude NOT IN (-1.0, 1000.0) AND longitude NOT IN (-1.0, 1000.0) THEN longitude
+                WHEN longitude_major NOT IN (-1.0, 1000.0) THEN longitude_major END AS lon,
+           CASE WHEN latitude NOT IN (-1.0, 1000.0) AND longitude NOT IN (-1.0, 1000.0) THEN 'latitude/longitude'
+                WHEN latitude_major NOT IN (-1.0, 1000.0) THEN 'latitude_major/longitude_major' END AS coord_source,
+           location_id, network_id
+      FROM geofence_wifi
+     ORDER BY _id
+fields:
+  id:           { from: _id, type: integer, key: true }                  # ALEAPP samsungWifiDatabases.py:135 (ORDER BY _id)
+  time_raw:     { from: time, type: integer, nullable: true }            # ALEAPP samsungWifiDatabases.py:132, _ts line 65-73 (unit auto-detected there)
+  time_major_raw: { from: time_major, type: integer, nullable: true }    # ALEAPP samsungWifiDatabases.py:132
+  config_key:   { from: config_key, type: string, nullable: true }       # ALEAPP samsungWifiDatabases.py:132
+  bssid:        { from: bssid, type: string, nullable: true }            # ALEAPP samsungWifiDatabases.py:132
+  latitude:     { from: lat, type: float, nullable: true }               # ALEAPP samsungWifiDatabases.py:139-143
+  longitude:    { from: lon, type: float, nullable: true }               # ALEAPP samsungWifiDatabases.py:139-143
+  coord_source: { from: coord_source, type: string, nullable: true }     # ALEAPP samsungWifiDatabases.py:141-143
+  location_id:  { from: location_id, type: integer, nullable: true }     # ALEAPP samsungWifiDatabases.py:133
+  network_id:   { from: network_id, type: integer, nullable: true }      # ALEAPP samsungWifiDatabases.py:133
+views:
+  map: { lat: latitude, lon: longitude, label: config_key }
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/android/seed/data/system/wifigeofence.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungWifiDatabases.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

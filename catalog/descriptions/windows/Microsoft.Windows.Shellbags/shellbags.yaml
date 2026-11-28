@@ -1,0 +1,37 @@
+# ShellBags: folders a user opened in Explorer (UsrClass.dat BagMRU, or NTUSER BagMRU). Windows keeps
+# the view settings of every folder a user browsed, so a BagMRU node proves the folder was opened —
+# including folders on network shares and removable drives, and folders that have since been deleted.
+# One row per node with the reconstructed path, the folder name and the node's last-written time
+# (≈ when the folder was last browsed). FLOW reconstructs the path from the chain of shell items and
+# reads the folder name (Unicode long name, drive letter, or \\server\share) without executing anything.
+# Format knowledge: ShellBags / shell item ID lists as publicly documented ([MS-SHLLINK] and the
+# ShellBags format notes).
+schema: 1
+id: windows/Microsoft.Windows.Shellbags/shellbags
+version: 1
+title: "ShellBags (folders opened)"
+status: tested
+app:
+  package: Microsoft.Windows.Shellbags
+  name: Windows Explorer (ShellBags)
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: shellbags
+  path_glob: "**/{UsrClass.dat,NTUSER.DAT}"
+fields:
+  id:           { from: source_key, type: string, key: true }
+  path:         { from: path, type: string, label: "Folder path" }
+  name:         { from: name, type: string, nullable: true }
+  timestamp:    { from: last_written, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Node last written" }
+  slot:         { from: slot, type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Shellbags/seed/Users/quorvin/AppData/Local/Microsoft/Windows/UsrClass.dat
+ground_truth:
+  - truth/Microsoft.Windows.Shellbags/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

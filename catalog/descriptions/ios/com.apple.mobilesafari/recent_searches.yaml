@@ -1,0 +1,37 @@
+# Recent Safari web searches from the RecentWebSearches array in com.apple.mobilesafari.plist.
+# Source: iLEAPP scripts/artifacts/safariRecentWebSearches.py @ 41ecc6b8 (MIT), lines 58-62.
+schema: 1
+id: ios/com.apple.mobilesafari/recent_searches
+version: 1
+title: Safari recent web searches
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: plist
+  path_glob: "Library/Preferences/com.apple.mobilesafari.plist"   # safariRecentWebSearches.py paths '**/Library/Preferences/com.apple.mobilesafari.plist'
+  path: "$.RecentWebSearches[*]"                                     # safariRecentWebSearches.py:58
+fields:
+  index:  { from: $index, type: integer, key: true }                              # position in RecentWebSearches
+  date:   { from: Date, type: datetime, format: iso8601, tz: utc, nullable: true } # safariRecentWebSearches.py:59-61 (plist date)
+  term:   { from: SearchString, type: string }                                    # safariRecentWebSearches.py:62
+views:
+  timeline: [date]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.mobilesafari/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Preferences/com.apple.mobilesafari.plist
+ground_truth:
+  - truth/com.apple.mobilesafari/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/safariRecentWebSearches.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

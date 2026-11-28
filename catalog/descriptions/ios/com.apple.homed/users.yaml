@@ -1,0 +1,55 @@
+# HomeKit users of a home (HMDUserModel records): user ID, account handle, privilege, remote access.
+# Source: iLEAPP scripts/artifacts/homeKit.py @ ecea871c (MIT): table record of mobile/Library/homed/datastore.sqlite
+# (_QUERY line 264); data = NSKeyedArchiver archive of the model (encoding 1), record = keyed archive with RecordMtime/RecordCtime
+# at $top (_record_times 275-290). Archived dates are NSDate (UTC). Rows only present in core.sqlite are not read here.
+# Account handle = HMD.URI.prefixedURI inside the nested archive accountHandle (_account_handle 417-420).
+schema: 1
+id: ios/com.apple.homed/users
+version: 1
+title: "HomeKit: users"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.homed
+  name: HomeKit
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/homed/datastore.sqlite"   # homeKit.py:130
+  query: |
+    SELECT r.rowid AS row_id, r.uuid, r.parent_uuid, r.record, r.data, h.data AS home_data
+    FROM record r LEFT JOIN record h ON h.uuid = r.parent_uuid AND h.type = 'HMDHomeModel'
+    WHERE r.type = 'HMDUserModel' ORDER BY r.rowid
+  decode:
+    data: plist
+    data.accountHandle: plist
+    record: plist
+    home_data: plist
+fields:
+  id:                    { from: uuid, type: string, key: true }                                                # record.uuid
+  record_modified:       { from: record.RecordMtime, type: datetime, format: iso8601, tz: utc, nullable: true } # RecordMtime
+  record_created:        { from: record.RecordCtime, type: datetime, format: iso8601, tz: utc, nullable: true } # RecordCtime
+  account:               { from: data.userID, type: string, nullable: true }                                    # userID
+  account_handle:        { from: 'data.accountHandle["HMD.URI"].prefixedURI', type: string, nullable: true }   # accountHandle archive
+  privilege:             { from: data.privilege, type: integer, nullable: true }                                # privilege (as stored)
+  remote_access_allowed: { from: data.remoteAccessAllowed, type: boolean, nullable: true }                      # remoteAccessAllowed
+  home:                  { from: home_data.name, type: string, nullable: true }                                 # parent home name
+  home_uuid:             { from: parent_uuid, type: string, nullable: true }                                    # parent_uuid
+views:
+  timeline: [record_modified, record_created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.apple.homed/seed/private/var/mobile/Library/homed/datastore.sqlite
+ground_truth:
+  - truth/com.apple.homed/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/homeKit.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

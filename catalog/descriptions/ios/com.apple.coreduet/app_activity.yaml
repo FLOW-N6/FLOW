@@ -1,0 +1,80 @@
+# KnowledgeC stream '/app/activity' (NSUserActivity donations of apps) from knowledgeC.db.
+# ZOBJECT rows joined to ZSTRUCTUREDMETADATA (activity type, title, URL) and ZSOURCE (donating app).
+# Times are Cocoa seconds (ZOBJECT.ZSTARTDATE range 7.8e8 on iOS 18), UTC; ZSECONDSFROMGMT is the device offset.
+schema: 1
+id: ios/com.apple.coreduet/app_activity
+version: 1
+title: "KnowledgeC: App activities"
+description: >-
+  Activities that apps report to CoreDuet (NSUserActivity): displayed content, title, linked URL.
+  One record per ZOBJECT row of the stream /app/activity.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: ["18.0"]
+platform: ios
+category: app_usage
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS utc_offset_s,
+           ZOBJECT.ZVALUESTRING AS bundle_id, ZOBJECT.ZUUID AS uuid,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ACTIVITYTYPE AS activity_type,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__TITLE AS title,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__CONTENTDESCRIPTION AS content_description,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ITEMRELATEDCONTENTURL AS url,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ITEMIDENTIFIER AS item_id,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ITEMRELATEDUNIQUEIDENTIFIER AS item_related_id,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__USERACTIVITYREQUIREDSTRING AS user_activity_string,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__USERACTIVITYUUID AS user_activity_uuid,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__EXPIRATIONDATE AS expiration_date,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ISPUBLICLYINDEXABLE AS publicly_indexable,
+           M.Z_DKAPPLICATIONACTIVITYMETADATAKEY__ISELIGIBLEFORPREDICTION AS eligible_for_prediction,
+           ZSOURCE.ZBUNDLEID AS source_bundle_id, ZSOURCE.ZGROUPID AS source_group_id,
+           ZSOURCE.ZSOURCEID AS source_id
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA AS M ON ZOBJECT.ZSTRUCTUREDMETADATA = M.Z_PK
+    LEFT JOIN ZSOURCE ON ZOBJECT.ZSOURCE = ZSOURCE.Z_PK
+    WHERE ZOBJECT.ZSTREAMNAME = '/app/activity'
+    ORDER BY ZOBJECT.Z_PK
+fields:
+  id:            { from: pk, type: string, key: true }                                          # ZOBJECT.Z_PK
+  start:         { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }           # ZOBJECT.ZSTARTDATE, 7.8e8 → Cocoa s
+  end:           { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE
+  created:       { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  utc_offset_s:  { from: utc_offset_s, type: integer, nullable: true }                          # ZOBJECT.ZSECONDSFROMGMT (device offset, e.g. -18000)
+  bundle_id:     { from: bundle_id, type: string, nullable: true }                              # ZOBJECT.ZVALUESTRING (app bundle id)
+  uuid:          { from: uuid, type: string, nullable: true }                                   # ZOBJECT.ZUUID
+  activity_type: { from: activity_type, type: string, nullable: true }                          # ..__ACTIVITYTYPE (NSUserActivity type)
+  title:         { from: title, type: string, nullable: true }                                  # ..__TITLE
+  content_description: { from: content_description, type: string, nullable: true }             # ..__CONTENTDESCRIPTION
+  url:           { from: url, type: string, nullable: true }                                    # ..__ITEMRELATEDCONTENTURL
+  item_id:       { from: item_id, type: string, nullable: true }                                # ..__ITEMIDENTIFIER
+  item_related_id: { from: item_related_id, type: string, nullable: true }                      # ..__ITEMRELATEDUNIQUEIDENTIFIER
+  user_activity_string: { from: user_activity_string, type: string, nullable: true }            # ..__USERACTIVITYREQUIREDSTRING
+  user_activity_uuid: { from: user_activity_uuid, type: string, nullable: true }                # ..__USERACTIVITYUUID
+  expires:       { from: expiration_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ..__EXPIRATIONDATE
+  publicly_indexable: { from: publicly_indexable, type: boolean, nullable: true }               # ..__ISPUBLICLYINDEXABLE 0/1
+  eligible_for_prediction: { from: eligible_for_prediction, type: boolean, nullable: true }     # ..__ISELIGIBLEFORPREDICTION 0/1
+  source_bundle_id: { from: source_bundle_id, type: string, nullable: true }                    # ZSOURCE.ZBUNDLEID
+  source_group_id:  { from: source_group_id, type: string, nullable: true }                     # ZSOURCE.ZGROUPID
+  source_id:     { from: source_id, type: string, nullable: true }                              # ZSOURCE.ZSOURCEID
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

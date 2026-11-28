@@ -1,0 +1,4 @@
+{"artifact": "android/com.facebook.orca/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime", "thread": "integer"}, "origin": "seed"}
+{"artifact": "android/com.facebook.orca/calls", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "video_call": "string"}, "origin": "seed"}
+{"artifact": "android/com.facebook.orca/contacts", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.facebook.orca/messages_threads_db2", "match": {}, "expect_types": {"id": "string", "thread": "string"}, "origin": "seed"}

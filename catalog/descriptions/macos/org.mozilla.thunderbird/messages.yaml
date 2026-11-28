@@ -1,0 +1,53 @@
+# Thunderbird e-mail (macOS: ~/Library/Thunderbird/Profiles/<profile>/) from its local mail folders
+# (ImapMail/<server>/ and
+# Mail/<account>/): each folder (INBOX, Sent, Archives, user folders, subfolders in *.sbd) is an mbox
+# file with all messages one after another. One row per message with the headers, text, attachments,
+# the folder and the account (server). Thunderbird marks deleted messages in X-Mozilla-Status (bit
+# 0x0008) and keeps them in the file until the folder is compacted – `deleted` shows them.
+# The *.msf index files and other side files are skipped.
+# Format knowledge: mbox (RFC 4155) as written by Thunderbird and the X-Mozilla-Status flags.
+schema: 1
+id: macos/org.mozilla.thunderbird/messages
+version: 1
+title: "Thunderbird: e-mail messages"
+status: tested
+app:
+  package: org.mozilla.thunderbird
+  name: Mozilla Thunderbird
+  versions: []
+platform: macos
+category: email
+source:
+  kind: email
+  path_glob: "Users/*/Library/Thunderbird/Profiles/*/{ImapMail,Mail}/**/*"
+fields:
+  message_id:   { from: message_id, type: string, nullable: true }
+  timestamp:    { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }
+  from:         { from: from, type: string, nullable: true }
+  from_address: { from: from_address, type: string, nullable: true }
+  to:           { from: to, type: string, nullable: true }
+  cc:           { from: cc, type: string, nullable: true }
+  bcc:          { from: bcc, type: string, nullable: true }
+  reply_to:     { from: reply_to, type: string, nullable: true }
+  subject:      { from: subject, type: string, nullable: true }
+  body:         { from: body, type: string, nullable: true }
+  body_html:    { from: body_html, type: string, nullable: true }
+  attachments:  { from: attachments, type: json }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  in_reply_to:  { from: in_reply_to, type: string, nullable: true }
+  deleted:      { from: deleted, type: boolean, nullable: true, label: "Deleted (not yet compacted)" }
+  mozilla_status: { from: mozilla_status, type: integer, nullable: true }
+  folder:       { from: "$file.name", type: string }
+  account:      { from: "$file.dir", type: string, nullable: true }
+  size:         { from: size, type: integer }
+  headers:      { from: headers, type: json }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - fixtures/org.mozilla.thunderbird/seed/Users/quorvin/Library/Thunderbird/Profiles/q1w2e3r4.default-release/ImapMail/imap.example.invalid/INBOX
+  - fixtures/org.mozilla.thunderbird/seed/Users/quorvin/Library/Thunderbird/Profiles/q1w2e3r4.default-release/ImapMail/imap.example.invalid/INBOX.msf
+ground_truth:
+  - truth/org.mozilla.thunderbird/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

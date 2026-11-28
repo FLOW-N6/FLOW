@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<package name="com.example.chat" call-count="3" last-reset="1772400000000">
+<package-info version="4021" last_udpate_time="1772300000000" />
+<shortcut id="conv_1001" activity="com.example.chat/.MainActivity" title="Zorvan Quill" titleid="0" text="Zorvan Quill" textid="0" timestamp="1772450200000" rank="0" flags="2049" icon-res="0" bitmap-path="/data/system_ce/0/shortcut_service/bitmaps/com.example.chat/1772450200001.png" locus-id="conv_1001">
+<intent-extras>
+<string name="conversation_id">1001</string>
+</intent-extras>
+<intent intent-base="#Intent;action=android.intent.action.VIEW;component=com.example.chat/.ConversationActivity;end" />
+<person name="Zorvan Quill" uri="tel:+999555010001" key="contact_17" is-bot="false" is-important="false" />
+<categories>
+<item value="android.shortcut.conversation" />
+</categories>
+</shortcut>
+<shortcut id="compose" activity="com.example.chat/.MainActivity" title="New message" timestamp="1772300000000" rank="1" flags="2056">
+<intent intent-base="#Intent;action=com.example.chat.COMPOSE;end" />
+</shortcut>
+</package>

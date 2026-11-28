@@ -1,0 +1,55 @@
+# macOS utmpx login records (/private/var/run/utmpx), 628-byte records parsed with catalog/formats/macos/utmpx.ksy.
+# Sources: Plaso plaso/parsers/utmp.yaml @ ee5a0ab4 (Apache-2.0) lines 171-203 (record layout) and
+# plaso/parsers/utmpx.py lines 54-57, 97-144 (signature record, fields); ForensicArtifacts
+# artifacts/data/macos.yaml @ f5344bbf lines 1195-1196 (path). The first record is the file signature
+# (user "utmpx-1.00", type signature) and is reported like any other record.
+schema: 1
+id: macos/utmpx/utmpx
+version: 1
+title: Login records (utmpx)
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: utmpx
+  name: utmpx
+  versions: []
+platform: macos
+category: logs
+source:
+  kind: binary
+  path_glob: "var/run/utmpx"   # macos.yaml:1195-1196 (suffix match covers /private/var/run/utmpx)
+  ksy: formats/macos/utmpx.ksy
+  records: "$.records[*]"      # utmpx.ksy seq.records (repeat: eos)
+  where:
+    ut_type: "^(?:[^se]|s[^i]|e[^m])"   # without the file signature record and empty slots
+fields:
+  index:       { from: $index, type: integer, key: true }     # record number in the file
+  type:        { from: ut_type, type: string }                # utmp.yaml:188-189 login_type; utmpx.py:140
+  user:        { from: user, type: string, nullable: true }   # utmp.yaml:176-179 username; utmpx.py:97
+  terminal_id: { from: terminal_id, type: integer }           # utmp.yaml:180-181; utmpx.py:144
+  terminal:    { from: line, type: string, nullable: true }   # utmp.yaml:182-185; utmpx.py:108-122 ('~' = system boot)
+  pid:         { from: pid, type: integer }                   # utmp.yaml:186-187; utmpx.py:141
+  timestamp:   { from: tv.sec, type: datetime, format: unix_s, tz: utc, nullable: true }   # utmp.yaml:192-193; utmpx.py:135-137
+  usec:        { from: tv.usec, type: integer }               # utmp.yaml:194-195; utmpx.py:135
+  host:        { from: host, type: string, nullable: true }   # utmp.yaml:196-199; utmpx.py:124-139
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/utmpx/seed/private/var/run/utmpx
+ground_truth:
+  - truth/utmpx/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/utmp.yaml
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/macos.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

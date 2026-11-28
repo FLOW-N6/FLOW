@@ -1,0 +1,51 @@
+# Telegram Desktop "Export Telegram data" / "Export chat history" as JSON (ADR 0085): result.json
+# of a full export (all chats, also left ones) or of one chat. One row per message or service
+# message (calls, group changes). Time from date_unixtime (UTC); time_local is the text as
+# exported. Photos and files lie next to result.json when they were exported and are linked.
+# Format knowledge: the export format of Telegram Desktop (synthetic export).
+schema: 1
+requires: 2
+id: windows/Export.Telegram/chat_export
+version: 1
+title: "Telegram: data export (JSON)"
+status: tested
+app:
+  package: Export.Telegram
+  name: Telegram Desktop export
+  versions: []
+platform: windows
+category: messaging
+source:
+  kind: export
+  layout: telegram_json
+  path_glob: "**/result.json"
+fields:
+  timestamp:    { from: time, type: datetime, format: unix_s, tz: utc, nullable: true }
+  chat:         { from: chat, type: string, nullable: true }
+  chat_type:    { from: chat_type, type: string, nullable: true }
+  chat_id:      { from: chat_id, type: string, nullable: true }
+  message_id:   { from: message_id, type: integer, nullable: true }
+  sender:       { from: sender, type: string, nullable: true }
+  sender_id:    { from: sender_id, type: string, nullable: true }
+  text:         { from: text, type: string, nullable: true }
+  type:         { from: type, type: string, nullable: true }
+  action:       { from: action, type: string, nullable: true }
+  reply_to:     { from: reply_to, type: integer, nullable: true }
+  forwarded_from: { from: forwarded_from, type: string, nullable: true }
+  attachment:   { from: attachment, type: media_ref, nullable: true }
+  media_type:   { from: media_type, type: string, nullable: true }
+  mime_type:    { from: mime_type, type: string, nullable: true }
+  duration:     { from: duration, type: integer, nullable: true, label: "Duration (s)" }
+  latitude:     { from: latitude, type: float, nullable: true }
+  longitude:    { from: longitude, type: float, nullable: true }
+  contact:      { from: contact, type: string, nullable: true, label: "Shared contact" }
+  edited:       { from: edited, type: datetime, format: unix_s, tz: utc, nullable: true }
+  time_local:   { from: time_local, type: string, nullable: true, label: "Time as exported" }
+views:
+  chat: { thread: chat, sender: sender, body: text, time: timestamp, media: attachment }
+  timeline: [timestamp, edited]
+fixtures:
+  - fixtures/Export.Telegram/seed/Users/quorvin/Downloads/Telegram Desktop/DataExport_2026-10-25/result.json
+ground_truth:
+  - truth/Export.Telegram/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

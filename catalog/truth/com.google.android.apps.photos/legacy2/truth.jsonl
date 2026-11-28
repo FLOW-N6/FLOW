@@ -1,0 +1,1 @@
+{"artifact": "android/com.google.android.apps.photos/local_media", "match": {"id": 902}, "expect": {"filename": "kite.png", "trashed": null, "purge": null}, "origin": "synthesized"}

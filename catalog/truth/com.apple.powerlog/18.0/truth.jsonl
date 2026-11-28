@@ -1,0 +1,9 @@
+{"artifact": "ios/com.apple.powerlog/camera", "match": {"bundle_id": "com.example.scanner"}, "expect": {"camera_on": true, "capture_width": 1280, "timestamp": "2025-11-20T06:46:35Z", "raw_timestamp": "2025-11-20T06:46:33Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/camera", "match": {"bundle_id": "com.example.camera", "camera_on": true}, "expect": {"frame_rate": 30.0, "timestamp": "2025-11-21T06:46:35Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/camera", "match": {"bundle_id": "com.example.camera", "camera_on": false}, "expect": {"capture_width": null, "timestamp": "2025-11-21T06:47:35Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/torch", "match": {"level": 1}, "expect": {"bundle_id": "com.example.torch", "timestamp": "2025-11-21T06:48:15Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/torch", "match": {"level": 0}, "expect": {"timestamp": "2025-11-20T06:48:15Z", "time_offset_s": 2.5}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/torch", "match": {"level": 0}, "expect": {"raw_timestamp": "2025-11-20T06:48:13Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/wifi_active", "match": {"active": false}, "expect": {"link_quality": 0, "timestamp": "2025-11-21T06:49:55Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/wifi_active", "match": {"active": true}, "expect": {"link_quality": 70, "timestamp": "2025-11-20T06:49:55Z"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.powerlog/wifi_active", "match": {"active": true}, "expect": {"id": 1}, "origin": "synthesized"}

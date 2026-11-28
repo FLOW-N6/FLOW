@@ -1,0 +1,5 @@
+{"artifact": "chromeos/ChromeOS.System/messages", "match": {"line": 2}, "expect": {"process": "session_manager", "pid": 812, "level": "INFO", "timestamp": "2026-10-19T08:00:05.2Z"}, "origin": "synthesized"}
+{"artifact": "chromeos/ChromeOS.System/battery", "match": {"line": 1}, "expect": {"source": "On AC (USB_PD, 20.1V, max 3.0A at 20.0V)", "charger": "USB_PD, 20.1V, max 3.0A at 20.0V", "percent": 61.0, "displayed": 62.0}, "origin": "synthesized"}
+{"artifact": "chromeos/ChromeOS.System/battery", "match": {"line": 2}, "expect": {"source": "On battery", "percent": 48.0, "displayed": 49.0, "timestamp": "2026-10-19T09:30:00Z"}, "origin": "synthesized"}
+{"artifact": "chromeos/ChromeOS.System/usb_devices", "match": {"line": 3}, "expect": {"port": "2-4", "vendor_id": "abcd", "product_id": "1234"}, "origin": "synthesized"}
+{"artifact": "chromeos/ChromeOS.System/usb_devices", "match": {"line": 6}, "expect": {"serial": "KL0042XYZ"}, "origin": "synthesized"}

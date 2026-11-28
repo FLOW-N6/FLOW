@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/pkgPredictions.py (MIT).
+schema: 1
+id: android/android/pkg_predictions
+version: 1
+title: App launches for predictions (Samsung PkgPredictions.db)
+description: >-
+  App launch samples Samsung devices record for app prediction (data/system/PkgPredictions.db,
+  table tbl_Sample): launch time (Unix ms), launched package, version and activity, the three
+  previously launched packages, Wi-Fi and Bluetooth state, screen orientation, hour of day and
+  day of week as stored (local time without zone; 1 = Sunday measured, not sourced) and the
+  prediction list. One row per launch.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (Samsung app prediction)
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP pkgPredictions.py:25 ('*/system/PkgPredictions.db*').
+  path_glob: "**/system/PkgPredictions.db"
+  # ALEAPP pkgPredictions.py:52-79 (columns of tbl_Sample).
+  query: |
+    SELECT id, launch_time, running_pkg, apk_version, activity_name, previous_one, previous_two, previous_three,
+           screen_orientation, wifi_status, bt_status, hour_of_day, day_of_week, prediction, predict_time, user_id
+      FROM tbl_Sample
+     ORDER BY id
+fields:
+  id:                 { from: id, type: integer, key: true }                                               # pkgPredictions.py:77
+  timestamp:          { from: launch_time, type: datetime, format: unix_ms, tz: utc, nullable: true }      # pkgPredictions.py:53,85 (Unix ms)
+  package:            { from: running_pkg, type: string, nullable: true }                                  # pkgPredictions.py:54
+  apk_version:        { from: apk_version, type: string, nullable: true }                                  # pkgPredictions.py:55
+  activity:           { from: activity_name, type: string, nullable: true }                                # pkgPredictions.py:56
+  previous_1:         { from: previous_one, type: string, nullable: true }                                 # pkgPredictions.py:57
+  previous_2:         { from: previous_two, type: string, nullable: true }                                 # pkgPredictions.py:58
+  previous_3:         { from: previous_three, type: string, nullable: true }                               # pkgPredictions.py:59
+  screen_orientation: { from: screen_orientation, type: string, nullable: true }                           # pkgPredictions.py:60 (as stored)
+  wifi_status:        { from: wifi_status, type: string, nullable: true }                                  # pkgPredictions.py:61 (as stored)
+  bt_status:          { from: bt_status, type: string, nullable: true }                                    # pkgPredictions.py:62 (as stored)
+  hour_of_day:        { from: hour_of_day, type: integer, nullable: true }                                 # pkgPredictions.py:63 (local, no zone)
+  day_of_week:        { from: day_of_week, type: string, nullable: true,                                   # pkgPredictions.py:64-73 (1 = Sunday, measured)
+                        values: { "1": Sunday, "2": Monday, "3": Tuesday, "4": Wednesday, "5": Thursday, "6": Friday, "7": Saturday } }
+  prediction:         { from: prediction, type: string, nullable: true }                                   # pkgPredictions.py:74 (as stored)
+  predict_time:       { from: predict_time, type: string, nullable: true }                                 # pkgPredictions.py:75 (as stored)
+  user_id:            { from: user_id, type: string, nullable: true }                                      # pkgPredictions.py:76
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/android/seed/data/system/PkgPredictions.db
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/pkgPredictions.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,67 @@
+# TikTok direct-message contacts (people the account chats with or may message) from
+# Documents/AwemeIM-<account uid>.db, table TTKIMContactBaseUserV<n>. Several schema generations (V18, V21, V24)
+# can sit side by side in one file; the newest present is read (first matching variant), older tables are leftovers.
+# lastUpdatedTime is Unix ms stored as REAL (~1.79e12). Structure from `flowN6 inspect` of an iOS 26.3 device.
+# The display/nickname history is not kept; avatars (bplist URL lists) are not read.
+schema: 1
+id: ios/com.zhiliaoapp.musically/im_contacts
+version: 1
+title: "TikTok: Message contacts"
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: ["26.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/AwemeIM-*.db"
+  variants:
+    - name: v24
+      requires: { TTKIMContactBaseUserV24: [uid, nickname, customID, lastUpdatedTime] }
+      query: |
+        SELECT u.uid AS uid, u.nickname AS nickname, u.customID AS custom_id, NULLIF(u.signature, '') AS signature,
+               u.followStatus AS follow_status, u.followerStatus AS follower_status, u.isBlocked AS is_blocked,
+               u.lastUpdatedTime AS updated_ms, u.verificationType AS verification_type, u.dataSource AS data_source
+        FROM TTKIMContactBaseUserV24 u
+        ORDER BY u.uid
+    - name: v21
+      requires: { TTKIMContactBaseUserV21: [uid, nickname, customID, lastUpdatedTime] }
+      query: |
+        SELECT u.uid AS uid, u.nickname AS nickname, u.customID AS custom_id, NULLIF(u.signature, '') AS signature,
+               u.followStatus AS follow_status, u.followerStatus AS follower_status, u.isBlocked AS is_blocked,
+               u.lastUpdatedTime AS updated_ms, u.verificationType AS verification_type, u.dataSource AS data_source
+        FROM TTKIMContactBaseUserV21 u
+        ORDER BY u.uid
+    - name: v18
+      requires: { TTKIMContactBaseUserV18: [uid, nickname, customID, lastUpdatedTime] }
+      query: |
+        SELECT u.uid AS uid, u.nickname AS nickname, u.customID AS custom_id, NULLIF(u.signature, '') AS signature,
+               u.followStatus AS follow_status, u.followerStatus AS follower_status, u.isBlocked AS is_blocked,
+               u.lastUpdatedTime AS updated_ms, u.verificationType AS verification_type, u.dataSource AS data_source
+        FROM TTKIMContactBaseUserV18 u
+        ORDER BY u.uid
+fields:
+  id:                { from: uid, type: string, key: true }                                         # uid (PK, TikTok user id)
+  nickname:          { from: nickname, type: string, nullable: true }                               # nickname (display name)
+  username:          { from: custom_id, type: string, nullable: true }                              # customID (@handle)
+  signature:         { from: signature, type: string, nullable: true }                              # signature (profile bio; '' -> NULL)
+  follow_status:     { from: follow_status, type: integer, nullable: true }                         # followStatus (code as stored)
+  follower_status:   { from: follower_status, type: integer, nullable: true }                       # followerStatus (code as stored)
+  blocked:           { from: is_blocked, type: boolean, nullable: true }                            # isBlocked
+  updated:           { from: updated_ms, type: datetime, format: unix_ms, tz: utc, nullable: true } # lastUpdatedTime, REAL ~1.79e12 -> ms
+  verification_type: { from: verification_type, type: integer, nullable: true }                     # verificationType
+  data_source:       { from: data_source, type: integer, nullable: true }                           # dataSource (code as stored)
+  source_file:       { from: $file.name, type: string }                                             # AwemeIM-<account uid>.db (account the list belongs to)
+views:
+  timeline: [updated]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/AwemeIM-6990000000000000001.db
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000052/Documents/AwemeIM-6990000000000000002.db
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000053/Documents/AwemeIM-6990000000000000003.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,37 @@
+# ShimCache / AppCompatCache (SYSTEM\...\Control\Session Manager\AppCompatCache). Windows records every
+# executable the Application Compatibility engine sees here, with its path and the file's last-modified
+# time ($STANDARD_INFORMATION) at the moment it was cached, newest first. An entry proves the file was
+# PRESENT (not necessarily run), and it survives deletion, so ShimCache often names tools an attacker
+# brought and removed, and programs run from network shares or removable media.
+# Format knowledge: AppCompatCache value format for Windows 10/11 (10ts entries), Windows 8/8.1 and
+# Windows 7 (0xBADC0FEE), as publicly documented. FLOW reads the SYSTEM hive (with its .LOG files when
+# the hive is dirty) and does not execute anything.
+schema: 1
+id: windows/Microsoft.Windows.Shimcache/appcompatcache
+version: 1
+title: "ShimCache (AppCompatCache)"
+status: tested
+app:
+  package: Microsoft.Windows.Shimcache
+  name: Application Compatibility Cache
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: shimcache
+  path_glob: "**/config/SYSTEM"
+fields:
+  position:      { from: position, type: integer, key: true, label: "Cache position (0 = newest)" }
+  path:          { from: path, type: string }
+  timestamp:     { from: last_modified, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "File last modified" }
+  executed:      { from: executed, type: boolean, nullable: true, label: "Marked executed (Win7/8)" }
+  source_key:    { from: source_key, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Shimcache/seed/Windows/System32/config/SYSTEM
+ground_truth:
+  - truth/Microsoft.Windows.Shimcache/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

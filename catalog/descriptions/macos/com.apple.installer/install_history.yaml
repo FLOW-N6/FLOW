@@ -1,0 +1,48 @@
+# macOS software installation history (/Library/Receipts/InstallHistory.plist, top-level array).
+# Sources: Plaso plaso/parsers/plist_plugins/install_history.py @ ee5a0ab4 (Apache-2.0) lines 39-41 (keys),
+# 52-58 (top level is a list of dicts), 69-79 (fields; 'date' is a plist date); ForensicArtifacts
+# artifacts/data/macos.yaml @ f5344bbf line 391 (path).
+schema: 1
+id: macos/com.apple.installer/install_history
+version: 1
+title: Software installation history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.installer
+  name: Installer
+  versions: []
+platform: macos
+category: apps
+source:
+  kind: plist
+  path_glob: "Library/Receipts/InstallHistory.plist"   # macos.yaml:391
+  path: "$[*]"                                        # install_history.py:52-58, 69
+fields:
+  index:        { from: $index, type: integer, key: true }         # position in the array
+  timestamp:    { from: date, type: datetime, format: iso8601, tz: utc }   # install_history.py:75-77
+  name:         { from: displayName, type: string }                 # install_history.py:72
+  version:      { from: displayVersion, type: string, nullable: true }   # install_history.py:74
+  process_name: { from: processName, type: string, nullable: true }      # install_history.py:73
+  package_identifiers: { from: packageIdentifiers, type: json, nullable: true }   # install_history.py:71 (list)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.apple.installer/seed/Library/Receipts/InstallHistory.plist
+ground_truth:
+  - truth/com.apple.installer/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    path: plaso/parsers/plist_plugins/install_history.py
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only
+    path: artifacts/data/macos.yaml

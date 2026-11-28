@@ -1,0 +1,67 @@
+# Facebook Messenger messages from the msys mailbox (thread_messages view) in lightspeed-userDatabases/*.db.
+# Source: iLEAPP scripts/artifacts/facebookMessenger.py @ 41ecc6b8 (MIT), query lines 671-707, mapping 725-756, notes 74-80.
+# One row per message x attachment x attachment item; iLEAPP's filter on call items (705) is kept.
+schema: 1
+id: ios/com.facebook.Messenger/messages
+version: 2
+title: Facebook Messenger messages
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.facebook.Messenger
+  name: Messenger
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "lightspeed-userDatabases/{0,1,2,3,4,5,6,7,8,9}*.db"   # facebookMessenger.py:88 (the second location, FBMessagingMailboxCaskStore/*/fb-msys-*.db in the Facebook app group, needs its own glob and is not covered)
+  query: |
+    SELECT
+      thread_messages.message_id AS message_id,
+      thread_messages.timestamp_ms AS timestamp_ms,
+      contacts.name AS sender_name,
+      thread_messages.sender_id AS sender_id,
+      CASE WHEN _user_info.facebook_user_id IS NOT NULL THEN 1 ELSE 0 END AS from_me,
+      thread_messages.text AS text,
+      thread_messages.has_attachment AS has_attachment,
+      attachments.filename AS attachment_name,
+      attachments.filesize AS attachment_size,
+      attachment_items.title_text AS title_text,
+      attachment_items.subtitle_text AS subtitle_text,
+      thread_messages.thread_key AS thread_key
+    FROM thread_messages
+    LEFT JOIN contacts ON thread_messages.sender_id = contacts.id
+    LEFT JOIN attachments ON thread_messages.message_id = attachments.message_id
+    LEFT JOIN attachment_items ON thread_messages.message_id = attachment_items.message_id
+    LEFT JOIN _user_info ON thread_messages.sender_id = _user_info.facebook_user_id
+    WHERE attachment_items.title_text IS NULL OR attachment_items.title_text NOT LIKE '%call%'
+fields:
+  id:              { from: message_id, type: string, key: true }            # facebookMessenger.py:700 thread_messages.message_id
+  timestamp:       { from: timestamp_ms, type: datetime, format: unix_ms, tz: utc }   # facebookMessenger.py:673, 725-726 (ms, normalised by convert_unix_ts_to_utc)
+  sender_name:     { from: sender_name, type: string, nullable: true }      # facebookMessenger.py:674-680 contacts.name
+  sender_id:       { from: sender_id, type: string, nullable: true }        # facebookMessenger.py:681, 698
+  from_me:         { from: from_me, type: boolean }                         # facebookMessenger.py:682-685 sender = _user_info.facebook_user_id
+  body:            { from: text, type: string, nullable: true }             # facebookMessenger.py:686
+  has_attachment:  { from: has_attachment, type: boolean, nullable: true }  # facebookMessenger.py:687-690
+  attachment_name: { from: attachment_name, type: string, nullable: true }  # facebookMessenger.py:691
+  attachment_size: { from: attachment_size, type: integer, nullable: true } # facebookMessenger.py:692
+  title_text:      { from: title_text, type: string, nullable: true }       # facebookMessenger.py:693
+  subtitle_text:   { from: subtitle_text, type: string, nullable: true }    # facebookMessenger.py:694
+  thread:          { from: thread_key, type: string, nullable: true }       # facebookMessenger.py:695 thread id
+views:
+  chat: { thread: thread, sender: sender_name, body: body, time: timestamp, direction: from_me }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.facebook.Messenger/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/lightspeed-userDatabases/100000000000001.db
+ground_truth:
+  - truth/com.facebook.Messenger/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/facebookMessenger.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/sRecoveryhist.py and sWipehist.py (MIT).
+schema: 1
+id: android/android/recovery_history
+version: 1
+title: Recovery history (wipes, updates; Samsung)
+description: >-
+  One row per record of the recovery history files that Samsung devices keep (efs/recovery/history,
+  cache/recovery/last_history and last_all_history, data/log/recovery_history.log): each record
+  starts with a '+ [tag | date time | build]' header and lists the arguments recovery was started
+  with. wipe_option names --wipe_data (erase user data and cache) or --prompt_and_wipe_data if the
+  record holds one; record holds all lines (reason, locale, requested time, update package, reboot
+  reason). The header time is kept as text: it carries no time zone and may be a clock default
+  (1970/2010), so it is not by itself the time of the event. A wipe option shows a wipe was
+  requested, not that it finished. The same record can appear in several of the files.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android recovery (Samsung)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: text
+  # ALEAPP sWipehist.py:39 ('*/efs/recovery/history', '*/log/recovery_history.log'); sRecoveryhist.py:69
+  # (efs/recovery/history, cache/recovery/last_history, last_all_history).
+  path_glob: "**/{recovery,log}/{history,last_history,last_all_history,recovery_history.log}"
+  multiline: true
+  # Header '+ [tag | timestamp | build]', also '+ [tag] | timestamp | build]' (sRecoveryhist.py notes lines 11-14);
+  # record runs to the next '+' line (sWipehist.py:12-13); wipe arguments sWipehist.py:63-66.
+  pattern: '^\+ \[?(?P<tag>[^|\]\n]*?)\]? *\| *(?P<header_time>[^|\n]*?) *\|(?: *(?P<build>[^\]\n]*?))?(?: \[-\])?\]?[ \t]*\r?\n(?P<record>(?:(?:[^+\n][^\n]*\n)*?(?P<wipe_option>--(?:prompt_and_)?wipe_data)\b[^\n]*(?:\n|\z))?(?:[^+\n][^\n]*(?:\n|\z)|\n)*)'
+fields:
+  line:        { from: line, type: integer, key: true }              # header line in the file (sRecoveryhist.py 'Entry Line')
+  header_time: { from: header_time, type: string }                   # sRecoveryhist.py notes (no time zone, as printed)
+  tag:         { from: tag, type: string, nullable: true }           # sRecoveryhist.py 'Entry Tag (as stored)'
+  build:       { from: build, type: string, nullable: true }         # sRecoveryhist.py 'Build'
+  wipe_option: { from: wipe_option, type: string, nullable: true }   # sWipehist.py:63-66
+  record:      { from: record, type: string, nullable: true }        # all lines of the record (options, reason, locale, reboot reason)
+  history_file: { from: $file.path, type: string }
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/efs/recovery/history
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/sRecoveryhist.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: format knowledge only
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/sWipehist.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

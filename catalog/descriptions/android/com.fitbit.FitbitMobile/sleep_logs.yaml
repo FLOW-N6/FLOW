@@ -1,0 +1,70 @@
+# Ported from ALEAPP scripts/artifacts/fitbit.py (MIT).
+schema: 1
+id: android/com.fitbit.FitbitMobile/sleep_logs
+version: 1
+title: Fitbit sleep logs
+description: >-
+  SLEEP_LOG of Fitbit's sleep database: one row per sleep period with start, date of sleep, duration
+  (milliseconds; duration_min as in ALEAPP), minutes asleep/awake and efficiency. LOG_ID links the
+  stages in SLEEP_LEVEL_DATA (see sleep_levels).
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: android
+category: health
+source:
+  kind: sqlite
+  # ALEAPP fitbit.py:20 ('*/com.fitbit.FitbitMobile/databases/sleep*'), exact name 'sleep' at :190.
+  path_glob: "**/com.fitbit.FitbitMobile/databases/sleep"
+  # Query from ALEAPP fitbit.py:211-225. Changes: _id added as key, times kept raw,
+  # EFFICIENCY, IS_MAIN_SLEEP and LOG_TYPE_STRING added.
+  query: |
+    SELECT _id AS sleep_id,
+           DATE_OF_SLEEP AS date_of_sleep,
+           START_TIME AS start_time,
+           SYNC_STATUS_STRING AS sync_status,
+           DURATION AS duration_ms,
+           DURATION / 60000 AS duration_min,
+           MINUTES_AFTER_WAKEUP AS minutes_after_wakeup,
+           MINUTES_ASLEEP AS minutes_asleep,
+           MINUTES_AWAKE AS minutes_awake,
+           MINUTES_TO_FALL_ASLEEP AS minutes_to_fall_asleep,
+           LOG_ID AS log_id,
+           EFFICIENCY AS efficiency,
+           IS_MAIN_SLEEP AS is_main_sleep,
+           LOG_TYPE_STRING AS log_type
+      FROM SLEEP_LOG
+     ORDER BY START_TIME ASC, _id
+fields:
+  id:                     { from: sleep_id, type: integer, key: true }                                    # SLEEP_LOG._id
+  date_of_sleep:          { from: date_of_sleep, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:213,230
+  start_time:             { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP fitbit.py:214,231
+  sync_status:            { from: sync_status, type: string, nullable: true }                             # ALEAPP fitbit.py:215
+  duration_ms:            { from: duration_ms, type: integer }                                            # ALEAPP fitbit.py:216
+  duration_min:           { from: duration_min, type: integer }                                           # ALEAPP fitbit.py:217
+  minutes_after_wakeup:   { from: minutes_after_wakeup, type: integer }                                   # ALEAPP fitbit.py:218
+  minutes_asleep:         { from: minutes_asleep, type: integer }                                         # ALEAPP fitbit.py:219
+  minutes_awake:          { from: minutes_awake, type: integer }                                          # ALEAPP fitbit.py:220
+  minutes_to_fall_asleep: { from: minutes_to_fall_asleep, type: integer }                                 # ALEAPP fitbit.py:221
+  log_id:                 { from: log_id, type: integer, nullable: true }                                 # ALEAPP fitbit.py:222
+  efficiency:             { from: efficiency, type: integer, nullable: true }                             # SLEEP_LOG.EFFICIENCY (not in ALEAPP)
+  is_main_sleep:          { from: is_main_sleep, type: boolean, nullable: true }                          # SLEEP_LOG.IS_MAIN_SLEEP (not in ALEAPP)
+  log_type:               { from: log_type, type: string, nullable: true }                                # SLEEP_LOG.LOG_TYPE_STRING (not in ALEAPP)
+views:
+  timeline: [start_time]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/data/data/com.fitbit.FitbitMobile/databases/sleep
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/fitbit.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

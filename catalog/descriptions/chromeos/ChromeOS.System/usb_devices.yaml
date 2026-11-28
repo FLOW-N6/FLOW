@@ -1,0 +1,39 @@
+# USB devices connected to the Chromebook, from kernel lines in the system log (var/log/messages*):
+# "New USB device found" (vendor and product ID) and the following Product, Manufacturer and
+# SerialNumber lines, one row each, with time and USB port. Shows sticks, phones, keyboards etc.
+# Format knowledge: Linux kernel USB core messages as logged by ChromeOS.
+schema: 1
+requires: 4
+id: chromeos/ChromeOS.System/usb_devices
+version: 1
+title: "ChromeOS USB devices (kernel log)"
+status: tested
+app:
+  package: ChromeOS.System
+  name: ChromeOS
+  versions: []
+platform: chromeos
+category: device_info
+source:
+  kind: text
+  path_glob: "var/log/messages*"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: '^(?P<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) \S+ kernel: \[[^\]]*\] usb (?P<port>[\d.-]+): (?:New USB device found, idVendor=(?P<vendor>[0-9a-fA-F]{4}), idProduct=(?P<product_id>[0-9a-fA-F]{4}).*|Product: (?P<product>.+)|Manufacturer: (?P<manufacturer>.+)|SerialNumber: (?P<serial>.+))$'
+fields:
+  line:         { from: line, type: integer, key: true }
+  timestamp:    { from: time, type: datetime, format: iso8601, tz: utc }
+  port:         { from: port, type: string, label: "USB port" }
+  vendor_id:    { from: vendor, type: string, nullable: true }
+  product_id:   { from: product_id, type: string, nullable: true }
+  product:      { from: product, type: string, nullable: true }
+  manufacturer: { from: manufacturer, type: string, nullable: true }
+  serial:       { from: serial, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/ChromeOS.System/seed/var/log/messages
+ground_truth:
+  - truth/ChromeOS.System/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

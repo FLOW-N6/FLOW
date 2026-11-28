@@ -1,0 +1,40 @@
+# TikTok (iOS): videos played in the following feed. One table per logged-in account,
+# named playedItemIds_<account uid> (table_union), gid = video id, createTime = Unix seconds (REAL).
+schema: 1
+id: ios/com.zhiliaoapp.musically/played_videos
+version: 1
+title: TikTok played videos (following feed)
+description: >-
+  Videos the account played in the following feed (Documents/follow_feed/played_videos_recorder.db),
+  one row per video id with the time it was recorded as played.
+status: tested
+app:
+  package: com.zhiliaoapp.musically
+  name: TikTok
+  versions: ["26.3"]
+platform: ios
+category: social
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/follow_feed/played_videos_recorder.db"
+  table_union: { played: "playedItemIds_*" }
+  variants:
+    - name: per_account_table
+      requires: { played: [gid, createTime] }
+      query: |
+        SELECT p.gid AS video_id,
+               p.createTime AS played,
+               substr(p._table, length('playedItemIds_') + 1) AS account
+          FROM played AS p
+         ORDER BY p.createTime, p.gid
+fields:
+  id:      { from: video_id, type: string, key: true }
+  played:  { from: played, type: datetime, format: unix_s, tz: utc, nullable: true }
+  account: { from: account, type: string }
+views:
+  timeline: [played]
+fixtures:
+  - fixtures/com.zhiliaoapp.musically/26.3/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/follow_feed/played_videos_recorder.db
+ground_truth:
+  - truth/com.zhiliaoapp.musically/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

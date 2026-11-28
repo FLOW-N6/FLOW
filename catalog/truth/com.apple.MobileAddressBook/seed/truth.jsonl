@@ -1,0 +1,6 @@
+{"artifact": "ios/com.apple.MobileAddressBook/contacts", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.MobileAddressBook/blocked_contacts", "match": {"position": 0}, "expect": {"item_type": "phone_number", "phone_number": "+9995550101", "country_code": "ex", "email": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileAddressBook/blocked_contacts", "match": {"position": 1}, "expect": {"item_type": "email", "email": "spam@example.com", "phone_number": null}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileAddressBook/contact_photos", "match": {"id": "full:1"}, "expect": {"person_id": "1", "first_name": "Quorvin", "last_name": "Zeltrax"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileAddressBook/contact_thumbnails", "match": {"id": "thumb:2:0"}, "expect": {"person_id": "2", "first_name": "Ylsabet", "format": 0}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.MobileAddressBook/contact_thumbnails", "match": {"id": "thumb:1:0"}, "expect": {"first_name": "Quorvin"}, "origin": "synthesized"}

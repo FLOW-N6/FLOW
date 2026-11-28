@@ -1,0 +1,58 @@
+# Backup / restore / device-transfer state from com.apple.MobileBackup.plist (mobile/ and root/
+# Library/Preferences; one row per file): last backup (iCloud or not, date), last restore (date, iCloud
+# restore or not, build of the backup and of the device), device-to-device transfer (source device UDID and
+# build, connection type, start times, bytes/files transferred) and the FSEvents state recorded at restore.
+# Dates are plist dates (UTC). All keys stay in values. What each section records is not sourced.
+# Source: iLEAPP scripts/artifacts/mobileBackupplist.py @ ecea871c (MIT), paths lines 18-19, sections and keys
+# lines 48-57.
+schema: 1
+id: ios/com.apple.MobileBackup/backup_restore_state
+version: 1
+title: "Backup, restore and device transfer state"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.MobileBackup
+  name: iCloud Backup
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "{mobile,root}/Library/Preferences/com.apple.MobileBackup.plist"   # mobileBackupplist.py:18-19
+  path: "$"
+fields:
+  source_file:          { from: $file.path, type: string, key: true }                                                       # one row per file
+  restore_date:         { from: RestoreInfo.RestoreDate, type: datetime, format: iso8601, tz: utc, nullable: true }          # :50
+  was_cloud_restore:    { from: RestoreInfo.WasCloudRestore, type: boolean, nullable: true }                                 # :50
+  backup_build:         { from: RestoreInfo.BackupBuildVersion, type: string, nullable: true }                               # :50
+  device_build:         { from: RestoreInfo.DeviceBuildVersion, type: string, nullable: true }                               # :50
+  last_backup_date:     { from: BackupStateInfo.date, type: datetime, format: iso8601, tz: utc, nullable: true }             # :49
+  last_backup_is_cloud: { from: BackupStateInfo.isCloud, type: boolean, nullable: true }                                     # :49
+  transfer_start:       { from: DeviceTransferInfo.RestoreStartDate, type: datetime, format: iso8601, tz: utc, nullable: true } # :51-55
+  transfer_file_start:  { from: DeviceTransferInfo.FileTransferStartDate, type: datetime, format: iso8601, tz: utc, nullable: true } # :51-55
+  source_device_udid:   { from: DeviceTransferInfo.SourceDeviceUDID, type: string, nullable: true }                          # :51-55
+  source_device_build:  { from: DeviceTransferInfo.SourceDeviceBuildVersion, type: string, nullable: true }                  # :51-55
+  transfer_connection:  { from: DeviceTransferInfo.ConnectionType, type: string, nullable: true }                            # :51-55
+  bytes_transferred:    { from: DeviceTransferInfo.BytesTransferred, type: integer, nullable: true }                         # :51
+  files_transferred:    { from: DeviceTransferInfo.FilesTransferred, type: integer, nullable: true }                         # :51-55
+  fsevents_created:     { from: FSEventState.dateCreated, type: datetime, format: iso8601, tz: utc, nullable: true }         # :56
+  fsevents_event_id:    { from: FSEventState.eventId, type: integer, nullable: true }                                        # :56
+  values:               { from: ".", type: json }                                                                            # all sections as stored
+views:
+  timeline: [restore_date, last_backup_date, transfer_start]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.MobileBackup/seed/private/var/mobile/Library/Preferences/com.apple.MobileBackup.plist
+  - fixtures/com.apple.MobileBackup/seed/private/var/root/Library/Preferences/com.apple.MobileBackup.plist
+ground_truth:
+  - truth/com.apple.MobileBackup/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mobileBackupplist.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

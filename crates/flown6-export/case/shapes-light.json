@@ -1,0 +1,3595 @@
+{
+ "case_version": "1.5.0",
+ "classes": {
+  "case-investigation:Attorney": [
+   "uco-role:Role"
+  ],
+  "case-investigation:Authorization": [
+   "uco-core:UcoObject"
+  ],
+  "case-investigation:Examiner": [
+   "uco-role:Role"
+  ],
+  "case-investigation:ExaminerActionLifecycle": [
+   "uco-action:ActionLifecycle"
+  ],
+  "case-investigation:Investigation": [
+   "uco-core:ContextualCompilation"
+  ],
+  "case-investigation:InvestigativeAction": [
+   "uco-action:Action"
+  ],
+  "case-investigation:Investigator": [
+   "uco-role:Role"
+  ],
+  "case-investigation:ProvenanceRecord": [
+   "uco-core:ContextualCompilation"
+  ],
+  "case-investigation:Subject": [
+   "uco-role:Role"
+  ],
+  "case-investigation:SubjectActionLifecycle": [
+   "uco-action:ActionLifecycle"
+  ],
+  "case-investigation:VictimActionLifecycle": [
+   "uco-action:ActionLifecycle"
+  ],
+  "uco-action:Action": [
+   "uco-core:UcoObject"
+  ],
+  "uco-action:ActionArgumentFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-action:ActionEstimationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-action:ActionFrequencyFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-action:ActionLifecycle": [
+   "uco-action:Action"
+  ],
+  "uco-action:ActionPattern": [
+   "uco-action:Action",
+   "uco-pattern:Pattern"
+  ],
+  "uco-action:ArrayOfAction": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-action:Technique": [
+   "uco-core:UcoType"
+  ],
+  "uco-analysis:Analysis": [
+   "uco-action:Action"
+  ],
+  "uco-analysis:AnalyticResult": [
+   "uco-core:Assertion"
+  ],
+  "uco-analysis:AnalyticResultFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-analysis:ArtifactClassification": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-analysis:ArtifactClassificationResultFacet": [
+   "uco-analysis:AnalyticResultFacet"
+  ],
+  "uco-configuration:Configuration": [
+   "uco-core:UcoObject"
+  ],
+  "uco-configuration:ConfigurationEntry": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-configuration:Dependency": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-core:Annotation": [
+   "uco-core:Assertion"
+  ],
+  "uco-core:Assertion": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:AttributedName": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:Bundle": [
+   "uco-core:EnclosingCompilation"
+  ],
+  "uco-core:Compilation": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:ConfidenceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-core:ContextualCompilation": [
+   "uco-core:Compilation"
+  ],
+  "uco-core:ControlledVocabulary": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:EnclosingCompilation": [
+   "uco-core:Compilation"
+  ],
+  "uco-core:Event": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:ExternalReference": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-core:Facet": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-core:Grouping": [
+   "uco-core:ContextualCompilation"
+  ],
+  "uco-core:IdentityAbstraction": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:Item": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:MarkingDefinitionAbstraction": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:ModusOperandi": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:Relationship": [
+   "uco-core:UcoObject"
+  ],
+  "uco-core:UcoInherentCharacterizationThing": [
+   "uco-core:UcoThing"
+  ],
+  "uco-core:UcoObject": [
+   "uco-core:UcoThing"
+  ],
+  "uco-core:UcoThing": [
+   "owl:Thing"
+  ],
+  "uco-core:UcoType": [
+   "owl:Thing"
+  ],
+  "uco-identity:AddressFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:AffiliationFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:BirthInformationFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:CountryOfResidenceFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:EventsFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:IdentifierFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:Identity": [
+   "uco-core:IdentityAbstraction"
+  ],
+  "uco-identity:IdentityFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-identity:LanguagesFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:NationalityFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:OccupationFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:Organization": [
+   "uco-identity:Identity"
+  ],
+  "uco-identity:OrganizationDetailsFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:Person": [
+   "uco-identity:Identity"
+  ],
+  "uco-identity:PersonalDetailsFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:PhysicalInfoFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:QualificationFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:RelatedIdentityFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:SimpleNameFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-identity:VisaFacet": [
+   "uco-identity:IdentityFacet"
+  ],
+  "uco-location:GPSCoordinatesFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-location:LatLongCoordinatesFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-location:Location": [
+   "uco-core:UcoObject"
+  ],
+  "uco-location:SimpleAddressFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-marking:GranularMarking": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-marking:LicenseMarking": [
+   "uco-marking:MarkingModel"
+  ],
+  "uco-marking:MarkingDefinition": [
+   "uco-core:MarkingDefinitionAbstraction"
+  ],
+  "uco-marking:MarkingModel": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-marking:ReleaseToMarking": [
+   "uco-marking:MarkingModel"
+  ],
+  "uco-marking:StatementMarking": [
+   "uco-marking:MarkingModel"
+  ],
+  "uco-marking:TermsOfUseMarking": [
+   "uco-marking:MarkingModel"
+  ],
+  "uco-observable:API": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ARPCache": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ARPCacheEntry": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:Account": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:AccountAuthenticationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:AccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Adaptor": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:Address": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:AlternateDataStream": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:AlternateDataStreamFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:AndroidDevice": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:AndroidDeviceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:AndroidPhone": [
+   "uco-observable:AndroidDevice",
+   "uco-observable:SmartPhone"
+  ],
+  "uco-observable:AntennaFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:AppleDevice": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:Appliance": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:Application": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ApplicationAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:ApplicationAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ApplicationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ApplicationVersion": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ArchiveFile": [
+   "uco-observable:File"
+  ],
+  "uco-observable:ArchiveFileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Audio": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:AudioFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:AutonomousSystem": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:AutonomousSystemFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:BlackberryPhone": [
+   "uco-observable:SmartPhone"
+  ],
+  "uco-observable:BlockDeviceNode": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:BluetoothAddress": [
+   "uco-observable:MACAddress"
+  ],
+  "uco-observable:BluetoothAddressFacet": [
+   "uco-observable:MACAddressFacet"
+  ],
+  "uco-observable:BotConfiguration": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:BrowserBookmark": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:BrowserBookmarkFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:BrowserCookie": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:BrowserCookieFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Calendar": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CalendarEntry": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CalendarEntryFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:CalendarFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Call": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CallFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:CapturedTelecommunicationsInformation": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CapturedTelecommunicationsInformationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:CellSite": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CellSiteFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:CharacterDeviceNode": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:Code": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CompressedStreamFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Computer": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:ComputerSpecification": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ComputerSpecificationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ConfiguredSoftware": [
+   "uco-observable:Software"
+  ],
+  "uco-observable:Contact": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ContactAddress": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactAffiliation": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactEmail": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ContactList": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ContactListFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ContactMessaging": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactPhone": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactProfile": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactSIP": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContactURL": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ContentData": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ContentDataFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:CookieHistory": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:Credential": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:CredentialDump": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DNSCache": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DNSRecord": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DataRangeFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DefinedEffectFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Device": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DeviceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DigitalAccount": [
+   "uco-observable:Account"
+  ],
+  "uco-observable:DigitalAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DigitalAddress": [
+   "uco-observable:Address"
+  ],
+  "uco-observable:DigitalAddressFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DigitalCamera": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:DigitalSignatureInfo": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DigitalSignatureInfoFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Directory": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:Disk": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DiskFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DiskPartition": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DiskPartitionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:DomainName": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:DomainNameFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Drone": [
+   "uco-observable:MobileDevice"
+  ],
+  "uco-observable:EXIFFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:EmailAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:EmailAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:EmailAddress": [
+   "uco-observable:DigitalAddress"
+  ],
+  "uco-observable:EmailAddressFacet": [
+   "uco-observable:DigitalAddressFacet"
+  ],
+  "uco-observable:EmailMessage": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:EmailMessageFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:EmbeddedDevice": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:EncodedStreamFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:EncryptedStreamFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:EnvironmentVariable": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:EventLog": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:EventRecord": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:EventRecordFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ExtInodeFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ExtractedString": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:ExtractedStringsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:File": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:FileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:FilePermissionsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:FileSystem": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:FileSystemFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:FileSystemObject": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ForumPost": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:ForumPrivateMessage": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:FragmentFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:GUI": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:GamingConsole": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:GenericObservableObject": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:GeoLocationEntry": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:GeoLocationEntryFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:GeoLocationLog": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:GeoLocationLogFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:GeoLocationTrack": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:GeoLocationTrackFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:GlobalFlagType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:HTTPConnection": [
+   "uco-observable:NetworkConnection"
+  ],
+  "uco-observable:HTTPConnectionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Hostname": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ICMPConnection": [
+   "uco-observable:NetworkConnection"
+  ],
+  "uco-observable:ICMPConnectionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:IComHandlerActionType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:IExecActionType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:IPAddress": [
+   "uco-observable:DigitalAddress"
+  ],
+  "uco-observable:IPAddressFacet": [
+   "uco-observable:DigitalAddressFacet"
+  ],
+  "uco-observable:IPNetmask": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:IPhone": [
+   "uco-observable:AppleDevice",
+   "uco-observable:SmartPhone"
+  ],
+  "uco-observable:IPv4Address": [
+   "uco-observable:IPAddress"
+  ],
+  "uco-observable:IPv4AddressFacet": [
+   "uco-observable:IPAddressFacet"
+  ],
+  "uco-observable:IPv6Address": [
+   "uco-observable:IPAddress"
+  ],
+  "uco-observable:IPv6AddressFacet": [
+   "uco-observable:IPAddressFacet"
+  ],
+  "uco-observable:IShowMessageActionType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:Image": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ImageFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:InstantMessagingAddress": [
+   "uco-observable:DigitalAddress"
+  ],
+  "uco-observable:InstantMessagingAddressFacet": [
+   "uco-observable:DigitalAddressFacet"
+  ],
+  "uco-observable:Junction": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:Laptop": [
+   "uco-observable:Computer"
+  ],
+  "uco-observable:Library": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:LibraryFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MACAddress": [
+   "uco-observable:DigitalAddress"
+  ],
+  "uco-observable:MACAddressFacet": [
+   "uco-observable:DigitalAddressFacet"
+  ],
+  "uco-observable:Memory": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:MemoryFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Message": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:MessageFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MessageThread": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:MessageThreadFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MftRecordFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MimePartType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:MobileAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:MobileAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MobileDevice": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:MobileDeviceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:MobilePhone": [
+   "uco-observable:MobileDevice"
+  ],
+  "uco-observable:Mutex": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:MutexFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NTFSFile": [
+   "uco-observable:File"
+  ],
+  "uco-observable:NTFSFileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NTFSFilePermissionsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NamedPipe": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:NetworkAppliance": [
+   "uco-observable:Appliance"
+  ],
+  "uco-observable:NetworkConnection": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NetworkConnectionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NetworkFlow": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NetworkFlowFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NetworkInterface": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NetworkInterfaceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:NetworkProtocol": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NetworkRoute": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NetworkSubnet": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:Note": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:NoteFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Observable": [
+   "uco-core:UcoObject"
+  ],
+  "uco-observable:ObservableAction": [
+   "uco-action:Action",
+   "uco-observable:Observable"
+  ],
+  "uco-observable:ObservableObject": [
+   "uco-core:Item",
+   "uco-observable:Observable"
+  ],
+  "uco-observable:ObservablePattern": [
+   "uco-observable:Observable"
+  ],
+  "uco-observable:ObservableRelationship": [
+   "uco-core:Relationship",
+   "uco-observable:Observable"
+  ],
+  "uco-observable:Observation": [
+   "uco-action:Action"
+  ],
+  "uco-observable:OnlineService": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:OnlineServiceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:OperatingSystem": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:OperatingSystemFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:PDFFile": [
+   "uco-observable:File"
+  ],
+  "uco-observable:PDFFileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:PathRelationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:PaymentCard": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:PhoneAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:PhoneAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Pipe": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:Post": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:Process": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ProcessFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ProcessThread": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:Profile": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:ProfileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:PropertiesEnumeratedEffectFacet": [
+   "uco-core:Facet",
+   "uco-observable:DefinedEffectFacet"
+  ],
+  "uco-observable:PropertyReadEffectFacet": [
+   "uco-observable:DefinedEffectFacet"
+  ],
+  "uco-observable:ProtocolConverter": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:RasterPicture": [
+   "uco-observable:File"
+  ],
+  "uco-observable:RasterPictureFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:RecoveredObject": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:RecoveredObjectFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ReparsePoint": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:SIMCard": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:SIMCardFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:SIPAddress": [
+   "uco-observable:DigitalAddress"
+  ],
+  "uco-observable:SIPAddressFacet": [
+   "uco-observable:DigitalAddressFacet"
+  ],
+  "uco-observable:SMSMessage": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:SMSMessageFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:SQLiteBlob": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:SQLiteBlobFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:SecurityAppliance": [
+   "uco-observable:Appliance"
+  ],
+  "uco-observable:Semaphore": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:SendControlCodeEffectFacet": [
+   "uco-observable:DefinedEffectFacet"
+  ],
+  "uco-observable:Server": [
+   "uco-observable:Computer"
+  ],
+  "uco-observable:ShopListing": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:SmartDevice": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:SmartPhone": [
+   "uco-observable:Computer",
+   "uco-observable:MobilePhone",
+   "uco-observable:SmartDevice"
+  ],
+  "uco-observable:Snapshot": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:Socket": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:SocketAddress": [
+   "uco-observable:Address"
+  ],
+  "uco-observable:Software": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:SoftwareFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:StateChangeEffectFacet": [
+   "uco-observable:DefinedEffectFacet"
+  ],
+  "uco-observable:StorageMedium": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:StorageMediumFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:SymbolicLink": [
+   "uco-observable:FileSystemObject"
+  ],
+  "uco-observable:SymbolicLinkFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:TCPConnection": [
+   "uco-observable:NetworkConnection"
+  ],
+  "uco-observable:TCPConnectionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:TableField": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:TableFieldFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:Tablet": [
+   "uco-observable:Computer",
+   "uco-observable:MobileDevice",
+   "uco-observable:SmartDevice"
+  ],
+  "uco-observable:TaskActionType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:TriggerType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:Tweet": [
+   "uco-observable:Message"
+  ],
+  "uco-observable:TwitterProfileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UNIXAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:UNIXAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UNIXFile": [
+   "uco-observable:File"
+  ],
+  "uco-observable:UNIXFilePermissionsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UNIXProcess": [
+   "uco-observable:Process"
+  ],
+  "uco-observable:UNIXProcessFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UNIXVolumeFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:URL": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:URLFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:URLHistory": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:URLHistoryEntry": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:URLHistoryFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:URLVisit": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:URLVisitFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UserAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:UserAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:UserSession": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:UserSessionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:ValuesEnumeratedEffectFacet": [
+   "uco-observable:DefinedEffectFacet"
+  ],
+  "uco-observable:Volume": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:VolumeFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WearableDevice": [
+   "uco-observable:SmartDevice"
+  ],
+  "uco-observable:WebPage": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WhoIs": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WhoIsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WhoisContactFacet": [
+   "uco-observable:ContactFacet"
+  ],
+  "uco-observable:WhoisRegistrarInfoType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:WifiAddress": [
+   "uco-observable:MACAddress"
+  ],
+  "uco-observable:WifiAddressFacet": [
+   "uco-observable:MACAddressFacet"
+  ],
+  "uco-observable:Wiki": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WikiArticle": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:WindowsAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsActiveDirectoryAccount": [
+   "uco-observable:DigitalAccount"
+  ],
+  "uco-observable:WindowsActiveDirectoryAccountFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsComputerSpecification": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsComputerSpecificationFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsCriticalSection": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsEvent": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsFilemapping": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsHandle": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsHook": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsMailslot": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsNetworkShare": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsPEBinaryFile": [
+   "uco-observable:File"
+  ],
+  "uco-observable:WindowsPEBinaryFileFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsPEFileHeader": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:WindowsPEOptionalHeader": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:WindowsPESection": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:WindowsPrefetch": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsPrefetchFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsProcess": [
+   "uco-observable:Process"
+  ],
+  "uco-observable:WindowsProcessFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsRegistryHive": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsRegistryHiveFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsRegistryKey": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsRegistryKeyFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsRegistryValue": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-observable:WindowsService": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsServiceFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsSystemRestore": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsTask": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WindowsTaskFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsThread": [
+   "uco-observable:ProcessThread"
+  ],
+  "uco-observable:WindowsThreadFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsVolumeFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WindowsWaitableTime": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:WirelessNetworkConnection": [
+   "uco-observable:NetworkConnection"
+  ],
+  "uco-observable:WirelessNetworkConnectionFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:WriteBlocker": [
+   "uco-observable:Device"
+  ],
+  "uco-observable:X509Certificate": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:X509CertificateFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-observable:X509V3Certificate": [
+   "uco-observable:ObservableObject"
+  ],
+  "uco-observable:X509V3ExtensionsFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-pattern:LogicalPattern": [
+   "uco-pattern:Pattern"
+  ],
+  "uco-pattern:Pattern": [
+   "uco-core:UcoObject"
+  ],
+  "uco-pattern:PatternExpression": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-role:BenevolentRole": [
+   "uco-role:Role"
+  ],
+  "uco-role:MaliciousRole": [
+   "uco-role:Role"
+  ],
+  "uco-role:NeutralRole": [
+   "uco-role:Role"
+  ],
+  "uco-role:Role": [
+   "uco-core:UcoObject"
+  ],
+  "uco-tool:AnalyticTool": [
+   "uco-tool:Tool"
+  ],
+  "uco-tool:BuildFacet": [
+   "uco-core:Facet"
+  ],
+  "uco-tool:BuildInformationType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-tool:BuildUtilityType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-tool:CompilerType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-tool:ConfiguredTool": [
+   "uco-tool:Tool"
+  ],
+  "uco-tool:DefensiveTool": [
+   "uco-tool:Tool"
+  ],
+  "uco-tool:LibraryType": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-tool:MaliciousTool": [
+   "uco-tool:Tool"
+  ],
+  "uco-tool:Tool": [
+   "uco-core:UcoObject"
+  ],
+  "uco-types:ControlledDictionary": [
+   "uco-types:Dictionary"
+  ],
+  "uco-types:ControlledDictionaryEntry": [
+   "uco-types:DictionaryEntry"
+  ],
+  "uco-types:Dictionary": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-types:DictionaryEntry": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-types:Hash": [
+   "uco-core:UcoInherentCharacterizationThing"
+  ],
+  "uco-types:ImproperDictionary": [
+   "uco-types:Dictionary"
+  ],
+  "uco-types:ProperDictionary": [
+   "uco-types:Dictionary"
+  ],
+  "uco-types:Thread": [
+   "http://purl.org/co/Bag",
+   "uco-core:UcoThing"
+  ],
+  "uco-types:ThreadItem": [
+   "http://purl.org/co/Item",
+   "uco-core:UcoThing"
+  ],
+  "uco-victim:Victim": [
+   "uco-role:NeutralRole"
+  ],
+  "uco-victim:VictimTargeting": [
+   "uco-victim:Victim"
+  ]
+ },
+ "comment": "Generated by tools/case/shapes_light.py from case/shapes/ – do not edit by hand.",
+ "properties": [
+  "case-investigation:authorizationIdentifier",
+  "case-investigation:authorizationType",
+  "case-investigation:exhibitNumber",
+  "case-investigation:focus",
+  "case-investigation:investigationForm",
+  "case-investigation:investigationStatus",
+  "case-investigation:relevantAuthorization",
+  "case-investigation:rootExhibitNumber",
+  "case-investigation:wasDerivedFrom",
+  "case-investigation:wasInformedBy",
+  "uco-action:action",
+  "uco-action:actionCount",
+  "uco-action:actionStatus",
+  "uco-action:argumentName",
+  "uco-action:endTime",
+  "uco-action:environment",
+  "uco-action:error",
+  "uco-action:estimatedCost",
+  "uco-action:estimatedEfficacy",
+  "uco-action:estimatedImpact",
+  "uco-action:instrument",
+  "uco-action:location",
+  "uco-action:object",
+  "uco-action:objective",
+  "uco-action:participant",
+  "uco-action:performer",
+  "uco-action:phase",
+  "uco-action:rate",
+  "uco-action:result",
+  "uco-action:scale",
+  "uco-action:startTime",
+  "uco-action:subaction",
+  "uco-action:techniqueID",
+  "uco-action:trend",
+  "uco-action:units",
+  "uco-action:value",
+  "uco-analysis:class",
+  "uco-analysis:classification",
+  "uco-analysis:classificationConfidence",
+  "uco-analysis:originatingAnalysis",
+  "uco-analysis:resultContent",
+  "uco-configuration:configurationEntry",
+  "uco-configuration:dependencies",
+  "uco-configuration:dependencyDescription",
+  "uco-configuration:dependencyType",
+  "uco-configuration:isConfigurationOf",
+  "uco-configuration:itemDescription",
+  "uco-configuration:itemName",
+  "uco-configuration:itemObject",
+  "uco-configuration:itemType",
+  "uco-configuration:itemValue",
+  "uco-configuration:usageContextAssumptions",
+  "uco-configuration:usesConfiguration",
+  "uco-core:confidence",
+  "uco-core:constrainingVocabularyName",
+  "uco-core:constrainingVocabularyReference",
+  "uco-core:context",
+  "uco-core:createdBy",
+  "uco-core:definingContext",
+  "uco-core:description",
+  "uco-core:endTime",
+  "uco-core:eventAttribute",
+  "uco-core:eventContext",
+  "uco-core:eventType",
+  "uco-core:externalIdentifier",
+  "uco-core:externalReference",
+  "uco-core:hasFacet",
+  "uco-core:informalType",
+  "uco-core:isDirectional",
+  "uco-core:kindOfRelationship",
+  "uco-core:modifiedTime",
+  "uco-core:name",
+  "uco-core:namingAuthority",
+  "uco-core:object",
+  "uco-core:objectCreatedTime",
+  "uco-core:objectMarking",
+  "uco-core:referenceURL",
+  "uco-core:source",
+  "uco-core:specVersion",
+  "uco-core:startTime",
+  "uco-core:statement",
+  "uco-core:tag",
+  "uco-core:target",
+  "uco-core:value",
+  "uco-identity:address",
+  "uco-identity:birthdate",
+  "uco-identity:familyName",
+  "uco-identity:givenName",
+  "uco-identity:honorificPrefix",
+  "uco-identity:honorificSuffix",
+  "uco-location:addressType",
+  "uco-location:altitude",
+  "uco-location:country",
+  "uco-location:hdop",
+  "uco-location:latitude",
+  "uco-location:locality",
+  "uco-location:longitude",
+  "uco-location:pdop",
+  "uco-location:postalCode",
+  "uco-location:region",
+  "uco-location:street",
+  "uco-location:tdop",
+  "uco-location:vdop",
+  "uco-marking:authorizedIdentities",
+  "uco-marking:contentSelectors",
+  "uco-marking:definition",
+  "uco-marking:definitionType",
+  "uco-marking:license",
+  "uco-marking:marking",
+  "uco-marking:statement",
+  "uco-marking:termsOfUse",
+  "uco-observable:ESN",
+  "uco-observable:ICCID",
+  "uco-observable:IMEI",
+  "uco-observable:IMSI",
+  "uco-observable:MSISDN",
+  "uco-observable:MSISDNType",
+  "uco-observable:PIN",
+  "uco-observable:PUK",
+  "uco-observable:SIMForm",
+  "uco-observable:SIMType",
+  "uco-observable:abbreviation",
+  "uco-observable:accessedDirectory",
+  "uco-observable:accessedFile",
+  "uco-observable:accessedTime",
+  "uco-observable:account",
+  "uco-observable:accountIdentifier",
+  "uco-observable:accountIssuer",
+  "uco-observable:accountLogin",
+  "uco-observable:accountLogonType",
+  "uco-observable:accountRunLevel",
+  "uco-observable:accountType",
+  "uco-observable:actionID",
+  "uco-observable:actionList",
+  "uco-observable:actionType",
+  "uco-observable:activeDirectoryGroups",
+  "uco-observable:adapterName",
+  "uco-observable:addressOfEntryPoint",
+  "uco-observable:addressValue",
+  "uco-observable:advertisingID",
+  "uco-observable:allocationStatus",
+  "uco-observable:alternateDataStreams",
+  "uco-observable:androidFingerprint",
+  "uco-observable:androidID",
+  "uco-observable:androidVersion",
+  "uco-observable:antennaHeight",
+  "uco-observable:application",
+  "uco-observable:applicationFileName",
+  "uco-observable:applicationIdentifier",
+  "uco-observable:archiveType",
+  "uco-observable:arguments",
+  "uco-observable:asHandle",
+  "uco-observable:aslrEnabled",
+  "uco-observable:attendant",
+  "uco-observable:audioType",
+  "uco-observable:authorityKeyIdentifier",
+  "uco-observable:availableRam",
+  "uco-observable:azimuth",
+  "uco-observable:baseOfCode",
+  "uco-observable:baseStation",
+  "uco-observable:basicConstraints",
+  "uco-observable:bcc",
+  "uco-observable:binary",
+  "uco-observable:biosDate",
+  "uco-observable:biosManufacturer",
+  "uco-observable:biosReleaseDate",
+  "uco-observable:biosSerialNumber",
+  "uco-observable:biosVersion",
+  "uco-observable:bitRate",
+  "uco-observable:bitness",
+  "uco-observable:bitsPerPixel",
+  "uco-observable:blockType",
+  "uco-observable:bluetoothDeviceName",
+  "uco-observable:body",
+  "uco-observable:bodyMultipart",
+  "uco-observable:bodyRaw",
+  "uco-observable:bookmarkPath",
+  "uco-observable:browserInformation",
+  "uco-observable:browserUserProfile",
+  "uco-observable:byteOrder",
+  "uco-observable:byteStringValue",
+  "uco-observable:callType",
+  "uco-observable:camera",
+  "uco-observable:canEscalatePrivs",
+  "uco-observable:captureCellSite",
+  "uco-observable:carrier",
+  "uco-observable:categories",
+  "uco-observable:cc",
+  "uco-observable:cellSiteCountryCode",
+  "uco-observable:cellSiteIdentifier",
+  "uco-observable:cellSiteLocationAreaCode",
+  "uco-observable:cellSiteNetworkCode",
+  "uco-observable:cellSiteType",
+  "uco-observable:certificateIssuer",
+  "uco-observable:certificatePolicies",
+  "uco-observable:certificateSubject",
+  "uco-observable:characteristics",
+  "uco-observable:checksum",
+  "uco-observable:clockSetting",
+  "uco-observable:clusterSize",
+  "uco-observable:columnName",
+  "uco-observable:comClassID",
+  "uco-observable:comData",
+  "uco-observable:comment",
+  "uco-observable:compressionMethod",
+  "uco-observable:compressionRatio",
+  "uco-observable:contact",
+  "uco-observable:contactAddress",
+  "uco-observable:contactAddressScope",
+  "uco-observable:contactAffiliation",
+  "uco-observable:contactEmail",
+  "uco-observable:contactEmailScope",
+  "uco-observable:contactGroup",
+  "uco-observable:contactID",
+  "uco-observable:contactMessaging",
+  "uco-observable:contactMessagingPlatform",
+  "uco-observable:contactNote",
+  "uco-observable:contactOrganization",
+  "uco-observable:contactPhone",
+  "uco-observable:contactPhoneNumber",
+  "uco-observable:contactPhoneScope",
+  "uco-observable:contactProfile",
+  "uco-observable:contactProfilePlatform",
+  "uco-observable:contactSIP",
+  "uco-observable:contactSIPScope",
+  "uco-observable:contactURL",
+  "uco-observable:contactURLScope",
+  "uco-observable:contentDisposition",
+  "uco-observable:contentRecoveredStatus",
+  "uco-observable:contentType",
+  "uco-observable:context",
+  "uco-observable:controlCode",
+  "uco-observable:cookieDomain",
+  "uco-observable:cookieName",
+  "uco-observable:cookiePath",
+  "uco-observable:cpeid",
+  "uco-observable:cpu",
+  "uco-observable:cpuFamily",
+  "uco-observable:creationDate",
+  "uco-observable:creationFlags",
+  "uco-observable:creationTime",
+  "uco-observable:creator",
+  "uco-observable:creatorUser",
+  "uco-observable:crlDistributionPoints",
+  "uco-observable:currentSystemDate",
+  "uco-observable:currentWorkingDirectory",
+  "uco-observable:cyberAction",
+  "uco-observable:data",
+  "uco-observable:dataPayload",
+  "uco-observable:dataPayloadReferenceURL",
+  "uco-observable:dataType",
+  "uco-observable:depEnabled",
+  "uco-observable:descriptions",
+  "uco-observable:destination",
+  "uco-observable:destinationFlags",
+  "uco-observable:destinationPort",
+  "uco-observable:deviceType",
+  "uco-observable:dhcpLeaseExpires",
+  "uco-observable:dhcpLeaseObtained",
+  "uco-observable:dhcpServer",
+  "uco-observable:diskPartitionType",
+  "uco-observable:diskSize",
+  "uco-observable:diskType",
+  "uco-observable:displayName",
+  "uco-observable:dllCharacteristics",
+  "uco-observable:dnssec",
+  "uco-observable:documentInformationDictionary",
+  "uco-observable:domain",
+  "uco-observable:domainID",
+  "uco-observable:domainName",
+  "uco-observable:driveLetter",
+  "uco-observable:driveType",
+  "uco-observable:dst",
+  "uco-observable:dstBytes",
+  "uco-observable:dstPackets",
+  "uco-observable:dstPayload",
+  "uco-observable:duration",
+  "uco-observable:effectiveGroup",
+  "uco-observable:effectiveGroupID",
+  "uco-observable:effectiveUser",
+  "uco-observable:elevation",
+  "uco-observable:emailAddress",
+  "uco-observable:encoding",
+  "uco-observable:encodingMethod",
+  "uco-observable:encryptionIV",
+  "uco-observable:encryptionKey",
+  "uco-observable:encryptionMethod",
+  "uco-observable:encryptionMode",
+  "uco-observable:endTime",
+  "uco-observable:englishTranslation",
+  "uco-observable:entropy",
+  "uco-observable:entryID",
+  "uco-observable:environmentVariables",
+  "uco-observable:eventRecordDevice",
+  "uco-observable:eventRecordID",
+  "uco-observable:eventRecordRaw",
+  "uco-observable:eventRecordServiceName",
+  "uco-observable:eventRecordText",
+  "uco-observable:eventStatus",
+  "uco-observable:eventType",
+  "uco-observable:execArguments",
+  "uco-observable:execProgramHashes",
+  "uco-observable:execProgramPath",
+  "uco-observable:execWorkingDirectory",
+  "uco-observable:exifData",
+  "uco-observable:exitCode",
+  "uco-observable:exitStatus",
+  "uco-observable:exitTime",
+  "uco-observable:expirationDate",
+  "uco-observable:expirationTime",
+  "uco-observable:extDeletionTime",
+  "uco-observable:extFileType",
+  "uco-observable:extFlags",
+  "uco-observable:extHardLinkCount",
+  "uco-observable:extInodeChangeTime",
+  "uco-observable:extInodeID",
+  "uco-observable:extPermissions",
+  "uco-observable:extSGID",
+  "uco-observable:extSUID",
+  "uco-observable:extendedKeyUsage",
+  "uco-observable:extension",
+  "uco-observable:favoritesCount",
+  "uco-observable:fileAlignment",
+  "uco-observable:fileHeaderHashes",
+  "uco-observable:fileName",
+  "uco-observable:filePath",
+  "uco-observable:fileSystemType",
+  "uco-observable:firstLoginTime",
+  "uco-observable:firstName",
+  "uco-observable:firstRun",
+  "uco-observable:firstVisit",
+  "uco-observable:flags",
+  "uco-observable:followersCount",
+  "uco-observable:format",
+  "uco-observable:fragment",
+  "uco-observable:fragmentIndex",
+  "uco-observable:freeSpace",
+  "uco-observable:friendsCount",
+  "uco-observable:from",
+  "uco-observable:fromURLVisit",
+  "uco-observable:fullValue",
+  "uco-observable:geoLocationEntry",
+  "uco-observable:geolocationAddress",
+  "uco-observable:gid",
+  "uco-observable:globalFlagList",
+  "uco-observable:gpu",
+  "uco-observable:gpuFamily",
+  "uco-observable:groupName",
+  "uco-observable:groups",
+  "uco-observable:hasChanged",
+  "uco-observable:hash",
+  "uco-observable:hashes",
+  "uco-observable:headerRaw",
+  "uco-observable:hexadecimalValue",
+  "uco-observable:hiveType",
+  "uco-observable:homeDirectory",
+  "uco-observable:horizontalBeamWidth",
+  "uco-observable:host",
+  "uco-observable:hostname",
+  "uco-observable:httpMesageBodyLength",
+  "uco-observable:httpMessageBodyData",
+  "uco-observable:httpRequestHeader",
+  "uco-observable:iComHandlerAction",
+  "uco-observable:iEmailAction",
+  "uco-observable:iExecAction",
+  "uco-observable:iShowMessageAction",
+  "uco-observable:icmpCode",
+  "uco-observable:icmpType",
+  "uco-observable:imageBase",
+  "uco-observable:imageCompressionMethod",
+  "uco-observable:imageName",
+  "uco-observable:imageType",
+  "uco-observable:impHash",
+  "uco-observable:inReplyTo",
+  "uco-observable:inetLocation",
+  "uco-observable:inhibitAnyPolicy",
+  "uco-observable:installDate",
+  "uco-observable:installedVersionHistory",
+  "uco-observable:interceptedCallState",
+  "uco-observable:ip",
+  "uco-observable:ipAddress",
+  "uco-observable:ipGateway",
+  "uco-observable:ipfix",
+  "uco-observable:isADBRootEnabled",
+  "uco-observable:isActive",
+  "uco-observable:isDirectory",
+  "uco-observable:isDisabled",
+  "uco-observable:isEnabled",
+  "uco-observable:isEncrypted",
+  "uco-observable:isHidden",
+  "uco-observable:isInjected",
+  "uco-observable:isLimitAdTrackingEnabled",
+  "uco-observable:isMapped",
+  "uco-observable:isMimeEncoded",
+  "uco-observable:isMultipart",
+  "uco-observable:isNamed",
+  "uco-observable:isOptimized",
+  "uco-observable:isPrivate",
+  "uco-observable:isPrivileged",
+  "uco-observable:isProtected",
+  "uco-observable:isRead",
+  "uco-observable:isSURootEnabled",
+  "uco-observable:isSecure",
+  "uco-observable:isSelfSigned",
+  "uco-observable:isServiceAccount",
+  "uco-observable:isTLD",
+  "uco-observable:isVolatile",
+  "uco-observable:issuer",
+  "uco-observable:issuerAlternativeName",
+  "uco-observable:issuerHash",
+  "uco-observable:key",
+  "uco-observable:keyUsage",
+  "uco-observable:keypadUnlockCode",
+  "uco-observable:keywordSearchTerm",
+  "uco-observable:labels",
+  "uco-observable:language",
+  "uco-observable:lastLoginTime",
+  "uco-observable:lastName",
+  "uco-observable:lastRun",
+  "uco-observable:lastShutdownDate",
+  "uco-observable:lastTimeContacted",
+  "uco-observable:lastVisit",
+  "uco-observable:length",
+  "uco-observable:libraryType",
+  "uco-observable:listedCount",
+  "uco-observable:loaderFlags",
+  "uco-observable:localTime",
+  "uco-observable:location",
+  "uco-observable:loginTime",
+  "uco-observable:logoutTime",
+  "uco-observable:lookupDate",
+  "uco-observable:macAddress",
+  "uco-observable:machine",
+  "uco-observable:magic",
+  "uco-observable:magicNumber",
+  "uco-observable:majorImageVersion",
+  "uco-observable:majorLinkerVersion",
+  "uco-observable:majorOSVersion",
+  "uco-observable:majorSubsystemVersion",
+  "uco-observable:manuallyEnteredCount",
+  "uco-observable:manufacturer",
+  "uco-observable:maxRunTime",
+  "uco-observable:messageID",
+  "uco-observable:messageText",
+  "uco-observable:messageThread",
+  "uco-observable:messageType",
+  "uco-observable:messagingAddress",
+  "uco-observable:metadataChangeTime",
+  "uco-observable:metadataRecoveredStatus",
+  "uco-observable:mftFileID",
+  "uco-observable:mftFileNameAccessedTime",
+  "uco-observable:mftFileNameCreatedTime",
+  "uco-observable:mftFileNameLength",
+  "uco-observable:mftFileNameModifiedTime",
+  "uco-observable:mftFileNameRecordChangeTime",
+  "uco-observable:mftFlags",
+  "uco-observable:mftParentID",
+  "uco-observable:mftRecordChangeTime",
+  "uco-observable:middleName",
+  "uco-observable:mimeClass",
+  "uco-observable:mimeType",
+  "uco-observable:minorImageVersion",
+  "uco-observable:minorLinkerVersion",
+  "uco-observable:minorOSVersion",
+  "uco-observable:minorSubsystemVersion",
+  "uco-observable:mockLocationsAllowed",
+  "uco-observable:model",
+  "uco-observable:modifiedTime",
+  "uco-observable:mostRecentRunTime",
+  "uco-observable:mountPoint",
+  "uco-observable:msProductID",
+  "uco-observable:msProductName",
+  "uco-observable:mutexName",
+  "uco-observable:nameConstraints",
+  "uco-observable:namePhonetic",
+  "uco-observable:namePrefix",
+  "uco-observable:nameRecoveredStatus",
+  "uco-observable:nameServer",
+  "uco-observable:nameSuffix",
+  "uco-observable:netBIOSName",
+  "uco-observable:network",
+  "uco-observable:networkInterface",
+  "uco-observable:newObject",
+  "uco-observable:nextRunTime",
+  "uco-observable:nickname",
+  "uco-observable:ntfsHardLinkCount",
+  "uco-observable:ntfsOwnerID",
+  "uco-observable:ntfsOwnerSID",
+  "uco-observable:number",
+  "uco-observable:numberOfLaunches",
+  "uco-observable:numberOfRVAAndSizes",
+  "uco-observable:numberOfSections",
+  "uco-observable:numberOfSubkeys",
+  "uco-observable:numberOfSymbols",
+  "uco-observable:numberTimesContacted",
+  "uco-observable:objectGUID",
+  "uco-observable:observableCreatedTime",
+  "uco-observable:oldObject",
+  "uco-observable:openFileDescriptor",
+  "uco-observable:operatingSystem",
+  "uco-observable:optionalHeader",
+  "uco-observable:options",
+  "uco-observable:organizationDepartment",
+  "uco-observable:organizationLocation",
+  "uco-observable:organizationPosition",
+  "uco-observable:osInstallDate",
+  "uco-observable:osLastUpgradeDate",
+  "uco-observable:otherHeaders",
+  "uco-observable:owner",
+  "uco-observable:ownerSID",
+  "uco-observable:pageTitle",
+  "uco-observable:parameterAddress",
+  "uco-observable:parameters",
+  "uco-observable:parent",
+  "uco-observable:participant",
+  "uco-observable:partition",
+  "uco-observable:partitionID",
+  "uco-observable:partitionLength",
+  "uco-observable:partitionOffset",
+  "uco-observable:password",
+  "uco-observable:passwordLastChanged",
+  "uco-observable:passwordType",
+  "uco-observable:path",
+  "uco-observable:pdfCreationDate",
+  "uco-observable:pdfId0",
+  "uco-observable:pdfId1",
+  "uco-observable:pdfModDate",
+  "uco-observable:peType",
+  "uco-observable:phoneActivationTime",
+  "uco-observable:phoneNumber",
+  "uco-observable:pictureHeight",
+  "uco-observable:pictureType",
+  "uco-observable:pictureWidth",
+  "uco-observable:pid",
+  "uco-observable:pointerToSymbolTable",
+  "uco-observable:policyConstraints",
+  "uco-observable:policyMappings",
+  "uco-observable:port",
+  "uco-observable:prefetchHash",
+  "uco-observable:priority",
+  "uco-observable:privateKeyUsagePeriodNotAfter",
+  "uco-observable:privateKeyUsagePeriodNotBefore",
+  "uco-observable:processorArchitecture",
+  "uco-observable:profile",
+  "uco-observable:profileAccount",
+  "uco-observable:profileBackgroundHash",
+  "uco-observable:profileBackgroundLocation",
+  "uco-observable:profileBannerHash",
+  "uco-observable:profileBannerLocation",
+  "uco-observable:profileCreated",
+  "uco-observable:profileIdentity",
+  "uco-observable:profileImageHash",
+  "uco-observable:profileImageLocation",
+  "uco-observable:profileIsProtected",
+  "uco-observable:profileIsVerified",
+  "uco-observable:profileLanguage",
+  "uco-observable:profileService",
+  "uco-observable:profileWebsite",
+  "uco-observable:properties",
+  "uco-observable:propertyName",
+  "uco-observable:protocols",
+  "uco-observable:query",
+  "uco-observable:rangeOffset",
+  "uco-observable:rangeOffsetType",
+  "uco-observable:rangeSize",
+  "uco-observable:receivedLines",
+  "uco-observable:receivedTime",
+  "uco-observable:recordFieldIsNull",
+  "uco-observable:recordFieldName",
+  "uco-observable:recordFieldValue",
+  "uco-observable:recordRowID",
+  "uco-observable:recurrence",
+  "uco-observable:references",
+  "uco-observable:referralURL",
+  "uco-observable:referrerUrl",
+  "uco-observable:regionEndAddress",
+  "uco-observable:regionSize",
+  "uco-observable:regionStartAddress",
+  "uco-observable:regionalInternetRegistry",
+  "uco-observable:registeredOrganization",
+  "uco-observable:registeredOwner",
+  "uco-observable:registrantContactInfo",
+  "uco-observable:registrantIDs",
+  "uco-observable:registrarGUID",
+  "uco-observable:registrarID",
+  "uco-observable:registrarInfo",
+  "uco-observable:registrarName",
+  "uco-observable:registryValues",
+  "uco-observable:remarks",
+  "uco-observable:remindTime",
+  "uco-observable:requestMethod",
+  "uco-observable:requestValue",
+  "uco-observable:requestVersion",
+  "uco-observable:rowCondition",
+  "uco-observable:rowIndex",
+  "uco-observable:ruid",
+  "uco-observable:runningStatus",
+  "uco-observable:scheme",
+  "uco-observable:sectionAlignment",
+  "uco-observable:sections",
+  "uco-observable:sectorSize",
+  "uco-observable:securityAttributes",
+  "uco-observable:sender",
+  "uco-observable:sentTime",
+  "uco-observable:serialNumber",
+  "uco-observable:serverName",
+  "uco-observable:serviceName",
+  "uco-observable:serviceStatus",
+  "uco-observable:serviceType",
+  "uco-observable:sessionID",
+  "uco-observable:shell",
+  "uco-observable:showMessageBody",
+  "uco-observable:showMessageTitle",
+  "uco-observable:sid",
+  "uco-observable:signalStrength",
+  "uco-observable:signature",
+  "uco-observable:signatureAlgorithm",
+  "uco-observable:signatureDescription",
+  "uco-observable:signatureExists",
+  "uco-observable:signatureVerified",
+  "uco-observable:sipAddress",
+  "uco-observable:size",
+  "uco-observable:sizeInBytes",
+  "uco-observable:sizeOfCode",
+  "uco-observable:sizeOfHeaders",
+  "uco-observable:sizeOfHeapCommit",
+  "uco-observable:sizeOfHeapReserve",
+  "uco-observable:sizeOfImage",
+  "uco-observable:sizeOfInitializedData",
+  "uco-observable:sizeOfOptionalHeader",
+  "uco-observable:sizeOfStackCommit",
+  "uco-observable:sizeOfStackReserve",
+  "uco-observable:sizeOfUninitializedData",
+  "uco-observable:skew",
+  "uco-observable:sourceApplication",
+  "uco-observable:sourceFlags",
+  "uco-observable:sourcePort",
+  "uco-observable:spaceLeft",
+  "uco-observable:spaceUsed",
+  "uco-observable:sponsoringRegistrar",
+  "uco-observable:src",
+  "uco-observable:srcBytes",
+  "uco-observable:srcPackets",
+  "uco-observable:srcPayload",
+  "uco-observable:ssid",
+  "uco-observable:stackSize",
+  "uco-observable:startAddress",
+  "uco-observable:startCommandLine",
+  "uco-observable:startTime",
+  "uco-observable:startType",
+  "uco-observable:startupInfo",
+  "uco-observable:state",
+  "uco-observable:status",
+  "uco-observable:statusesCount",
+  "uco-observable:storageCapacityInBytes",
+  "uco-observable:stringValue",
+  "uco-observable:strings",
+  "uco-observable:subject",
+  "uco-observable:subjectAlternativeName",
+  "uco-observable:subjectDirectoryAttributes",
+  "uco-observable:subjectHash",
+  "uco-observable:subjectKeyIdentifier",
+  "uco-observable:subjectPublicKeyAlgorithm",
+  "uco-observable:subjectPublicKeyExponent",
+  "uco-observable:subjectPublicKeyModulus",
+  "uco-observable:subsystem",
+  "uco-observable:swid",
+  "uco-observable:symbolicName",
+  "uco-observable:systemTime",
+  "uco-observable:tableName",
+  "uco-observable:tableSchema",
+  "uco-observable:targetFile",
+  "uco-observable:taskComment",
+  "uco-observable:taskCreator",
+  "uco-observable:text",
+  "uco-observable:threadID",
+  "uco-observable:thumbprintHash",
+  "uco-observable:timeDateStamp",
+  "uco-observable:timesExecuted",
+  "uco-observable:timezoneDST",
+  "uco-observable:timezoneStandard",
+  "uco-observable:to",
+  "uco-observable:totalFragments",
+  "uco-observable:totalRam",
+  "uco-observable:totalSpace",
+  "uco-observable:totalStorageCapacityInBytes",
+  "uco-observable:triggerBeginTime",
+  "uco-observable:triggerDelay",
+  "uco-observable:triggerEndTime",
+  "uco-observable:triggerFrequency",
+  "uco-observable:triggerList",
+  "uco-observable:triggerMaxRunTime",
+  "uco-observable:triggerSessionChangeType",
+  "uco-observable:triggerType",
+  "uco-observable:twitterHandle",
+  "uco-observable:twitterId",
+  "uco-observable:uninstallDate",
+  "uco-observable:updatedDate",
+  "uco-observable:uptime",
+  "uco-observable:url",
+  "uco-observable:urlHistoryEntry",
+  "uco-observable:urlTargeted",
+  "uco-observable:urlTransitionType",
+  "uco-observable:userLocationString",
+  "uco-observable:userName",
+  "uco-observable:validityNotAfter",
+  "uco-observable:validityNotBefore",
+  "uco-observable:value",
+  "uco-observable:values",
+  "uco-observable:version",
+  "uco-observable:visibility",
+  "uco-observable:visitCount",
+  "uco-observable:visitDuration",
+  "uco-observable:visitTime",
+  "uco-observable:volume",
+  "uco-observable:volumeID",
+  "uco-observable:whoisContactType",
+  "uco-observable:whoisServer",
+  "uco-observable:win32VersionValue",
+  "uco-observable:windowTitle",
+  "uco-observable:windowsDirectory",
+  "uco-observable:windowsSystemDirectory",
+  "uco-observable:windowsTempDirectory",
+  "uco-observable:windowsVolumeAttributes",
+  "uco-observable:wirelessNetworkSecurityMode",
+  "uco-observable:workItemData",
+  "uco-observable:workingDirectory",
+  "uco-observable:x509v3extensions",
+  "uco-observable:xMailer",
+  "uco-observable:xOriginatingIP",
+  "uco-pattern:patternExpression",
+  "uco-tool:buildConfiguration",
+  "uco-tool:buildID",
+  "uco-tool:buildInformation",
+  "uco-tool:buildLabel",
+  "uco-tool:buildOutputLog",
+  "uco-tool:buildProject",
+  "uco-tool:buildScript",
+  "uco-tool:buildUtility",
+  "uco-tool:buildUtilityName",
+  "uco-tool:buildVersion",
+  "uco-tool:compilationDate",
+  "uco-tool:compilerInformalDescription",
+  "uco-tool:compilers",
+  "uco-tool:cpeid",
+  "uco-tool:creator",
+  "uco-tool:libraries",
+  "uco-tool:libraryName",
+  "uco-tool:libraryVersion",
+  "uco-tool:references",
+  "uco-tool:servicePack",
+  "uco-tool:swid",
+  "uco-tool:toolType",
+  "uco-tool:version",
+  "uco-types:entry",
+  "uco-types:hashMethod",
+  "uco-types:hashValue",
+  "uco-types:key",
+  "uco-types:repeatsKey",
+  "uco-types:threadNextItem",
+  "uco-types:threadOriginItem",
+  "uco-types:threadPredecessor",
+  "uco-types:threadPreviousItem",
+  "uco-types:threadSuccessor",
+  "uco-types:threadTerminalItem",
+  "uco-types:value"
+ ],
+ "shapes": {
+  "case-investigation:InvestigativeAction": [
+   {
+    "class": "case-investigation:InvestigativeAction",
+    "node_kind": "sh:BlankNodeOrIRI",
+    "path": "case-investigation:wasInformedBy"
+   }
+  ],
+  "case-investigation:ProvenanceRecord": [
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "case-investigation:exhibitNumber"
+   },
+   {
+    "datatype": "xsd:string",
+    "min": 0,
+    "node_kind": "sh:Literal",
+    "path": "case-investigation:rootExhibitNumber"
+   }
+  ],
+  "uco-action:Action": [
+   {
+    "class": "uco-action:Action",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:subaction"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-action:environment"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-action:performer"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:error"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:instrument"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:object"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:participant"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:result"
+   },
+   {
+    "class": "uco-location:Location",
+    "node_kind": "sh:IRI",
+    "path": "uco-action:location"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-action:endTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-action:startTime"
+   },
+   {
+    "datatype": "xsd:nonNegativeInteger",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-action:actionCount"
+   },
+   {
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-action:actionStatus"
+   }
+  ],
+  "uco-core:Bundle": [],
+  "uco-core:Compilation": [],
+  "uco-core:ContextualCompilation": [
+   {
+    "class": "uco-core:UcoObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-core:object"
+   }
+  ],
+  "uco-core:EnclosingCompilation": [
+   {
+    "class": "uco-core:UcoObject",
+    "min": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-core:object"
+   }
+  ],
+  "uco-core:ExternalReference": [
+   {
+    "datatype": "xsd:anyURI",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:referenceURL"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:definingContext"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:externalIdentifier"
+   }
+  ],
+  "uco-core:Facet": [],
+  "uco-core:Item": [],
+  "uco-core:Relationship": [
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "min": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-core:target"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "min": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-core:source"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "min": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:isDirectional"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "node_kind": "sh:Literal",
+    "path": "uco-core:endTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "node_kind": "sh:Literal",
+    "path": "uco-core:startTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:kindOfRelationship"
+   }
+  ],
+  "uco-core:UcoInherentCharacterizationThing": [],
+  "uco-core:UcoObject": [
+   {
+    "class": "uco-core:ExternalReference",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-core:externalReference"
+   },
+   {
+    "class": "uco-core:Facet",
+    "node_kind": "sh:IRI",
+    "path": "uco-core:hasFacet"
+   },
+   {
+    "class": "uco-core:IdentityAbstraction",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-core:createdBy"
+   },
+   {
+    "class": "uco-core:MarkingDefinitionAbstraction",
+    "node_kind": "sh:IRI",
+    "path": "uco-core:objectMarking"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:objectCreatedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "node_kind": "sh:Literal",
+    "path": "uco-core:modifiedTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "in": [
+     "Draft",
+     "Final",
+     "Deprecated"
+    ],
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:objectStatus"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:name"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-core:specVersion"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-core:description"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-core:tag"
+   }
+  ],
+  "uco-core:UcoThing": [],
+  "uco-location:LatLongCoordinatesFacet": [
+   {
+    "datatype": "xsd:decimal",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-location:altitude"
+   },
+   {
+    "datatype": "xsd:decimal",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-location:latitude"
+   },
+   {
+    "datatype": "xsd:decimal",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-location:longitude"
+   }
+  ],
+  "uco-location:Location": [],
+  "uco-observable:Account": [],
+  "uco-observable:AccountFacet": [
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:accountIssuer"
+   },
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:owner"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isActive"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:expirationTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:accountIdentifier"
+   },
+   {
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:accountType"
+   }
+  ],
+  "uco-observable:Address": [],
+  "uco-observable:Application": [],
+  "uco-observable:ApplicationAccount": [],
+  "uco-observable:ApplicationFacet": [
+   {
+    "class": "uco-observable:ApplicationVersion",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:installedVersionHistory"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:operatingSystem"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:numberOfLaunches"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:applicationIdentifier"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:version"
+   }
+  ],
+  "uco-observable:BrowserBookmark": [],
+  "uco-observable:BrowserBookmarkFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "datatype": "xsd:anyURI",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:urlTargeted"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:accessedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:visitCount"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:bookmarkPath"
+   }
+  ],
+  "uco-observable:BrowserCookie": [],
+  "uco-observable:BrowserCookieFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:cookieDomain"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isSecure"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:accessedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:expirationTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:cookieName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:cookiePath"
+   }
+  ],
+  "uco-observable:CalendarEntry": [],
+  "uco-observable:CalendarEntryFacet": [
+   {
+    "class": "uco-core:UcoObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:owner"
+   },
+   {
+    "class": "uco-identity:Identity",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:attendant"
+   },
+   {
+    "class": "uco-location:Location",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:location"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isPrivate"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:endTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:remindTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:startTime"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:duration"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventStatus"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventType"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:recurrence"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:subject"
+   }
+  ],
+  "uco-observable:Call": [],
+  "uco-observable:CallFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:from"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:participant"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:to"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:endTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:startTime"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:duration"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:callType"
+   }
+  ],
+  "uco-observable:Contact": [],
+  "uco-observable:ContactFacet": [
+   {
+    "class": "uco-observable:ContactAddress",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactAddress"
+   },
+   {
+    "class": "uco-observable:ContactAffiliation",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactAffiliation"
+   },
+   {
+    "class": "uco-observable:ContactEmail",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactEmail"
+   },
+   {
+    "class": "uco-observable:ContactMessaging",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactMessaging"
+   },
+   {
+    "class": "uco-observable:ContactPhone",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactPhone"
+   },
+   {
+    "class": "uco-observable:ContactProfile",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactProfile"
+   },
+   {
+    "class": "uco-observable:ContactSIP",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactSIP"
+   },
+   {
+    "class": "uco-observable:ContactURL",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:contactURL"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:sourceApplication"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-identity:birthdate"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:lastTimeContacted"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:numberTimesContacted"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:contactID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:displayName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:firstName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:lastName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:middleName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:namePhonetic"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:namePrefix"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:nameSuffix"
+   },
+   {
+    "datatype": "xsd:string",
+    "min": 0,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:contactGroup"
+   },
+   {
+    "datatype": "xsd:string",
+    "min": 0,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:contactNote"
+   },
+   {
+    "datatype": "xsd:string",
+    "min": 0,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:nickname"
+   }
+  ],
+  "uco-observable:ContentData": [],
+  "uco-observable:ContentDataFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:dataPayloadReferenceURL"
+   },
+   {
+    "class": "uco-types:Hash",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:hash"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isEncrypted"
+   },
+   {
+    "datatype": "xsd:decimal",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:entropy"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:sizeInBytes"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:dataPayload"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:magicNumber"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:mimeClass"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:mimeType"
+   },
+   {
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:byteOrder"
+   }
+  ],
+  "uco-observable:Device": [],
+  "uco-observable:DeviceFacet": [
+   {
+    "class": "uco-identity:Identity",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:manufacturer"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:cpeid"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:deviceType"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:model"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:serialNumber"
+   }
+  ],
+  "uco-observable:DigitalAccount": [],
+  "uco-observable:DigitalAddress": [],
+  "uco-observable:DigitalAddressFacet": [
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:addressValue"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:displayName"
+   }
+  ],
+  "uco-observable:EmailMessage": [],
+  "uco-observable:EmailMessageFacet": [
+   {
+    "class": "uco-observable:MimePartType",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:bodyMultipart"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:bodyRaw"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:from"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:headerRaw"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:sender"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:xOriginatingIP"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:bcc"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:cc"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:references"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:to"
+   },
+   {
+    "class": "uco-types:Dictionary",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:otherHeaders"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isMimeEncoded"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isMultipart"
+   },
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isRead"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:receivedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:sentTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:body"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:contentDisposition"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:contentType"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:inReplyTo"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:messageID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:priority"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:subject"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:xMailer"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:categories"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:labels"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:receivedLines"
+   }
+  ],
+  "uco-observable:EventRecord": [],
+  "uco-observable:EventRecordFacet": [
+   {
+    "class": "uco-observable:ObservableAction",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:cyberAction"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:account"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:eventRecordDevice"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:endTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:startTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventRecordID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventRecordRaw"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventRecordServiceName"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventRecordText"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:eventType"
+   }
+  ],
+  "uco-observable:File": [],
+  "uco-observable:FileFacet": [
+   {
+    "datatype": "xsd:boolean",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:isDirectory"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:accessedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:metadataChangeTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:sizeInBytes"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:allocationStatus"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:extension"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:fileName"
+   },
+   {
+    "datatype": "xsd:string",
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:filePath"
+   }
+  ],
+  "uco-observable:FileSystemObject": [],
+  "uco-observable:MACAddress": [],
+  "uco-observable:MACAddressFacet": [],
+  "uco-observable:Message": [],
+  "uco-observable:MessageFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:from"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:to"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:sentTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:messageID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:messageText"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:messageType"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:sessionID"
+   }
+  ],
+  "uco-observable:NetworkConnection": [],
+  "uco-observable:Note": [],
+  "uco-observable:NoteFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:application"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:modifiedTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:observableCreatedTime"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:text"
+   }
+  ],
+  "uco-observable:Observable": [],
+  "uco-observable:ObservableObject": [
+   {
+    "datatype": "xsd:boolean",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:hasChanged"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:state"
+   }
+  ],
+  "uco-observable:ObservableRelationship": [],
+  "uco-observable:PhoneAccount": [],
+  "uco-observable:PhoneAccountFacet": [
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:phoneNumber"
+   }
+  ],
+  "uco-observable:SIMCard": [],
+  "uco-observable:SIMCardFacet": [
+   {
+    "class": "uco-identity:Identity",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:carrier"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:storageCapacityInBytes"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:ICCID"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:IMSI"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:PIN"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:PUK"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:SIMForm"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:SIMType"
+   }
+  ],
+  "uco-observable:Software": [],
+  "uco-observable:URL": [],
+  "uco-observable:URLFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:host"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:port"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:fragment"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:fullValue"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:password"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:path"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:query"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:scheme"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:userName"
+   }
+  ],
+  "uco-observable:URLHistory": [],
+  "uco-observable:URLHistoryEntry": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:url"
+   },
+   {
+    "class": "uco-observable:ObservableObject",
+    "min": 0,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:referrerUrl"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:expirationTime"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:firstVisit"
+   },
+   {
+    "datatype": "xsd:dateTime",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:lastVisit"
+   },
+   {
+    "datatype": "xsd:integer",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:visitCount"
+   },
+   {
+    "datatype": "xsd:nonNegativeInteger",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:manuallyEnteredCount"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:browserUserProfile"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:hostname"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:pageTitle"
+   },
+   {
+    "datatype": "xsd:string",
+    "min": 0,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:keywordSearchTerm"
+   }
+  ],
+  "uco-observable:URLHistoryFacet": [
+   {
+    "class": "uco-observable:ObservableObject",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:browserInformation"
+   },
+   {
+    "class": "uco-observable:URLHistoryEntry",
+    "node_kind": "sh:IRI",
+    "path": "uco-observable:urlHistoryEntry"
+   }
+  ],
+  "uco-observable:WifiAddress": [],
+  "uco-observable:WifiAddressFacet": [],
+  "uco-observable:WirelessNetworkConnection": [],
+  "uco-observable:WirelessNetworkConnectionFacet": [
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:baseStation"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:password"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:ssid"
+   },
+   {
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-observable:wirelessNetworkSecurityMode"
+   }
+  ],
+  "uco-tool:Tool": [
+   {
+    "class": "uco-identity:Identity",
+    "max": 1,
+    "node_kind": "sh:IRI",
+    "path": "uco-tool:creator"
+   },
+   {
+    "datatype": "xsd:anyURI",
+    "node_kind": "sh:Literal",
+    "path": "uco-tool:references"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-tool:servicePack"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-tool:toolType"
+   },
+   {
+    "datatype": "xsd:string",
+    "max": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-tool:version"
+   }
+  ],
+  "uco-types:Hash": [
+   {
+    "datatype": "xsd:hexBinary",
+    "max": 1,
+    "min": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-types:hashValue"
+   },
+   {
+    "max": 1,
+    "min": 1,
+    "node_kind": "sh:Literal",
+    "path": "uco-types:hashMethod"
+   }
+  ]
+ },
+ "uco_version": "1.5.0"
+}

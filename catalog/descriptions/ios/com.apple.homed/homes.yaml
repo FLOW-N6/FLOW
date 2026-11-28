@@ -1,0 +1,54 @@
+# HomeKit homes (HMDHomeModel records): name, owner, creation date and the stored home location.
+# Source: iLEAPP scripts/artifacts/homeKit.py @ ecea871c (MIT): table record of mobile/Library/homed/datastore.sqlite
+# (_QUERY line 264); data = NSKeyedArchiver archive of the model (encoding 1), record = keyed archive with RecordMtime/RecordCtime
+# at $top (_record_times 275-290). Archived dates are NSDate (UTC). Rows only present in core.sqlite are not read here.
+# Location = homeLocation inside the nested archive homeLocationData (homeKitHomes 390-395); how HomeKit sets it is not established.
+schema: 1
+id: ios/com.apple.homed/homes
+version: 1
+title: "HomeKit: homes"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.homed
+  name: HomeKit
+  versions: []
+platform: ios
+category: other
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/homed/datastore.sqlite"   # homeKit.py:57
+  query: |
+    SELECT rowid AS row_id, type, uuid, record, data FROM record WHERE type = 'HMDHomeModel' ORDER BY rowid
+  decode:
+    data: plist
+    data.homeLocationData: plist
+    record: plist
+fields:
+  id:                    { from: uuid, type: string, key: true }                                                        # record.uuid
+  record_modified:       { from: record.RecordMtime, type: datetime, format: iso8601, tz: utc, nullable: true }         # RecordMtime
+  record_created:        { from: record.RecordCtime, type: datetime, format: iso8601, tz: utc, nullable: true }         # RecordCtime
+  created:               { from: data.creationDate, type: datetime, format: iso8601, tz: utc, nullable: true }          # creationDate
+  first_accessory_added: { from: data.firstHAPAccessoryAddedDate, type: datetime, format: iso8601, tz: utc, nullable: true } # firstHAPAccessoryAddedDate
+  title:                 { from: data.name, type: string, nullable: true }                                              # name
+  owner_user_id:         { from: data.ownerUserID, type: string, nullable: true }                                       # ownerUserID
+  latitude:              { from: data.homeLocationData.homeLocation.kCLLocationCodingKeyCoordinateLatitude, type: float, nullable: true }  # homeKit.py:393
+  longitude:             { from: data.homeLocationData.homeLocation.kCLLocationCodingKeyCoordinateLongitude, type: float, nullable: true } # homeKit.py:394
+  horizontal_accuracy_m: { from: data.homeLocationData.homeLocation.kCLLocationCodingKeyHorizontalAccuracy, type: float, nullable: true }  # homeKit.py:395
+  multi_user_enabled:    { from: data.multiUserEnabled, type: boolean, nullable: true }                                 # multiUserEnabled
+  location_services_enabled: { from: data.locationServicesEnabled, type: boolean, nullable: true }                      # locationServicesEnabled
+views:
+  map: { lat: latitude, lon: longitude, time: created, label: title }
+  timeline: [created, first_accessory_added, record_modified, record_created]
+fixtures:
+  - fixtures/com.apple.homed/seed/private/var/mobile/Library/homed/datastore.sqlite
+ground_truth:
+  - truth/com.apple.homed/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/homeKit.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

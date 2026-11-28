@@ -1,0 +1,3 @@
+com.example.notes 10123 0 /data/user/0/com.example.notes default:targetSdkVersion=34 3003 0 4021 1 com.android.vending
+com.example.debugtool 10124 1 /data/user/0/com.example.debugtool default:targetSdkVersion=33 none 0 12 1 @null
+com.android.example.system 1000 0 /data/user_de/0/com.android.example.system platform:privapp:targetSdkVersion=35 1065,3002 0 35 0 @system

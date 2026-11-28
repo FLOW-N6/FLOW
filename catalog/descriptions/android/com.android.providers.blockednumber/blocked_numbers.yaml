@@ -1,0 +1,42 @@
+# Ported from ALEAPP scripts/artifacts/blockedNumbers.py (MIT).
+schema: 1
+id: android/com.android.providers.blockednumber/blocked_numbers
+version: 1
+title: Blocked numbers
+description: >-
+  Rows of the blocked table of the AOSP BlockedNumberProvider (blockednumbers.db). The table has no
+  timestamp; unblocking deletes the row, so absence of a row is not evidence a number was never blocked.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.blockednumber
+  name: Blocked Numbers Storage
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP blockedNumbers.py:35 (*/com.android.providers.blockednumber/databases/blockednumbers.db*), file name check line 68.
+  path_glob: "**/com.android.providers.blockednumber/databases/blockednumbers.db"
+  # Query from ALEAPP blockedNumbers.py:59-66.
+  query: |
+    SELECT _id, original_number, e164_number
+      FROM blocked
+     ORDER BY _id
+fields:
+  id:              { from: _id, type: integer, key: true }                # ALEAPP blockedNumbers.py:61, header 'ID' line 56
+  original_number: { from: original_number, type: string }                # ALEAPP blockedNumbers.py:62
+  e164_number:     { from: e164_number, type: string, nullable: true }    # ALEAPP blockedNumbers.py:63 (empty string for short codes, notes line 22-25)
+maps_to:
+  case: uco-observable:PhoneAccount
+fixtures:
+  - fixtures/com.android.providers.blockednumber/seed/data/user_de/0/com.android.providers.blockednumber/databases/blockednumbers.db
+ground_truth:
+  - truth/com.android.providers.blockednumber/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/blockedNumbers.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

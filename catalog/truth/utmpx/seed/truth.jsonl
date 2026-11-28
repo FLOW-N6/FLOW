@@ -1,0 +1,1 @@
+{"artifact": "macos/utmpx/utmpx", "match": {}, "expect_types": {"index": "integer", "type": "string", "terminal_id": "integer", "pid": "integer", "timestamp": "datetime", "usec": "integer"}, "origin": "seed"}

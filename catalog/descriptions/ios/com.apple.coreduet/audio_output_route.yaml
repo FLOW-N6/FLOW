@@ -1,0 +1,50 @@
+# Audio output route from knowledgeC.db, stream /audio/outputRoute (one ZOBJECT per interval in which
+# audio went to a route; route in ZSTRUCTUREDMETADATA). Structure from flowN6 inspect of an iOS 18 test
+# device (no third-party source). Times are Cocoa seconds.
+schema: 1
+id: ios/com.apple.coreduet/audio_output_route
+version: 1
+title: Audio output route (knowledgeC)
+description: >-
+  One row per interval of an audio output route (speaker, headphones, Bluetooth, CarPlay): port name,
+  port type and identifier (for Bluetooth the device address), route change reason as stored.
+status: tested
+app:
+  package: com.apple.coreduet
+  name: CoreDuet
+  versions: ["18.0"]
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZSECONDSFROMGMT AS gmt_offset,
+           m.Z_DKAUDIOMETADATAKEY__PORTNAME AS port_name,
+           m.Z_DKAUDIOMETADATAKEY__PORTTYPE AS port_type,
+           m.Z_DKAUDIOMETADATAKEY__IDENTIFIER AS identifier,
+           m.Z_DKAUDIOMETADATAKEY__ROUTECHANGEREASON AS reason,
+           m.Z_DKAUDIOMETADATAKEY__CHANNELS AS channels
+    FROM ZOBJECT
+    LEFT JOIN ZSTRUCTUREDMETADATA m ON m.Z_PK = ZOBJECT.ZSTRUCTUREDMETADATA
+    WHERE ZOBJECT.ZSTREAMNAME = '/audio/outputRoute'
+    ORDER BY ZOBJECT.ZSTARTDATE, ZOBJECT.Z_PK
+fields:
+  id:           { from: pk, type: string, key: true }                                              # ZOBJECT.Z_PK
+  start:        { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }               # ZOBJECT.ZSTARTDATE
+  end:          { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZENDDATE
+  added:        { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZOBJECT.ZCREATIONDATE
+  gmt_offset_s: { from: gmt_offset, type: integer, nullable: true }                                # ZOBJECT.ZSECONDSFROMGMT
+  title:        { from: port_name, type: string, nullable: true }                                  # Z_DKAUDIOMETADATAKEY__PORTNAME
+  port_type:    { from: port_type, type: string, nullable: true }                                  # Z_DKAUDIOMETADATAKEY__PORTTYPE (e.g. Speaker, BluetoothA2DPOutput)
+  identifier:   { from: identifier, type: string, nullable: true }                                 # Z_DKAUDIOMETADATAKEY__IDENTIFIER
+  route_change_reason: { from: reason, type: integer, nullable: true }                             # Z_DKAUDIOMETADATAKEY__ROUTECHANGEREASON as stored
+  channels:     { from: channels, type: string, nullable: true }                                   # Z_DKAUDIOMETADATAKEY__CHANNELS
+views:
+  timeline: [start, end]
+fixtures:
+  - fixtures/com.apple.coreduet/18.0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

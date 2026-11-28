@@ -1,0 +1,32 @@
+# WhatsApp profile ("push") names of other users as received from the server, from the app group's
+# BackedUpStorageDB/BackedUpStorageDatabase.sqlite, table profile_push_name (JID -> name the user chose for
+# themselves). Covers users that are not in the address book. Structure from `flowN6 inspect` of an iOS 26.3 device.
+schema: 1
+id: ios/net.whatsapp.WhatsApp/push_names
+version: 1
+title: "WhatsApp: Profile names"
+status: tested
+app:
+  package: net.whatsapp.WhatsApp
+  name: WhatsApp Messenger
+  versions: ["26.3"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/BackedUpStorageDB/BackedUpStorageDatabase.sqlite"
+  query: |
+    SELECT p.jid AS jid, p.push_name AS push_name, p.pk AS pk
+    FROM profile_push_name p
+    ORDER BY p.jid
+fields:
+  jid:       { from: jid, type: string, key: true }        # profile_push_name.jid (UNIQUE)
+  push_name: { from: push_name, type: string }             # profile_push_name.push_name
+  row:       { from: pk, type: integer }                   # profile_push_name.pk (insert order)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/net.whatsapp.WhatsApp/26.3/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000061/BackedUpStorageDB/BackedUpStorageDatabase.sqlite
+ground_truth:
+  - truth/net.whatsapp.WhatsApp/26.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

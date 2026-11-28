@@ -1,0 +1,44 @@
+# Ported from ALEAPP scripts/artifacts/wireMessenger.py (MIT): get_wire_contacts.
+schema: 1
+id: android/com.wire/contacts
+version: 1
+title: Wire contacts
+description: >-
+  Users rows other than the account itself (connection != 'self') of the per-user database.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.wire
+  name: Wire
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP wireMessenger.py:51 (*/com.wire/**), database named after the user uuid (wireMessenger.py:300-315).
+  path_glob: "**/com.wire/databases/????????-????-????-????-????????????"
+  # Query from ALEAPP wireMessenger.py:367-369.
+  query: |
+    SELECT Users._id AS user_id, Users.name AS name, Users.handle AS handle, Users.connection AS connection,
+           NULLIF(Users.conn_timestamp, 0) AS conn_timestamp, Users.picture AS picture
+      FROM Users WHERE Users.connection != 'self'
+fields:
+  id:              { from: user_id, type: string, key: true }                                         # wireMessenger.py:367
+  name:            { from: name, type: string, nullable: true }                                       # wireMessenger.py:367
+  handle:          { from: handle, type: string, nullable: true }                                     # wireMessenger.py:367
+  connection:      { from: connection, type: string }                                                 # wireMessenger.py:367
+  connection_time: { from: conn_timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true } # wireMessenger.py:368 (/1000, unixepoch)
+  picture_id:      { from: picture, type: string, nullable: true }                                    # wireMessenger.py:368
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.wire/seed/data/data/com.wire/databases/2b1f0c7e-0000-4000-8000-00000000c0de
+ground_truth:
+  - truth/com.wire/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wireMessenger.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

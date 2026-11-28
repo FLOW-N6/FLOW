@@ -1,0 +1,43 @@
+# Google Takeout Gmail (ADR 0085): Mail/*.mbox ("All mail Including Spam and Trash.mbox"), all
+# messages of the account with the Gmail labels (X-Gmail-Labels) in the headers.
+# Format knowledge: mbox (RFC 4155) with Gmail headers (synthetic export).
+schema: 1
+id: windows/Export.GoogleTakeout/mail
+version: 1
+title: "Google Takeout: Gmail"
+status: tested
+app:
+  package: Export.GoogleTakeout
+  name: Google Takeout
+  versions: []
+platform: windows
+category: email
+source:
+  kind: email
+  path_glob: "**/Takeout/Mail/*.mbox"
+fields:
+  message_id:   { from: message_id, type: string, nullable: true }
+  timestamp:    { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }
+  from:         { from: from, type: string, nullable: true }
+  from_address: { from: from_address, type: string, nullable: true }
+  to:           { from: to, type: string, nullable: true }
+  cc:           { from: cc, type: string, nullable: true }
+  bcc:          { from: bcc, type: string, nullable: true }
+  subject:      { from: subject, type: string, nullable: true }
+  body:         { from: body, type: string, nullable: true }
+  body_html:    { from: body_html, type: string, nullable: true }
+  attachments:  { from: attachments, type: json }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  in_reply_to:  { from: in_reply_to, type: string, nullable: true }
+  labels:       { from: "headers.X-Gmail-Labels", type: string, nullable: true, label: "Gmail labels" }
+  mailbox:      { from: "$file.name", type: string }
+  headers:      { from: headers, type: json }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - fixtures/Export.GoogleTakeout/seed/Users/quorvin/Downloads/takeout-20261025T080000Z-001/Takeout/Mail/All mail Including Spam and Trash.mbox
+ground_truth:
+  - truth/Export.GoogleTakeout/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

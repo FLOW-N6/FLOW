@@ -1,0 +1,40 @@
+# Settings app battery usage database (Android 14+, user_de): BatteryEventEntity. Table layout checked
+# on a real Android 16 database (battery-usage-db-v11). Event type codes from AOSP packages/apps/Settings
+# src/com/android/settings/fuelgauge/protos/battery_event.proto (enum BatteryEventType, branch
+# android16-qpr2-release). EVEN_HOUR rows are written on the full hour (real data: exact hour times).
+schema: 1
+id: android/com.android.settings/battery_events
+version: 1
+title: Battery events (Settings battery usage)
+description: >-
+  Charger connected/disconnected, fully charged and hourly battery level marks recorded by the Settings
+  app for its battery usage chart, with the battery level in percent (-1 = not known). Times are Unix ms (UTC).
+status: tested
+app:
+  package: com.android.settings
+  name: Settings
+  versions: []
+platform: android
+category: power
+source:
+  kind: sqlite
+  path_glob: "**/com.android.settings/databases/battery-usage-db-v[0-9]*"
+  query: |
+    SELECT mId, timestamp, batteryEventType, batteryLevel
+      FROM BatteryEventEntity
+     ORDER BY timestamp, mId
+fields:
+  id:            { from: mId, type: string, key: true }                                  # BatteryEventEntity.mId (autoincrement PK)
+  timestamp:     { from: timestamp, type: datetime, format: unix_ms, tz: utc }           # .timestamp, 13 digits -> ms
+  event_type:    { from: batteryEventType, type: string,                                 # .batteryEventType, AOSP BatteryEventType
+    values: { 0: unknown, 1: power_connected, 2: power_disconnected, 3: full_charged, 4: even_hour } }
+  battery_level: { from: batteryLevel, type: integer }                                   # .batteryLevel, percent (-1 seen on real data)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.android.settings/seed/data/user_de/0/com.android.settings/databases/battery-usage-db-v11
+ground_truth:
+  - truth/com.android.settings/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,54 @@
+# Software update events from mobile/MobileSoftwareUpdate/restore.log: every "data = {json}" line carries an
+# events list; one row per event (the source reports those with originalOSVersion: OS build before and after;
+# other events are kept with original_build empty), with event name, device class/board, battery state.
+# No stable key exists (events have no ID); line + event_index identify a row. eventTime is Unix seconds. A row records an update event, not necessarily a
+# completed update.
+# Source: iLEAPP scripts/artifacts/restoreLog.py @ ecea871c (MIT), notes lines 11-19, path line 21, 'data = '
+# line 53, event keys lines 97-108.
+schema: 1
+requires: 4
+id: ios/com.apple.SoftwareUpdateServices/restore_log
+version: 1
+title: "restore.log: OS update events"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.SoftwareUpdateServices
+  name: Software Update
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: text
+  path_glob: "mobile/MobileSoftwareUpdate/restore.log"   # restoreLog.py:21
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  pattern: 'data = (?P<data>\{.*\})\s*$'                 # restoreLog.py:53, 85-87
+  decode: { data: json }
+  records: "$.data.events[*]"                            # restoreLog.py:92-96
+fields:
+  timestamp:        { from: item.eventTime, type: datetime, format: unix_s, tz: utc, nullable: true } # restoreLog.py:98
+  original_build:   { from: item.originalOSVersion, type: string, nullable: true }                              # restoreLog.py:100
+  current_build:    { from: item.currentOSVersion, type: string, nullable: true }                     # restoreLog.py:102
+  event:            { from: item.event, type: string, nullable: true }                                # restoreLog.py:104
+  device_class:     { from: item.deviceClass, type: string, nullable: true }                          # restoreLog.py:99
+  board_id:         { from: item.deviceModel, type: string, nullable: true }                          # restoreLog.py:105
+  battery_level:    { from: item.batteryLevel, type: float, nullable: true }                          # restoreLog.py:107
+  battery_charging: { from: item.batteryIsCharging, type: boolean, nullable: true }                   # restoreLog.py:108
+  line:             { from: line, type: integer }                                                     # line of the data = entry
+  event_index:      { from: $index, type: integer }                                                   # position in its events list
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.SoftwareUpdateServices/seed/private/var/mobile/MobileSoftwareUpdate/restore.log
+ground_truth:
+  - truth/com.apple.SoftwareUpdateServices/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/restoreLog.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

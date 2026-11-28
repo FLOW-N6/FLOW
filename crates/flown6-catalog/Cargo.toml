@@ -1,0 +1,29 @@
+[package]
+name = "flown6-catalog"
+description = "FLOW description file schema v1: types, loader, static validation, glob matching, PII gate"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+serde_json.workspace = true
+jsonschema.workspace = true
+indexmap.workspace = true
+sha2.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+flown6-guard.workspace = true
+
+# Owner check before running git in a catalog repo (load.rs); already in the tree.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

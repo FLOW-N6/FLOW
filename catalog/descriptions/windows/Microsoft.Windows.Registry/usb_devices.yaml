@@ -1,0 +1,36 @@
+# USB mass storage devices ever connected (also from the transaction logs of a not cleanly written hive) (SYSTEM\CurrentControlSet\Enum\USBSTOR): device class key
+# (vendor, product, revision) and instance key (serial number; "&0" suffix if Windows made one up).
+# Format knowledge: Windows registry hive (libyal "Windows NT Registry File (REGF) format"); key and
+# value names as used by Windows. A not cleanly written hive is read together with its transaction logs
+# (.LOG1/.LOG2, format of Windows 8.1 and later).
+schema: 1
+id: windows/Microsoft.Windows.Registry/usb_devices
+version: 1
+title: "USB storage devices (USBSTOR)"
+status: tested
+app:
+  package: Microsoft.Windows.Registry
+  name: Windows Registry
+  versions: []
+platform: windows
+category: device_info
+source:
+  kind: registry
+  path_glob: "Windows/System32/config/SYSTEM"
+  key: "CurrentControlSet/Enum/USBSTOR/*/*"
+  rows: keys
+fields:
+  id: { from: key, type: string, key: true }
+  timestamp: { from: last_written, type: datetime, format: filetime, tz: utc, label: "Key last written" }
+  device: { from: parent, type: string }
+  serial: { from: key_name, type: string }
+  friendly_name: { from: values.FriendlyName, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WindowsRegistryKey
+fixtures:
+  - fixtures/Microsoft.Windows.Registry/seed/Windows/System32/config/SYSTEM
+ground_truth:
+  - truth/Microsoft.Windows.Registry/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

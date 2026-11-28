@@ -1,0 +1,45 @@
+# Google Duo / Google Meet contacts from the DataStore SQLite database (table contact).
+# Source: iLEAPP scripts/artifacts/googleDuo.py @ ecea871c (MIT): path line 11, query lines 86-93.
+# contact_reg_data_timestamp and contact_sync_date are read as Unix microseconds (googleDuo.py:87, 91;
+# the module notes that no measurement backs this unit).
+schema: 1
+id: ios/com.google.Tachyon/contacts
+version: 1
+title: Google Meet (Duo) contacts
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.Tachyon
+  name: Google Meet (formerly Google Duo)
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/DataStore"   # googleDuo.py:11
+  query: |
+    SELECT contact_id, contact_name, contact_number_label, contact_reg_data_timestamp, contact_sync_date
+    FROM contact
+    ORDER BY contact_id
+fields:
+  id:           { from: contact_id, type: string, key: true }                                                   # contact.contact_id (phone number / user id, googleDuo.py:89)
+  name:         { from: contact_name, type: string, nullable: true }                                            # googleDuo.py:88
+  number_label: { from: contact_number_label, type: string, nullable: true }                                    # googleDuo.py:90
+  registered:   { from: contact_reg_data_timestamp, type: datetime, format: unix_us, tz: utc, nullable: true }  # googleDuo.py:87 /1000000
+  synced:       { from: contact_sync_date, type: datetime, format: unix_us, tz: utc, nullable: true }           # googleDuo.py:91 /1000000
+views:
+  timeline: [registered, synced]
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - "fixtures/com.google.Tachyon/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000051/Library/Application Support/DataStore"
+ground_truth:
+  - truth/com.google.Tachyon/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleDuo.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,3 @@
+{"artifact": "android/com.instagram.android/direct_messages", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "thread": "string", "thread_id": "string"}, "origin": "seed"}
+{"artifact": "android/com.instagram.android/contacts", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.instagram.android/time_in_app", "match": {}, "expect_types": {"id": "integer", "start": "datetime"}, "origin": "seed"}

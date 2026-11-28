@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="identity">ZXQ7TEST</string>
+    <string name="nickname">Orrin V</string>
+    <string name="linked_mobile">+99912340000</string>
+    <boolean name="pref_sync_contacts" value="false" />
+    <string name="pref_theme">1</string>
+    <long name="pref_last_backup" value="1790000000000" />
+</map>

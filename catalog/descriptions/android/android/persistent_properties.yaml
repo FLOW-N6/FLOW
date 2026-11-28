@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/persistentProp.py (MIT): path, record layout, boot reason semantics.
+schema: 1
+requires: 4
+id: android/android/persistent_properties
+version: 1
+title: Persistent system properties (persistent_properties)
+description: >-
+  Persistent system properties (persist.*) from data/property/persistent_properties, a protobuf
+  file written by init (repeated record: name = field 1, value = field 2): time zone
+  (persist.sys.timezone), locale, USB configuration, boot reasons and others. The file is read as
+  text: one row per record with property and value, plus one row per further line of
+  persist.sys.boot.reason.history (history_entry). Boot reason history entries end in the Unix
+  seconds when bootstat wrote them (newest first, at most a few entries); a trailing ",<10 digits>"
+  of a value or history entry is read as entry_time. Values of 128 bytes or more start with one
+  replacement character (two-byte length). An entry is the reason kept at a start, not proof of
+  why it happened; reboot,factory_reset indicates a reset.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (init / bootstat)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: text
+  # ALEAPP persistentProp.py:46 ('*/property/persistent_properties').
+  path_glob: "**/property/persistent_properties"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  # Record layout per persistentProp.py notes (lines 15-16): field 1 = property name, field 2 = value;
+  # the 0x0A record tags act as line breaks, \x12 introduces the value. History lines: persistentProp.py
+  # notes (lines 16-26), entries 'reason,subreason,epoch' separated by line breaks.
+  pattern: '^(?:[^a-z]?(?P<property>[a-z][a-z0-9_.\-]*)\x12[\s\S]?(?P<value>[^\x12]*?(?:,(?P<value_epoch>\d{10}))?)|(?P<history_entry>[a-z_]+(?:,[^,\x12]*)*?,(?P<history_epoch>\d{10})))$'
+fields:
+  line:          { from: line, type: integer, key: true }                                              # line in the text reading
+  property:      { from: property, type: string, nullable: true }                                      # record field 1 (persistentProp.py:15)
+  value:         { from: value, type: string, nullable: true }                                         # record field 2 (persistentProp.py:15-16)
+  history_entry: { from: history_entry, type: string, nullable: true }                                 # further boot reason history entries (persistentProp.py:17-24)
+  entry_time:    { from: value_epoch, type: datetime, format: unix_s, tz: utc, nullable: true }        # epoch at the end of a value (persistentProp.py:18-20, bootstat time(nullptr))
+  history_time:  { from: history_epoch, type: datetime, format: unix_s, tz: utc, nullable: true }      # epoch at the end of a history entry
+views:
+  timeline: [entry_time, history_time]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/android/seed/data/property/persistent_properties
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/persistentProp.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

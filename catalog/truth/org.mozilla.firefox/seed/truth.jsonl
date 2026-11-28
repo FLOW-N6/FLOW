@@ -1,0 +1,22 @@
+{"artifact": "android/org.mozilla.firefox/bookmarks", "match": {}, "expect_types": {"id": "integer", "date_added": "datetime", "last_modified": "datetime", "bookmark_type": "string", "position": "integer", "sync_status": "integer"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/cookies", "match": {}, "expect_types": {"id": "integer", "last_accessed": "datetime", "created": "datetime", "host": "string", "name": "string", "expires": "datetime", "path": "string"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/downloads", "match": {}, "expect_types": {"id": "string", "created_at": "datetime", "url": "string", "status_raw": "integer", "status": "string"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/form_history", "match": {}, "expect_types": {"id": "integer", "first_used": "datetime", "last_used": "datetime", "field_name": "string", "value": "string"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/history", "match": {}, "expect_types": {"id": "integer", "last_visit_date": "datetime", "url": "string", "visit_count": "integer", "hidden": "integer", "typed": "integer", "frecency": "integer"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/search_terms", "match": {}, "expect_types": {"id": "integer", "term": "string"}, "origin": "seed"}
+{"artifact": "android/org.mozilla.firefox/visits", "match": {}, "expect_types": {"id": "integer", "visit_date": "datetime", "url": "string", "visit_type_raw": "integer", "visit_type": "string", "typed": "integer"}, "origin": "seed"}
+{"artifact": "linux/org.mozilla.firefox/bookmarks", "match": {}, "expect_types": {"id": "integer", "url": "string", "visit_count": "integer"}, "origin": "seed"}
+{"artifact": "linux/org.mozilla.firefox/cookies", "match": {}, "expect_types": {"id": "integer", "host": "string", "name": "string", "path": "string", "secure": "boolean", "httponly": "boolean"}, "origin": "seed"}
+{"artifact": "linux/org.mozilla.firefox/downloads", "match": {}, "expect_types": {"id": "integer", "url": "string", "destination": "string"}, "origin": "seed"}
+{"artifact": "linux/org.mozilla.firefox/history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "url": "string", "visit_count": "integer", "typed": "boolean", "hidden": "boolean", "visit_type": "integer"}, "origin": "seed"}
+{"artifact": "macos/org.mozilla.firefox/bookmarks", "match": {}, "expect_types": {"id": "integer", "url": "string", "visit_count": "integer"}, "origin": "seed"}
+{"artifact": "macos/org.mozilla.firefox/cookies", "match": {}, "expect_types": {"id": "integer", "host": "string", "name": "string", "path": "string", "secure": "boolean", "httponly": "boolean"}, "origin": "seed"}
+{"artifact": "macos/org.mozilla.firefox/downloads", "match": {}, "expect_types": {"id": "integer", "url": "string", "destination": "string"}, "origin": "seed"}
+{"artifact": "macos/org.mozilla.firefox/history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "url": "string", "visit_count": "integer", "typed": "boolean", "hidden": "boolean", "visit_type": "integer"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/bookmarks", "match": {}, "expect_types": {"id": "integer", "url": "string", "visit_count": "integer"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/cookies", "match": {}, "expect_types": {"id": "integer", "host": "string", "name": "string", "path": "string", "secure": "boolean", "httponly": "boolean"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/downloads", "match": {}, "expect_types": {"id": "integer", "url": "string", "destination": "string"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "url": "string", "visit_count": "integer", "typed": "boolean", "hidden": "boolean", "visit_type": "integer"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/url_searches", "match": {"id": "5"}, "expect": {"term": "tide tables", "timestamp": "2026-03-08T07:40:00Z"}, "origin": "synthesized"}
+{"artifact": "windows/org.mozilla.firefox/cookies", "match": {"name": "lang"}, "expect": {"expires": "2026-09-01T00:00:00Z"}, "origin": "seed"}
+{"artifact": "windows/org.mozilla.firefox/cookies", "match": {"name": "pref"}, "expect": {"expires": "2026-09-01T00:00:00Z"}, "origin": "seed"}

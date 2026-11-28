@@ -1,0 +1,72 @@
+# Signal attachments: one record per row of table Attachment in grdb/signal.sqlite (SQLCipher 4, key from the
+# keychain as in messages.yaml). The files lie encrypted under attachment_files/<localRelativeFilePath> in the app
+# group: IV (16) + AES-256-CBC (PKCS#7) + HMAC-SHA256 (32) over IV and ciphertext, key = Attachment.encryptionKey
+# (32 bytes AES + 32 bytes HMAC). The engine checks the HMAC, decrypts in memory (source.files, decrypt
+# signal_attachment) and cuts the plaintext to unencryptedByteCount (Signal pads before encrypting).
+# content_hash is Signal's own SHA-256 of the plaintext; it equals the sha256 of `content` when decryption is right.
+# The message and conversation come from the first MessageAttachmentReference of type message (ownerType 0).
+schema: 1
+id: ios/org.whispersystems.signal/attachments
+version: 1
+title: "Signal: attachments (decrypted)"
+status: tested
+app:
+  package: org.whispersystems.signal
+  name: Signal
+  versions: ["7.88"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "Containers/Shared/AppGroup/*/grdb/signal.sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      keychain: { account: GRDBDatabaseCipherKeySpec, access_group: "*.org.whispersystems.signal" }
+      format: raw_with_salt
+  query: |
+    SELECT a.id AS attachment_id, a.mimeType AS mime_type,
+           CASE WHEN a.localRelativeFilePath IS NOT NULL THEN 'attachment_files/' || a.localRelativeFilePath END AS path,
+           a.encryptionKey AS enc_key, a.unencryptedByteCount AS size, a.encryptedByteCount AS encrypted_size,
+           lower(hex(a.sha256ContentHash)) AS content_hash,
+           (SELECT r.sourceFilename FROM MessageAttachmentReference r WHERE r.attachmentRowId = a.id AND r.ownerType = 0
+             ORDER BY r.ownerRowId LIMIT 1) AS file_name,
+           (SELECT r.caption FROM MessageAttachmentReference r WHERE r.attachmentRowId = a.id AND r.ownerType = 0
+             ORDER BY r.ownerRowId LIMIT 1) AS caption,
+           (SELECT r.receivedAtTimestamp FROM MessageAttachmentReference r WHERE r.attachmentRowId = a.id AND r.ownerType = 0
+             ORDER BY r.ownerRowId LIMIT 1) AS received_ts,
+           (SELECT i.uniqueId FROM MessageAttachmentReference r JOIN model_TSInteraction i ON i.id = r.ownerRowId
+             WHERE r.attachmentRowId = a.id AND r.ownerType = 0 ORDER BY r.ownerRowId LIMIT 1) AS message_id,
+           (SELECT i.uniqueThreadId FROM MessageAttachmentReference r JOIN model_TSInteraction i ON i.id = r.ownerRowId
+             WHERE r.attachmentRowId = a.id AND r.ownerType = 0 ORDER BY r.ownerRowId LIMIT 1) AS thread_id,
+           (SELECT count(*) FROM MessageAttachmentReference r WHERE r.attachmentRowId = a.id) AS references_count
+    FROM Attachment a
+    ORDER BY a.id
+  files:
+    content: { path: path, decrypt: signal_attachment, key: enc_key, size: size }
+fields:
+  id:             { from: attachment_id, type: integer, key: true }
+  received:       { from: received_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }
+  file_name:      { from: file_name, type: string, nullable: true }    # name given by the sender
+  mime_type:      { from: mime_type, type: string }
+  caption:        { from: caption, type: string, nullable: true }
+  size:           { from: size, type: integer, nullable: true }        # plaintext bytes
+  encrypted_size: { from: encrypted_size, type: integer, nullable: true }
+  content:        { from: content, type: media_ref, nullable: true }   # decrypted file
+  status:         { from: content_status, type: string, nullable: true }  # ok | missing | decrypt_failed | no_key | too_large
+  content_hash:   { from: content_hash, type: string, nullable: true }    # Signal's SHA-256 of the plaintext
+  path:           { from: path, type: string, nullable: true }         # encrypted file, relative to the app group
+  message_id:     { from: message_id, type: string, nullable: true }   # model_TSInteraction.uniqueId
+  thread:         { from: thread_id, type: string, nullable: true }
+  references:     { from: references_count, type: integer }
+views:
+  gallery: { media: content, time: received }
+  timeline: [received]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/org.whispersystems.signal/7.88/private/var/mobile/Containers/Shared/AppGroup/0A1B2C3D-0000-4000-8000-00000000000A/grdb/signal.sqlite
+ground_truth:
+  - truth/org.whispersystems.signal/7.88/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

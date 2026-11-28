@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/chromeLoginData.py (MIT). password_value is deliberately not read.
+schema: 1
+id: android/com.android.chrome/login_data
+version: 1
+title: Chrome saved logins (without passwords)
+description: >-
+  Rows of the logins table of Chrome's Login Data database: origin, user name, creation time and
+  whether the user chose "never save" for the site. The stored password (password_value) is not
+  read. date_created is WebKit microseconds for schema versions > 8 (chromeLoginData.py notes,
+  lines 11-17); a stored 0 is returned as NULL.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: credentials
+source:
+  kind: sqlite
+  # ALEAPP chromeLoginData.py:35 (*/app_chrome/Default/Login Data*), file name 'Login Data' only at line 117.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Login Data"
+  # Columns from ALEAPP chromeLoginData.py:134-141 without password_value; rowid added as key.
+  query: |
+    SELECT rowid AS login_id,
+           username_value,
+           NULLIF(date_created, 0) AS date_created,
+           origin_url,
+           blacklisted_by_user
+    FROM logins
+fields:
+  id:                  { from: login_id, type: integer, key: true }                                       # SQLite rowid of logins
+  username:            { from: username_value, type: string, nullable: true }                             # ALEAPP chromeLoginData.py:136
+  date_created:        { from: date_created, type: datetime, format: webkit_us, tz: utc, nullable: true } # ALEAPP chromeLoginData.py:93-98, 138 (1601 epoch, microseconds)
+  origin_url:          { from: origin_url, type: string }                                                 # ALEAPP chromeLoginData.py:139
+  blacklisted_by_user: { from: blacklisted_by_user, type: integer }                                       # ALEAPP chromeLoginData.py:140
+views:
+  timeline: [date_created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Login Data
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeLoginData.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

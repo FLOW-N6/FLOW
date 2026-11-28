@@ -1,0 +1,58 @@
+# Booking.com recent accommodation/destination searches: stored_searches list of the plist
+# Library/Application Support/KeyValueStorageRecentsDomain (with or without .plist extension).
+# Source: iLEAPP scripts/artifacts/booking.py @ ecea871c (MIT): paths line 133, parser lines 1194-1262,
+# destination details lines 1078-1107 (substring_/address, city_.string_ or cityName_, countryName_/country,
+# location.latitude/longitude or latitude_/longitude_), location type codes lines 281-290; notes lines
+# 120-127: the list holds about ten entries and a repeated destination replaces its entry.
+schema: 1
+id: ios/com.booking.BookingApp/recent_searches
+version: 1
+title: Booking.com recent searches
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.booking.BookingApp
+  name: Booking.com
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/KeyValueStorageRecentsDomain{,.plist}"   # booking.py:133
+  path: "$.stored_searches[*]"
+fields:
+  position:       { from: $index, type: integer, key: true }                                       # list position (no id per search)
+  timestamp:      { from: created, type: datetime, format: iso8601, tz: utc, nullable: true }       # created (plist date, booking.py:1243)
+  destination_id: { from: destination.id_, type: string, nullable: true }                          # destination.id_
+  destination:    { from: destination.string_, type: string, nullable: true }                      # destination.string_ (name)
+  location_type:  { from: destination.locationType_, type: string, nullable: true, values: {0: city, 1: district, 2: region, 3: country, 4: hotel, 5: airport, 6: landmark, 7: google_places} } # booking.py:281-290
+  description:    { from: destination.substring_, type: string, nullable: true }                   # destination.substring_
+  city:           { from: destination.city_.string_, type: string, nullable: true }                # destination.city_.string_ (else cityName_)
+  city_name:      { from: destination.cityName_, type: string, nullable: true }                    # destination.cityName_
+  country:        { from: destination.countryName_, type: string, nullable: true }                 # destination.countryName_
+  latitude:       { from: destination.latitude_, type: float, nullable: true }                     # destination.latitude_ (booking.py:1104)
+  longitude:      { from: destination.longitude_, type: float, nullable: true }                    # destination.longitude_ (booking.py:1105)
+  place_latitude: { from: destination.location.latitude, type: float, nullable: true }             # destination.location.latitude (Google Places entries, booking.py:1099-1102)
+  place_longitude: { from: destination.location.longitude, type: float, nullable: true }           # destination.location.longitude
+  time_zone:      { from: destination.timezone, type: string, nullable: true }                     # destination.timezone
+  checkin:        { from: checkin, type: string, nullable: true }                                  # checkin as stored
+  checkout:       { from: checkout, type: string, nullable: true }                                 # checkout as stored
+  rooms:          { from: number_of_rooms, type: integer, nullable: true }                         # number_of_rooms
+  guests:         { from: guests_per_room, type: string, nullable: true }                          # guests_per_room as stored
+  nights:         { from: number_of_nights, type: integer, nullable: true }                        # number_of_nights
+  app_source:     { from: source, type: string, nullable: true }                                   # source
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: destination }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.booking.BookingApp/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000072/Library/Application Support/KeyValueStorageRecentsDomain
+ground_truth:
+  - truth/com.booking.BookingApp/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/booking.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

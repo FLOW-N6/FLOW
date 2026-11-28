@@ -1,0 +1,46 @@
+# Notifications cached by the X app (model type URTNotification) in modelCache.sqlite3.
+# Source: iLEAPP scripts/artifacts/twitterX.py @ ecea871c (MIT): query lines 431-435, field reads 575-591
+# (timestampMilliseconds = Unix ms).
+schema: 1
+id: ios/com.atebits.Tweetie2/cached_notifications
+version: 1
+title: X cached notifications
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.atebits.Tweetie2
+  name: X (Twitter)
+  versions: []
+platform: ios
+category: notifications
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/TFSModelCache.*/*/database/modelCache.sqlite3"   # twitterX.py:80 (one cache folder per account)
+  decode: { object: [gzip, json] }   # Items.archivedObjectData = gzip-compressed JSON (twitterX.py:66, 444)
+  query: |
+    SELECT k.itemKey AS item_key, substr(k.itemKey, 1, instr(k.itemKey, '|') - 1) AS model_id, i.archivedObjectData AS object
+    FROM ItemKeys k
+    LEFT JOIN Items i ON i.id = k.itemId
+    WHERE k.itemKey LIKE '%|URTNotification|%'
+    ORDER BY k.itemKey
+fields:
+  id:              { from: item_key, type: string, key: true }                                                        # ItemKeys.itemKey
+  notification_id: { from: object.cacheableModel.notificationID, type: string, nullable: true }                      # twitterX.py:590
+  timestamp:       { from: object.cacheableModel.timestampMilliseconds, type: datetime, format: unix_ms, tz: utc, nullable: true } # twitterX.py:577, 586
+  body:            { from: object.cacheableModel.richText.text, type: string, nullable: true }                        # twitterX.py:575, 587
+  icon:            { from: object.cacheableModel.icon.iconID, type: string, nullable: true }                          # twitterX.py:576, 588
+  from_users:      { from: object.cacheableModel.fromUsers, type: json, nullable: true }                              # twitterX.py:578-583
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.atebits.Tweetie2/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/TFSModelCache.1/zorblax_q-1000/database/modelCache.sqlite3
+ground_truth:
+  - truth/com.atebits.Tweetie2/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/twitterX.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

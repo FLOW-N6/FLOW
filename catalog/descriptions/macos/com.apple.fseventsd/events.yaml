@@ -1,0 +1,36 @@
+# macOS file system events (FSEvents) from .fseventsd at the root of each volume: one row per event
+# with path, event ID and what happened (created, removed, renamed, modified, mount/unmount …), also
+# for files deleted long ago and for removable media. Events carry no time of their own: file_time
+# is the modification time of the .fseventsd file (an upper bound); event IDs give the order.
+# Format knowledge: public descriptions of the fseventsd on-disk format (gzip pages 1SLD–3SLD).
+schema: 1
+id: macos/com.apple.fseventsd/events
+version: 1
+title: "macOS file system events (FSEvents)"
+status: tested
+app:
+  package: com.apple.fseventsd
+  name: macOS FSEvents
+  versions: []
+platform: macos
+category: filesystem
+source:
+  kind: fsevents
+  path_glob: "**/.fseventsd/[0-9a-f]*"
+fields:
+  path:       { from: path, type: string }
+  events:     { from: flags_text, type: string, label: "Events" }
+  event_id:   { from: event_id, type: integer, key: true }
+  node_id:    { from: node_id, type: integer, nullable: true }
+  timestamp:  { from: file_time, type: datetime, format: unix_s, tz: utc, nullable: true, label: "File time (upper bound)" }
+  flags:      { from: flags, type: integer }
+  version:    { from: version, type: integer }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.fseventsd/seed/.fseventsd/0000000000001002
+ground_truth:
+  - truth/com.apple.fseventsd/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

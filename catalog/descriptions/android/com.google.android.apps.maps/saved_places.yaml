@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/googleMapsGmm.py (MIT), gmm_myplaces.db part of get_googleMapsGmm.
+# Schema checked against real gmm_myplaces.db files (user_version 5): sync_corpus + sync_item(corpus,
+# key_string, timestamp, merge_key, feature_fprint, latitude, longitude, is_local, sync_item); the
+# sync_item protobuf observed as 2 = key string, 6 = place {2 address, 3 feature id, 4 E7 position,
+# 5 time ms, 6 maps URL, 7 label (missing for Home/Work)}.
+schema: 1
+id: android/com.google.android.apps.maps/saved_places
+version: 2
+title: Google Maps saved / labelled places
+description: >-
+  sync_item table of gmm_myplaces.db: places the user saved or labelled (Home, Work, own labels).
+  Latitude/longitude are E6-scaled integers in the table (googleMapsGmm.py:92-93). Label, address and
+  URL come from the sync_item protobuf (googleMapsGmm.py:114-117); key 0:0 is Home and 1:0 Work
+  (googleMapsGmm.py:109-112), which carry no label of their own. Older gmm_myplaces.db generations
+  have no sync_item table.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.maps
+  name: Google Maps
+  versions: []
+platform: android
+category: location
+source:
+  kind: sqlite
+  # ALEAPP googleMapsGmm.py:11 ('*/com.google.android.apps.maps/databases/gmm_myplaces.db'), file name at :84.
+  path_glob: "**/com.google.android.apps.maps/databases/gmm_myplaces.db"
+  # Query from ALEAPP googleMapsGmm.py:89-96 (E6 scaling with round(..*.000001, 6)); corpus added.
+  query: |
+    SELECT rowid AS row_id, corpus, key_string,
+           round(latitude * .000001, 6) AS latitude,
+           round(longitude * .000001, 6) AS longitude,
+           sync_item, timestamp
+      FROM sync_item
+  decode: { sync_item: protobuf }
+fields:
+  id:        { from: row_id, type: integer, key: true }                  # ALEAPP googleMapsGmm.py:90 (rowid)
+  corpus:    { from: corpus, type: integer, nullable: true }             # sync_item.corpus, as stored (not in ALEAPP)
+  key:       { from: key_string, type: string, nullable: true }          # ALEAPP googleMapsGmm.py:91,109-112 (0:0 Home, 1:0 Work)
+  latitude:  { from: latitude, type: float, nullable: true }             # ALEAPP googleMapsGmm.py:92 (E6)
+  longitude: { from: longitude, type: float, nullable: true }            # ALEAPP googleMapsGmm.py:93 (E6)
+  label:     { from: sync_item.6.7, type: string, nullable: true }       # ALEAPP googleMapsGmm.py:114
+  address:   { from: sync_item.6.2, type: string, nullable: true }       # ALEAPP googleMapsGmm.py:116
+  url:       { from: sync_item.6.6, type: string, nullable: true }       # ALEAPP googleMapsGmm.py:117
+  timestamp: { from: timestamp, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googleMapsGmm.py:95,119
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: key }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.google.android.apps.maps/seed/data/data/com.google.android.apps.maps/databases/gmm_myplaces.db
+  - fixtures/com.google.android.apps.maps/synth/data/data/com.google.android.apps.maps/databases/gmm_myplaces.db
+ground_truth:
+  - truth/com.google.android.apps.maps/seed/truth.jsonl
+  - truth/com.google.android.apps.maps/synth/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleMapsGmm.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

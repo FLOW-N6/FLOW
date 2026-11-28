@@ -1,0 +1,57 @@
+# Motion state history of locationd (cache_encryptedC.db, table MotionStateHistory): motion type, moving and vehicular flags.
+# Source: iLEAPP scripts/artifacts/locationdCacheEncryptedC.py @ ecea871c (MIT), columns line 62-63, query 95; startTime is
+# Cocoa seconds (notes 13-15). type is a single bit (1, 4, 16, 64, 128, 256, 4096 seen); no published names, kept as stored.
+# timestamp counts an unknown clock and is kept as stored. vehicleType is missing on iOS 17 (optional column).
+schema: 1
+id: ios/com.apple.locationd/motion_state_history
+version: 1
+title: "locationd: motion state history"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "root/Library/Caches/locationd/cache_encryptedC.db"   # locationdCacheEncryptedC.py paths '*/root/Library/Caches/locationd/cache_encryptedC.db*'
+  optional_columns:
+    MotionStateHistory: [vehicleType]                               # locationdCacheEncryptedC.py:92-94 (iOS 17.3 lacks it)
+  query: |
+    SELECT id, startTime AS start_time, timestamp AS timestamp_raw, type, confidence, isMoving AS is_moving,
+           isVehicular AS is_vehicular, vehicleType AS vehicle_type, vehicularFlagsData AS vehicular_flags,
+           vehicleExitState AS vehicle_exit_state, mounted, mountedConfidence AS mounted_confidence, turn
+    FROM MotionStateHistory
+    ORDER BY startTime, id
+fields:
+  id:                 { from: id, type: string, key: true }                                         # MotionStateHistory.id
+  timestamp:          { from: start_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # startTime, Cocoa seconds (notes 13-15)
+  timestamp_raw:      { from: timestamp_raw, type: float, nullable: true }                          # timestamp, clock unknown (as stored)
+  motion_type:        { from: type, type: integer, nullable: true }                                 # type, bit value as stored
+  confidence:         { from: confidence, type: integer, nullable: true }                           # confidence
+  is_moving:          { from: is_moving, type: boolean, nullable: true }                            # isMoving 0/1
+  is_vehicular:       { from: is_vehicular, type: boolean, nullable: true }                         # isVehicular 0/1
+  vehicle_type:       { from: vehicle_type, type: integer, nullable: true }                         # vehicleType
+  vehicular_flags:    { from: vehicular_flags, type: integer, nullable: true }                      # vehicularFlagsData
+  vehicle_exit_state: { from: vehicle_exit_state, type: integer, nullable: true }                   # vehicleExitState
+  mounted:            { from: mounted, type: integer, nullable: true }                              # mounted
+  mounted_confidence: { from: mounted_confidence, type: integer, nullable: true }                   # mountedConfidence
+  turn:               { from: turn, type: integer, nullable: true }                                 # turn
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.locationd/seed/private/var/root/Library/Caches/locationd/cache_encryptedC.db
+ground_truth:
+  - truth/com.apple.locationd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/locationdCacheEncryptedC.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

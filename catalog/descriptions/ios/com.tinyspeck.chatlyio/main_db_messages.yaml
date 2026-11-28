@@ -1,0 +1,79 @@
+# Slack messages from the older per-workspace store Library/Application Support/Slack/<team>/<dir>/main_db
+# (Core Data, ZSLK* tables; older databases ZSLKDEPRECATED* tables), with sender name and channel name.
+# The newer ModelDatabase store is covered by ios/com.tinyspeck.chatlyio/messages.
+# Source: iLEAPP scripts/artifacts/slack.py @ ecea871c (MIT): path line 63, prefix choice lines 137-143
+# (ZSLKDEPRECATED checked first), messages query lines 254-273 (ZTIMESTAMP as Unix seconds, user via
+# ZCOREDATAUSER.ZTSID, channel via ZBASECHANNEL.ZTSID or ZTSID1, first id of the JSON list ZFILEIDS).
+# Differences: user and channel are looked up with LEFT semantics (scalar subqueries), so messages whose user
+# or channel has no row are kept (the source drops them with an inner join); no DISTINCT.
+# main_db holds no direction flag, so direction is not delivered.
+schema: 1
+id: ios/com.tinyspeck.chatlyio/main_db_messages
+version: 1
+title: Slack messages (main_db)
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.tinyspeck.chatlyio
+  name: Slack
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Slack/*/*/main_db"   # slack.py:63
+  variants:
+    - name: deprecated
+      requires:
+        ZSLKDEPRECATEDMESSAGE: [Z_PK, ZTIMESTAMP, ZUSERID, ZCHANNELID, ZTEXT, ZFILEIDS]
+        ZSLKDEPRECATEDCOREDATAUSER: [ZTSID, ZREALNAME]
+        ZSLKDEPRECATEDBASECHANNEL: [ZTSID, ZTSID1, ZNAME]
+      query: |
+        SELECT
+          m.Z_PK AS pk, m.ZTIMESTAMP AS ts, m.ZUSERID AS user_id, m.ZCHANNELID AS channel_id, m.ZTEXT AS text,
+          (SELECT u.ZREALNAME FROM ZSLKDEPRECATEDCOREDATAUSER u WHERE u.ZTSID = m.ZUSERID LIMIT 1) AS sender_name,
+          (SELECT c.ZNAME FROM ZSLKDEPRECATEDBASECHANNEL c WHERE c.ZTSID = m.ZCHANNELID OR c.ZTSID1 = m.ZCHANNELID LIMIT 1) AS channel_name,
+          CASE WHEN json_valid(m.ZFILEIDS) THEN json_extract(m.ZFILEIDS, '$[0]') END AS file_id
+        FROM ZSLKDEPRECATEDMESSAGE m
+        ORDER BY m.ZTIMESTAMP, m.Z_PK
+    - name: zslk
+      requires:
+        ZSLKMESSAGE: [Z_PK, ZTIMESTAMP, ZUSERID, ZCHANNELID, ZTEXT, ZFILEIDS]
+        ZSLKCOREDATAUSER: [ZTSID, ZREALNAME]
+        ZSLKBASECHANNEL: [ZTSID, ZTSID1, ZNAME]
+      query: |
+        SELECT
+          m.Z_PK AS pk, m.ZTIMESTAMP AS ts, m.ZUSERID AS user_id, m.ZCHANNELID AS channel_id, m.ZTEXT AS text,
+          (SELECT u.ZREALNAME FROM ZSLKCOREDATAUSER u WHERE u.ZTSID = m.ZUSERID LIMIT 1) AS sender_name,
+          (SELECT c.ZNAME FROM ZSLKBASECHANNEL c WHERE c.ZTSID = m.ZCHANNELID OR c.ZTSID1 = m.ZCHANNELID LIMIT 1) AS channel_name,
+          CASE WHEN json_valid(m.ZFILEIDS) THEN json_extract(m.ZFILEIDS, '$[0]') END AS file_id
+        FROM ZSLKMESSAGE m
+        ORDER BY m.ZTIMESTAMP, m.Z_PK
+fields:
+  id:         { from: pk, type: string, key: true }                                  # <prefix>MESSAGE.Z_PK
+  timestamp:  { from: ts, type: datetime, format: unix_s, tz: utc, nullable: true }   # ZTIMESTAMP, datetime(.., 'unixepoch') in slack.py:255
+  sender_id:  { from: user_id, type: string, nullable: true }                        # ZUSERID (slack.py:256)
+  sender:     { from: sender_name, type: string, nullable: true }                    # COREDATAUSER.ZREALNAME (slack.py:257)
+  channel_id: { from: channel_id, type: string, nullable: true }                     # ZCHANNELID (slack.py:261)
+  chat:       { from: channel_name, type: string, nullable: true }                   # BASECHANNEL.ZNAME (slack.py:258), NULL for direct messages
+  body:       { from: text, type: string, nullable: true }                           # ZTEXT (slack.py:259)
+  file_id:    { from: file_id, type: string, nullable: true }                        # first entry of ZFILEIDS (slack.py:260)
+views:
+  chat: { thread: channel_id, sender: sender, body: body, time: timestamp }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.tinyspeck.chatlyio/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000061/Library/Application Support/Slack/T0000000A/Database/main_db
+  - fixtures/com.tinyspeck.chatlyio/legacy/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000061/Library/Application Support/Slack/T0000000A/Database/main_db
+ground_truth:
+  - truth/com.tinyspeck.chatlyio/seed/truth.jsonl
+  - truth/com.tinyspeck.chatlyio/legacy/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/slack.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

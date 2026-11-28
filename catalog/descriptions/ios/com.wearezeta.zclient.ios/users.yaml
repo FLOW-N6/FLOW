@@ -1,0 +1,52 @@
+# Wire users (contacts and the own account) from store.wiredatabase, table ZUSER.
+# Source: iLEAPP scripts/artifacts/wire.py @ ecea871c (MIT): path line 394, query lines 1053-1064
+# (ZNAME, ZHANDLE, ZEMAILADDRESS, optional ZPHONENUMBER and ZREMOTEIDENTIFIER_DATA), self user from
+# ZSESSION.ZSELFUSER with exactly one session row (lines 538-545). Connection status and profile pictures
+# (ZCONNECTION, PINDiskCache) are not covered.
+schema: 1
+id: ios/com.wearezeta.zclient.ios/users
+version: 1
+title: Wire users
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.wearezeta.zclient.ios
+  name: Wire
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/AccountData/*/store/store.wiredatabase"   # wire.py:394
+  optional_columns:
+    ZUSER: [ZHANDLE, ZEMAILADDRESS, ZPHONENUMBER, ZREMOTEIDENTIFIER_DATA]
+  query: |
+    SELECT
+      u.Z_PK AS pk, u.ZNAME AS name, u.ZHANDLE AS handle, u.ZEMAILADDRESS AS email, u.ZPHONENUMBER AS phone,
+      lower(hex(u.ZREMOTEIDENTIFIER_DATA)) AS user_uuid,
+      CASE WHEN (SELECT ZSELFUSER FROM ZSESSION LIMIT 1) IS NULL OR EXISTS (SELECT 1 FROM ZSESSION LIMIT 1 OFFSET 1) THEN NULL
+           WHEN u.Z_PK = (SELECT ZSELFUSER FROM ZSESSION LIMIT 1) THEN 1 ELSE 0 END AS is_self
+    FROM ZUSER u
+    ORDER BY u.Z_PK
+fields:
+  id:      { from: pk, type: string, key: true }                # ZUSER.Z_PK
+  name:    { from: name, type: string, nullable: true }         # ZUSER.ZNAME
+  handle:  { from: handle, type: string, nullable: true }       # ZUSER.ZHANDLE
+  email:   { from: email, type: string, nullable: true }        # ZUSER.ZEMAILADDRESS
+  phone:   { from: phone, type: string, nullable: true }        # ZUSER.ZPHONENUMBER (missing in some schemas)
+  user_id: { from: user_uuid, type: string, nullable: true }    # ZUSER.ZREMOTEIDENTIFIER_DATA (16 uuid bytes) as hex
+  is_self: { from: is_self, type: boolean, nullable: true }     # Z_PK = ZSESSION.ZSELFUSER
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.wearezeta.zclient.ios/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000062/AccountData/00000000-0000-4000-8000-0000000000a1/store/store.wiredatabase
+ground_truth:
+  - truth/com.wearezeta.zclient.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/wire.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

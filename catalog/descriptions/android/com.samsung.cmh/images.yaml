@@ -1,0 +1,66 @@
+# Ported from ALEAPP scripts/artifacts/cmh.py (MIT), artifact get_cmh.
+schema: 1
+id: android/com.samsung.cmh/images
+version: 1
+title: Samsung CMH images
+description: >-
+  Image rows (media_type 1) of the files table of the Samsung CMH media store cmh.db: date taken
+  (Unix ms), date added/modified (Unix s; MediaStore conventions, cmh.py notes), title, bucket,
+  coordinates, URI, path and the private flag. The reverse-geocoded address from location_view
+  (joined on _id) is not read here because newer builds keep the view without its location table,
+  which makes any query on it fail (cmh.py notes); the media provider's location table covers
+  addresses.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.cmh
+  name: Samsung CMH (gallery media store)
+  versions: []
+platform: android
+category: media
+source:
+  kind: sqlite
+  # ALEAPP cmh.py:42 ('*/cmh.db*'), limited to the CMH app folder here.
+  path_glob: "**/com.samsung.cmh/databases/cmh.db"
+  # Query from ALEAPP cmh.py:116-122 without the location_view join (:109-114 fallback).
+  optional_columns:
+    files: [isprivate, uri, bucket_display_name, latitude, longitude]
+  query: |
+    SELECT _id, datetaken, date_added, date_modified, title, bucket_display_name,
+           CASE WHEN latitude IS NULL OR longitude IS NULL THEN NULL ELSE latitude END AS latitude,
+           CASE WHEN latitude IS NULL OR longitude IS NULL THEN NULL ELSE longitude END AS longitude,
+           uri, _data, isprivate
+      FROM files
+     WHERE media_type = 1
+     ORDER BY _id
+fields:
+  id:            { from: _id, type: string, key: true }                                             # files._id
+  timestamp:     { from: datetaken, type: datetime, format: unix_ms, tz: utc, nullable: true }      # cmh.py:117,133 (_ms_to_utc)
+  date_added:    { from: date_added, type: datetime, format: unix_s, tz: utc, nullable: true }      # cmh.py:117,133 (_sec_to_utc)
+  date_modified: { from: date_modified, type: datetime, format: unix_s, tz: utc, nullable: true }   # cmh.py:117,133 (_sec_to_utc)
+  title:         { from: title, type: string, nullable: true }                                      # cmh.py:117
+  bucket:        { from: bucket_display_name, type: string, nullable: true }                        # cmh.py:118
+  latitude:      { from: latitude, type: float, nullable: true }                                    # cmh.py:118
+  longitude:     { from: longitude, type: float, nullable: true }                                   # cmh.py:118
+  uri:           { from: uri, type: string, nullable: true }                                        # cmh.py:119
+  path:          { from: _data, type: string, nullable: true }                                      # cmh.py:119 (Data Location)
+  media:         { from: _data, type: media_ref, nullable: true }                                   # the image, if in the image
+  is_private:    { from: isprivate, type: integer, nullable: true }                                 # cmh.py:119 (as stored)
+views:
+  gallery:  { media: media, time: timestamp }
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: title }
+  timeline: [timestamp, date_added, date_modified]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.samsung.cmh/seed/data/data/com.samsung.cmh/databases/cmh.db
+ground_truth:
+  - truth/com.samsung.cmh/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/cmh.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

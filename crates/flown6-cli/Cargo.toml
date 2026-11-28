@@ -1,0 +1,46 @@
+[package]
+name = "flown6-cli"
+description = "FLOW command line: run, validate, inspect, list, sample, extract, export, view, and the contribution workflow"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "flowN6"
+path = "src/main.rs"
+
+[dependencies]
+# `importer test` runs the importer into a temporary case (ADR 0089).
+tempfile.workspace = true
+flown6-image.workspace = true
+flown6-catalog.workspace = true
+flown6-engine.workspace = true
+flown6-guard.workspace = true
+flown6-case.workspace = true
+flown6-export.workspace = true
+# Contribution layer (MCP, share/verify/truth/pr/contribute); the only crate with an HTTP client.
+flown6-contrib = { path = "../flown6-contrib" }
+flown6-view.workspace = true
+# AI enrichment (ADR 0071); the local engine is part of the command line.
+flown6-ai = { workspace = true, features = ["local"] }
+flown6-net.workspace = true
+flown6-acquire.workspace = true
+clap.workspace = true
+# Only for the Ctrl+C handler (src/cancel.rs): signals on Unix and Windows.
+tokio.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tempfile.workspace = true
+# End-to-end test of `flowN6 verification sync` against a hub on 127.0.0.1 in the test process.
+flown6-hub = { path = "../flown6-hub" }
+tokio.workspace = true
+
+[lints]
+workspace = true

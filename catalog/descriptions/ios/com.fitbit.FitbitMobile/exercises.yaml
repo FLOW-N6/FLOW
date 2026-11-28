@@ -1,0 +1,68 @@
+# Exercise sessions logged by the Fitbit app (ZFBACTIVITYLOG in Documents/fitbit.sqlite).
+# Source: iLEAPP scripts/artifacts/fitbitIOS.py @ ecea871c (MIT): path line 67, query lines 275-279,
+# mapping lines 283-289. ZSTARTTIME is an 8-byte big-endian double of Cocoa seconds (rebuilt with be_int and
+# a power-of-two table, see locations.yaml); ZLASTMODIFIED is numeric Cocoa seconds (fitbitIOS.py:288).
+# Durations, distance and speed are reported as stored (units not established by the source).
+schema: 1
+id: ios/com.fitbit.FitbitMobile/exercises
+version: 1
+title: Fitbit exercise sessions
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.fitbit.FitbitMobile
+  name: Fitbit
+  versions: []
+platform: ios
+category: health
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/fitbit.sqlite"   # fitbitIOS.py:67
+  query: |
+    SELECT
+      Z_PK AS pk,
+      CASE WHEN typeof(ZSTARTTIME) = 'blob' AND length(ZSTARTTIME) = 8 THEN (CASE WHEN be_int(ZSTARTTIME, 1, 8) < 0 THEN -1.0 ELSE 1.0 END) * (1.0 + (be_int(ZSTARTTIME, 1, 8) & 4503599627370495) / 4503599627370496.0) * (CASE ((be_int(ZSTARTTIME, 1, 8) >> 52) & 2047) WHEN 1043 THEN 1048576.0 WHEN 1044 THEN 2097152.0 WHEN 1045 THEN 4194304.0 WHEN 1046 THEN 8388608.0 WHEN 1047 THEN 16777216.0 WHEN 1048 THEN 33554432.0 WHEN 1049 THEN 67108864.0 WHEN 1050 THEN 134217728.0 WHEN 1051 THEN 268435456.0 WHEN 1052 THEN 536870912.0 WHEN 1053 THEN 1073741824.0 WHEN 1054 THEN 2147483648.0 WHEN 1055 THEN 4294967296.0 WHEN 1056 THEN 8589934592.0 END) WHEN typeof(ZSTARTTIME) IN ('integer', 'real') THEN ZSTARTTIME END AS start_time,
+      ZNAME AS name, ZDURATIONACTIVE AS duration_active, ZDURATIONOVERALL AS duration_overall,
+      ZDISTANCE AS distance, ZSTEPS AS steps, ZCALORIES AS calories, ZAVERAGEHEARTRATE AS average_heart_rate,
+      ZELEVATIONGAIN AS elevation_gain, ZSPEED AS speed, ZACTIVEMINUTES AS active_minutes,
+      ZAZMTOTALMINUTES AS active_zone_minutes, ZHASGPS AS has_gps, ZINPROGRESS AS in_progress,
+      ZSOURCENAME AS source_name, ZSOURCETYPE AS source_type, ZSOURCEID AS source_id, ZLOGTYPE AS log_type,
+      ZLASTMODIFIED AS last_modified, CAST(ZLOGID AS TEXT) AS log_id
+    FROM ZFBACTIVITYLOG
+    ORDER BY Z_PK
+fields:
+  id:                  { from: pk, type: string, key: true }                                                  # ZFBACTIVITYLOG.Z_PK
+  start:               { from: start_time, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # ZSTARTTIME (fitbitIOS.py:284)
+  name:                { from: name, type: string, nullable: true }                                           # ZNAME (exercise type)
+  duration_active:     { from: duration_active, type: integer, nullable: true }                               # as stored
+  duration_overall:    { from: duration_overall, type: integer, nullable: true }                              # as stored
+  distance:            { from: distance, type: float, nullable: true }                                        # as stored
+  steps:               { from: steps, type: integer, nullable: true }
+  calories:            { from: calories, type: integer, nullable: true }
+  average_heart_rate:  { from: average_heart_rate, type: integer, nullable: true }
+  elevation_gain:      { from: elevation_gain, type: float, nullable: true }
+  speed:               { from: speed, type: float, nullable: true }
+  active_minutes:      { from: active_minutes, type: integer, nullable: true }
+  active_zone_minutes: { from: active_zone_minutes, type: integer, nullable: true }
+  has_gps:             { from: has_gps, type: boolean, nullable: true }
+  in_progress:         { from: in_progress, type: boolean, nullable: true }
+  source_name:         { from: source_name, type: string, nullable: true }
+  source_type:         { from: source_type, type: string, nullable: true }
+  source_id:           { from: source_id, type: string, nullable: true }
+  log_type:            { from: log_type, type: string, nullable: true }
+  last_modified:       { from: last_modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZLASTMODIFIED (fitbitIOS.py:288)
+  log_id:              { from: log_id, type: string, nullable: true }                                         # ZLOGID
+views:
+  timeline: [start, last_modified]
+fixtures:
+  - fixtures/com.fitbit.FitbitMobile/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000061/Documents/fitbit.sqlite
+ground_truth:
+  - truth/com.fitbit.FitbitMobile/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/fitbitIOS.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

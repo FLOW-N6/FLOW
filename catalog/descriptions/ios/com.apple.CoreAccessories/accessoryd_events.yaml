@@ -1,0 +1,40 @@
+# Accessory analytics events: table all_events of acc_analytics_accessoryd_v3.db, each 'data' value a plist dictionary.
+# Source: iLEAPP scripts/artifacts/coreAccessoriesAcc.py @ ecea871c (MIT): query 'SELECT data FROM all_events', eventTime = Unix seconds
+# (event_time_key and convert_unix_ts_to_utc). The other plist keys vary per event and are kept in data_raw.
+schema: 1
+id: ios/com.apple.CoreAccessories/accessoryd_events
+version: 1
+title: "Connected accessories (accessoryd analytics)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.CoreAccessories
+  name: Core Accessories
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreAccessories/Analytics/acc_analytics_accessoryd_v3.db"   # coreAccessoriesAcc.py paths
+  query: |
+    SELECT rowid AS row_id, data FROM all_events ORDER BY rowid
+  decode: { data: plist }
+fields:
+  id:        { from: row_id, type: string, key: true }                                       # all_events rowid
+  timestamp: { from: data.eventTime, type: datetime, format: unix_s, tz: utc, nullable: true } # plist key eventTime, Unix seconds
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.CoreAccessories/seed/private/var/mobile/Library/CoreAccessories/Analytics/acc_analytics_accessoryd_v3.db
+ground_truth:
+  - truth/com.apple.CoreAccessories/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/coreAccessoriesAcc.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,5 @@
+{"artifact": "ios/co.babypenguin.imo/messages", "match": {"id": "1"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "direction": "incoming", "sender": "Mirelle Vantor", "sender_id": "buid000001", "chat": "Mirelle Vantor", "body": "Hi there from imo", "sender_phone": "999555010002"}, "origin": "synthesized"}
+{"artifact": "ios/co.babypenguin.imo/messages", "match": {"id": "2"}, "expect": {"direction": "outgoing", "sender": "Zorblax Quill", "sender_id": "uid000self"}, "origin": "synthesized"}
+{"artifact": "ios/co.babypenguin.imo/messages", "match": {"id": "3"}, "expect": {"chat": "Hiking Club", "chat_id": "grp0000001", "item_type": "photo", "attachment_object_id": "obj0000000000000000001", "body": null}, "origin": "synthesized"}
+{"artifact": "ios/co.babypenguin.imo/contacts", "match": {"id": "buid000001"}, "expect": {"name": "Mirelle V", "display_name": "Mirelle Vantor", "phone": "+999555010002", "alias": "mirelle", "is_group": false}, "origin": "synthesized"}
+{"artifact": "ios/co.babypenguin.imo/contacts", "match": {"id": "grp0000001"}, "expect": {"is_group": true}, "origin": "synthesized"}

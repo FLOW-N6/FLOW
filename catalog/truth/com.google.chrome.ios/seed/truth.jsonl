@@ -1,0 +1,4 @@
+{"artifact": "ios/com.google.chrome.ios/downloads", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.google.chrome.ios/history", "match": {}, "expect_types": {"id": "integer", "url": "string"}, "origin": "seed"}
+{"artifact": "ios/com.google.chrome.ios/search_terms", "match": {}, "expect_types": {"id": "integer", "term": "string", "last_visit": "datetime"}, "origin": "seed"}
+{"artifact": "ios/com.google.chrome.ios/visits", "match": {}, "expect_types": {"id": "integer", "visit_time": "datetime", "transition": "integer", "core_transition": "integer"}, "origin": "seed"}

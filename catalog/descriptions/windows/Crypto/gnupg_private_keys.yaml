@@ -1,0 +1,36 @@
+# GnuPG private keys (private-keys-v1.d/*.key): the S-expression files GnuPG 2.1+ stores one per
+# key, named by the key's keygrip. One row per file with the keygrip (from the file name), the
+# algorithm and curve, whether the key material is passphrase-protected and the protection scheme
+# (e.g. openpgp-s2k3-ocb-aes). The reader never decrypts the key; it reports that a usable secret key
+# exists on the system (the counterpart to windows/Crypto/openpgp_keys), which decryption needs.
+# Format knowledge: GnuPG gcrypt S-expression key format (public documentation).
+schema: 1
+id: windows/Crypto/gnupg_private_keys
+version: 1
+title: "GnuPG private keys"
+status: tested
+app:
+  package: Crypto
+  name: Cryptography
+  versions: []
+platform: windows
+category: credentials
+source:
+  kind: crypto
+  path_glob: "**/private-keys-v1.d/*.key"
+  where:
+    format: "^gnupg_private_key$"
+fields:
+  id:        { from: item_id, type: string, key: true }
+  keygrip:   { from: keygrip, type: string, nullable: true }
+  algorithm: { from: algorithm, type: string, nullable: true }
+  protected: { from: protected, type: boolean, nullable: true, label: "Passphrase-protected" }
+  scheme:    { from: tool, type: string, nullable: true, label: "Protection scheme" }
+  summary:   { from: summary, type: string, nullable: true }
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Crypto/seed/Users/quorvin/AppData/Roaming/gnupg/private-keys-v1.d/AB12CD34EF5607890123456789ABCDEF01234567.key
+ground_truth:
+  - truth/Crypto/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-4-8"

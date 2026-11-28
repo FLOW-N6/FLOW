@@ -1,0 +1,55 @@
+# Ported from ALEAPP scripts/artifacts/googleConstellation.py (MIT).
+schema: 1
+id: android/com.google.android.gms/sim_verifications
+version: 1
+title: Google Play services SIM (phone number) verifications
+description: >-
+  Rows of the sim_verifications table of Google Play services' constellation.db: phone number,
+  IMSI and readable number of SIM cards the device verified, with verification time, state and
+  method as stored (raw integers, meaning not sourced). sim_slot is missing in older versions.
+  verification_time is read as Unix milliseconds (ALEAPP detects the unit from the magnitude).
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: sim
+source:
+  kind: sqlite
+  # ALEAPP googleConstellation.py:16 ('*/com.google.android.gms/databases/constellation.db*').
+  path_glob: "**/com.google.android.gms/databases/constellation.db"
+  # ALEAPP googleConstellation.py:73-78 (sim_slot absent in older versions, lines 70-72).
+  optional_columns:
+    sim_verifications: [sim_slot]
+  query: |
+    SELECT rowid AS row_id, verification_time, phone_number, imsi, sim_readable_number, state,
+           verification_method, sim_slot
+      FROM sim_verifications
+     ORDER BY verification_time, rowid
+fields:
+  id:                  { from: row_id, type: integer, key: true }                                                  # rowid (row identity)
+  timestamp:           { from: verification_time, type: datetime, format: unix_ms, tz: utc, nullable: true }       # googleConstellation.py:74, 83 (convert_unix_ts_to_utc)
+  phone_number:        { from: phone_number, type: string, nullable: true }                                         # googleConstellation.py:66
+  imsi:                { from: imsi, type: string, nullable: true }                                                 # googleConstellation.py:66
+  sim_readable_number: { from: sim_readable_number, type: string, nullable: true }                                  # googleConstellation.py:66
+  state:               { from: state, type: integer, nullable: true }                                               # googleConstellation.py:75, notes lines 12-14 (raw integer)
+  verification_method: { from: verification_method, type: string, nullable: true }                                  # googleConstellation.py:75 (as stored: integer or enum name such as MO_SMS, depending on version)
+  sim_slot:            { from: sim_slot, type: integer, nullable: true }                                            # googleConstellation.py:70-72, 75
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/constellation.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleConstellation.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

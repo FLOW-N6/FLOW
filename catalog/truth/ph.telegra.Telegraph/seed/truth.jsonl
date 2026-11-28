@@ -1,0 +1,1 @@
+{"artifact": "ios/ph.telegra.Telegraph/accounts", "match": {}, "expect_types": {"account_id": "string"}, "origin": "seed"}

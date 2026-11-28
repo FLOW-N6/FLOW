@@ -1,0 +1,5 @@
+﻿[19.10.26, 08:00:00] Ann Example: ‎Nachrichten und Anrufe sind Ende-zu-Ende-verschlüsselt.
+[19.10.26, 08:01:12] Quorvin Testperson: Treffen am Hafen?
+Um 10 Uhr.
+[20.10.26, 13:05:00] Ann Example: ‎<Anhang: 00000012-PHOTO-2026-10-20-13-05-00.png>
+[20.10.26, 13:06:00] Ann Example: Bis morgen <Diese Nachricht wurde bearbeitet.>

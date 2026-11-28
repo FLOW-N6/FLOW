@@ -1,0 +1,39 @@
+# Ported from ALEAPP scripts/artifacts/firefox.py (MIT), get_firefox_searches.
+schema: 1
+id: android/org.mozilla.firefox/search_terms
+version: 1
+title: Firefox search terms
+description: >-
+  Search terms in moz_places_metadata_search_queries of Firefox for Android. The table carries no
+  time. Older Firefox generations without this table yield nothing (firefox.py:275-278).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Firefox
+  versions: []
+platform: android
+category: searches
+source:
+  kind: sqlite
+  # ALEAPP firefox.py:117 (*/files/places.sqlite*), anchored to the package; name check at line 156.
+  path_glob: "**/org.mozilla.firefox/files/places.sqlite"
+  # Query from ALEAPP firefox.py:279-281.
+  query: |
+    SELECT id, term FROM moz_places_metadata_search_queries ORDER BY id ASC
+fields:
+  id:   { from: id, type: integer, key: true }    # ALEAPP firefox.py:280
+  term: { from: term, type: string }              # ALEAPP firefox.py:280
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/data/data/org.mozilla.firefox/files/places.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/firefox.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

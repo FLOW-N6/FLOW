@@ -1,0 +1,67 @@
+# Ported from ALEAPP scripts/artifacts/firefoxCookies.py (MIT);
+# schema cross-checked with Plaso plaso/parsers/sqlite_plugins/firefox_cookies.py (Apache-2.0).
+schema: 1
+requires: 5
+id: android/org.mozilla.firefox/cookies
+version: 2
+title: Firefox cookies
+description: >-
+  Rows of moz_cookies of Firefox for Android. lastAccessed and creationTime are microseconds.
+  expiry is seconds up to cookies schema 15 and milliseconds from schema 16 (Firefox 142);
+  ALEAPP reads PRAGMA user_version and otherwise uses a magnitude test (firefoxCookies.py:10, 41-48).
+  A single query cannot read user_version, so the magnitude test is always used and expiry is
+  returned in seconds.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: org.mozilla.firefox
+  name: Firefox
+  versions: []
+platform: android
+category: browser_cookies
+source:
+  kind: sqlite
+  # ALEAPP firefoxCookies.py:11 (*/org.mozilla.firefox/files/mozilla/*.default/cookies.sqlite*), name check at line 58.
+  path_glob: "**/org.mozilla.firefox/files/mozilla/*.default/cookies.sqlite"
+  # Query from ALEAPP firefoxCookies.py:65-76; times kept numeric, expiry via the fallback of line 45.
+  query: |
+    SELECT id,
+           lastAccessed,
+           creationTime,
+           host,
+           name,
+           value,
+           CASE WHEN expiry > 100000000000 THEN expiry / 1000 ELSE expiry END AS expiry_s, expiry AS expiry_s_raw,
+           path
+    FROM moz_cookies
+    ORDER BY lastAccessed ASC, id
+fields:
+  id:            { from: id, type: integer, key: true }                                   # ALEAPP firefoxCookies.py:75 (moz_cookies.id); Plaso firefox_cookies.py:215
+  last_accessed: { from: lastAccessed, type: datetime, format: unix_us, tz: utc }         # ALEAPP firefoxCookies.py:67 (/1000000)
+  created:       { from: creationTime, type: datetime, format: unix_us, tz: utc }         # ALEAPP firefoxCookies.py:68 (/1000000)
+  host:          { from: host, type: string }                                             # ALEAPP firefoxCookies.py:69
+  name:          { from: name, type: string }                                             # ALEAPP firefoxCookies.py:70
+  value:         { from: value, type: string, nullable: true }                            # ALEAPP firefoxCookies.py:71
+  expires:       { from: expiry_s, type: datetime, format: unix_s, tz: utc, raw: expiry_s_raw, magnitude: "Firefox stores seconds up to cookies schema 15 and milliseconds from schema 16 in the same column; the file keeps no reliable schema marker after migration, so the unit follows the size (> 1e11 s would be after the year 5000)" }              # ALEAPP firefoxCookies.py:29, 45, 72
+  path:          { from: path, type: string }                                             # ALEAPP firefoxCookies.py:73
+views:
+  timeline: [last_accessed, created, expires]
+maps_to:
+  case: uco-observable:BrowserCookie
+fixtures:
+  - fixtures/org.mozilla.firefox/seed/data/data/org.mozilla.firefox/files/mozilla/x7t3k2qa.default/cookies.sqlite
+ground_truth:
+  - truth/org.mozilla.firefox/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/firefoxCookies.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/firefox_cookies.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

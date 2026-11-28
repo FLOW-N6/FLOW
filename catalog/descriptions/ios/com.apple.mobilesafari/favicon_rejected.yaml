@@ -1,0 +1,35 @@
+# Safari favicon cache (Favicons.db), table rejected_resources: page URLs whose icon could not be used,
+# with the time of the attempt. Evidence that the page was loaded.
+# Structure from flowN6 inspect/sample of an iOS 18 test device.
+schema: 1
+id: ios/com.apple.mobilesafari/favicon_rejected
+version: 1
+title: Safari favicon rejected pages
+status: tested
+app:
+  package: com.apple.mobilesafari
+  name: Safari
+  versions: ["18.0"]
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Image Cache/Favicons/Favicons.db"
+  query: |
+    SELECT r.rowid AS row_id, r.page_url AS url, r.icon_url AS icon_url, r.timestamp AS ts
+    FROM rejected_resources r
+    ORDER BY r.timestamp, r.rowid
+fields:
+  id:        { from: row_id, type: string, key: true }                                    # rejected_resources.rowid
+  timestamp: { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # rejected_resources.timestamp, 7.86e8 -> Cocoa s
+  url:       { from: url, type: string }                                                  # rejected_resources.page_url
+  icon_url:  { from: icon_url, type: string }                                             # rejected_resources.icon_url
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.apple.mobilesafari/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000007/Library/Image Cache/Favicons/Favicons.db"
+ground_truth:
+  - truth/com.apple.mobilesafari/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

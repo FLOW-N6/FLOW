@@ -1,0 +1,50 @@
+# Mail messages synced to a paired Apple Watch (DeviceRegistry/<watch>/NanoMail/registry.sqlite, table SYNCED_MESSAGE)
+# with the mailbox name. No sender, subject or body is stored there.
+# Source: iLEAPP scripts/artifacts/appleWatchMailRegistry.py @ ecea871c (MIT), appleWatchMailSyncedMessages 237-256;
+# DATE_RECEIVED Unix seconds (notes 13-18, epoch not sourced).
+schema: 1
+id: ios/com.apple.DeviceRegistry/watch_mail_messages
+version: 1
+title: "Apple Watch: synced mail messages"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.DeviceRegistry
+  name: Apple Watch
+  versions: []
+platform: ios
+category: email
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/DeviceRegistry/*/NanoMail/registry.sqlite"   # appleWatchMailRegistry.py:44
+  query: |
+    SELECT m.rowid AS row_id, m.ID AS message_id, m.MAILBOX_ID AS mailbox_id, b.CUSTOM_NAME AS mailbox,
+           m.CONVERSATION_ID AS conversation_id, m.STATUS AS status, m.CONTENT_SYNCED AS content_synced,
+           m.USED_PROTECTED_CHANNEL AS used_protected_channel, m.DATE_RECEIVED AS received
+    FROM SYNCED_MESSAGE m LEFT JOIN MAILBOX b ON b.ID = m.MAILBOX_ID
+    ORDER BY m.rowid
+fields:
+  id:                     { from: message_id, type: string, key: true }                                 # SYNCED_MESSAGE.ID
+  timestamp:              { from: received, type: datetime, format: unix_s, tz: utc, nullable: true }   # DATE_RECEIVED
+  mailbox_id:             { from: mailbox_id, type: string, nullable: true }
+  mailbox:                { from: mailbox, type: string, nullable: true }                               # MAILBOX.CUSTOM_NAME
+  conversation_id:        { from: conversation_id, type: string, nullable: true }
+  status:                 { from: status, type: integer, nullable: true }                               # as stored
+  content_synced:         { from: content_synced, type: boolean, nullable: true }
+  used_protected_channel: { from: used_protected_channel, type: boolean, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:EmailMessage
+fixtures:
+  - fixtures/com.apple.DeviceRegistry/seed/private/var/mobile/Library/DeviceRegistry/00000000-0000-4000-8000-000000000091/NanoMail/registry.sqlite
+ground_truth:
+  - truth/com.apple.DeviceRegistry/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleWatchMailRegistry.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

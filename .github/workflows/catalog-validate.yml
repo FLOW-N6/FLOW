@@ -1,0 +1,94 @@
+# Catalog: on every PR touching catalog/, validate only the changed description files
+# (the four checks + PII gate, the same command as locally). Weekly, the whole catalog against
+# the current engine; regressions and seeds without verification after 90 days become issues.
+name: catalog-validate
+
+on:
+  pull_request:
+    paths: ["catalog/**"]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+# Least privilege: pull requests run code from the PR (build scripts, fixtures), so the job that
+# builds and validates only reads; only the weekly jobs that open issues may write issues.
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, lfs: true }
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Empty frontend for the build (viewer not needed here)
+        run: mkdir -p web/dist && echo '<!doctype html><title>flowN6</title>' > web/dist/index.html
+      - run: cargo build --release --locked -p flown6-cli
+      - name: Generate fixtures git cannot track (a `.git` directory inside the fixture)
+        run: python3 tools/seedgen/android/cx.ring.py
+      - name: Determine changed description files
+        id: files
+        # Event values via the environment, not expanded into the script.
+        env: { EVENT_NAME: "${{ github.event_name }}", BASE_REF: "${{ github.base_ref }}" }
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git diff --name-only --diff-filter=AM "origin/$BASE_REF...HEAD" -- 'catalog/descriptions/**.yaml' > changed.txt
+            # Changed fixtures, ground truth or .ksy: also check the affected description files.
+            git diff --name-only "origin/$BASE_REF...HEAD" -- catalog/fixtures catalog/truth catalog/formats \
+              | python3 tools/affected_descriptions.py >> changed.txt
+            sort -u changed.txt -o changed.txt
+          else
+            find catalog/descriptions -name '*.yaml' | sort > changed.txt
+          fi
+          echo "count=$(wc -l < changed.txt)" >> "$GITHUB_OUTPUT"
+      - name: Validate
+        if: steps.files.outputs.count != '0'
+        run: |
+          set -o pipefail
+          xargs -a changed.txt target/release/flowN6 validate --catalog catalog --json | tee validate.jsonl
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: CASE export of the fixture runs against the SHACL shapes (CASE 1.5.0, pyshacl)
+        if: steps.files.outputs.count != '0'
+        run: |
+          # Against every changed description file plus the reference example; weekly all of them.
+          xargs -a changed.txt tools/case-validate.sh target/release/flowN6 catalog/descriptions/android/com.example.chat/messages.yaml
+      - name: PII gate over findings
+        run: target/release/flowN6 findings --catalog catalog --check --json > /dev/null
+      - name: Keep the result for the regression report (weekly)
+        if: failure() && github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: validate-result, path: validate.jsonl, if-no-files-found: ignore }
+
+  # Separate job: only this one (and seed-reminder) gets write access to issues.
+  report-regression:
+    needs: validate
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with: { name: validate-result }
+      - name: Report regression as an issue
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          touch validate.jsonl
+          python3 tools/validate_summary.py validate.jsonl > body.md
+          gh issue create --title "Catalog regression $(date -u +%F)" --label catalog-regression --body-file body.md
+
+  seed-reminder:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Seeds without verification after 90 days
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 tools/seed_reminder.py --days 90 --create-issues

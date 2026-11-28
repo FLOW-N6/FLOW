@@ -1,0 +1,65 @@
+# Places the Photos knowledge graph (photosgraph.kgdb) links to a moment (group of photos): one row per edge that carries a
+# 'lat' attribute, with its time window (utcs/utce, Unix seconds), coordinates, photo count (noa), relevance, the moment's
+# identifier (lclid of the source node = ZMOMENT.ZUUID in Photos.sqlite) and the target place's name and coordinates.
+# Source: iLEAPP scripts/artifacts/photosGraphMoments.py @ ecea871c (MIT), photosGraphMoments 187 ff.: generic store
+# Attribute / Edge / EdgeValue / NodeValue, value = realValue, else intValue, else stringValue (_values); notes 13-30.
+# Meanings come from attribute names and cross-checks, not from Apple documentation; the place name need not be an address.
+schema: 1
+id: ios/com.apple.mobileslideshow/graph_moment_places
+version: 1
+title: "Photos: moment places (photos graph)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.mobileslideshow
+  name: Photos
+  versions: []
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Media/PhotoData/Caches/GraphService/PhotosGraph/photosgraph.kgdb"   # photosGraphMoments.py:59
+  query: |
+    SELECT e.identifier AS edge_id,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'utcs') AS utcs,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'utce') AS utce,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'lat') AS lat,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'lng') AS lng,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'noa') AS noa,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'relevance') AS relevance,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM NodeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.sourceNodeId AND a.name = 'lclid') AS moment_id,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM NodeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.targetNodeId AND a.name = 'name') AS place_name,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM NodeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.targetNodeId AND a.name = 'lat') AS place_lat,
+           (SELECT coalesce(v.realValue, v.intValue, v.stringValue) FROM NodeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.targetNodeId AND a.name = 'lng') AS place_lng
+    FROM Edge e
+    WHERE EXISTS (SELECT 1 FROM EdgeValue v JOIN Attribute a ON a.identifier = v.attributeId WHERE v.elementId = e.identifier AND a.name = 'lat')
+    ORDER BY e.identifier
+fields:
+  id:              { from: edge_id, type: string, key: true }                                   # Edge.identifier
+  start:           { from: utcs, type: datetime, format: unix_s, tz: utc, nullable: true }      # edge attribute utcs
+  end:             { from: utce, type: datetime, format: unix_s, tz: utc, nullable: true }      # edge attribute utce
+  latitude:        { from: lat, type: float, nullable: true }                                   # edge attribute lat
+  longitude:       { from: lng, type: float, nullable: true }                                   # edge attribute lng
+  photo_count:     { from: noa, type: integer, nullable: true }                                 # edge attribute noa (as stored)
+  relevance:       { from: relevance, type: float, nullable: true }                             # edge attribute relevance
+  moment_id:       { from: moment_id, type: string, nullable: true }                            # source node lclid
+  location:        { from: place_name, type: string, nullable: true }                           # target node name
+  place_latitude:  { from: place_lat, type: float, nullable: true }                             # target node lat
+  place_longitude: { from: place_lng, type: float, nullable: true }                             # target node lng
+views:
+  map: { lat: latitude, lon: longitude, time: start, label: location }
+  timeline: [start, end]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.mobileslideshow/seed/private/var/mobile/Media/PhotoData/Caches/GraphService/PhotosGraph/photosgraph.kgdb
+ground_truth:
+  - truth/com.apple.mobileslideshow/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/photosGraphMoments.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,52 @@
+# Source devices of Health samples (healthdb_secure.sqlite: data_provenances joined to objects), grouped per origin
+# product type and OS build with the first and last sample creation time. Shows which devices (watch, other phones)
+# fed data into Health and when.
+# Source: iLEAPP scripts/artifacts/ConnectedDeviceInformation.py @ ecea871c (MIT), device-history query lines 144-160;
+# creation_date Cocoa seconds (170-171). iLEAPP drops iPhone0,0/UnknownDevice and single-time groups; here they are kept (K10).
+schema: 1
+id: ios/com.apple.Health/device_history
+version: 1
+title: "Health: source device and OS history"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.Health
+  name: Health
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Health/healthdb_secure.sqlite"   # ConnectedDeviceInformation.py paths '*Health/healthdb_secure.sqlite*'
+  query: |
+    SELECT p.origin_product_type || '|' || ifnull(p.origin_build, '') AS group_key, p.origin_product_type AS product_type,
+           p.origin_build AS os_build, MIN(o.creation_date) AS first_seen, MAX(o.creation_date) AS last_seen,
+           COUNT(*) AS samples, MIN(p.source_id) AS source_id
+    FROM objects o JOIN data_provenances p ON o.provenance = p.ROWID
+    WHERE o.creation_date > 0
+    GROUP BY p.origin_product_type, p.origin_build
+    ORDER BY first_seen, group_key
+fields:
+  id:           { from: group_key, type: string, key: true }                                        # origin_product_type|origin_build
+  start:        { from: first_seen, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # MIN(objects.creation_date)
+  end:          { from: last_seen, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # MAX(objects.creation_date)
+  product_type: { from: product_type, type: string, nullable: true }                               # data_provenances.origin_product_type
+  os_build:     { from: os_build, type: string, nullable: true }                                   # data_provenances.origin_build
+  samples:      { from: samples, type: integer }                                                   # number of objects in the group
+  source_id:    { from: source_id, type: string, nullable: true }                                  # one source_id of the group (not a key)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.Health/seed_provenance/private/var/mobile/Library/Health/healthdb_secure.sqlite
+ground_truth:
+  - truth/com.apple.Health/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/ConnectedDeviceInformation.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

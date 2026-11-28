@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/errp.py (MIT).
+schema: 1
+id: android/android/power_events_errp
+version: 1
+title: Power on/off records (Samsung eRR.p)
+description: >-
+  Records of the Samsung eRR.p file (data/system/users/service/data/eRR.p or
+  data/system/users/service/eRR.p): one row per 'timestamp | event | code | details' line, with
+  the local time and its UTC offset as written (converted to UTC), the event (e.g. ON/OFF), code
+  and details as stored. Lines whose time cannot be read are not matched; the binary LOGM header
+  is skipped.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (Samsung)
+  versions: []
+platform: android
+category: power
+source:
+  kind: text
+  # ALEAPP errp.py:17-18 ('*/system/users/service/eRR.p', '*/system/users/service/data/eRR.p').
+  path_glob: "**/system/users/service/**/eRR.p"
+  # ALEAPP errp.py:13-14, 48-58 ('timestamp | event | code | details'; time '%Y-%m-%d %H:%M:%S%z', ilapfuncs.py:1619).
+  pattern: '(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?P<utc_offset>[+-]\d{4})) *\| *(?P<event>[^|]*?) *(?:\| *(?P<code>[^|]*?) *(?:\| *(?P<details>.*?))?)?\s*$'
+fields:
+  line:       { from: line, type: integer, key: true }                                         # line in eRR.p
+  timestamp:  { from: time, type: datetime, format: iso8601, tz: utc }                         # errp.py:51-52 (local time with its own offset -> UTC)
+  utc_offset: { from: utc_offset, type: string }                                               # errp.py:13-14 (offset as written)
+  event:      { from: event, type: string, nullable: true }                                    # errp.py:57
+  code:       { from: code, type: string, nullable: true }                                     # errp.py:58
+  details:    { from: details, type: string, nullable: true }                                  # errp.py:59
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/android/seed/data/system/users/service/data/eRR.p
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/errp.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,63 @@
+# Waze saved and recent places from Documents/user.db: PLACES holds the address and position (latitude/longitude as
+# integer micro-degrees, created/updated Unix seconds); FAVORITES (saved places such as Home/Work, type as stored)
+# and RECENTS (recently navigated destinations, access_time Unix seconds, 0 = never) point to a place via place_id.
+# One row per place with its favorite and most recent recent entry. Shared places (SHARED_PLACES) are not covered.
+# Structure from `flowN6 inspect` of an iOS 26.5 container; no third-party source.
+schema: 1
+id: ios/com.waze.iphone/places
+version: 1
+title: Waze saved and recent places
+description: >-
+  Places Waze stored for the user: address, position, when the place was stored, and whether (and when) it is a
+  saved favorite or a recent destination.
+status: tested
+app:
+  package: com.waze.iphone
+  name: Waze
+  versions: ["26.5"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/user.db"
+  query: |
+    SELECT CAST(p.id AS TEXT) AS place_id, NULLIF(p.name, '') AS name, NULLIF(p.street, '') AS street, NULLIF(p.house, '') AS house,
+           NULLIF(p.city, '') AS city, NULLIF(p.state, '') AS state, NULLIF(p.country, '') AS country,
+           p.latitude / 1000000.0 AS latitude, p.longitude / 1000000.0 AS longitude, NULLIF(p.venue_id, '') AS venue_id,
+           NULLIF(p.created_time, 0) AS created, NULLIF(p.updated_time, 0) AS updated, p.is_residential AS residential,
+           f.name AS favorite, f.type AS favorite_type, NULLIF(f.created_time, 0) AS favorite_created, NULLIF(f.access_time, 0) AS favorite_used,
+           r.name AS recent, NULLIF(r.access_time, 0) AS recent_used
+    FROM PLACES p
+    LEFT JOIN FAVORITES f ON f.id = (SELECT MIN(f2.id) FROM FAVORITES f2 WHERE f2.place_id = p.id)
+    LEFT JOIN RECENTS r ON r.id = (SELECT r2.id FROM RECENTS r2 WHERE r2.place_id = p.id ORDER BY r2.access_time DESC, r2.id DESC LIMIT 1)
+    ORDER BY p.id
+fields:
+  id:               { from: place_id, type: string, key: true }                                         # PLACES.id
+  name:             { from: name, type: string, nullable: true }                                        # PLACES.name (venue name, '' -> NULL)
+  street:           { from: street, type: string, nullable: true }                                      # PLACES.street
+  house:            { from: house, type: string, nullable: true }                                       # PLACES.house (number)
+  city:             { from: city, type: string, nullable: true }                                        # PLACES.city
+  state:            { from: state, type: string, nullable: true }                                       # PLACES.state
+  country:          { from: country, type: string, nullable: true }                                     # PLACES.country
+  latitude:         { from: latitude, type: float, nullable: true }                                     # PLACES.latitude / 1e6 (8-digit integers seen)
+  longitude:        { from: longitude, type: float, nullable: true }                                    # PLACES.longitude / 1e6
+  venue_id:         { from: venue_id, type: string, nullable: true }                                    # PLACES.venue_id
+  created:          { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }          # PLACES.created_time, ~1.78e9 -> Unix s
+  updated:          { from: updated, type: datetime, format: unix_s, tz: utc, nullable: true }          # PLACES.updated_time
+  residential:      { from: residential, type: boolean, nullable: true }                                # PLACES.is_residential
+  favorite:         { from: favorite, type: string, nullable: true }                                    # FAVORITES.name (e.g. Home)
+  favorite_type:    { from: favorite_type, type: integer, nullable: true }                              # FAVORITES.type (code as stored)
+  favorite_created: { from: favorite_created, type: datetime, format: unix_s, tz: utc, nullable: true } # FAVORITES.created_time
+  favorite_used:    { from: favorite_used, type: datetime, format: unix_s, tz: utc, nullable: true }    # FAVORITES.access_time (0 -> NULL)
+  recent:           { from: recent, type: string, nullable: true }                                      # RECENTS.name
+  recent_used:      { from: recent_used, type: datetime, format: unix_s, tz: utc, nullable: true }      # RECENTS.access_time (latest)
+views:
+  map: { lat: latitude, lon: longitude, time: created, label: name }
+  timeline: [created, recent_used, favorite_used]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.waze.iphone/26.5/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-0000000000d1/Documents/user.db
+ground_truth:
+  - truth/com.waze.iphone/26.5/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

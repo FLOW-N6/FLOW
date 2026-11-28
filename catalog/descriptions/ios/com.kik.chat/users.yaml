@@ -1,0 +1,44 @@
+# Kik users and groups (ZKIKUSER) from kik.sqlite.
+# Source: iLEAPP scripts/artifacts/kikMessages.py @ 41ecc6b8 (MIT), query lines 163-167 (kikUsers).
+schema: 1
+id: ios/com.kik.chat/users
+version: 1
+title: Kik users
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.kik.chat
+  name: Kik
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/kik.sqlite"   # kikMessages.py:57
+  query: |
+    SELECT Z_PK AS pk, ZDISPLAYNAME AS display_name, ZUSERNAME AS username, ZEMAIL AS email, ZJID AS jid,
+      ZFIRSTNAME AS first_name, ZLASTNAME AS last_name, NULLIF(ZPPTIMESTAMP, 0) AS pp_ts, ZPPURL AS pp_url
+    FROM ZKIKUSER
+fields:
+  id:           { from: pk, type: integer, key: true }                       # kikMessages.py:164
+  display_name: { from: display_name, type: string, nullable: true }         # kikMessages.py:164
+  username:     { from: username, type: string, nullable: true }             # kikMessages.py:164
+  email:        { from: email, type: string, nullable: true }                # kikMessages.py:164
+  jid:          { from: jid, type: string, nullable: true }                  # kikMessages.py:164
+  first_name:   { from: first_name, type: string, nullable: true }           # kikMessages.py:164
+  last_name:    { from: last_name, type: string, nullable: true }            # kikMessages.py:164
+  profile_pic_time: { from: pp_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }  # kikMessages.py:165 ZPPTIMESTAMP/1000 unixepoch
+  profile_pic_url:  { from: pp_url, type: string, nullable: true }           # kikMessages.py:165
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.kik.chat/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000001/cores/private/0000000000000000000000000000000a/kik.sqlite
+ground_truth:
+  - truth/com.kik.chat/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/kikMessages.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

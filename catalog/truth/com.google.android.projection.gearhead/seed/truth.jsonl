@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.projection.gearhead/allowed_cars", "match": {"model": "Roadster X"}, "expect": {"manufacturer": "Examplemotors", "timestamp": "2026-03-02T11:00:00Z", "wifi_ssid": "ExampleCar-1", "bluetooth_address": "00:11:22:AA:BB:01"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.projection.gearhead/rejected_cars", "match": {"model": "Wagon S"}, "expect": {"manufacturer": "Samplecars", "timestamp": "2026-03-02T12:00:00Z", "wifi_ssid": null}, "origin": "synthesized"}

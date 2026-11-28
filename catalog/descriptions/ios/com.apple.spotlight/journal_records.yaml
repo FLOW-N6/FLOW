@@ -1,0 +1,53 @@
+# Spotlight journals (Library/Spotlight/**/…journal…, e.g. CoreSpotlight/SpotlightKnowledgeEvents/…/keyphrases/
+# evt_journalAttr_*.journal and the journalAttr files of the index.spotlightV2 stores): change records of the
+# Spotlight indexes. Each record carries an MDPlist ("DEBA"); the engine finds every embedded MDPlist
+# (kind mdplist) and gives it as a decoded tree. Seen on iOS 18: lists of item identifiers and extracted key
+# phrases of indexed content (messages, mails, files), partly attribute sets (from iOS 15 also nested as the first
+# list element). Common attributes (content type, title, last used …) are lifted into own fields. The meaning of the list positions
+# is not documented, so the tree is kept whole (`value`, full-text searchable); attribute sets also fill
+# `class`/`attributes`.
+schema: 1
+id: ios/com.apple.spotlight/journal_records
+version: 2
+title: "Spotlight: journal records"
+status: tested
+app:
+  package: com.apple.spotlight
+  name: Spotlight (CoreSpotlight)
+  versions: ["18.0"]
+platform: ios
+category: activity
+source:
+  kind: mdplist
+  path_glob: "Library/Spotlight/**/*journal*"
+fields:
+  offset:     { from: offset, type: integer }                  # byte offset of the MDPlist in the journal
+  length:     { from: length, type: integer }
+  value:      { from: value, type: json }                      # decoded record
+  class:      { from: class, type: string, nullable: true }
+  attributes: { from: attributes, type: json, nullable: true }
+  content_type: { from: attributes.kMDItemContentType, type: string, nullable: true }
+  title:        { from: attributes.kMDItemTitle, type: string, nullable: true }
+  display_name: { from: attributes.kMDItemDisplayName, type: string, nullable: true }
+  bundle_id:    { from: attributes._kMDItemBundleID, type: string, nullable: true }
+  keyphrases:   { from: attributes.kMDItemKeyphraseLabels, type: json, nullable: true }
+  external_id:  { from: attributes._kMDItemExternalID, type: string, nullable: true }
+  domain_id:    { from: attributes._kMDItemDomainIdentifier, type: string, nullable: true }
+  last_used:    { from: attributes.kMDItemLastUsedDate, type: datetime, format: iso8601, tz: utc, nullable: true }
+  content_created: { from: attributes.kMDItemContentCreationDate, type: datetime, format: iso8601, tz: utc, nullable: true }
+views:
+  timeline: [last_used, content_created]
+maps_to:
+  case: uco-observable:ObservableObject
+fixtures:
+  - fixtures/com.apple.spotlight/18.0/private/var/mobile/Library/Spotlight/CoreSpotlight/SpotlightKnowledgeEvents/index.V2/events/10/keyphrases/cs_pc_c/evt_journalAttr_0A0A0A0A-0000-4000-8000-000000000001_1000_1.journal
+ground_truth:
+  - truth/com.apple.spotlight/18.0/truth.jsonl
+derived_from:
+  - project: mdplistlib
+    url: https://github.com/snoop168/mdplistlib
+    path: mdplist/parser.py
+    commit: a2a7a73e5a987bab1eee7fd2c87454e968aacaa9
+    license: MIT
+    what: format knowledge only (MDPlist layout)
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,41 @@
+# WeChat contact records (Friend table) from WCDB_Contact.sqlite.
+# Source: iLEAPP scripts/artifacts/weChat.py @ 41ecc6b8 (MIT), query line 192, mapping 195-200, notes 44-55.
+# Not covered: the nickname, which is field 1 of the protobuf blob dbContactRemark (weChat.py:87-101);
+# the blob is exposed as-is. Messages (weChat.py:132-172) live in per-chat tables Chat_<md5 of user>
+# whose names are not known in advance, so they cannot be read by one fixed SELECT and are skipped.
+schema: 1
+id: ios/com.tencent.xin/contacts
+version: 1
+title: WeChat contacts
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.tencent.xin
+  name: WeChat
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/*/DB/WCDB_Contact.sqlite"   # weChat.py:56 '*/Documents/*/DB/WCDB_Contact.sqlite*'
+  query: |
+    SELECT userName AS user_name, dbContactRemark AS remark, type AS contact_type
+    FROM Friend
+    WHERE userName IS NOT NULL AND userName <> ''
+fields:
+  wechat_id: { from: user_name, type: string, key: true }                   # weChat.py:192-196 userName (rows without one are skipped, 193-194)
+  remark:    { from: remark, type: blob, nullable: true }                   # weChat.py:192, 197 dbContactRemark protobuf, field 1 = nickname
+  type:      { from: contact_type, type: integer, nullable: true }          # weChat.py:192, 198 reported as stored (meaning unknown, 52-53)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.tencent.xin/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Documents/0000000000000000000000000000000b/DB/WCDB_Contact.sqlite
+ground_truth:
+  - truth/com.tencent.xin/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/weChat.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

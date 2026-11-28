@@ -1,0 +1,41 @@
+# Facebook, Messenger and Instagram messages from "Download your information" as JSON (ADR 0085):
+# message_N.json per conversation (inbox, archived, filtered, message requests). Meta writes
+# UTF-8 bytes as Latin-1 escapes; the text is repaired. Photos, videos, audio and files lie in
+# the export and are linked (all of them, attachment).
+# Format knowledge: the DYI export format as exported (synthetic export).
+schema: 1
+requires: 2
+id: windows/Export.Meta/messages
+version: 1
+title: "Facebook/Instagram: messages (data export)"
+status: tested
+app:
+  package: Export.Meta
+  name: Meta data export
+  versions: []
+platform: windows
+category: messaging
+source:
+  kind: export
+  layout: meta_messages
+  path_glob: "**/messages/*/*/message_*.json"
+fields:
+  timestamp:    { from: time, type: datetime, format: unix_ms, tz: utc, nullable: true }
+  chat:         { from: chat, type: string, nullable: true }
+  participants: { from: participants, type: string, nullable: true }
+  sender:       { from: sender, type: string, nullable: true }
+  text:         { from: text, type: string, nullable: true }
+  attachment:   { from: attachment, type: media_ref, nullable: true, label: "Attachment files" }
+  link:         { from: link, type: string, nullable: true }
+  reactions:    { from: reactions, type: string, nullable: true }
+  unsent:       { from: unsent, type: boolean, label: "Unsent (withdrawn)" }
+  type:         { from: type, type: string, nullable: true }
+  thread_path:  { from: thread_path, type: string, nullable: true }
+views:
+  chat: { thread: chat, sender: sender, body: text, time: timestamp, media: attachment }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/Export.Meta/seed/Users/quorvin/Downloads/facebook-quorvin-2026-10-25/your_facebook_activity/messages/inbox/annexample_10000000000000001/message_1.json
+ground_truth:
+  - truth/Export.Meta/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

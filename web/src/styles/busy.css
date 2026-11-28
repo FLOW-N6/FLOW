@@ -1,0 +1,258 @@
+/* One loading indicator for all programs (components/Busy.tsx). Only theme variables, so light/dark
+   and the designs apply. The ring needs no text color of its own: it follows --primary. */
+
+.busy-spinner {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--primary) 18%, transparent);
+  border-top-color: var(--primary);
+  animation: busy-spin 0.8s linear infinite;
+  vertical-align: -3px;
+}
+.busy-spinner--sm {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.busy-spinner--lg {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes busy-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-spinner {
+    animation: busy-pulse 1.6s ease-in-out infinite;
+    border-color: var(--primary);
+  }
+}
+
+.busy__box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--on-surface-variant);
+}
+.busy__detail {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* inline: in a line of text, tree node or toolbar summary. */
+.busy--inline {
+  display: inline-flex;
+}
+.busy--inline .busy__box {
+  gap: 6px;
+}
+
+/* block: centered in the available area (viewer pane, empty list). */
+.busy--block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 24px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* overlay: over a container with position: relative; clicks go through (filters stay usable). */
+.busy--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 72px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+.busy--overlay .busy__box {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+/* page: whole window, e.g. while a case opens. */
+.busy--page {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-base, var(--surface));
+}
+.busy--page .busy__box {
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+}
+
+/* float: small pill at the bottom right, for actions whose result appears elsewhere. */
+.busy--float {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1400;
+  pointer-events: none;
+}
+.busy--float .busy__box {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+/* Buttons that show a spinner while their action runs. */
+button:not(.ui-button) .busy-spinner {
+  margin-right: 6px;
+}
+
+/* Boot and error screen of the viewer (main.tsx). */
+.loading-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--surface-base, var(--surface));
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+
+/* Anchor for the loading overlay over the gallery (RecordsView) and for LoadError over a table. */
+.wb-stage__main,
+.timeline-grid-wrapper {
+  position: relative;
+}
+
+/* Case index built in the background (launcher/IndexBuild.tsx). */
+.index-build-page {
+  text-align: center;
+  color: var(--on-surface-variant);
+}
+.index-build-page h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--on-surface, inherit);
+}
+.index-build-page__step {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.index-build-page__note {
+  margin: 0;
+  max-width: 560px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.index-build-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(720px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  box-shadow: var(--shadow-2);
+  color: var(--on-surface-variant);
+  font-size: 13px;
+}
+.index-build-banner--failed {
+  border-color: var(--error);
+}
+.index-build-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.index-build-banner__text strong {
+  color: var(--on-surface, inherit);
+  font-weight: 500;
+}
+.index-build-banner button {
+  flex: none;
+}
+
+/* Rows of the previous query while a new one loads (usePaged `keepStale`): dimmed after a short
+   moment (fast answers replace them before), no clicks on them. Removing the mark is immediate. */
+.wb-stage__main[data-stale] :is(.data-table tbody, .media-gallery__rows) {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 120ms ease 150ms;
+}
+
+/* Failed load (LoadError): stays until "Try again" or a new query succeeds. */
+.load-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.load-error--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 72px 16px 0;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.load-error--block {
+  padding: 24px 16px;
+}
+.load-error__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 480px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--error, #b3261e) 45%, var(--outline));
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  color: var(--on-surface);
+  font-size: 13px;
+  text-align: center;
+}
+.load-error__message {
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The data tree's counts failed to load (FilterPanel CategoryTree): one line above the tree. */
+.rail__count-error {
+  margin: 4px 12px 8px;
+  color: var(--error);
+  font-size: 12px;
+  line-height: 1.4;
+}

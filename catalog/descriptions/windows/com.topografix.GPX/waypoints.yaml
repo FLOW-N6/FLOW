@@ -1,0 +1,49 @@
+# GPX waypoints (*.gpx, GPS Exchange Format). GPX is the common exchange format of GPS devices,
+# navigation and fitness apps and geocaching sites; a waypoint is a named position, often with a time.
+# Geocaching.com "pocket query" files add a groundspeak:cache block per waypoint (cache name, owner,
+# type, container, difficulty/terrain, country/state, hint) – a downloaded GPX shows which places a
+# user planned to visit. One row per <wpt>.
+# Format knowledge: GPX 1.0/1.1 schema (TopoGrafix) and the Groundspeak cache extension 1.0.1.
+schema: 1
+id: windows/com.topografix.GPX/waypoints
+version: 1
+title: "GPX waypoints (incl. geocaches)"
+status: tested
+app:
+  package: com.topografix.GPX
+  name: GPS Exchange Format (GPX)
+  versions: []
+platform: windows
+category: location
+source:
+  kind: xml
+  path_glob: "**/*.{gpx,GPX}"
+  path: "$.gpx.wpt[*]"
+fields:
+  index:       { from: $index, type: integer, key: true }
+  name:        { from: "name[0].#text", type: string, nullable: true }
+  latitude:    { from: "@lat", type: float }
+  longitude:   { from: "@lon", type: float }
+  timestamp:   { from: "time[0].#text", type: datetime, format: iso8601, tz: utc, nullable: true }
+  elevation:   { from: "ele[0].#text", type: float, nullable: true }
+  description: { from: "desc[0].#text", type: string, nullable: true }
+  type:        { from: "type[0].#text", type: string, nullable: true }
+  cache_name:  { from: "groundspeak:cache[0].groundspeak:name[0].#text", type: string, nullable: true }
+  cache_owner: { from: "groundspeak:cache[0].groundspeak:owner[0].#text", type: string, nullable: true }
+  cache_type:  { from: "groundspeak:cache[0].groundspeak:type[0].#text", type: string, nullable: true }
+  container:   { from: "groundspeak:cache[0].groundspeak:container[0].#text", type: string, nullable: true }
+  difficulty:  { from: "groundspeak:cache[0].groundspeak:difficulty[0].#text", type: string, nullable: true }
+  terrain:     { from: "groundspeak:cache[0].groundspeak:terrain[0].#text", type: string, nullable: true }
+  country:     { from: "groundspeak:cache[0].groundspeak:country[0].#text", type: string, nullable: true }
+  state:       { from: "groundspeak:cache[0].groundspeak:state[0].#text", type: string, nullable: true }
+  hint:        { from: "groundspeak:cache[0].groundspeak:encoded_hints[0].#text", type: string, nullable: true }
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: name }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.topografix.GPX/seed/Users/quorvin/Downloads/GCQRV01.gpx
+ground_truth:
+  - truth/com.topografix.GPX/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

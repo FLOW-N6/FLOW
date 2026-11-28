@@ -1,0 +1,4 @@
+{"artifact": "macos/com.apple.fseventsd/events", "match": {"event_id": 4096}, "expect": {"path": "Users/quorvin/Documents/kite plans.xlsx", "events": "FileEvent, Removed", "node_id": 4711, "version": 3}, "origin": "synthesized"}
+{"artifact": "macos/com.apple.fseventsd/events", "match": {"event_id": 4097}, "expect": {"path": "Volumes/KITE_USB", "events": "Mount"}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.fseventsd/events", "match": {"event_id": 8193}, "expect": {"path": "private/var/mobile/Media/DCIM/100APPLE/IMG_0001.HEIC", "events": "FileEvent, Created", "node_id": 501, "version": 2}, "origin": "synthesized"}
+{"artifact": "ios/com.apple.fseventsd/events", "match": {"event_id": 8194}, "expect": {"path": "private/var/mobile/Library/SMS/Attachments/aa/01/IMG_0002.jpeg", "events": "FileEvent, Removed"}, "origin": "synthesized"}

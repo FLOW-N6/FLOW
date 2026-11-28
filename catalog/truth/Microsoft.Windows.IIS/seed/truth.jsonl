@@ -1,0 +1,3 @@
+{"artifact": "windows/Microsoft.Windows.IIS/access_log", "match": {"path": "/kites/files/cmd.aspx"}, "expect": {"query": "cmd=ipconfig", "client_ip": "198.51.100.23", "status": 200, "agent": "curl/8.4.0", "timestamp": "2026-10-19T06:05:30Z", "time_taken_ms": 15}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.IIS/access_log", "match": {"path": "/kites/upload.aspx"}, "expect": {"user": "HARBOUR\\quorvin", "referer": "https://192.0.2.10/kites/", "method": "POST"}, "origin": "synthesized"}
+{"artifact": "windows/Microsoft.Windows.IIS/access_log", "match": {"path": "/kites/old.asp"}, "expect": {"status": 404, "win32_status": 2, "port": 80}, "origin": "synthesized"}

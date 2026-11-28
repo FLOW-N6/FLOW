@@ -1,0 +1,40 @@
+# Paired classic Bluetooth devices from com.apple.MobileBluetooth.devices.plist (dictionary keyed by MAC address).
+# Source: iLEAPP scripts/artifacts/bluetoothPairedReg.py @ 41ecc6b8 (MIT), lines 39-64; LastSeenTime Unix seconds (43).
+schema: 1
+id: ios/com.apple.bluetooth/paired_devices
+version: 1
+title: "Bluetooth paired devices"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.bluetooth
+  name: Bluetooth
+  versions: []
+platform: ios
+category: bluetooth
+source:
+  kind: plist
+  path_glob: "com.apple.MobileBluetooth.devices.plist"   # bluetoothPairedReg.py paths '*/com.apple.MobileBluetooth.devices.plist'
+  path: "$.*"                                             # bluetoothPairedReg.py:40 'for x in plist.items()'
+fields:
+  mac_address:  { from: $key, type: string, key: true }                  # bluetoothPairedReg.py:41
+  last_seen:    { from: LastSeenTime, type: datetime, format: unix_s, tz: utc, nullable: true } # bluetoothPairedReg.py:42-43
+  name_key:     { from: UserNameKey, type: string, nullable: true }      # bluetoothPairedReg.py:46-47
+  name:         { from: Name, type: string, nullable: true }             # bluetoothPairedReg.py:51-52
+  product_id:   { from: DeviceIdProduct, type: integer, nullable: true } # bluetoothPairedReg.py:55-56
+  default_name: { from: DefaultName, type: string, nullable: true }      # bluetoothPairedReg.py:59-60
+views:
+  timeline: [last_seen]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.bluetooth/seed/private/var/containers/Shared/SystemGroup/00000000-0000-4000-8000-000000000002/Library/Preferences/com.apple.MobileBluetooth.devices.plist
+ground_truth:
+  - truth/com.apple.bluetooth/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/bluetoothPairedReg.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

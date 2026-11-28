@@ -1,0 +1,57 @@
+# Ported from ALEAPP scripts/artifacts/DuckDuckGo.py (MIT), duckduckgo_history.
+schema: 1
+id: android/com.duckduckgo.mobile.android/history
+version: 1
+title: DuckDuckGo browser history
+description: >-
+  One row per visit (visits_list) joined to its history entry. visit_time_local is the stored
+  text yyyy-MM-ddTHH:mm:ss, a device wall-clock reading with no time zone recorded
+  (DuckDuckGo.py:46-55); it is therefore kept as a string, not as a datetime.
+  is_serp = 1 marks a DuckDuckGo search results page, with the search in `query`.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.duckduckgo.mobile.android
+  name: DuckDuckGo
+  versions: []
+platform: android
+category: browser_history
+source:
+  kind: sqlite
+  # ALEAPP DuckDuckGo.py:68 (*/com.duckduckgo.mobile.android/databases/history.db*).
+  path_glob: "**/com.duckduckgo.mobile.android/databases/history.db"
+  # Query from ALEAPP DuckDuckGo.py:353-364; isSerp kept raw beside the label (lines 358-361).
+  query: |
+    SELECT visits_list.rowid AS visit_id,
+           history_entries.url AS url,
+           history_entries.title AS title,
+           visits_list.timestamp AS visit_time_local,
+           history_entries.isSerp AS is_serp,
+           CASE history_entries.isSerp
+             WHEN 1 THEN 'DuckDuckGo Search'
+             WHEN 0 THEN 'Web Page Visit'
+           END AS history_type,
+           history_entries.query AS query
+    FROM visits_list
+    LEFT JOIN history_entries ON visits_list.historyEntryId = history_entries.id
+fields:
+  id:               { from: visit_id, type: integer, key: true }              # ALEAPP DuckDuckGo.py:354
+  url:              { from: url, type: string, nullable: true }               # ALEAPP DuckDuckGo.py:355
+  title:            { from: title, type: string, nullable: true }             # ALEAPP DuckDuckGo.py:356
+  visit_time_local: { from: visit_time_local, type: string }                  # ALEAPP DuckDuckGo.py:357 (zone-less text, notes lines 46-55)
+  is_serp:          { from: is_serp, type: integer, nullable: true }          # ALEAPP DuckDuckGo.py:358
+  history_type:     { from: history_type, type: string, nullable: true }      # ALEAPP DuckDuckGo.py:358-361
+  query:            { from: query, type: string, nullable: true }             # ALEAPP DuckDuckGo.py:362
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - fixtures/com.duckduckgo.mobile.android/seed/data/data/com.duckduckgo.mobile.android/databases/history.db
+ground_truth:
+  - truth/com.duckduckgo.mobile.android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/DuckDuckGo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

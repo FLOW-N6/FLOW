@@ -1,0 +1,68 @@
+# Apple Maps favourites from the Core Data store Maps/MapsSync_0.0.1 in the Maps app group container.
+# Structure from flowN6 inspect/sample of an iOS 18 test device (no third-party source).
+# Times are Cocoa seconds (ZCREATETIME 7.19e8-7.85e8). ZMAPITEM points to ZMIXINMAPITEM (the map item
+# with its own coordinates and a serialised map item blob, not decoded here).
+schema: 1
+id: ios/com.apple.Maps/favorites
+version: 2
+title: Apple Maps favourites
+description: >-
+  One row per ZFAVORITEITEM: saved places (Home, Work, pinned places) with the name and address of
+  the map item, an optional custom name and the coordinates. Type, source and hidden flag as stored.
+status: tested
+app:
+  package: com.apple.Maps
+  name: Maps
+  versions: ["18.0"]
+platform: ios
+category: location
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Maps/MapsSync_0.0.1"
+  optional_columns:
+    ZFAVORITEITEM: [ZMAPITEMNAME, ZMAPITEMADDRESS, ZMAPITEMCATEGORY, ZMAPITEMLASTREFRESHED]
+  query: |
+    SELECT
+      f.Z_PK AS pk,
+      f.ZCREATETIME AS created,
+      f.ZMODIFICATIONTIME AS modified,
+      f.ZMAPITEMLASTREFRESHED AS refreshed,
+      f.ZCUSTOMNAME AS custom_name,
+      f.ZMAPITEMNAME AS name,
+      f.ZMAPITEMADDRESS AS address,
+      f.ZORIGINATINGADDRESSSTRING AS originating_address,
+      f.ZMAPITEMCATEGORY AS map_category,
+      CASE WHEN f.ZLATITUDE IS NOT NULL AND f.ZLONGITUDE IS NOT NULL THEN f.ZLATITUDE END AS latitude,
+      CASE WHEN f.ZLATITUDE IS NOT NULL AND f.ZLONGITUDE IS NOT NULL THEN f.ZLONGITUDE END AS longitude,
+      f.ZTYPE AS favorite_type,
+      f.ZSOURCE AS source,
+      f.ZHIDDEN AS hidden,
+      f.ZPOSITIONINDEX AS position,
+      f.ZSHORTCUTIDENTIFIER AS shortcut_id
+    FROM ZFAVORITEITEM f
+    ORDER BY f.ZCREATETIME, f.Z_PK
+fields:
+  id:                  { from: pk, type: string, key: true }                                         # ZFAVORITEITEM.Z_PK
+  timestamp:           { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # ZCREATETIME, 7.19e8-7.85e8 -> Cocoa s
+  modified:            { from: modified, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }  # ZMODIFICATIONTIME
+  refreshed:           { from: refreshed, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZMAPITEMLASTREFRESHED
+  title:               { from: custom_name, type: string, nullable: true }                           # ZCUSTOMNAME (user label, e.g. Home)
+  name:                { from: name, type: string, nullable: true }                                  # ZMAPITEMNAME
+  location:            { from: address, type: string, nullable: true }                               # ZMAPITEMADDRESS
+  originating_address: { from: originating_address, type: string, nullable: true }                   # ZORIGINATINGADDRESSSTRING (multi-line)
+  map_category:        { from: map_category, type: string, nullable: true }                          # ZMAPITEMCATEGORY
+  latitude:            { from: latitude, type: float, nullable: true }                               # ZLATITUDE
+  longitude:           { from: longitude, type: float, nullable: true }                              # ZLONGITUDE
+  favorite_type:       { from: favorite_type, type: integer, nullable: true }                        # ZTYPE as stored (1-3 observed)
+  source:              { from: source, type: integer, nullable: true }                               # ZSOURCE as stored
+  hidden:              { from: hidden, type: boolean, nullable: true }                               # ZHIDDEN
+  position:            { from: position, type: integer, nullable: true }                             # ZPOSITIONINDEX
+  shortcut_id:         { from: shortcut_id, type: string, nullable: true }                           # ZSHORTCUTIDENTIFIER (UUID)
+views:
+  map:      { lat: latitude, lon: longitude, time: timestamp, label: name }
+  timeline: [timestamp, modified]
+fixtures:
+  - fixtures/com.apple.Maps/18.0/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/Maps/MapsSync_0.0.1
+ground_truth:
+  - truth/com.apple.Maps/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

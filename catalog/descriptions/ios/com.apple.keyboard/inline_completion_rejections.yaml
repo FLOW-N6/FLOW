@@ -1,0 +1,48 @@
+# Typed text and the inline completion offered for it (AutocorrectionRejections.db, table inline_completion_rejections).
+# Source: iLEAPP scripts/artifacts/keyboard.py @ ecea871c (MIT), _autocorrection_rejection_rows query lines 361-369;
+# column meanings from the schema comments quoted there (notes): 'typed' = originally typed by the user, 'correction' = completion performed or rejected,
+# performed_count = hard acceptances; timestamps are Unix seconds, default -1e10 = unset (mapped to NULL).
+schema: 1
+id: ios/com.apple.keyboard/inline_completion_rejections
+version: 1
+title: "Keyboard: inline completions rejected or performed"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.keyboard
+  name: Keyboard
+  versions: []
+platform: ios
+category: dictionary
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Keyboard/AutocorrectionRejections.db"   # keyboard.py:132, 187
+  query: |
+    SELECT rowid AS row_id, typed, correction, hard_rejections, soft_rejections, performed_count, journaled,
+           CASE WHEN last_hard_rejection > 0 THEN last_hard_rejection END AS last_hard,
+           CASE WHEN last_soft_rejection > 0 THEN last_soft_rejection END AS last_soft
+    FROM inline_completion_rejections ORDER BY rowid
+fields:
+  id:              { from: row_id, type: string, key: true }                                       # rowid
+  timestamp:       { from: last_hard, type: datetime, format: unix_s, tz: utc, nullable: true }    # last_hard_rejection (> 0 only)
+  last_soft:       { from: last_soft, type: datetime, format: unix_s, tz: utc, nullable: true }    # last_soft_rejection (> 0 only)
+  typed:           { from: typed, type: string, nullable: true }                                   # typed
+  correction:      { from: correction, type: string, nullable: true }                              # correction
+  hard_rejections: { from: hard_rejections, type: integer, nullable: true }                        # hard_rejections
+  soft_rejections: { from: soft_rejections, type: integer, nullable: true }                        # soft_rejections
+  performed_count: { from: performed_count, type: integer, nullable: true }                        # performed_count
+  journaled:       { from: journaled, type: integer, nullable: true }                              # journaled (as stored)
+views:
+  timeline: [timestamp, last_soft]
+fixtures:
+  - fixtures/com.apple.keyboard/seed/private/var/mobile/Library/Keyboard/AutocorrectionRejections.db
+ground_truth:
+  - truth/com.apple.keyboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/keyboard.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

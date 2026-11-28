@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<settings version="191">
+  <setting id="10" name="device_name" value="Testdevice" package="com.android.settings" />
+  <setting id="11" name="airplane_mode_on" value="0" package="android" defaultValue="0" defaultSysSet="true" />
+  <setting id="12" name="adb_enabled" value="1" package="com.android.settings" defaultValue="0" defaultSysSet="true" />
+  <setting id="13" name="auto_time_zone" value="1" package="android" defaultValue="1" defaultSysSet="true" />
+</settings>

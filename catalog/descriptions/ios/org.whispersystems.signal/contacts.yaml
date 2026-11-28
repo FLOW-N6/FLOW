@@ -1,0 +1,65 @@
+# Signal contacts (recipients) from the app's GRDB database `grdb/signal.sqlite` (SQLCipher 4, key from
+# the keychain, see ios/org.whispersystems.signal/messages). Structure from a run on an iOS 18 test
+# device (schema and counts only, no third-party source).
+# model_SignalRecipient: every Signal account the app knows (ACI uuid, phone number, PNI).
+# model_SignalAccount: the matching entry of the phone's address book (cnContactId) with the names from it.
+# model_OWSUserProfile: the name the person set in their Signal profile.
+# unregisteredAtTimestamp is not taken over: no value on the test device, unit unconfirmed.
+schema: 1
+id: ios/org.whispersystems.signal/contacts
+version: 1
+title: "Signal: contacts"
+description: >-
+  One row per Signal recipient with phone number, ACI and PNI, the address-book name (if the recipient
+  is a contact on the phone) and the Signal profile name.
+status: tested
+app:
+  package: org.whispersystems.signal
+  name: Signal
+  versions: ["7.88"]
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "Containers/Shared/AppGroup/*/grdb/signal.sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      keychain: { account: GRDBDatabaseCipherKeySpec, access_group: "*.org.whispersystems.signal" }
+      format: raw_with_salt
+  query: |
+    SELECT r.id AS id, r.uniqueId AS unique_id, r.recipientUUID AS aci, r.recipientPhoneNumber AS phone,
+           r.pni AS pni, r.isPhoneNumberDiscoverable AS discoverable,
+           NULLIF(a.fullName, '') AS contact_name, NULLIF(a.givenName, '') AS given_name,
+           NULLIF(a.familyName, '') AS family_name, NULLIF(a.nickname, '') AS nickname,
+           a.cnContactId AS cn_contact_id,
+           NULLIF(TRIM(COALESCE(p.profileName, '') || ' ' || COALESCE(p.familyName, '')), '') AS profile_name
+    FROM model_SignalRecipient r
+    LEFT JOIN model_SignalAccount a ON a.id = (
+      SELECT a2.id FROM model_SignalAccount a2
+      WHERE (r.recipientUUID IS NOT NULL AND a2.recipientUUID = r.recipientUUID)
+         OR (r.recipientPhoneNumber IS NOT NULL AND a2.recipientPhoneNumber = r.recipientPhoneNumber)
+      ORDER BY a2.id LIMIT 1)
+    LEFT JOIN model_OWSUserProfile p ON p.id = (
+      SELECT p2.id FROM model_OWSUserProfile p2 WHERE p2.recipientUUID = r.recipientUUID ORDER BY p2.id LIMIT 1)
+    ORDER BY r.id
+fields:
+  id:            { from: unique_id, type: string, key: true }                # model_SignalRecipient.uniqueId
+  aci:           { from: aci, type: string, nullable: true }                 # recipientUUID (Signal account id)
+  phone:         { from: phone, type: string, nullable: true }               # recipientPhoneNumber
+  pni:           { from: pni, type: string, nullable: true }                 # pni (phone number identity)
+  discoverable:  { from: discoverable, type: boolean, nullable: true }       # isPhoneNumberDiscoverable
+  title:         { from: contact_name, type: string, nullable: true }        # model_SignalAccount.fullName (address book)
+  given_name:    { from: given_name, type: string, nullable: true }          # model_SignalAccount.givenName
+  family_name:   { from: family_name, type: string, nullable: true }         # model_SignalAccount.familyName
+  nickname:      { from: nickname, type: string, nullable: true }            # model_SignalAccount.nickname
+  cn_contact_id: { from: cn_contact_id, type: string, nullable: true }       # model_SignalAccount.cnContactId (address book entry)
+  profile_name:  { from: profile_name, type: string, nullable: true }        # model_OWSUserProfile profileName + familyName
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/org.whispersystems.signal/7.88/private/var/mobile/Containers/Shared/AppGroup/0A1B2C3D-0000-4000-8000-00000000000A/grdb/signal.sqlite
+ground_truth:
+  - truth/org.whispersystems.signal/7.88/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

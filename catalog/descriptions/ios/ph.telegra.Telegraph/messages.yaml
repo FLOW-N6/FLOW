@@ -1,0 +1,137 @@
+# Telegram messages from the Postbox key-value database telegram-data/account-<id>/postbox/db/db_sqlite
+# in the Telegram app group container. Structure from flowN6 inspect of a test device (no third-party
+# source).
+# Encryption: SQLCipher 4 with a 32-byte plaintext header; key and salt (32 + 16 bytes) are the content
+# of telegram-data/.tempkey (no device passcode lock in the app; with an app passcode the file is
+# encrypted and this description reports a decryption error).
+# Tables: t7 = message history (key = peer id i64 | namespace i32 | timestamp i32 | message id i32, big
+# endian), t2 = peers (key = peer id). Values are Postbox-encoded; the engine function postbox_json()
+# turns them into JSON (crate::postbox), be_int() reads the key parts.
+# Peer id: namespace in bits 32-34 (0 user, 1 group, 2 channel, 3 secret chat), Telegram id = high bits
+# above 35 shifted down plus the low 32 bits.
+# Message flags: 4 = incoming. Attributes observed: reply (keys p = peer, i = message id << 32 |
+# namespace, _type 478003709), view count (key c, _type 3334891517). Media observed: file (mt mime type,
+# s64 size, at = attribute list with fn file name, dur, w, h; r = resource with d datacenter and f file
+# id), image (r = list of sizes, the last is the largest; r.d, r.i, r.s), web page preview (u url,
+# ti title, ws site name). Local media files: postbox/media/telegram-cloud-document-<d>-<f> and
+# telegram-cloud-photo-size-<d>-<i>-<s>.
+schema: 1
+id: ios/ph.telegra.Telegraph/messages
+version: 1
+title: Telegram messages
+description: >-
+  One row per message in the Postbox message history (t7) of each account. Chat title and sender from
+  the peer table (t2): user first and last name, group or channel title. Direction from the incoming
+  flag; in channels every post counts as incoming. The first embedded media item is resolved to the
+  local file in postbox/media when it was downloaded. The complete decoded message (all attributes and
+  media) is kept as message_raw.
+status: tested
+app:
+  package: ph.telegra.Telegraph
+  name: Telegram
+  versions: ["12.2.3"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/telegram-data/account-*/postbox/db/db_sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      file: .tempkey
+      format: raw_with_salt
+  variants:
+    - name: postbox_t7
+      requires:
+        t7: [key, value]
+        t2: [key, value]
+      versions: ["12.2.3"]
+      query: |
+        SELECT
+          CAST(be_int(m.key, 1, 8) AS TEXT) || ':' || be_int(m.key, 9, 4) || ':' || be_int(m.key, 17, 4) AS msg_id,
+          be_int(m.key, 13, 4) AS ts,
+          be_int(m.key, 17, 4) AS message_id,
+          be_int(m.key, 9, 4) AS namespace,
+          CAST(((be_int(m.key, 1, 8) >> 35) << 32) | (be_int(m.key, 1, 8) & 4294967295) AS TEXT) AS chat_id,
+          CASE (be_int(m.key, 1, 8) >> 32) & 7
+            WHEN 0 THEN 'user' WHEN 1 THEN 'group' WHEN 2 THEN 'channel' WHEN 3 THEN 'secret_chat' END AS chat_type,
+          COALESCE(json_extract(postbox_json(p.value, 'object'), '$.t'),
+                   NULLIF(TRIM(COALESCE(json_extract(postbox_json(p.value, 'object'), '$.fn'), '') || ' ' ||
+                               COALESCE(json_extract(postbox_json(p.value, 'object'), '$.ln'), '')), '')) AS chat_title,
+          json_extract(postbox_json(p.value, 'object'), '$.un') AS chat_username,
+          CAST(((json_extract(postbox_json(m.value, 'message'), '$.author_id') >> 35) << 32)
+               | (json_extract(postbox_json(m.value, 'message'), '$.author_id') & 4294967295) AS TEXT) AS sender_id,
+          COALESCE(json_extract(postbox_json(a.value, 'object'), '$.t'),
+                   NULLIF(TRIM(COALESCE(json_extract(postbox_json(a.value, 'object'), '$.fn'), '') || ' ' ||
+                               COALESCE(json_extract(postbox_json(a.value, 'object'), '$.ln'), '')), '')) AS sender_name,
+          json_extract(postbox_json(a.value, 'object'), '$.un') AS sender_username,
+          json_extract(postbox_json(a.value, 'object'), '$.p') AS sender_phone,
+          CASE WHEN json_extract(postbox_json(m.value, 'message'), '$.incoming') THEN 'incoming' ELSE 'outgoing' END AS direction,
+          CAST(((json_extract(postbox_json(m.value, 'message'), '$.forward.author_id') >> 35) << 32)
+               | (json_extract(postbox_json(m.value, 'message'), '$.forward.author_id') & 4294967295) AS TEXT) AS forwarded_from,
+          CASE
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0]') IS NULL THEN NULL
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0].mt') IS NOT NULL THEN 'file'
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0].u') IS NOT NULL THEN 'webpage'
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0].r[#-1].r.i') IS NOT NULL THEN 'image'
+            ELSE 'other:' || json_extract(postbox_json(m.value, 'message'), '$.media[0]._type')
+          END AS media_type,
+          (SELECT json_extract(x.value, '$.i') >> 32 FROM json_each(postbox_json(m.value, 'message'), '$.attributes') x
+            WHERE json_extract(x.value, '$._type') = 478003709) AS reply_to,
+          (SELECT json_extract(x.value, '$.c') FROM json_each(postbox_json(m.value, 'message'), '$.attributes') x
+            WHERE json_extract(x.value, '$._type') = 3334891517) AS views,
+          postbox_json(m.value, 'message') AS message,
+          CASE
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0].mt') IS NOT NULL
+              THEN 'telegram-cloud-document-' || json_extract(postbox_json(m.value, 'message'), '$.media[0].r.d')
+                   || '-' || json_extract(postbox_json(m.value, 'message'), '$.media[0].r.f')
+            WHEN json_type(postbox_json(m.value, 'message'), '$.media[0].r[#-1].r.i') IS NOT NULL
+              THEN 'telegram-cloud-photo-size-' || json_extract(postbox_json(m.value, 'message'), '$.media[0].r[#-1].r.d')
+                   || '-' || json_extract(postbox_json(m.value, 'message'), '$.media[0].r[#-1].r.i')
+                   || '-' || json_extract(postbox_json(m.value, 'message'), '$.media[0].r[#-1].r.s')
+          END AS media_file
+        FROM t7 m
+        LEFT JOIN t2 p ON p.key = be_int(m.key, 1, 8)
+        LEFT JOIN t2 a ON a.key = json_extract(postbox_json(m.value, 'message'), '$.author_id')
+        WHERE postbox_json(m.value, 'message') IS NOT NULL
+        ORDER BY be_int(m.key, 13, 4), m.key
+  decode:
+    message: json
+fields:
+  id:              { from: msg_id, type: string, key: true }                                         # t7 key: peer id : namespace : message id
+  timestamp:       { from: ts, type: datetime, format: unix_s, tz: utc }                             # t7 key bytes 13-16
+  message_id:      { from: message_id, type: integer }                                               # t7 key bytes 17-20
+  namespace:       { from: namespace, type: integer }                                                # t7 key bytes 9-12 (0 cloud, 1 local)
+  chat:            { from: chat_id, type: string }                                                   # Telegram id of the peer
+  chat_type:       { from: chat_type, type: string, nullable: true }                                 # namespace bits of the peer id
+  chat_title:      { from: chat_title, type: string, nullable: true }                                # t2: t (title) or fn + ln
+  chat_username:   { from: chat_username, type: string, nullable: true }                             # t2: un
+  sender_id:       { from: sender_id, type: string, nullable: true }                                 # message author id
+  sender:          { from: sender_name, type: string, nullable: true }                               # t2 of the author: t or fn + ln
+  sender_username: { from: sender_username, type: string, nullable: true }                           # t2 of the author: un
+  sender_phone:    { from: sender_phone, type: string, nullable: true }                              # t2 of the author: p
+  direction:       { from: direction, type: string }                                                 # flags & 4
+  body:            { from: message.text, type: string, nullable: true }                              # message text
+  unsent:          { from: message.unsent, type: boolean }                                           # flags & 1 (not yet sent)
+  failed:          { from: message.failed, type: boolean }                                           # flags & 2 (sending failed)
+  forwarded_from:  { from: forwarded_from, type: string, nullable: true }                            # forward info author (Telegram id)
+  forwarded_at:    { from: message.forward.date, type: datetime, format: unix_s, tz: utc, nullable: true }  # forward info date
+  reply_to:        { from: reply_to, type: integer, nullable: true }                                 # reply attribute: message id
+  views:           { from: views, type: integer, nullable: true }                                    # view count attribute (channels)
+  media_type:      { from: media_type, type: string, nullable: true }                                # first media object: file, image, webpage
+  mime_type:       { from: "message.media[0].mt", type: string, nullable: true }                       # file: mt
+  attachment_size: { from: "message.media[0].s64", type: integer, nullable: true }                     # file: s64
+  url:             { from: "message.media[0].u", type: string, nullable: true }                        # web page: u
+  url_title:       { from: "message.media[0].ti", type: string, nullable: true }                       # web page: ti
+  attachment:      { from: media_file, type: media_ref, nullable: true }                             # postbox/media/<name>
+views:
+  chat:     { thread: chat, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/ph.telegra.Telegraph/12.2.3/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000003/telegram-data/account-9990000000000001/postbox/db/db_sqlite
+ground_truth:
+  - truth/ph.telegra.Telegraph/12.2.3/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

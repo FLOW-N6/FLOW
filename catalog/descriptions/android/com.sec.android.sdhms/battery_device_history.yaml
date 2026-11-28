@@ -1,0 +1,60 @@
+# Ported from ALEAPP scripts/artifacts/samsungBatteryStats.py (MIT), artifact sdhmsBatteryDeviceHistory.
+schema: 1
+id: android/com.sec.android.sdhms/battery_device_history
+version: 1
+title: SDHMS device screen and discharge history
+description: >-
+  DEVICE_HISTORY table of the Samsung Device Health Manager Service sec_batterystats_history: per
+  time window (start/end, Unix ms) total and screen power, screen-on and screen-off time (labelled
+  milliseconds, unit not sourced), discharge with screen on/off and, on newer versions, screen-on
+  count, high-brightness and high-refresh time.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.sec.android.sdhms
+  name: Samsung Device Health Manager Service
+  versions: []
+platform: android
+category: power
+source:
+  kind: sqlite
+  # ALEAPP samsungBatteryStats.py:43 ('*/com.sec.android.sdhms/databases/sec_batterystats_history*').
+  path_glob: "**/com.sec.android.sdhms/databases/sec_batterystats_history"
+  # Query from ALEAPP samsungBatteryStats.py (sdhmsBatteryDeviceHistory, FROM DEVICE_HISTORY at :181); newer columns optional.
+  optional_columns:
+    DEVICE_HISTORY: [screen_on_count, high_brightness_time, high_refresh_time]
+  query: |
+    SELECT rowid AS row_id, start_time, end_time, all_power, screen_power, screen_on_time,
+           screen_off_time, screen_on_discharge, screen_off_discharge,
+           screen_on_count, high_brightness_time, high_refresh_time
+      FROM DEVICE_HISTORY
+     ORDER BY start_time, rowid
+fields:
+  id:                   { from: row_id, type: integer, key: true }                                      # rowid (row identity)
+  start:                { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # Window Start
+  end:                  { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }    # Window End
+  all_power:            { from: all_power, type: float, nullable: true }                                # All Power
+  screen_power:         { from: screen_power, type: float, nullable: true }                             # Screen Power
+  screen_on_time_ms:    { from: screen_on_time, type: integer, nullable: true }                         # Screen On Time (ms)
+  screen_off_time_ms:   { from: screen_off_time, type: integer, nullable: true }                        # Screen Off Time (ms)
+  screen_on_discharge:  { from: screen_on_discharge, type: integer, nullable: true }                    # Screen On Discharge
+  screen_off_discharge: { from: screen_off_discharge, type: integer, nullable: true }                   # Screen Off Discharge
+  screen_on_count:      { from: screen_on_count, type: integer, nullable: true }                        # Screen On Count
+  high_brightness_time_ms: { from: high_brightness_time, type: integer, nullable: true }                # High Brightness Time (ms)
+  high_refresh_time_ms: { from: high_refresh_time, type: integer, nullable: true }                      # High Refresh Time (ms)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.sec.android.sdhms/seed/data/data/com.sec.android.sdhms/databases/sec_batterystats_history
+ground_truth:
+  - truth/com.sec.android.sdhms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungBatteryStats.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

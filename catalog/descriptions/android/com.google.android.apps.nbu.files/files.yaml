@@ -1,0 +1,89 @@
+# Ported from ALEAPP scripts/artifacts/FilesByGoogle.py (MIT), artifact fbg_master.
+# Schema checked against real files_master_database files (user_version 104 and 107):
+# files_master_table has the columns ALEAPP reads; files_metadata_table (EXIF-like data incl. GPS,
+# taken date, camera) is joined as an addition. Older generations without files_metadata_table fall
+# back to the plain variant (not observed on real data, ALEAPP reads only files_master_table).
+schema: 1
+id: android/com.google.android.apps.nbu.files/files
+version: 1
+title: Files by Google file index
+description: >-
+  files_master_table of Files by Google: the app's index of files on the device (path, name, size,
+  modification time, MIME and media type, hidden flag, content URI), with picture/video metadata
+  (GPS position, capture time, camera) from files_metadata_table where present.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.google.android.apps.nbu.files
+  name: Files by Google
+  versions: []
+platform: android
+category: filesystem
+source:
+  kind: sqlite
+  # ALEAPP FilesByGoogle.py:11 ('*/com.google.android.apps.nbu.files/databases/files_master_database*').
+  path_glob: "**/com.google.android.apps.nbu.files/databases/files_master_database"
+  # Query from ALEAPP FilesByGoogle.py:44-68. Changes: id, media_store_id, storage_location, artist,
+  # album added; times kept in ms (ALEAPP datetime(../1000)); media_type/is_hidden kept as codes.
+  optional_columns:
+    files_master_table: [media_store_id, storage_location, title, artist, album, parent_folder_name]
+  variants:
+    - name: with_metadata
+      requires:
+        files_master_table: [id, root_path, root_relative_file_path, file_name, size, file_date_modified_ms, uri, is_hidden]
+        files_metadata_table: [file_id, latitude, longitude, taken_date_ms, device_description]
+      query: |
+        SELECT f.id, f.media_store_id, f.file_date_modified_ms, f.root_path, f.root_relative_file_path,
+               f.file_name, f.size, f.mime_type, f.media_type, f.uri, f.is_hidden, f.title, f.artist,
+               f.album, f.parent_folder_name, f.storage_location,
+               m.latitude, m.longitude, m.taken_date_ms, m.device_description
+          FROM files_master_table f
+          LEFT JOIN files_metadata_table m ON m.file_id = f.id
+    - name: plain
+      requires:
+        files_master_table: [id, root_path, root_relative_file_path, file_name, size, file_date_modified_ms, uri, is_hidden]
+      query: |
+        SELECT f.id, f.media_store_id, f.file_date_modified_ms, f.root_path, f.root_relative_file_path,
+               f.file_name, f.size, f.mime_type, f.media_type, f.uri, f.is_hidden, f.title, f.artist,
+               f.album, f.parent_folder_name, f.storage_location,
+               NULL AS latitude, NULL AS longitude, NULL AS taken_date_ms, NULL AS device_description
+          FROM files_master_table f
+fields:
+  id:              { from: id, type: integer, key: true }                                                         # files_master_table.id
+  media_store_id:  { from: media_store_id, type: integer, nullable: true }                                        # MediaStore _id (not in ALEAPP)
+  modified:        { from: file_date_modified_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }       # ALEAPP FilesByGoogle.py:45-48 (0 = not set)
+  root_path:       { from: root_path, type: string }                                                              # ALEAPP FilesByGoogle.py:49
+  relative_path:   { from: root_relative_file_path, type: string }                                                # ALEAPP FilesByGoogle.py:50
+  file_name:       { from: file_name, type: string }                                                              # ALEAPP FilesByGoogle.py:51
+  size:            { from: size, type: integer }                                                                  # ALEAPP FilesByGoogle.py:52
+  mime_type:       { from: mime_type, type: string, nullable: true }                                              # ALEAPP FilesByGoogle.py:53
+  media_type:      { from: media_type, type: string, nullable: true, values: {0: app_data, 1: picture, 2: audio, 3: video, 6: text} }  # ALEAPP FilesByGoogle.py:54-60
+  uri:             { from: uri, type: string }                                                                    # ALEAPP FilesByGoogle.py:61
+  hidden:          { from: is_hidden, type: boolean }                                                             # ALEAPP FilesByGoogle.py:62-65
+  title:           { from: title, type: string, nullable: true }                                                  # ALEAPP FilesByGoogle.py:66
+  artist:          { from: artist, type: string, nullable: true }                                                 # not in ALEAPP
+  album:           { from: album, type: string, nullable: true }                                                  # not in ALEAPP
+  parent_folder:   { from: parent_folder_name, type: string, nullable: true }                                     # ALEAPP FilesByGoogle.py:67
+  storage_location: { from: storage_location, type: integer, nullable: true }                                     # as stored (0 observed = internal), not in ALEAPP
+  latitude:        { from: latitude, type: float, nullable: true }                                                # files_metadata_table.latitude (degrees), not in ALEAPP
+  longitude:       { from: longitude, type: float, nullable: true }                                               # files_metadata_table.longitude (degrees), not in ALEAPP
+  taken:           { from: taken_date_ms, type: datetime, format: unix_ms, tz: utc, nullable: true }              # files_metadata_table.taken_date_ms, not in ALEAPP
+  device_description: { from: device_description, type: string, nullable: true }                                  # files_metadata_table.device_description (camera model), not in ALEAPP
+views:
+  map: { lat: latitude, lon: longitude, time: taken, label: file_name }
+  timeline: [modified, taken]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.nbu.files/seed/data/data/com.google.android.apps.nbu.files/databases/files_master_database
+  - fixtures/com.google.android.apps.nbu.files/nometa/data/data/com.google.android.apps.nbu.files/databases/files_master_database
+ground_truth:
+  - truth/com.google.android.apps.nbu.files/seed/truth.jsonl
+  - truth/com.google.android.apps.nbu.files/nometa/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/FilesByGoogle.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

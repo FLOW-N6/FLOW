@@ -1,0 +1,45 @@
+# Local-weather location of the Weather app (dictionary 'LocalWeather' in group.com.apple.weather.plist):
+# the place the app last resolved for "My Location". Not written by PrefsVersion 2.1 plists.
+# Source: iLEAPP scripts/artifacts/weatherAppLocations.py @ ecea871c (MIT), lines 120-131.
+schema: 1
+id: ios/com.apple.weather/local_weather
+version: 1
+title: "Weather: local weather location"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.weather
+  name: Weather
+  versions: []
+platform: ios
+category: location
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Library/Preferences/group.com.apple.weather.plist"   # weatherAppLocations.py:14
+  path: "$"                                                                                             # root; LocalWeather + LastLocationUpdateTime (120-122)
+fields:
+  source_file:      { from: $file.path, type: string, key: true }                                                          # one record per plist
+  city:             { from: LocalWeather.Name, type: string, nullable: true }                                               # weatherAppLocations.py:129
+  country:          { from: LocalWeather.Country, type: string, nullable: true }                                            # weatherAppLocations.py:130
+  seconds_from_gmt: { from: LocalWeather.SecondsFromGMT, type: integer, nullable: true }                                    # weatherAppLocations.py:131
+  latitude:         { from: LocalWeather.Lat, type: float, nullable: true }                                                 # weatherAppLocations.py:127
+  longitude:        { from: LocalWeather.Lon, type: float, nullable: true }                                                 # weatherAppLocations.py:128
+  update_time:      { from: LocalWeather.UpateTime, type: datetime, format: iso8601, tz: utc, nullable: true }              # weatherAppLocations.py:121 plist date
+  last_location_update: { from: LastLocationUpdateTime, type: datetime, format: unix_s, tz: utc, nullable: true }           # weatherAppLocations.py:122 Unix seconds
+views:
+  map: { lat: latitude, lon: longitude, time: last_location_update, label: city }
+  timeline: [last_location_update, update_time]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.weather/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000031/Library/Preferences/group.com.apple.weather.plist
+ground_truth:
+  - truth/com.apple.weather/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/weatherAppLocations.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

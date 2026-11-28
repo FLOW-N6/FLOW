@@ -1,0 +1,2 @@
+{"artifact": "ios/com.facebook.Facebook/messages", "match": {"id": "mid.$00000000000000011"}, "expect": {"timestamp": "2026-01-01T00:00:00Z", "sender_name": "Mirelle Vantor", "from_me": false, "body": "Saw your post, nice!", "thread": "200000000000011"}, "origin": "synthesized"}
+{"artifact": "ios/com.facebook.Facebook/messages", "match": {"id": "mid.$00000000000000012"}, "expect": {"from_me": true, "attachment_name": "image-0001.jpg", "attachment_size": 2048}, "origin": "synthesized"}

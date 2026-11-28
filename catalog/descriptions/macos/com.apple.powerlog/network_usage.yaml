@@ -1,0 +1,59 @@
+# PowerLog on macOS (private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL, archived days as *.PLSQL.gz):
+# table PLProcessNetworkAgent_EventInterval_UsageDiff. Bytes received/sent per process and interval over Wi-Fi, wired and cellular.
+# Time: 'timestamp' plus the 'system' offset of PLStorageOperator_EventForward_TimeOffset at or before it
+# (same rule as the iOS PowerLog descriptions); raw value kept. A raw value of 0 is empty.
+schema: 1
+id: macos/com.apple.powerlog/network_usage
+version: 1
+title: "PowerLog (macOS): network usage per process"
+status: tested
+app:
+  package: com.apple.powerlog
+  name: PowerLog
+  versions: []
+platform: macos
+category: network
+source:
+  kind: sqlite
+  path_glob: "private/var/db/powerlog/Library/BatteryLife/**/*.{PLSQL,PLSQL.gz}"
+  query: |
+    SELECT
+      t.rowid AS row_id,
+      t.timestamp AS raw_timestamp,
+      CASE WHEN t.timestamp > 0 THEN t.timestamp + COALESCE(
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+              ORDER BY o.timestamp DESC LIMIT 1),
+            (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+              WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+              ORDER BY o.timestamp LIMIT 1), 0) END AS corrected_timestamp,
+      t.ProcessName AS process, t.BundleName AS bundle_id, t.WifiIn AS wifi_in, t.WifiOut AS wifi_out, t.WiredIn AS wired_in, t.WiredOut AS wired_out, t.CellIn AS cell_in, t.CellOut AS cell_out, t.timestampEnd + COALESCE(
+          (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+            WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL AND o.timestamp <= t.timestamp
+            ORDER BY o.timestamp DESC LIMIT 1),
+          (SELECT o.system FROM PLStorageOperator_EventForward_TimeOffset o
+            WHERE o.timestamp IS NOT NULL AND o.system IS NOT NULL
+            ORDER BY o.timestamp LIMIT 1), 0) AS end_timestamp
+    FROM "PLProcessNetworkAgent_EventInterval_UsageDiff" t
+fields:
+  id:            { from: row_id, type: integer, key: true }
+  timestamp:     { from: corrected_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }  # raw 0 = not set
+  raw_timestamp: { from: raw_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  process: { from: process, type: string, nullable: true }
+  bundle_id: { from: bundle_id, type: string, nullable: true }
+  end: { from: end_timestamp, type: datetime, format: unix_s, tz: utc, nullable: true }
+  wifi_in: { from: wifi_in, type: integer, nullable: true }
+  wifi_out: { from: wifi_out, type: integer, nullable: true }
+  wired_in: { from: wired_in, type: integer, nullable: true }
+  wired_out: { from: wired_out, type: integer, nullable: true }
+  cell_in: { from: cell_in, type: integer, nullable: true }
+  cell_out: { from: cell_out, type: integer, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.powerlog/macos/private/var/db/powerlog/Library/BatteryLife/CurrentPowerlog.PLSQL
+ground_truth:
+  - truth/com.apple.powerlog/macos/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

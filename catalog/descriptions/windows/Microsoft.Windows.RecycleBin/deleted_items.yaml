@@ -1,0 +1,57 @@
+# Windows Recycle Bin: one row per metadata file $Recycle.Bin/<SID>/$I<id>.<ext> (original path, original
+# size, deletion time). The content of the deleted file is the sibling $R<id>.<ext>.
+# Sources: Plaso plaso/parsers/recycler.yaml and plaso/parsers/recycler.py @ ee5a0ab4 (Apache-2.0)
+# ($I layout of format versions 1 and 2, deletion time as FILETIME);
+# ForensicArtifacts artifacts/data/windows.yaml @ f5344bbf (Recycle Bin paths).
+# Not covered: the Windows XP format (RECYCLER/<SID>/INFO2).
+schema: 1
+id: windows/Microsoft.Windows.RecycleBin/deleted_items
+version: 2
+title: Recycle Bin (deleted items)
+status: seed
+seeded_at: "2026-11-11"
+app:
+  package: Microsoft.Windows.RecycleBin
+  name: Windows Recycle Bin
+  versions: []
+platform: windows
+category: filesystem
+source:
+  kind: binary
+  path_glob: "{$Recycle.Bin,$RECYCLE.BIN}/**/$I*"   # <volume>/$Recycle.Bin/<SID>/$I<id>.<ext>
+  variants:
+    - name: v2                                      # Windows 10 and later: path length + path
+      requires: [deletion_time]
+      ksy: formats/windows/recycle_bin_i_v2.ksy
+    - name: v1                                      # Windows Vista to 8.1: path in 520 bytes
+      requires: [deletion_time]
+      ksy: formats/windows/recycle_bin_i_v1.ksy
+fields:
+  original_path: { from: original_path, type: string, key: true }                        # $I original_path (UTF-16LE)
+  original_size: { from: file_size, type: integer }                                      # $I file_size, bytes
+  timestamp:     { from: deletion_time, type: datetime, format: filetime, tz: utc }     # $I deletion_time (FILETIME)
+  folder:        { from: "$file.dir", type: string }                                     # folder of the $I file: the SID of the user on NTFS; on FAT/exFAT the recycle bin itself ($RECYCLE.BIN)
+  metadata_file: { from: "$file.name", type: string }                                    # $I<id>.<ext>; the content is $R<id>.<ext> in the same folder
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.RecycleBin/seed/$Recycle.Bin/S-1-5-21-1000000001-1000000002-1000000003-1001/$IQ7KZ2A.txt
+  - fixtures/Microsoft.Windows.RecycleBin/seed/$Recycle.Bin/S-1-5-21-1000000001-1000000002-1000000003-1001/$IM3T8XB.pdf
+  - fixtures/Microsoft.Windows.RecycleBin/seed/$Recycle.Bin/S-1-5-21-1000000001-1000000002-1000000003-1001/$IB5N1WC.txt
+ground_truth:
+  - truth/Microsoft.Windows.RecycleBin/seed/truth.jsonl
+derived_from:
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/recycler.yaml
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only
+  - project: ForensicArtifacts
+    url: https://github.com/ForensicArtifacts/artifacts
+    path: artifacts/data/windows.yaml
+    commit: f5344bbf8275d3b3480b97a68aa12613c35ce906
+    license: Apache-2.0
+    what: paths only

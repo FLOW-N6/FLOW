@@ -1,0 +1,42 @@
+# Ported from ALEAPP scripts/artifacts/installedappsGass.py (MIT).
+schema: 1
+id: android/com.google.android.gms/gass_app_info
+version: 1
+title: Google Play services app info (gass.db)
+description: >-
+  app_info table of Google Play services' gass.db: distinct package name, version code and APK
+  SHA-256. A package recorded under several version codes has a row for each; rows do not
+  establish that the app was still installed at extraction (installedappsGass.py:22-28).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.gms
+  name: Google Play services
+  versions: []
+platform: android
+category: apps
+source:
+  kind: sqlite
+  # ALEAPP installedappsGass.py:29 ('*/com.google.android.gms/databases/gass.db*').
+  path_glob: "**/com.google.android.gms/databases/gass.db"
+  # Query from ALEAPP installedappsGass.py:87-90.
+  query: |
+    SELECT DISTINCT package_name, version_code, digest_sha256
+      FROM app_info
+fields:
+  package:      { from: package_name, type: string, key: true }        # ALEAPP installedappsGass.py:88
+  version_code: { from: version_code, type: integer, nullable: true }  # ALEAPP installedappsGass.py:88
+  sha256:       { from: digest_sha256, type: string, nullable: true }  # ALEAPP installedappsGass.py:88
+maps_to:
+  case: uco-observable:Application
+fixtures:
+  - fixtures/com.google.android.gms/seed/data/data/com.google.android.gms/databases/gass.db
+ground_truth:
+  - truth/com.google.android.gms/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/installedappsGass.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

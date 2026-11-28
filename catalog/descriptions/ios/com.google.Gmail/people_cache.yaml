@@ -1,0 +1,58 @@
+# Google people (contacts) lookup cache Library/Caches/Contacts_<number>_<account id>.db (table contacts with
+# a protobuf proto_data column, table contact_lookup_keys).
+# Source: iLEAPP scripts/artifacts/googleDocs.py @ ecea871c (MIT): paths line 342, notes lines 321-341,
+# query lines 1103-1108, protobuf field positions lines 1121-1138 (4.3.2 display name, 4.4.2 photo URL,
+# repeated 4.10 contact methods with .2 = address and .9.2 = name). The same cache is read by
+# googleCalendar.py (paths line 204).
+# Caveat: the file name is shared by several Google apps (googleDocs.py:1071-1075); this description
+# matches it in any app data container, so the container in the source path tells which app held it.
+# Only the first contact method and the first lookup key are delivered; proto_data_raw keeps the rest.
+# Presence in this cache does not show that the user contacted the person.
+schema: 1
+id: ios/com.google.Gmail/people_cache
+version: 1
+title: Google people cache
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.Gmail
+  name: Gmail
+  versions: []
+platform: ios
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/Contacts_*.db"   # googleDocs.py:342 '*/Library/Caches/Contacts_*.db*'
+  query: |
+    SELECT c.identifier AS identifier, c.affinity AS affinity, c.source AS source, c.type AS type,
+           c.proto_data AS proto_data,
+           (SELECT k.value FROM contact_lookup_keys k
+             WHERE k.contact_identifier = c.identifier AND k.value <> '' LIMIT 1) AS lookup_key
+    FROM contacts c
+    ORDER BY c.identifier
+  decode: { proto_data: protobuf }
+fields:
+  id:           { from: identifier, type: string, key: true }                    # contacts.identifier (line 1104)
+  display_name: { from: proto_data.4.3.2, type: string, nullable: true }         # person field 3.2 (line 1121)
+  photo_url:    { from: proto_data.4.4.2, type: string, nullable: true }         # person field 4.2 (line 1122)
+  address:      { from: 'proto_data.4.10[0].2', type: string, nullable: true }   # first contact method .2 (lines 1126-1130)
+  address_name: { from: 'proto_data.4.10[0].9.2', type: string, nullable: true } # name inside the contact method (line 1131)
+  lookup_key:   { from: lookup_key, type: string, nullable: true }               # contact_lookup_keys.value, first (lines 1105-1106)
+  affinity:     { from: affinity, type: float, nullable: true }                  # contacts.affinity as stored (line 1104)
+  source:       { from: source, type: string, nullable: true }                   # contacts.source as stored
+  type:         { from: type, type: string, nullable: true }                     # contacts.type as stored
+  cache_file:   { from: $file.name, type: string }                               # Contacts_<number>_<account id>.db (account id in the name, lines 1096-1099)
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.Gmail/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000063/Library/Caches/Contacts_15_118000000000000000001.db
+ground_truth:
+  - truth/com.google.Gmail/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/googleDocs.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

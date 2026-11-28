@@ -1,0 +1,41 @@
+# Chrome for iOS keyword search terms (keyword_search_terms joined to urls) from the History database.
+# Source: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT), query lines 1432-1441 (chromeKeywordSearchTerms).
+schema: 1
+id: ios/com.google.chrome.ios/search_terms
+version: 2
+title: Chrome iOS search terms
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: []
+platform: ios
+category: searches
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/History"   # chrome.py:39 '*/Chrome/*/History*', notes 18-21, 33-35 (every profile folder)
+  query: |
+    SELECT keyword_search_terms.url_id, keyword_search_terms.term, urls.url, urls.last_visit_time
+    FROM keyword_search_terms
+    JOIN urls ON keyword_search_terms.url_id = urls.id
+fields:
+  id:         { from: url_id, type: integer, key: true }                    # chrome.py:1434
+  term:       { from: term, type: string }                                  # chrome.py:1435
+  url:        { from: url, type: string, nullable: true }                   # chrome.py:1437
+  last_visit: { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }   # chrome.py:1438
+views:
+  timeline: [last_visit]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.google.chrome.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Google/Chrome/Default/History"
+ground_truth:
+  - truth/com.google.chrome.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,51 @@
+# Ported from ALEAPP scripts/artifacts/scontextLog.py (MIT).
+schema: 1
+id: android/com.samsung.android.providers.context/app_usage
+version: 1
+title: Samsung context log - app usage
+description: >-
+  App usage sessions from the Samsung context provider's ContextLog.db (table use_app): start/stop
+  in Unix ms, time zone as stored, duration in ms.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.samsung.android.providers.context
+  name: Samsung Context Service
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP scontextLog.py:11 (*/com.samsung.android.providers.context/databases/ContextLog.db*).
+  path_glob: "**/com.samsung.android.providers.context/databases/ContextLog.db"
+  # Query from ALEAPP scontextLog.py:40-41; zero/negative times mapped to NULL as in Python (line 54-55); rowid added as key.
+  query: |
+    SELECT rowid AS row_id,
+           CASE WHEN starttime > 0 THEN starttime END AS starttime,
+           CASE WHEN stoptime > 0 THEN stoptime END AS stoptime,
+           time_zone, app_id, app_sub_id, duration, duration / 1000 AS duration_s
+      FROM use_app
+fields:
+  id:         { from: row_id, type: integer, key: true }                                     # use_app row identity
+  start:      { from: starttime, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP scontextLog.py:54
+  stop:       { from: stoptime, type: datetime, format: unix_ms, tz: utc, nullable: true }   # ALEAPP scontextLog.py:55
+  time_zone:  { from: time_zone, type: string, nullable: true }                              # ALEAPP scontextLog.py:40 ('Timezone')
+  app_id:     { from: app_id, type: string, nullable: true }                                 # ALEAPP scontextLog.py:40 (package name)
+  app_sub_id: { from: app_sub_id, type: string, nullable: true }                             # ALEAPP scontextLog.py:40
+  duration_ms: { from: duration, type: integer, nullable: true }                             # ALEAPP scontextLog.py:40
+  duration_s: { from: duration_s, type: integer, nullable: true }                            # ALEAPP scontextLog.py:40 (duration/1000)
+views:
+  timeline: [start, stop]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.samsung.android.providers.context/seed/data/data/com.samsung.android.providers.context/databases/ContextLog.db
+ground_truth:
+  - truth/com.samsung.android.providers.context/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/scontextLog.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,1 @@
+{"artifact": "windows/com.box.sync/settings", "match": {"name": "sync_root_sys_path"}, "expect": {"value": "C:\\Users\\quorvin\\Box Sync"}, "origin": "synthesized"}

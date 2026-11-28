@@ -1,0 +1,83 @@
+# Burner (second phone numbers) texts, pictures, calls and voicemails from Phoenix.sqlite in the app group.
+# Source: iLEAPP scripts/artifacts/burner.py @ ecea871c (MIT): path line 52, query lines 404-450, value notes
+# lines 40-48: ZDATECREATED is Core Data time; ZDIRECTION 1 incoming, 2 outgoing; ZREAD 1 read; ZTYPE 1 call or
+# voicemail, 2 text or picture; ZSTATE 3 completed, 4 missed, 5 missed with voicemail.
+# Differences: direction values other than 1/2 stay NULL (the source shows them as Outgoing); the
+# fallback thread/contact joins for rows without ZMESSAGETHREAD (burner.py:388-398) are not done.
+schema: 1
+id: ios/com.adhoclabs.burner/messages
+version: 1
+title: Burner messages and calls
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.adhoclabs.burner
+  name: Burner
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/Phoenix.sqlite"   # burner.py:52
+  query: |
+    SELECT
+      M.Z_PK AS pk, M.ZDATECREATED AS created,
+      CASE M.ZDIRECTION WHEN 1 THEN 'incoming' WHEN 2 THEN 'outgoing' END AS direction,
+      M.ZREAD AS is_read,
+      C.ZPHONENUMBER AS contact_number, C.ZNAME AS contact_name,
+      B.ZPHONENUMBER AS burner_number, B.ZNAME AS burner_name,
+      CASE M.ZDIRECTION WHEN 1 THEN C.ZPHONENUMBER WHEN 2 THEN B.ZPHONENUMBER END AS sender_number,
+      CASE M.ZDIRECTION WHEN 1 THEN B.ZPHONENUMBER WHEN 2 THEN C.ZPHONENUMBER END AS recipient_number,
+      M.ZBODY AS body,
+      CASE WHEN M.ZTYPE = 1 AND M.ZSTATE IN (3, 4) THEN 'call'
+           WHEN M.ZTYPE = 1 AND M.ZSTATE = 5 THEN 'voicemail'
+           WHEN M.ZTYPE = 2 AND M.ZASSETURL IS NULL THEN 'text'
+           WHEN M.ZTYPE = 2 THEN 'picture'
+           ELSE CAST(M.ZTYPE AS TEXT) END AS kind,
+      M.ZSTATE AS state,
+      M.ZASSETURL AS media_url, M.ZLOCALASSETURL AS local_asset, M.ZLOCALTHUMBNAILURL AS local_thumbnail,
+      M.ZVOICEMAILURL AS voicemail_url, M.ZMESSAGEID AS message_id, M.ZBURNERID AS burner_id,
+      MT.ZMESSAGETHREADID AS thread_id
+    FROM ZMESSAGE AS M
+    LEFT JOIN ZBURNER AS B ON M.ZBURNERID = B.ZBURNERID
+    LEFT JOIN ZMESSAGETHREAD AS MT ON M.ZMESSAGETHREAD = MT.Z_PK
+    LEFT JOIN ZCONTACT AS C ON MT.ZCONTACT = C.Z_PK
+    ORDER BY M.ZDATECREATED, M.Z_PK
+fields:
+  id:              { from: pk, type: string, key: true }                                        # ZMESSAGE.Z_PK
+  timestamp:       { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZMESSAGE.ZDATECREATED (burner.py:409)
+  direction:       { from: direction, type: string, nullable: true }                            # ZDIRECTION 1/2 (burner.py:410)
+  read:            { from: is_read, type: boolean, nullable: true }                             # ZREAD (burner.py:411)
+  sender_id:       { from: sender_number, type: string, nullable: true }                        # contact or burner number by direction (burner.py:412-415)
+  recipient_id:    { from: recipient_number, type: string, nullable: true }                     # burner.py:416-419
+  contact_number:  { from: contact_number, type: string, nullable: true }                       # ZCONTACT.ZPHONENUMBER
+  contact_name:    { from: contact_name, type: string, nullable: true }                         # ZCONTACT.ZNAME
+  burner_number:   { from: burner_number, type: string, nullable: true }                        # ZBURNER.ZPHONENUMBER (own burner line)
+  burner_name:     { from: burner_name, type: string, nullable: true }                          # ZBURNER.ZNAME
+  body:            { from: body, type: string, nullable: true }                                 # ZMESSAGE.ZBODY
+  message_kind:    { from: kind, type: string, nullable: true }                                 # ZTYPE/ZSTATE/ZASSETURL (burner.py:428-434)
+  call_state:      { from: state, type: integer, nullable: true }                               # ZSTATE (3 completed, 4 missed, 5 voicemail)
+  media_url:       { from: media_url, type: string, nullable: true }                            # ZASSETURL (remote picture)
+  media:           { from: local_asset, type: media_ref, nullable: true }                       # ZLOCALASSETURL (Library/Caches/outgoingPhotos)
+  thumbnail:       { from: local_thumbnail, type: media_ref, nullable: true }                   # ZLOCALTHUMBNAILURL (Library/Caches/thumbnails)
+  voicemail_url:   { from: voicemail_url, type: string, nullable: true }                        # ZVOICEMAILURL
+  message_id:      { from: message_id, type: string, nullable: true }                           # ZMESSAGEID
+  burner_id:       { from: burner_id, type: string, nullable: true }                            # ZBURNERID
+  chat:            { from: thread_id, type: string, nullable: true }                            # ZMESSAGETHREAD.ZMESSAGETHREADID
+views:
+  chat: { thread: chat, sender: sender_id, body: body, time: timestamp, direction: direction, recipient: recipient_id, media: media }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.adhoclabs.burner/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000063/Phoenix.sqlite
+ground_truth:
+  - truth/com.adhoclabs.burner/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/burner.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

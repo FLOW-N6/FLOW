@@ -1,0 +1,3 @@
+2026-10-19T08:00:02.000000Z INFO powerd: [daemon.cc(1239)] On AC (USB_PD, 20.1V, max 3.0A at 20.0V) with battery at 61% (displayed as 62%), 3.695/6.094Ah at 3.394A, 0s until full (calculating)
+2026-10-19T09:30:00.000000Z INFO powerd: [daemon.cc(1239)] On battery at 48% (displayed as 49%), 2.900/6.094Ah at 0.812A, 3h20m00s until empty (calculating)
+2026-10-19T09:31:00.000000Z INFO powerd: [suspend_configurator.cc(153)] Suspend mode configured to deep

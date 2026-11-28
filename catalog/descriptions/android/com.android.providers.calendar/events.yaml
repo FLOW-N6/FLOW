@@ -1,0 +1,58 @@
+# Ported from ALEAPP scripts/artifacts/googleCalendar.py (MIT), artifact get_calendar.
+schema: 1
+id: android/com.android.providers.calendar/events
+version: 1
+title: Calendar events (calendar provider)
+description: >-
+  Events of the Android calendar provider (calendar.db), joined to their calendar. Holds the events
+  of every synced account (e.g. Google Calendar) and local calendars. dtstart/dtend are UTC
+  milliseconds; eventTimezone names the zone the event was created in.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.calendar
+  name: Calendar Storage
+  versions: []
+platform: android
+category: calendar
+source:
+  kind: sqlite
+  # ALEAPP googleCalendar.py:15 ('*/com.android.providers.calendar/databases/calendar.db*'), file name calendar.db at :153.
+  path_glob: "**/com.android.providers.calendar/databases/calendar.db"
+  # Query from ALEAPP googleCalendar.py:154-160; Events._id added as key, allDay/hasAlarm kept as stored integers.
+  query: |
+    SELECT Events._id AS event_id,
+           Events.dtstart, Events.dtend, Events.eventTimezone, Events.title, Events.description,
+           Events.eventLocation, Events._sync_id, Events.organizer,
+           Calendars.calendar_displayName,
+           Events.allDay, Events.hasAlarm
+      FROM Events
+      LEFT JOIN Calendars ON Calendars._id = Events.calendar_id
+fields:
+  id:            { from: event_id, type: integer, key: true }                      # Events._id (row identity)
+  start:         { from: dtstart, type: datetime, format: unix_ms, tz: utc }       # ALEAPP googleCalendar.py:155,161 (_ms_to_utc, :120-124)
+  end:           { from: dtend, type: datetime, format: unix_ms, tz: utc, nullable: true }  # ALEAPP googleCalendar.py:155,161
+  event_timezone: { from: eventTimezone, type: string, nullable: true }            # ALEAPP googleCalendar.py:155
+  title:         { from: title, type: string, nullable: true }                     # ALEAPP googleCalendar.py:155
+  description:   { from: description, type: string, nullable: true }               # ALEAPP googleCalendar.py:155
+  location:      { from: eventLocation, type: string, nullable: true }             # ALEAPP googleCalendar.py:156
+  sync_id:       { from: _sync_id, type: string, nullable: true }                  # ALEAPP googleCalendar.py:156
+  organizer:     { from: organizer, type: string, nullable: true }                 # ALEAPP googleCalendar.py:156
+  calendar_name: { from: calendar_displayName, type: string, nullable: true }      # ALEAPP googleCalendar.py:156,159
+  all_day:       { from: allDay, type: boolean, nullable: true }                   # ALEAPP googleCalendar.py:157
+  has_alarm:     { from: hasAlarm, type: boolean, nullable: true }                 # ALEAPP googleCalendar.py:158
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:CalendarEntry
+fixtures:
+  - fixtures/com.android.providers.calendar/seed/data/data/com.android.providers.calendar/databases/calendar.db
+ground_truth:
+  - truth/com.android.providers.calendar/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleCalendar.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,43 @@
+# Devices removed from the Apple Account (akd devicelist.db, table deleted_device_list).
+# Source: iLEAPP scripts/artifacts/appleAccountDeviceList.py @ ecea871c (MIT), query lines 147-151; Unix seconds (155-156).
+schema: 1
+id: ios/com.apple.akd/deleted_devices
+version: 1
+title: "Apple Account: removed devices"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.akd
+  name: AuthKit
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Application Support/com.apple.akd/devicelist.db"   # appleAccountDeviceList.py:40
+  query: |
+    SELECT rowid AS row_id, deleted_date, last_updated_date, reason, mid, altDSID AS alt_dsid
+    FROM deleted_device_list ORDER BY rowid
+fields:
+  id:           { from: row_id, type: string, key: true }                                             # rowid
+  timestamp:    { from: deleted_date, type: datetime, format: unix_s, tz: utc, nullable: true }       # deleted_date
+  last_updated: { from: last_updated_date, type: datetime, format: unix_s, tz: utc, nullable: true }  # last_updated_date
+  reason:       { from: reason, type: integer, nullable: true }                                       # reason code (as stored)
+  mid:          { from: mid, type: string, nullable: true }                                           # machine ID
+  account:      { from: alt_dsid, type: string, nullable: true }                                      # altDSID
+views:
+  timeline: [timestamp, last_updated]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.akd/seed/private/var/mobile/Library/Application Support/com.apple.akd/devicelist.db
+ground_truth:
+  - truth/com.apple.akd/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleAccountDeviceList.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

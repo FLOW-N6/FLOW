@@ -1,0 +1,41 @@
+# Images cached by the Google Photos app in its image fetcher cache (SQLite cacheV0.db, table cache: id = request
+# key/URL, data = image bytes). Each row becomes one image.
+# Source: iLEAPP scripts/artifacts/cachev0.py @ ecea871c (MIT): path line 11 ('*/cacheV0.db*'), query
+# lines 40-45 (SELECT id, data FROM cache), blob checked in as media (line 50).
+# The table holds no time; the cache folder name (ImageFetcherCache, ImageFetcherCache_proxy) is delivered.
+schema: 1
+id: ios/com.google.photos/image_fetcher_cache
+version: 1
+title: Google Photos image cache
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.photos
+  name: Google Photos
+  versions: []
+platform: ios
+category: media
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Caches/com.google.photos/ImageFetcherCache{,_proxy}/cacheV0.db"
+  query: |
+    SELECT id, data FROM cache ORDER BY id
+fields:
+  id:    { from: id, type: string, key: true }          # cache.id (cachev0.py:42), request key / image URL
+  image: { from: data, type: media_ref, nullable: true }  # cache.data, image bytes (cachev0.py:43, 50)
+  cache: { from: $file.dir, type: string }              # name of the cache folder holding cacheV0.db
+views:
+  gallery: { media: image }
+fixtures:
+  - fixtures/com.google.photos/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000058/Library/Caches/com.google.photos/ImageFetcherCache/cacheV0.db
+  - fixtures/com.google.photos/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000058/Library/Caches/com.google.photos/ImageFetcherCache_proxy/cacheV0.db
+ground_truth:
+  - truth/com.google.photos/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/cachev0.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

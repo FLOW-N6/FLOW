@@ -1,0 +1,63 @@
+# Ported from ALEAPP scripts/artifacts/DocList.py (MIT).
+schema: 1
+id: android/com.google.android.apps.docs/doclist
+version: 1
+title: Google Drive files (DocList.db)
+description: >-
+  EntryView rows of the Google Drive app's DocList.db (older Drive versions): file title, owner, kind,
+  creation, last modified and last opened times (Unix ms, 0 = none), last modifier, shareable and
+  HTML URI, MD5 and size. Columns missing in a given EntryView generation are NULL (DocList.py:4,10).
+  EntryView has no documented key column, so the key is the HTML URI or, without one, the title
+  with the creation time.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.apps.docs
+  name: Google Drive
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  # ALEAPP DocList.py:12 ('*/com.google.android.apps.docs/databases/DocList.db*'), name filter :55.
+  path_glob: "**/com.google.android.apps.docs/databases/DocList.db"
+  # Query from ALEAPP DocList.py:24-50; 0 = no time (CASE ... WHEN 0 THEN '').
+  optional_columns:
+    EntryView: [owner, lastModifierAccountAlias, lastModifierAccountName, shareableUri, htmlUri, md5Checksum, size]
+  query: |
+    SELECT COALESCE(htmlUri, title || '@' || creationTime) AS entry_key,
+           NULLIF(creationTime, 0) AS creationTime, title, owner,
+           NULLIF(lastModifiedTime, 0) AS lastModifiedTime, NULLIF(lastOpenedTime, 0) AS lastOpenedTime,
+           lastModifierAccountAlias, lastModifierAccountName, kind, shareableUri, htmlUri, md5Checksum, size
+      FROM EntryView
+     ORDER BY creationTime, title
+fields:
+  id:            { from: entry_key, type: string, key: true }                                         # htmlUri or title@creationTime (no key column documented)
+  created:       { from: creationTime, type: datetime, format: unix_ms, tz: utc, nullable: true }     # DocList.py:26-29 (creationTime/1000)
+  title:         { from: title, type: string, nullable: true }                                        # DocList.py:30
+  owner:         { from: owner, type: string, nullable: true }                                        # DocList.py:31
+  modified:      { from: lastModifiedTime, type: datetime, format: unix_ms, tz: utc, nullable: true } # DocList.py:32-35
+  opened:        { from: lastOpenedTime, type: datetime, format: unix_ms, tz: utc, nullable: true }   # DocList.py:36-39
+  last_modifier_alias: { from: lastModifierAccountAlias, type: string, nullable: true }               # DocList.py:40
+  last_modifier:  { from: lastModifierAccountName, type: string, nullable: true }                     # DocList.py:41
+  kind:          { from: kind, type: string, nullable: true }                                         # DocList.py:42
+  shareable_url: { from: shareableUri, type: string, nullable: true }                                 # DocList.py:43
+  url:           { from: htmlUri, type: string, nullable: true }                                      # DocList.py:44
+  md5:           { from: md5Checksum, type: string, nullable: true }                                  # DocList.py:45
+  size:          { from: size, type: integer, nullable: true }                                        # DocList.py:46
+views:
+  timeline: [opened, modified, created]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.google.android.apps.docs/seed/data/data/com.google.android.apps.docs/databases/DocList.db
+ground_truth:
+  - truth/com.google.android.apps.docs/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/DocList.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

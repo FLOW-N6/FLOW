@@ -1,0 +1,120 @@
+# Ported from ALEAPP scripts/artifacts/WhatsApp.py (MIT): get_whatsapp_one_to_one_messages and
+# get_whatsapp_group_messages merged into one description over msgstore.db.
+schema: 1
+id: android/com.whatsapp/messages
+version: 3
+title: WhatsApp messages
+description: >-
+  All messages of one-to-one and group chats in msgstore.db (current "message" table schema).
+  Channel (@newsletter) chats are excluded as in ALEAPP. Contact names live in wa.db and are not
+  joined (one database per query); LID jids (@lid) are reported as stored, without jid_map resolution.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.whatsapp
+  name: WhatsApp
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.whatsapp/databases/msgstore.db"   # ALEAPP WhatsApp.py:97, 137 paths (*/com.whatsapp/databases/msgstore.db*)
+  # Joins and columns from ALEAPP WhatsApp.py:618-645 (one-to-one) and 671-699 (group);
+  # message_type labels from WhatsApp.py:351-361. Timestamp 0 means "not set" (WhatsApp.py:619-621).
+  optional_columns:
+    messages: [received_timestamp, remote_resource, media_wa_type, media_name, media_size]
+  variants:
+    # Half-migrated msgstore.db: the new tables exist, but `message` holds only the placeholder
+    # row (chat_row_id -1) while the chats are still in the legacy `messages` table. Checked first,
+    # because the current query fits this schema too and would yield no messages.
+    - name: half_migrated
+      requires: {"message": ["chat_row_id"], "chat": ["_id"], "messages": ["key_remote_jid", "key_from_me", "data", "timestamp"]}
+      when: |
+        SELECT NOT EXISTS (SELECT 1 FROM message JOIN chat ON chat._id = message.chat_row_id)
+           AND EXISTS (SELECT 1 FROM messages WHERE key_remote_jid != '-1')
+      query: &legacy_query |
+        SELECT
+          m._id AS msg_id,
+          NULLIF(m.timestamp, 0) AS ts,
+          NULLIF(m.received_timestamp, 0) AS received_ts,
+          CASE WHEN m.key_from_me = 0 THEN 'Incoming' WHEN m.key_from_me = 1 THEN 'Outgoing' END AS direction,
+          COALESCE(NULLIF(c.subject, ''), m.key_remote_jid) AS thread,
+          m.key_remote_jid AS chat_jid,
+          CASE WHEN m.key_from_me = 1 THEN 'Self'
+               ELSE COALESCE(NULLIF(m.remote_resource, ''), m.key_remote_jid) END AS sender,
+          CASE
+            WHEN m.media_wa_type IS NULL THEN CASE WHEN m.media_name IS NOT NULL THEN 'Media' ELSE 'Text' END
+            WHEN m.media_wa_type = 0 THEN 'Text' WHEN m.media_wa_type = 1 THEN 'Picture' WHEN m.media_wa_type = 2 THEN 'Audio'
+            WHEN m.media_wa_type = 3 THEN 'Video' WHEN m.media_wa_type = 5 THEN 'Static Location'
+            WHEN m.media_wa_type = 9 THEN 'Document' WHEN m.media_wa_type = 16 THEN 'Live Location'
+            ELSE CAST(m.media_wa_type AS TEXT)
+          END AS message_type,
+          m.data AS body,
+          m.media_name AS media_path,
+          m.media_size AS media_size
+        FROM messages AS m
+        LEFT JOIN chat_list AS c ON c.key_remote_jid = m.key_remote_jid
+        WHERE m.key_remote_jid != '-1' AND m.key_remote_jid NOT LIKE '%@newsletter'
+        ORDER BY m.timestamp ASC, m._id ASC
+    - name: current
+      requires: {"message": ["chat_row_id", "from_me", "text_data"]}
+      query: |
+        SELECT
+          message._id AS msg_id,
+          NULLIF(message.timestamp, 0) AS ts,
+          NULLIF(message.received_timestamp, 0) AS received_ts,
+          CASE WHEN message.from_me = 0 THEN 'Incoming' WHEN message.from_me = 1 THEN 'Outgoing' END AS direction,
+          COALESCE(chat.subject, chat_jid.raw_string) AS thread,
+          chat_jid.raw_string AS chat_jid,
+          CASE WHEN message.from_me = 1 THEN 'Self'
+               ELSE COALESCE(sender_jid.raw_string, chat_jid.raw_string) END AS sender,
+          CASE message.message_type
+            WHEN 0 THEN 'Text' WHEN 1 THEN 'Picture' WHEN 2 THEN 'Audio' WHEN 3 THEN 'Video'
+            WHEN 5 THEN 'Static Location' WHEN 7 THEN 'System Message' WHEN 9 THEN 'Document'
+            WHEN 16 THEN 'Live Location' ELSE CAST(message.message_type AS TEXT)
+          END AS message_type,
+          message.text_data AS body,
+          message_media.file_path AS media_path,
+          message_media.file_size AS media_size
+        FROM message
+        JOIN chat ON chat._id = message.chat_row_id
+        JOIN jid AS chat_jid ON chat_jid._id = chat.jid_row_id
+        LEFT JOIN jid AS sender_jid ON sender_jid._id = message.sender_jid_row_id
+        LEFT JOIN message_media ON message_media.message_row_id = message._id
+        WHERE COALESCE(chat_jid.raw_string, '') NOT LIKE '%@newsletter'
+        ORDER BY message.timestamp ASC, message._id ASC
+    - name: legacy                            # msgstore.db before ~2021: table messages keyed by key_remote_jid
+      requires: {"messages": ["key_remote_jid", "key_from_me", "data", "timestamp"]}
+      query: *legacy_query
+fields:
+  id:           { from: msg_id, type: integer, key: true }                                 # message._id (WhatsApp.py:699 orders by message.rowid)
+  timestamp:    { from: ts, type: datetime, format: unix_ms, tz: utc, nullable: true }     # WhatsApp.py:619 (timestamp/1000, unixepoch)
+  received:     { from: received_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }  # WhatsApp.py:620-621
+  direction:    { from: direction, type: string }                                          # WhatsApp.py:624 (from_me 0/1)
+  thread:       { from: thread, type: string }                                             # WhatsApp.py:675 (chat.subject) / 643 (chat jid)
+  chat_jid:     { from: chat_jid, type: string }                                           # WhatsApp.py:689 (chat_jid.raw_string)
+  sender:       { from: sender, type: string }                                             # WhatsApp.py:676 (Self or sender jid)
+  message_type: { from: message_type, type: string }                                       # WhatsApp.py:351-361
+  body:         { from: body, type: string, nullable: true }                               # WhatsApp.py:626 (message.text_data)
+  media:        { from: media_path, type: media_ref, nullable: true }                      # WhatsApp.py:627 (message_media.file_path)
+  media_size:   { from: media_size, type: integer, nullable: true }                        # WhatsApp.py:628 (message_media.file_size)
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction, media: media }
+  timeline: [timestamp, received]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.whatsapp/seed/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/legacy2015/data/data/com.whatsapp/databases/msgstore.db
+  - fixtures/com.whatsapp/halfmigrated/data/data/com.whatsapp/databases/msgstore.db
+ground_truth:
+  - truth/com.whatsapp/seed/truth.jsonl
+  - truth/com.whatsapp/legacy2015/truth.jsonl
+  - truth/com.whatsapp/halfmigrated/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/WhatsApp.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

@@ -1,0 +1,43 @@
+# Chrome for iOS URL records (urls) from the History database.
+# Source: iLEAPP scripts/artifacts/chrome.py @ 41ecc6b8 (MIT), query lines 1018-1031 (chromeWebHistory).
+schema: 1
+id: ios/com.google.chrome.ios/history
+version: 1
+title: Chrome iOS web history
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.chrome.ios
+  name: Google Chrome
+  versions: []
+platform: ios
+category: browser_history
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Library/Application Support/Google/Chrome/*/History"   # chrome.py:39 '*/Chrome/*/History*', notes 18-21, 33-35 (every profile folder)
+  query: |
+    SELECT id, url, title, visit_count, typed_count, NULLIF(last_visit_time, 0) AS last_visit_time, hidden
+    FROM urls
+fields:
+  id:          { from: id, type: integer, key: true }                       # chrome.py:1025
+  url:         { from: url, type: string }                                  # chrome.py:1021
+  title:       { from: title, type: string, nullable: true }                # chrome.py:1022
+  visit_count: { from: visit_count, type: integer, nullable: true }         # chrome.py:1023
+  typed_count: { from: typed_count, type: integer, nullable: true }         # chrome.py:1024
+  last_visit:  { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true }   # chrome.py:1020
+  hidden:      { from: hidden, type: boolean, nullable: true }              # chrome.py:1026-1029
+views:
+  timeline: [last_visit]
+maps_to:
+  case: uco-observable:URLHistory
+fixtures:
+  - "fixtures/com.google.chrome.ios/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000001/Library/Application Support/Google/Chrome/Default/History"
+ground_truth:
+  - truth/com.google.chrome.ios/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/chrome.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

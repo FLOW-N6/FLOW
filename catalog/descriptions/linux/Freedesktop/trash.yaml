@@ -1,0 +1,37 @@
+# Trash of Linux desktops (GNOME, KDE, Xfce – freedesktop.org trash specification): one row per
+# deleted item from ~/.local/share/Trash/info/*.trashinfo (and $topdir/.Trash-<uid>/info on other
+# drives) with the original path and the deletion time (local time, read as UTC). The item itself lies
+# in Trash/files/ under the same name – unless the trash was emptied.
+# Format knowledge: freedesktop.org Trash specification 1.0.
+schema: 1
+requires: 5
+id: linux/Freedesktop/trash
+version: 2
+title: "Linux trash (deleted files)"
+status: tested
+app:
+  package: Freedesktop
+  name: Linux desktop (freedesktop.org)
+  versions: []
+platform: linux
+category: activity
+source:
+  kind: text
+  path_glob: "**/info/*.trashinfo"
+  multiline: true
+  pattern: '^Path=(?P<path>[^\n]*)\n(?:[^\n]*\n)*?DeletionDate=(?P<deleted>[^\n]*)'
+  decode:
+    path: url
+fields:
+  path:      { from: path, type: string, label: "Original path" }
+  timestamp: { from: deleted, type: datetime, format: iso8601, tz: local, label: "Deleted" }
+  trash_entry: { from: $file.name, type: string, key: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - "fixtures/Freedesktop/seed/home/quorvin/.local/share/Trash/info/kite plans.xlsx.trashinfo"
+ground_truth:
+  - truth/Freedesktop/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

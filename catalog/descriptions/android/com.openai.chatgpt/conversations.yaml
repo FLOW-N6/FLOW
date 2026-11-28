@@ -1,0 +1,68 @@
+# Ported from ALEAPP scripts/artifacts/chatgpt.py (MIT): Conversations Metadata.
+schema: 1
+id: android/com.openai.chatgpt/conversations
+version: 1
+title: ChatGPT conversations
+description: >-
+  Conversation list of the ChatGPT app (DBConversation.conversation, JSON) with title, creation and
+  modification time and model. gizmo_id/has_title/moderation_results exist in older versions only,
+  default_model_slug/is_do_not_remember in current ones; missing keys stay empty.
+status: seed
+seeded_at: "2026-11-14"
+app:
+  package: com.openai.chatgpt
+  name: ChatGPT
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  # ALEAPP chatgpt.py:11 ('**/com.openai.chatgpt/databases/*.*', file name test :43).
+  path_glob: "**/com.openai.chatgpt/databases/*_conversations.db"
+  # Query from ALEAPP chatgpt.py:47-62. Changes: has_title kept as boolean instead of Yes/No,
+  # default_model_slug and is_do_not_remember added (current app), (SELECT count(*)) for message_count
+  # replaced by nothing (see android/com.openai.chatgpt/messages).
+  query: |
+    SELECT id AS row_id,
+           json_extract(conversation, '$.id') AS conversation_id,
+           json_extract(conversation, '$.remote_id') AS remote_id,
+           json_extract(conversation, '$.creation_date') AS creation_date,
+           json_extract(conversation, '$.modification_date') AS modification_date,
+           json_extract(conversation, '$.title') AS title,
+           json_extract(conversation, '$.moderation_results') AS moderation_results,
+           json_extract(conversation, '$.gizmo_id') AS gizmo_id,
+           json_extract(conversation, '$.has_title') AS has_title,
+           json_extract(conversation, '$.default_model_slug') AS default_model_slug,
+           json_extract(conversation, '$.is_do_not_remember') AS is_do_not_remember
+      FROM DBConversation
+     WHERE json_valid(conversation)
+     ORDER BY creation_date
+fields:
+  id:                 { from: row_id, type: string, key: true }                                   # chatgpt.py:49 (DBConversation.id)
+  conversation_id:    { from: conversation_id, type: string, nullable: true }                     # chatgpt.py:50
+  remote_id:          { from: remote_id, type: string, nullable: true }                           # chatgpt.py:51
+  created:            { from: creation_date, type: datetime, format: iso8601, tz: utc, nullable: true }     # chatgpt.py:52, 78-85
+  modified:           { from: modification_date, type: datetime, format: iso8601, tz: utc, nullable: true } # chatgpt.py:53, 78-85
+  title:              { from: title, type: string, nullable: true }                               # chatgpt.py:54
+  moderation_results: { from: moderation_results, type: json, nullable: true }                    # chatgpt.py:55 ("Custom Instructions" column)
+  gizmo_id:           { from: gizmo_id, type: string, nullable: true }                            # chatgpt.py:56 ("Model" column)
+  has_title:          { from: has_title, type: boolean, nullable: true }                          # chatgpt.py:57-60
+  default_model_slug: { from: default_model_slug, type: string, nullable: true }                  # current app
+  is_do_not_remember: { from: is_do_not_remember, type: boolean, nullable: true }                 # current app
+views:
+  timeline: [created, modified]
+maps_to:
+  case: uco-observable:MessageThread
+fixtures:
+  - fixtures/com.openai.chatgpt/seed/data/data/com.openai.chatgpt/databases/user-QuorvinTest00000000000001__00000000-0000-4000-8000-0000000000a1_conversations.db
+  - fixtures/com.openai.chatgpt/legacy/data/data/com.openai.chatgpt/databases/user-QuorvinTest00000000000001__00000000-0000-4000-8000-0000000000a1_conversations.db
+ground_truth:
+  - truth/com.openai.chatgpt/seed/truth.jsonl
+  - truth/com.openai.chatgpt/legacy/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chatgpt.py
+    commit: ffd4b191810fcb4c41e8568ef16dc682f0a2d336
+    license: MIT
+    what: query and column mapping

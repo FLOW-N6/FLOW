@@ -1,0 +1,64 @@
+# Ported from ALEAPP scripts/artifacts/swellbeing.py (MIT), artifact samsung_wellbeing.
+schema: 1
+id: android/com.samsung.android.forest/usage_events
+version: 1
+title: Samsung Digital Wellbeing - usage events
+description: >-
+  App usage events from Samsung Digital Wellbeing dwbCommon.db (usageEvents joined to foundPackages by
+  pkgId). event_type decodes android.app.usage.UsageEvents.Event codes. Builds that store pkgName on the
+  event row (ALEAPP swellbeing.py:83-86) are not covered.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.samsung.android.forest
+  name: Samsung Digital Wellbeing
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP swellbeing.py:31 (*/com.samsung.android.forest/databases/dwbCommon.db*).
+  path_glob: "**/com.samsung.android.forest/databases/dwbCommon.db"
+  # Query from ALEAPP swellbeing.py:96-138 with the pkgId join of line 87-89; ELSE branch cast to text.
+  query: |
+    SELECT usageEvents.timeStamp AS timestamp,
+           usageEvents.eventId AS event_id,
+           foundPackages.name AS package_name,
+           usageEvents.eventType AS event_type,
+           CASE usageEvents.eventType
+             WHEN 1 THEN 'ACTIVITY_RESUMED / MOVE_TO_FOREGROUND' WHEN 2 THEN 'ACTIVITY_PAUSED / MOVE_TO_BACKGROUND'
+             WHEN 3 THEN 'END_OF_DAY' WHEN 4 THEN 'CONTINUE_PREVIOUS_DAY' WHEN 5 THEN 'CONFIGURATION_CHANGE'
+             WHEN 6 THEN 'SYSTEM_INTERACTION' WHEN 7 THEN 'USER_INTERACTION' WHEN 8 THEN 'SHORTCUT_INVOCATION'
+             WHEN 9 THEN 'CHOOSER_ACTION' WHEN 10 THEN 'NOTIFICATION_SEEN' WHEN 11 THEN 'STANDBY_BUCKET_CHANGED'
+             WHEN 12 THEN 'NOTIFICATION_INTERRUPTION' WHEN 13 THEN 'SLICE_PINNED_PRIV' WHEN 14 THEN 'SLICE_PINNED'
+             WHEN 15 THEN 'SCREEN_INTERACTIVE' WHEN 16 THEN 'SCREEN_NON_INTERACTIVE' WHEN 17 THEN 'KEYGUARD_SHOWN'
+             WHEN 18 THEN 'KEYGUARD_HIDDEN' WHEN 19 THEN 'FOREGROUND_SERVICE_START' WHEN 20 THEN 'FOREGROUND_SERVICE_STOP'
+             WHEN 21 THEN 'CONTINUING_FOREGROUND_SERVICE' WHEN 22 THEN 'ROLLOVER_FOREGROUND_SERVICE'
+             WHEN 23 THEN 'ACTIVITY_STOPPED' WHEN 24 THEN 'ACTIVITY_DESTROYED' WHEN 25 THEN 'FLUSH_TO_DISK'
+             WHEN 26 THEN 'DEVICE_SHUTDOWN' WHEN 27 THEN 'DEVICE_STARTUP' WHEN 28 THEN 'USER_UNLOCKED'
+             WHEN 29 THEN 'USER_STOPPED' WHEN 30 THEN 'LOCUS_ID_SET' WHEN 31 THEN 'APP_COMPONENT_USED'
+             ELSE CAST(usageEvents.eventType AS TEXT)
+           END AS event_type_label
+      FROM usageEvents
+      LEFT JOIN foundPackages ON usageEvents.pkgId = foundPackages.pkgId
+fields:
+  id:               { from: event_id, type: integer, key: true }                     # ALEAPP swellbeing.py:99
+  timestamp:        { from: timestamp, type: datetime, format: unix_ms, tz: utc }    # ALEAPP swellbeing.py:98, converted /1000 at line 144
+  package_name:     { from: package_name, type: string, nullable: true }             # ALEAPP swellbeing.py:88 (foundPackages.name)
+  event_type:       { from: event_type, type: integer }                              # ALEAPP swellbeing.py:101
+  event_type_label: { from: event_type_label, type: string }                         # ALEAPP swellbeing.py:102-135
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.samsung.android.forest/seed/data/data/com.samsung.android.forest/databases/dwbCommon.db
+ground_truth:
+  - truth/com.samsung.android.forest/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/swellbeing.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

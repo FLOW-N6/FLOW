@@ -1,0 +1,46 @@
+# Tinder account values from the app preferences plist com.cardify.tinder.plist: e-mail, account creation,
+# first/last consecutive login and the JSON document under Profile.account (phone number, linked logins).
+# Source: iLEAPP scripts/artifacts/tinder.py @ ecea871c (MIT): path line 140, notes lines 127-138, key reads
+# lines 566-602. Plist dates are ISO 8601 UTC. Not covered: the JSON document under the key
+# Profile.account (phone number, linked logins; lines 567-571, 592, 598-601) - source.decode cannot
+# address a top-level key whose name contains a dot (engine gap). The ZUSER part of tinder.py (Tinder2.sqlite current user,
+# lines 576-581) is not covered here.
+schema: 1
+id: ios/com.cardify.tinder/account
+version: 1
+title: Tinder account
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.cardify.tinder
+  name: Tinder
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: plist
+  path_glob: "mobile/Containers/Data/Application/*/Library/Preferences/com.cardify.tinder.plist"   # tinder.py:140
+  path: "$"
+fields:
+  source_file:             { from: $file.path, type: string, key: true }                                                                  # one account row per preferences file
+  email:                   { from: '["Profile.email"]', type: string, nullable: true }                                         # Profile.email (line 591)
+  account_created:         { from: '["Profile.accountCreated"]', type: datetime, format: iso8601, tz: utc, nullable: true }              # line 586
+  first_consecutive_login: { from: '["Session.firstConsecutiveLoginDate"]', type: datetime, format: iso8601, tz: utc, nullable: true }   # line 587
+  last_consecutive_login:  { from: '["Session.lastConsecutiveLoginDate"]', type: datetime, format: iso8601, tz: utc, nullable: true }    # line 588
+  previously_logged_in:    { from: '["Session.hasAnyUserPreviouslyLoggedIn"]', type: boolean, nullable: true }                           # line 602
+views:
+  timeline: [last_consecutive_login, first_consecutive_login, account_created]
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/com.cardify.tinder/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000056/Library/Preferences/com.cardify.tinder.plist
+ground_truth:
+  - truth/com.cardify.tinder/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tinder.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: paths and key mapping
+generated_by: "claude-code/claude-opus-5-5"

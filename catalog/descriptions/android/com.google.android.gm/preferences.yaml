@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/gmail.py and gmailEmails.py (MIT).
+schema: 1
+id: android/com.google.android.gm/preferences
+version: 1
+title: Gmail preferences (accounts)
+description: >-
+  String entries of Gmail's shared_prefs/Gmail.xml. The entry named `active-account` holds the
+  active Gmail address (gmail.py:82); entries named `<address>-account-alias` record further
+  signed-in addresses (gmailEmails.py:213-214). The description cannot filter by name, so every
+  <string> entry is reported; filter on `name` in the viewer.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.gm
+  name: Gmail
+  versions: []
+platform: android
+category: accounts
+source:
+  kind: xml
+  # ALEAPP gmail.py:16 ('*/com.google.android.gm/shared_prefs/Gmail.xml').
+  path_glob: "**/com.google.android.gm/shared_prefs/Gmail.xml"
+  # ALEAPP gmail.py:81-84 iterates the children of the <map> root and reads @name and text.
+  path: "$.map.string[*]"
+fields:
+  name:  { from: "@name", type: string, key: true }       # ALEAPP gmail.py:82 (child.attrib name)
+  value: { from: "#text", type: string, nullable: true }  # ALEAPP gmail.py:84 (child.text)
+maps_to:
+  case: uco-observable:EmailAccount
+fixtures:
+  - fixtures/com.google.android.gm/seed/data/data/com.google.android.gm/shared_prefs/Gmail.xml
+ground_truth:
+  - truth/com.google.android.gm/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gmail.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: paths only
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gmailEmails.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: format knowledge only

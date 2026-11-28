@@ -1,0 +1,106 @@
+# MeWe chat messages from Documents/sgrouplesdb.sqlite (Core Data tables ZCHATMESSAGE, ZCHATTHREAD,
+# ZUSER, ZCHATATTACHMENT).
+# Source: iLEAPP scripts/artifacts/meWe.py @ ecea871c (MIT): path line 16, query lines 172-205, sender
+# name expression lines 137-143, direction = sender equals the ZUSER row flagged ZCURRENTUSER (line 223),
+# shared location = OpenStreetMap link with mlat/mlon in the text (lines 133-135, 146-154).
+# ZDATE/ZEDITEDDATE are Core Data (Cocoa) seconds (line 225-226). Only the first attachment of a message
+# is delivered (meWe.py concatenates all of them, lines 192-197). The thread title meWe.py builds from
+# participant names (lines 208-218) is not stored by the app and is not reproduced; the thread id is used.
+# Columns that only some schema generations carry are declared optional (meWe.py reads them with
+# null_absent_columns, line 211).
+schema: 1
+id: ios/com.mewe/messages
+version: 1
+title: MeWe chat messages
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.mewe
+  name: MeWe
+  versions: []
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Data/Application/*/Documents/[Ss]grouplesdb.sqlite"   # meWe.py:16 '*/Documents/sgrouplesdb.sqlite*'
+  optional_columns:
+    ZCHATMESSAGE: [ZEDITEDDATE, ZORIGINALTEXT, ZREPLYMESSAGEID, ZDELETEDBYSENDER, ZDISAPPEARINGTYPE, ZEVENTTYPE, ZCALLDURATION, ZCALLHASVIDEO, ZTZDATESTR]
+    ZCHATTHREAD: [ZCHATTYPE, ZSTARTEDBY]
+  query: |
+    SELECT
+      m.Z_PK AS pk,
+      m.ZMESSAGEID AS message_id,
+      m.ZDATE AS ts,
+      m.ZEDITEDDATE AS edited,
+      m.ZTEXT AS body,
+      m.ZORIGINALTEXT AS original_text,
+      m.ZSENDER AS sender_id,
+      COALESCE(u.ZNAME, NULLIF(TRIM(COALESCE(u.ZFIRSTNAME, '') || ' ' || COALESCE(u.ZLASTNAME, '')), ''), u.ZHANDLE) AS sender_name,
+      CASE
+        WHEN (SELECT cur.ZUSERID FROM ZUSER cur WHERE cur.ZCURRENTUSER = 1 LIMIT 1) IS NULL OR m.ZSENDER IS NULL THEN NULL
+        WHEN m.ZSENDER = (SELECT cur.ZUSERID FROM ZUSER cur WHERE cur.ZCURRENTUSER = 1 LIMIT 1) THEN 'outgoing'
+        ELSE 'incoming' END AS direction,
+      m.ZTHREADID AS thread_id,
+      t.ZCHATTYPE AS chat_type,
+      t.ZSTARTEDBY AS started_by,
+      m.ZREPLYMESSAGEID AS reply_to,
+      m.ZDELETEDBYSENDER AS deleted_by_sender,
+      m.ZDISAPPEARINGTYPE AS disappearing_type,
+      m.ZEVENTTYPE AS event_type,
+      m.ZCALLDURATION AS call_duration,
+      m.ZCALLHASVIDEO AS call_has_video,
+      m.ZTZDATESTR AS local_time_string,
+      CASE WHEN instr(m.ZTEXT, 'mlat=') > 0 AND instr(m.ZTEXT, 'mlon=') > 0
+           THEN CAST(substr(m.ZTEXT, instr(m.ZTEXT, 'mlat=') + 5) AS REAL) END AS lat,
+      CASE WHEN instr(m.ZTEXT, 'mlat=') > 0 AND instr(m.ZTEXT, 'mlon=') > 0
+           THEN CAST(substr(m.ZTEXT, instr(m.ZTEXT, 'mlon=') + 5) AS REAL) END AS lon,
+      (SELECT a.ZATYPE FROM ZCHATATTACHMENT a WHERE a.ZCHATMESSAGE = m.Z_PK ORDER BY a.Z_PK LIMIT 1) AS attachment_type,
+      (SELECT a.ZFILENAME FROM ZCHATATTACHMENT a WHERE a.ZCHATMESSAGE = m.Z_PK ORDER BY a.Z_PK LIMIT 1) AS attachment_name,
+      (SELECT a.ZURL FROM ZCHATATTACHMENT a WHERE a.ZCHATMESSAGE = m.Z_PK ORDER BY a.Z_PK LIMIT 1) AS attachment_url
+    FROM ZCHATMESSAGE m
+    LEFT JOIN ZUSER u ON u.Z_PK = (SELECT u2.Z_PK FROM ZUSER u2 WHERE u2.ZUSERID = m.ZSENDER LIMIT 1)
+    LEFT JOIN ZCHATTHREAD t ON t.Z_PK = (SELECT t2.Z_PK FROM ZCHATTHREAD t2 WHERE t2.ZTHREADID = m.ZTHREADID LIMIT 1)
+    ORDER BY m.ZDATE, m.Z_PK
+fields:
+  id:                  { from: pk, type: string, key: true }                                                # ZCHATMESSAGE.Z_PK
+  message_id:          { from: message_id, type: string, nullable: true }                                   # ZMESSAGEID (line 181)
+  timestamp:           { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }         # ZDATE (line 174, 225)
+  edited:              { from: edited, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }     # ZEDITEDDATE (line 175, 226)
+  direction:           { from: direction, type: string, nullable: true }                                    # sender vs ZCURRENTUSER (line 223)
+  sender:              { from: sender_name, type: string, nullable: true }                                  # ZUSER name (lines 137-143, 179)
+  sender_id:           { from: sender_id, type: string, nullable: true }                                    # ZSENDER (line 178)
+  body:                { from: body, type: string, nullable: true }                                         # ZTEXT (line 176)
+  original_text:       { from: original_text, type: string, nullable: true }                                # ZORIGINALTEXT, text before an edit (line 177)
+  thread_id:           { from: thread_id, type: string, nullable: true }                                    # ZTHREADID (line 180)
+  chat_type:           { from: chat_type, type: string, nullable: true }                                    # ZCHATTHREAD.ZCHATTYPE (line 189)
+  started_by:          { from: started_by, type: string, nullable: true }                                   # ZCHATTHREAD.ZSTARTEDBY (line 190)
+  reply_to_message_id: { from: reply_to, type: string, nullable: true }                                     # ZREPLYMESSAGEID (line 182)
+  deleted_by_sender:   { from: deleted_by_sender, type: boolean, nullable: true }                           # ZDELETEDBYSENDER (line 183)
+  disappearing_type:   { from: disappearing_type, type: string, nullable: true }                            # ZDISAPPEARINGTYPE as stored (line 184)
+  event_type:          { from: event_type, type: string, nullable: true }                                   # ZEVENTTYPE as stored (line 185)
+  call_duration_s:     { from: call_duration, type: integer, nullable: true }                               # ZCALLDURATION (line 186)
+  call_has_video:      { from: call_has_video, type: boolean, nullable: true }                              # ZCALLHASVIDEO (line 187)
+  local_time_string:   { from: local_time_string, type: string, nullable: true }                            # ZTZDATESTR as stored (line 188)
+  latitude:            { from: lat, type: float, nullable: true }                                           # mlat= in shared-location link (lines 133-135)
+  longitude:           { from: lon, type: float, nullable: true }                                           # mlon= in shared-location link
+  attachment_type:     { from: attachment_type, type: string, nullable: true }                              # ZCHATATTACHMENT.ZATYPE, first (line 192)
+  attachment_name:     { from: attachment_name, type: string, nullable: true }                              # ZCHATATTACHMENT.ZFILENAME, first (line 194)
+  attachment_url:      { from: attachment_url, type: string, nullable: true }                               # ZCHATATTACHMENT.ZURL, first (line 196)
+views:
+  chat: { thread: thread_id, sender: sender, body: body, time: timestamp, direction: direction }
+  map: { lat: latitude, lon: longitude, time: timestamp }
+  timeline: [timestamp, edited]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.mewe/seed/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000053/Documents/sgrouplesdb.sqlite
+ground_truth:
+  - truth/com.mewe/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/meWe.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

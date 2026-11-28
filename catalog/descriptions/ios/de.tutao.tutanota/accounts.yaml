@@ -1,0 +1,52 @@
+# Tuta (Tutanota) accounts the app holds credentials for: credentials.sqlite in the shared app group
+# (plain SQLite), table credentials, with the credential encryption mode.
+# Source: iLEAPP scripts/artifacts/tutanota.py @ ecea871c (MIT): path line 53, queries lines 315-321, notes
+# lines 10-30 (login = sign-in address, userId = account id; access token, database key and encrypted password
+# are only reported as present, never printed). The offline mail database offline_<userId>.sqlite is SQLCipher
+# with a per-account key and is not covered.
+schema: 1
+id: ios/de.tutao.tutanota/accounts
+version: 1
+title: Tuta accounts
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: de.tutao.tutanota
+  name: Tuta Mail
+  versions: []
+platform: ios
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "mobile/Containers/Shared/AppGroup/*/credentials.sqlite"   # tutanota.py:53
+  query: |
+    SELECT
+      c.userId AS user_id, c.login AS login, c.type AS credential_type,
+      (SELECT m.credentialEncryptionMode FROM credentialEncryptionMode m LIMIT 1) AS encryption_mode,
+      CASE WHEN c.accessToken IS NULL OR length(c.accessToken) = 0 THEN 0 ELSE 1 END AS access_token_stored,
+      CASE WHEN c.databaseKey IS NULL OR length(c.databaseKey) = 0 THEN 0 ELSE 1 END AS database_key_stored,
+      CASE WHEN c.encryptedPassword IS NULL OR length(c.encryptedPassword) = 0 THEN 0 ELSE 1 END AS password_stored
+    FROM credentials c
+    ORDER BY c.userId
+fields:
+  user_id:             { from: user_id, type: string, key: true }                # credentials.userId
+  login:               { from: login, type: string, nullable: true }             # credentials.login (mail address)
+  credential_type:     { from: credential_type, type: string, nullable: true }   # credentials.type as stored (internal/external)
+  encryption_mode:     { from: encryption_mode, type: string, nullable: true }   # credentialEncryptionMode (DEVICE_LOCK, BIOMETRICS, SYSTEM_PASSWORD)
+  access_token_stored: { from: access_token_stored, type: boolean }              # credentials.accessToken present (value not shown)
+  database_key_stored: { from: database_key_stored, type: boolean }              # credentials.databaseKey present (value not shown)
+  password_stored:     { from: password_stored, type: boolean }                  # credentials.encryptedPassword present (value not shown)
+maps_to:
+  case: uco-observable:Account
+fixtures:
+  - fixtures/de.tutao.tutanota/seed/private/var/mobile/Containers/Shared/AppGroup/00000000-0000-4000-8000-000000000082/credentials.sqlite
+ground_truth:
+  - truth/de.tutao.tutanota/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/tutanota.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,50 @@
+# Known Wi-Fi networks, iOS 14+ format: com.apple.wifi.known-networks.plist, a dictionary keyed 'wifi.network.ssid.<SSID>'.
+# Source: iLEAPP scripts/artifacts/appleWifiPlist.py @ 41ecc6b8 (MIT), functions appleWifiKnownNetworks (194-215) and
+# appleWifiKnownNetworksTimes (244-268). SSID is stored as data (_decode_ssid 146-152); the dictionary key carries it as text.
+schema: 1
+id: ios/com.apple.wifi/known_networks
+version: 1
+title: "Wi-Fi known networks"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "com.apple.wifi.known-networks.plist"   # appleWifiPlist.py paths '*/com.apple.wifi.known-networks.plist'
+  path: "$.*"                                         # appleWifiPlist.py:196 'for _, known_network in deserialized.items()'
+fields:
+  network_key:      { from: $key, type: string, key: true }                    # appleWifiPlist.py:196 dictionary key
+  ssid:             { from: SSID, type: blob, nullable: true }                 # appleWifiPlist.py:197 (bytes)
+  add_reason:       { from: AddReason, type: string, nullable: true }          # appleWifiPlist.py:198
+  bundle_id:        { from: BundleID, type: string, nullable: true }           # appleWifiPlist.py:199
+  hidden:           { from: Hidden, type: boolean, nullable: true }            # appleWifiPlist.py:200
+  bssid:            { from: __OSSpecific__.BSSID, type: string, nullable: true } # appleWifiPlist.py:202-203
+  network_usage:    { from: __OSSpecific__.networkUsage, type: float, nullable: true } # appleWifiPlist.py:204
+  captive_network:  { from: CaptiveProfile.CaptiveNetwork, type: boolean, nullable: true } # appleWifiPlist.py:207-208
+  added_at:         { from: AddedAt, type: datetime, format: iso8601, tz: utc, nullable: true }          # appleWifiPlist.py:251
+  updated_at:       { from: UpdatedAt, type: datetime, format: iso8601, tz: utc, nullable: true }        # appleWifiPlist.py:247
+  joined_by_user:   { from: JoinedByUserAt, type: datetime, format: iso8601, tz: utc, nullable: true }   # appleWifiPlist.py:249
+  joined_by_system: { from: JoinedBySystemAt, type: datetime, format: iso8601, tz: utc, nullable: true } # appleWifiPlist.py:248
+  last_discovered:  { from: LastDiscoveredAt, type: datetime, format: iso8601, tz: utc, nullable: true } # appleWifiPlist.py:250
+  prev_joined:      { from: __OSSpecific__.prevJoined, type: datetime, format: iso8601, tz: utc, nullable: true } # appleWifiPlist.py:260
+  password_modified: { from: __OSSpecific__.WiFiNetworkPasswordModificationDate, type: datetime, format: iso8601, tz: utc, nullable: true } # appleWifiPlist.py:259
+views:
+  timeline: [added_at, joined_by_user, joined_by_system, last_discovered, updated_at]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/preferences/SystemConfiguration/com.apple.wifi.known-networks.plist
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/appleWifiPlist.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

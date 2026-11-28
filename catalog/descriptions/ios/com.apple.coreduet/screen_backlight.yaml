@@ -1,0 +1,43 @@
+# KnowledgeC stream '/display/isBacklit' from knowledgeC.db (ZOBJECT rows; Cocoa-second times).
+# Source: iLEAPP scripts/artifacts/knowledgeC.py @ 41ecc6b8 (MIT), query lines 787-797.
+schema: 1
+id: ios/com.apple.coreduet/screen_backlight
+version: 1
+title: "KnowledgeC: Screen backlight"
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.coreduet
+  name: CoreDuet KnowledgeC
+  versions: []
+platform: ios
+category: activity
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/CoreDuet/Knowledge/knowledgeC.db"   # knowledgeC.py:263 '*/mobile/Library/CoreDuet/Knowledge/knowledgeC.db*'
+  query: |
+    SELECT ZOBJECT.Z_PK AS pk, ZOBJECT.ZSTARTDATE AS start_date, ZOBJECT.ZENDDATE AS end_date,
+           ZOBJECT.ZCREATIONDATE AS creation_date, ZOBJECT.ZVALUEINTEGER AS value
+    FROM ZOBJECT
+    WHERE ZOBJECT.ZSTREAMNAME = '/display/isBacklit'
+fields:
+  id:      { from: pk, type: integer, key: true }                                             # ZOBJECT.Z_PK (knowledgeC.py:460 ORDER BY ZOBJECT.Z_PK)
+  start:   { from: start_date, type: datetime, format: apple_cocoa_s, tz: utc }               # knowledgeC.py ZSTARTDATE + 978307200 (787-797)
+  end:     { from: end_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # knowledgeC.py ZENDDATE + 978307200 (787-797)
+  added:   { from: creation_date, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # knowledgeC.py ZCREATIONDATE (787-797)
+  backlit: { from: value, type: boolean }   # knowledgeC.py ZOBJECT.ZVALUEINTEGER (787-797): 0 backlight off, 1 on (790-793)
+views:
+  timeline: [start, end]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.apple.coreduet/seed/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db
+ground_truth:
+  - truth/com.apple.coreduet/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/knowledgeC.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

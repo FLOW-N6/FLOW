@@ -1,0 +1,2 @@
+{"artifact": "android/com.google.android.gsf/google_settings", "match": {"name": "use_location_for_services"}, "expect": {"value": "1"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.gsf/google_settings", "match": {"name": "client_id"}, "expect": {"value": "android-example", "id": 3}, "origin": "synthesized"}

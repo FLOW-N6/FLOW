@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach real case data.** No evidence, no personal data, no identifiers of real devices or people.
+        Reduce the input to a synthetic file or describe its structure.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Command line or clicks, and a synthetic input if one is needed.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `flowN6 --version`, or the release / commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options: [FLOW (dashboard), FLOW Acquire, FLOW Process, FLOW Explore, FLOW Identify, Command line (flowN6), Catalog, Other]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 23H2, Debian 13, macOS 15 …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or log
+      description: Relevant lines only; check them for case data before pasting.
+      render: text

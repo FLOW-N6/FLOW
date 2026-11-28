@@ -1,0 +1,48 @@
+# Ported from ALEAPP scripts/artifacts/gboard.py (MIT), artifact get_gboardCache_sessions.
+schema: 1
+id: android/com.google.android.inputmethod.latin/input_sessions
+version: 1
+title: Gboard keyboard input sessions
+description: >-
+  session table of Gboard's trainingcachev3.db: one row per keyboard input session with the app
+  (package) the keyboard was used in. _session_id holds the session start as Unix milliseconds and
+  _timestamp_ a second time (both read as ms by gboard.py:285-286). The typed text itself is not in
+  this table.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.inputmethod.latin
+  name: Gboard
+  versions: []
+platform: android
+category: app_usage
+source:
+  kind: sqlite
+  # ALEAPP gboard.py:55 ('*/com.google.android.inputmethod.latin/databases/trainingcachev3.db*'), .db only at :280.
+  path_glob: "**/com.google.android.inputmethod.latin/databases/trainingcachev3.db"
+  # Query from ALEAPP gboard.py:284-289.
+  query: |
+    SELECT _session_id, _session_id AS session_start, _timestamp_, package_name
+      FROM session
+     ORDER BY _session_id
+fields:
+  id:        { from: _session_id, type: string, key: true }                                   # gboard.py:287 (session._session_id)
+  timestamp: { from: session_start, type: datetime, format: unix_ms, tz: utc }                # gboard.py:285 (_session_id / 1000)
+  session_timestamp: { from: _timestamp_, type: datetime, format: unix_ms, tz: utc, nullable: true }  # gboard.py:286 (_timestamp_ / 1000)
+  app:       { from: package_name, type: string, nullable: true }                             # gboard.py:287 (package_name)
+views:
+  timeline: [timestamp, session_timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.inputmethod.latin/seed/data/data/com.google.android.inputmethod.latin/databases/trainingcachev3.db
+ground_truth:
+  - truth/com.google.android.inputmethod.latin/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/gboard.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

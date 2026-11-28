@@ -1,0 +1,44 @@
+# Ported from ALEAPP scripts/artifacts/googleChat.py (MIT), artifact get_googleChat_users.
+schema: 1
+id: android/com.google.android.apps.dynamite/users
+version: 1
+title: Google Chat users
+description: >-
+  users table of Google Chat's dynamite.db: people known to the account, with name, e-mail and
+  avatar URL.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.google.android.apps.dynamite
+  name: Google Chat
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  # ALEAPP googleChat.py:110-111 (dynamite package paths), file name dynamite.db at :157.
+  path_glob: "**/com.google.android.apps.dynamite/databases/**/dynamite.db"
+  # Query from ALEAPP googleChat.py:383-386.
+  query: |
+    SELECT user_id, last_updated_time_micros, name, email, avatar_url, dasher_customer_id
+      FROM users
+fields:
+  id:            { from: user_id, type: string, key: true }                                            # ALEAPP googleChat.py:384
+  last_updated:  { from: last_updated_time_micros, type: datetime, format: unix_us, tz: utc, nullable: true }  # ALEAPP googleChat.py:384,388
+  name:          { from: name, type: string, nullable: true }                                          # ALEAPP googleChat.py:384
+  email:         { from: email, type: string, nullable: true }                                         # ALEAPP googleChat.py:384
+  avatar_url:    { from: avatar_url, type: string, nullable: true }                                    # ALEAPP googleChat.py:384
+  dasher_customer_id: { from: dasher_customer_id, type: string, nullable: true }                       # ALEAPP googleChat.py:384
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.google.android.apps.dynamite/seed/data/data/com.google.android.apps.dynamite/databases/dynamite.db
+ground_truth:
+  - truth/com.google.android.apps.dynamite/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/googleChat.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

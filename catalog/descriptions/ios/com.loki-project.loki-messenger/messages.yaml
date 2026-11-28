@@ -1,0 +1,66 @@
+# Session messages from `database/Session.sqlite` in the shared app group. SQLCipher 4 with a
+# 32-byte plaintext header; key spec (32-byte key + 16-byte salt) is the keychain item with account
+# `GRDBDatabaseCipherKeySpec` in the Session access group. FLOW decrypts only its temporary copy.
+# interaction.variant: 0 incoming, 1 outgoing (one author across all conversations), others are
+# info records (e.g. 4000) with direction unknown. Timestamps are Unix milliseconds. Names come from
+# `profile` (nickname before name); community conversations take their title from `openGroup`.
+schema: 1
+id: ios/com.loki-project.loki-messenger/messages
+version: 1
+title: "Session: messages"
+status: tested
+app:
+  package: com.loki-project.loki-messenger
+  name: Session
+  versions: ["2.14.8"]
+platform: ios
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "Containers/Shared/AppGroup/*/database/Session.sqlite"
+  cipher:
+    kind: sqlcipher4
+    plaintext_header: 32
+    key:
+      keychain: { account: GRDBDatabaseCipherKeySpec, access_group: "*.com.loki-project.loki-messenger" }
+      format: raw_with_salt
+  query: |
+    SELECT i.id, i.serverHash AS server_hash, i.threadId AS thread_id, i.authorId AS sender_id,
+           i.variant, i.body, i.timestampMs AS ts, i.receivedAtTimestampMs AS received_ts,
+           i.wasRead AS was_read, i.expiresInSeconds AS expires_s, i.linkPreviewUrl AS link_preview_url,
+           CASE i.variant WHEN 0 THEN 'incoming' WHEN 1 THEN 'outgoing' ELSE 'unknown' END AS direction,
+           COALESCE(p.nickname, p.name) AS sender,
+           COALESCE(tp.nickname, tp.name, og.name) AS chat,
+           t.variant AS thread_variant
+    FROM interaction i
+    LEFT JOIN thread t ON t.id = i.threadId
+    LEFT JOIN profile p ON p.id = i.authorId
+    LEFT JOIN profile tp ON tp.id = i.threadId
+    LEFT JOIN openGroup og ON og.threadId = i.threadId
+    ORDER BY i.id
+fields:
+  id:               { from: id, type: string, key: true }                               # interaction row id
+  timestamp:        { from: ts, type: datetime, format: unix_ms, tz: utc }
+  received:         { from: received_ts, type: datetime, format: unix_ms, tz: utc, nullable: true }
+  thread:           { from: thread_id, type: string }                                    # Session ID or community
+  chat:             { from: chat, type: string, nullable: true }
+  thread_variant:   { from: thread_variant, type: integer, nullable: true }
+  direction:        { from: direction, type: string }
+  sender:           { from: sender, type: string, nullable: true }
+  sender_id:        { from: sender_id, type: string }                                    # Session ID (05…)
+  body:             { from: body, type: string, nullable: true }
+  variant:          { from: variant, type: integer }
+  was_read:         { from: was_read, type: boolean, nullable: true }
+  expires_s:        { from: expires_s, type: float, nullable: true }
+  url:              { from: link_preview_url, type: string, nullable: true }
+  server_hash:      { from: server_hash, type: string, nullable: true }
+views:
+  chat: { thread: thread, sender: sender, body: body, time: timestamp, direction: direction }
+  timeline: [timestamp, received]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.loki-project.loki-messenger/2.14.8/private/var/mobile/Containers/Shared/AppGroup/0A1B2C3D-0000-4000-8000-00000000000B/database/Session.sqlite
+ground_truth:
+  - truth/com.loki-project.loki-messenger/2.14.8/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

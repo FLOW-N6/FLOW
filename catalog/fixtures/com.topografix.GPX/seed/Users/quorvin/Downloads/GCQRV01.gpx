@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gpx xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.0" creator="Groundspeak Pocket Query" xmlns="http://www.topografix.com/GPX/1/0" xmlns:groundspeak="http://www.groundspeak.com/cache/1/0/1">
+  <name>Cache Listing Generated from Geocaching.com</name>
+  <time>2026-10-11T18:20:00Z</time>
+  <wpt lat="46.948042" lon="7.447431">
+    <time>2026-09-02T00:00:00Z</time>
+    <name>GCQRV01</name>
+    <desc>Lantern Bridge by quorvin, Traditional Cache (2/1.5)</desc>
+    <sym>Geocache</sym>
+    <type>Geocache|Traditional Cache</type>
+    <groundspeak:cache id="9123401" available="True" archived="False">
+      <groundspeak:name>Lantern Bridge</groundspeak:name>
+      <groundspeak:placed_by>quorvin</groundspeak:placed_by>
+      <groundspeak:owner id="77">quorvin</groundspeak:owner>
+      <groundspeak:type>Traditional Cache</groundspeak:type>
+      <groundspeak:container>Small</groundspeak:container>
+      <groundspeak:difficulty>2</groundspeak:difficulty>
+      <groundspeak:terrain>1.5</groundspeak:terrain>
+      <groundspeak:country>Switzerland</groundspeak:country>
+      <groundspeak:state>Bern</groundspeak:state>
+      <groundspeak:encoded_hints>under the third lantern</groundspeak:encoded_hints>
+    </groundspeak:cache>
+  </wpt>
+  <trk>
+    <name>Morning walk</name>
+    <trkseg>
+      <trkpt lat="46.947100" lon="7.444200"><ele>541.0</ele><time>2026-10-12T07:01:00Z</time></trkpt>
+      <trkpt lat="46.947600" lon="7.445900"><ele>543.5</ele><time>2026-10-12T07:03:30Z</time></trkpt>
+      <trkpt lat="46.948040" lon="7.447430"><ele>545.2</ele><time>2026-10-12T07:06:10Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

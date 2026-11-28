@@ -1,0 +1,48 @@
+# Jump lists (AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations): per application (AppID
+# in the file name, e.g. 9b9cdc69c1c24e2b = Notepad, f01b4d95cf55d32a = Explorer) the recently used
+# items with last access time and count (DestList) and the link to each item.
+# Format knowledge: [MS-SHLLINK] Shell Link Binary File Format and [MS-CFB] Compound File Binary
+# Format (open specifications); DestList layout as documented publicly for Windows 10 jump lists.
+schema: 1
+id: windows/Microsoft.Windows.Shell/jump_lists
+version: 1
+title: "Jump lists (recent items per application)"
+status: tested
+app:
+  package: Microsoft.Windows.Shell
+  name: Windows Shell (Explorer)
+  versions: []
+platform: windows
+category: activity
+source:
+  kind: lnk
+  path_glob: "Users/*/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms"
+fields:
+  id:              { from: dest_path, type: string, key: true }
+  timestamp:       { from: last_access, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Last access" }
+  path:            { from: dest_path, type: string }
+  access_count:    { from: access_count, type: integer, nullable: true }
+  pinned:          { from: pinned, type: boolean }
+  app_id:          { from: app_id, type: string }
+  hostname:        { from: hostname, type: string, nullable: true }
+  target_path:     { from: target_path, type: string, nullable: true }
+  arguments:       { from: arguments, type: string, nullable: true }
+  working_dir:     { from: working_dir, type: string, nullable: true }
+  target_created:  { from: target_created, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target created" }
+  target_modified: { from: target_modified, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target modified" }
+  target_accessed: { from: target_accessed, type: datetime, format: filetime, tz: utc, nullable: true, zero_null: true, label: "Target accessed" }
+  target_size:     { from: target_size, type: integer, nullable: true }
+  volume_serial:   { from: volume_serial, type: string, nullable: true }
+  volume_label:    { from: volume_label, type: string, nullable: true }
+  drive_type:      { from: drive_type, type: string, nullable: true, values: { 2: removable, 3: fixed, 4: network, 5: cdrom } }
+  network_share:   { from: network_share, type: string, nullable: true }
+  machine_id:      { from: machine_id, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/Microsoft.Windows.Shell/seed/Users/quorvin/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/9b9cdc69c1c24e2b.automaticDestinations-ms
+ground_truth:
+  - truth/Microsoft.Windows.Shell/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

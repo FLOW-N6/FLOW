@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<task task_id="102" real_activity="com.example.browser/.BrowserActivity" affinity="com.example.browser" user_id="0" effective_uid="10130" last_time_moved="1772460000000" calling_uid="10123" calling_package="com.example.notes" first_active_time="1772459000000" last_active_time="1772460500000">
+<intent action="android.intent.action.VIEW" component="com.example.browser/.BrowserActivity" data="https://www.example.com/page" />
+</task>

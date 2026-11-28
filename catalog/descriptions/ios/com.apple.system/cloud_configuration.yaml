@@ -1,0 +1,47 @@
+# Device enrolment / cloud configuration state from CloudConfigurationDetails.plist and
+# CloudConfigurationSetAsideDetails.plist in the systemgroup.com.apple.configurationprofiles container
+# (one row per file). The listed keys are reported as stored (e.g. IsSupervised, ConfigurationSource,
+# AllowPairing); their meaning in this file is not established by the source, so nothing is interpreted.
+# All keys stay in values (byte strings such as supervisor host certificates as length + SHA-256).
+# Source: iLEAPP scripts/artifacts/cloudConfigurationDetails.py @ ecea871c (MIT), notes lines 12-34 (keys
+# seen), paths lines 36-39, one row per top-level key lines 110-129.
+schema: 1
+id: ios/com.apple.system/cloud_configuration
+version: 1
+title: "Cloud configuration (device management)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.system
+  name: iOS
+  versions: []
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfiguration{Details,SetAsideDetails}.plist"   # cloudConfigurationDetails.py:36-39
+  path: "$"
+fields:
+  file:                     { from: $file.name, type: string, key: true }                          # which of the two files
+  is_supervised:            { from: IsSupervised, type: boolean, nullable: true }                   # notes line 27, as stored
+  configuration_source:     { from: ConfigurationSource, type: integer, nullable: true }            # notes line 27, as stored
+  allow_pairing:            { from: AllowPairing, type: boolean, nullable: true }                   # notes line 27-28
+  ui_complete:              { from: CloudConfigurationUIComplete, type: boolean, nullable: true }   # notes line 28
+  post_setup_profile_installed: { from: PostSetupProfileWasInstalled, type: boolean, nullable: true } # notes line 28
+  configuration_applied:    { from: ConfigurationWasApplied, type: boolean, nullable: true }        # notes line 29
+  values:                   { from: ".", type: json }                                               # lines 124-126 every top-level key
+maps_to:
+  case: uco-observable:MobileDevice
+fixtures:
+  - fixtures/com.apple.system/seed/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist
+  - fixtures/com.apple.system/seed/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationSetAsideDetails.plist
+ground_truth:
+  - truth/com.apple.system/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/cloudConfigurationDetails.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

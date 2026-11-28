@@ -1,0 +1,2 @@
+{"artifact": "windows/Export.Meta/messages", "match": {"text": "Schöne Grüße vom Hafen"}, "expect": {"sender": "Ann Example", "chat": "Ann Example", "participants": "Ann Example, Quorvin Testperson", "reactions": "👍 Quorvin Testperson", "timestamp": "2026-10-19T08:05:00Z", "attachment": ["your_facebook_activity/messages/inbox/annexample_10000000000000001/photos/1.png"]}, "origin": "synthesized"}
+{"artifact": "windows/Export.Meta/messages", "match": {"text": "Wo bist du?"}, "expect": {"sender": "Quorvin Testperson", "unsent": false}, "origin": "synthesized"}

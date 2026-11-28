@@ -1,0 +1,78 @@
+# Ported from ALEAPP scripts/artifacts/calllog.py (MIT), cross-checked with
+# Plaso plaso/parsers/sqlite_plugins/android_calls.py (Apache-2.0).
+schema: 1
+id: android/com.android.providers.contacts/call_log
+version: 1
+title: Call log
+description: >-
+  Calls from the contacts provider calllog.db (AOSP and Samsung contacts provider).
+  call_type decodes the AOSP CallLog.Calls codes; type_raw keeps the stored value.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.providers.contacts
+  name: Contacts Storage (call log)
+  versions: []
+platform: android
+category: calls
+source:
+  kind: sqlite
+  # ALEAPP calllog.py:11 lists */com.android.providers.contacts/... and */com.samsung.android.providers.contacts/...;
+  # `*.providers.contacts` covers both package directories.
+  path_glob: "**/*.providers.contacts/databases/calllog.db"
+  # Query adapted from ALEAPP calllog.py:60-84 (column set and CallLog.Calls type codes, lines 65-74);
+  # `_id` added as key (Plaso android_calls.py:57).
+  query: |
+    SELECT
+      _id,
+      date,
+      number,
+      type,
+      CASE type
+        WHEN 1 THEN 'Incoming'
+        WHEN 2 THEN 'Outgoing'
+        WHEN 3 THEN 'Missed'
+        WHEN 4 THEN 'Voicemail'
+        WHEN 5 THEN 'Rejected'
+        WHEN 6 THEN 'Blocked'
+        WHEN 7 THEN 'Answered Externally'
+        ELSE 'Unknown'
+      END AS call_type,
+      duration,
+      phone_account_address,
+      geocoded_location,
+      countryiso,
+      transcription
+    FROM calls
+fields:
+  id:               { from: _id, type: integer, key: true }                      # Plaso android_calls.py:57
+  timestamp:        { from: date, type: datetime, format: unix_ms, tz: utc }     # ALEAPP calllog.py:89 (date / 1000, UTC)
+  number:           { from: number, type: string, nullable: true }               # ALEAPP calllog.py:64 ("Partner")
+  type_raw:         { from: type, type: integer }                                # ALEAPP calllog.py:82
+  call_type:        { from: call_type, type: string }                            # ALEAPP calllog.py:65-74
+  duration_s:       { from: duration, type: integer }                            # ALEAPP calllog.py:75 (seconds, notes line 10)
+  account_address:  { from: phone_account_address, type: string, nullable: true }  # ALEAPP calllog.py:63
+  geocoded_location: { from: geocoded_location, type: string, nullable: true }   # ALEAPP calllog.py:76
+  country_iso:      { from: countryiso, type: string, nullable: true }           # ALEAPP calllog.py:77
+  transcription:    { from: transcription, type: string, nullable: true }        # ALEAPP calllog.py:80
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.android.providers.contacts/seed/data/data/com.android.providers.contacts/databases/calllog.db
+ground_truth:
+  - truth/com.android.providers.contacts/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/calllog.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping
+  - project: Plaso
+    url: https://github.com/log2timeline/plaso
+    path: plaso/parsers/sqlite_plugins/android_calls.py
+    commit: ee5a0ab4f7af07f61b0554ba8edc0700514efc5a
+    license: Apache-2.0
+    what: format knowledge only

@@ -1,0 +1,39 @@
+# HTTP cookies of an app's URL loading system (CFNetwork/WebKit), Library/Cookies/Cookies.binarycookies
+# in every app data container (Safari, in-app browsers, SDKs). Parsed with catalog/formats/ios/binarycookies.ksy.
+# Format knowledge: publicly documented layout of Cookies.binarycookies (see the .ksy header).
+# Which app a cookie belongs to follows from the container of the source file
+# (ios/com.apple.mobile.installation/containers). Flags as stored (bit 1 secure, bit 4 HttpOnly; iOS 18 sets further bits).
+schema: 1
+id: ios/com.apple.CFNetwork/cookies
+version: 1
+title: Cookies (binarycookies)
+status: tested
+app:
+  package: com.apple.CFNetwork
+  name: CFNetwork cookie store
+  versions: ["18.0"]
+platform: ios
+category: browser_cookies
+source:
+  kind: binary
+  path_glob: "mobile/Containers/Data/Application/*/Library/Cookies/Cookies.binarycookies"
+  ksy: formats/ios/binarycookies.ksy
+  records: "$.pages[*].cookies[*]"
+fields:
+  index:    { from: $index, type: integer, key: true }                                      # position of the cookie within its page (no own id; page in source_ref)
+  created:  { from: body.creation, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # creation, f8 Cocoa seconds
+  expires:  { from: body.expiry, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }   # expiry, f8 Cocoa seconds
+  domain:   { from: body.domain, type: string, nullable: true }                             # domain string
+  name:     { from: body.name, type: string, nullable: true }                               # cookie name
+  path:     { from: body.path, type: string, nullable: true }                               # cookie path
+  value:    { from: body.value, type: string, nullable: true }                              # cookie value
+  flags:    { from: body.flags, type: integer, nullable: true }                             # flags as stored
+views:
+  timeline: [created, expires]
+maps_to:
+  case: uco-observable:BrowserCookie
+fixtures:
+  - fixtures/com.apple.CFNetwork/18.0/private/var/mobile/Containers/Data/Application/00000000-0000-4000-8000-000000000008/Library/Cookies/Cookies.binarycookies
+ground_truth:
+  - truth/com.apple.CFNetwork/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,46 @@
+# WhatsApp "Export chat" as text (ADR 0085): the .txt that WhatsApp writes when a chat is exported
+# by mail or "save to files" – iOS as _chat.txt in a folder/zip named after the chat, Android as
+# "WhatsApp Chat with <name>.txt" (name translated in every language). One row per message;
+# continuation lines belong to the message above. Day/month order is decided per file from the
+# values (date_order, date_order_certain). Times are the device's local time without zone and
+# are given as they stand (read as UTC; time_local keeps the text). Sent files lie next to the
+# export when it was exported "with media" and are linked by name.
+# Format knowledge: the export format as WhatsApp writes it (observed on synthetic exports).
+schema: 1
+requires: 5
+id: windows/Export.WhatsApp/chat_export
+version: 2
+title: "WhatsApp: chat export (text)"
+status: tested
+app:
+  package: Export.WhatsApp
+  name: WhatsApp chat export
+  versions: []
+platform: windows
+category: messaging
+source:
+  kind: export
+  layout: whatsapp_txt
+  path_glob: "**/{_chat.txt,*WhatsApp*.txt}"
+fields:
+  timestamp:    { from: time, type: datetime, format: iso8601, tz: local, nullable: true, label: "Time (device local time)" }
+  chat:         { from: chat, type: string, nullable: true }
+  sender:       { from: sender, type: string, nullable: true }
+  text:         { from: text, type: string, nullable: true }
+  attachment:   { from: attachment, type: media_ref, nullable: true }
+  media_omitted: { from: media_omitted, type: boolean, label: "Media not exported" }
+  system:       { from: system, type: boolean, label: "System message" }
+  edited:       { from: edited, type: boolean }
+  time_local:   { from: time_local, type: string, label: "Time as written" }
+  date_order:   { from: date_order, type: string, label: "Date order" }
+  date_order_certain: { from: date_order_certain, type: boolean, label: "Date order proven by the values" }
+  line:         { from: line, type: integer }
+views:
+  chat: { thread: chat, sender: sender, body: text, time: timestamp, media: attachment }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/Export.WhatsApp/seed/Users/quorvin/Downloads/WhatsApp Chat - Ann Example/_chat.txt
+  - fixtures/Export.WhatsApp/seed/Users/quorvin/Downloads/WhatsApp Chat with Bob Example.txt
+ground_truth:
+  - truth/Export.WhatsApp/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

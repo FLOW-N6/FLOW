@@ -1,0 +1,59 @@
+# Ported from ALEAPP scripts/artifacts/samsungStoryService.py (MIT), artifact samsungStoryServiceMoments.
+schema: 1
+id: android/com.samsung.storyservice/moments
+version: 1
+title: Samsung Story Service moments
+description: >-
+  moment table of the Samsung story service dme.db: groups of media ("moments") with the time range
+  they cover, creation time, title, media count, country, location, POI and street information,
+  type and story id. Time unit not sourced (magnitude-based in ALEAPP); Unix milliseconds assumed.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.samsung.storyservice
+  name: Samsung Story Service
+  versions: []
+platform: android
+category: activity
+source:
+  kind: sqlite
+  # ALEAPP samsungStoryService.py:36 ('*/com.samsung.storyservice/databases/dme.db*').
+  path_glob: "**/com.samsung.storyservice/databases/dme.db"
+  # Query from ALEAPP samsungStoryService.py:159-163.
+  optional_columns:
+    moment: [poi_info, street_name_info, type, story_id, country_name, location]
+  query: |
+    SELECT rowid AS row_id, start_time, end_time, creation_time, title, media_count, country_name,
+           location, poi_info, street_name_info, type, story_id, moment_id
+      FROM moment
+     ORDER BY rowid
+fields:
+  id:          { from: row_id, type: integer, key: true }                                         # rowid (row identity)
+  start:       { from: start_time, type: datetime, format: unix_ms, tz: utc, nullable: true }     # :159
+  end:         { from: end_time, type: datetime, format: unix_ms, tz: utc, nullable: true }       # :159
+  created:     { from: creation_time, type: datetime, format: unix_ms, tz: utc, nullable: true }  # :159
+  title:       { from: title, type: string, nullable: true }                                      # :159
+  media_count: { from: media_count, type: integer, nullable: true }                               # :159
+  country:     { from: country_name, type: string, nullable: true }                               # :159
+  location:    { from: location, type: string, nullable: true }                                   # :160
+  poi_info:    { from: poi_info, type: string, nullable: true }                                   # :160
+  street_name_info: { from: street_name_info, type: string, nullable: true }                      # :160
+  moment_type: { from: type, type: integer, nullable: true }                                      # :160 (as stored)
+  story_id:    { from: story_id, type: string, nullable: true }                                   # :160
+  moment_id:   { from: moment_id, type: string, nullable: true }                                  # :160
+views:
+  timeline: [start, end, created]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.samsung.storyservice/seed/data/data/com.samsung.storyservice/databases/dme.db
+ground_truth:
+  - truth/com.samsung.storyservice/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/samsungStoryService.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

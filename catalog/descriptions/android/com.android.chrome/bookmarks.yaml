@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/chromeBookmarks.py (MIT).
+schema: 1
+id: android/com.android.chrome/bookmarks
+version: 1
+title: Chrome bookmarks
+description: >-
+  Bookmarks and folders directly below each root (bookmark_bar, other, synced) of Chrome's
+  Bookmarks JSON file. Entries nested in sub-folders are not reached: the path subset has no
+  recursive descent (ALEAPP walks the whole tree, chromeBookmarks.py:50-74). date_added is stored
+  as a decimal string of WebKit microseconds.
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.android.chrome
+  name: Google Chrome
+  versions: []
+platform: android
+category: browser_bookmarks
+source:
+  kind: json
+  # ALEAPP chromeBookmarks.py:18 (*/app_chrome/Default/Bookmarks*), file name Bookmarks only at line 104.
+  path_glob: "**/com.android.chrome/app_chrome/Default/Bookmarks"
+  # Root dictionary and children arrays: ALEAPP chromeBookmarks.py:52-55, 61 (roots -> children).
+  path: "$.roots.*.children[*]"
+fields:
+  id:         { from: id, type: string, key: true }                               # ALEAPP chromeBookmarks.py:129 (node id, as stored)
+  name:       { from: name, type: string }                                        # ALEAPP chromeBookmarks.py:125
+  url:        { from: url, type: string, nullable: true }                         # ALEAPP chromeBookmarks.py:124 (absent on folders)
+  type:       { from: type, type: string }                                        # ALEAPP chromeBookmarks.py:127 (url | folder)
+  date_added: { from: date_added, type: datetime, format: webkit_us, tz: utc }    # ALEAPP chromeBookmarks.py:84-87, 121 (1601 epoch, microseconds)
+  guid:       { from: guid, type: string, nullable: true }                        # Chrome Bookmarks node key (format knowledge; not read by ALEAPP)
+views:
+  timeline: [date_added]
+maps_to:
+  case: uco-observable:BrowserBookmark
+fixtures:
+  - fixtures/com.android.chrome/seed/data/data/com.android.chrome/app_chrome/Default/Bookmarks
+ground_truth:
+  - truth/com.android.chrome/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/chromeBookmarks.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

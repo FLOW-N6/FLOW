@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/wifiHotspot.py (MIT).
+schema: 1
+id: android/android/wifi_softap
+version: 1
+title: Wi-Fi hotspot configuration (WifiConfigStoreSoftAp.xml)
+description: >-
+  Configuration of the device's own Wi-Fi hotspot (tethering access point) from
+  WifiConfigStoreSoftAp.xml (ABX is read too): one row per stored setting, e.g. SSID or WifiSsid
+  (quoted network name), Passphrase (hotspot password), SecurityType, HiddenSSID. value holds the
+  element text, value_attr the value attribute of boolean/int/long elements. The older binary
+  softap.conf is not covered.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (Wi-Fi service)
+  versions: []
+platform: android
+category: network
+source:
+  kind: xml
+  # ALEAPP wifiHotspot.py:21 paths (*/misc**/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml and
+  # */misc/wifi/softap.conf); only the XML form is read here.
+  path_glob: "**/misc/**/WifiConfigStoreSoftAp.xml"
+  # ALEAPP wifiHotspot.py:81 (tree.iter('SoftAp')).
+  path: "$.WifiConfigStoreData.SoftAp[*]"
+  # ALEAPP wifiHotspot.py:82-91 (every child element with a name attribute).
+  records: "$.*[*]"
+fields:
+  setting:    { from: "item.@name", type: string, key: true, nullable: true }   # wifiHotspot.py:85 (name; SSID/WifiSsid line 86)
+  value:      { from: "item.#text", type: string, nullable: true }              # wifiHotspot.py:87,91 (elem.text for SSID/Passphrase)
+  value_attr: { from: "item.@value", type: string, nullable: true }             # wifiHotspot.py:89 (SecurityType value attribute)
+maps_to:
+  case: uco-observable:WirelessNetworkConnection
+fixtures:
+  - fixtures/android/seed/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/wifiHotspot.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

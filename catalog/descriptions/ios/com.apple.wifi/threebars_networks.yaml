@@ -1,0 +1,64 @@
+# Wi-Fi networks in the wifid ThreeBars cache (ZNETWORK) with centroid coordinates. A row does not establish that the device
+# connected to or saw the network; coordinates belong to the network, not to the device (iLEAPP notes 11-21).
+# Source: iLEAPP scripts/artifacts/threeBars.py @ ecea871c (MIT), query lines 122-128; ZCREATED Cocoa seconds. 0/0 = no position.
+schema: 1
+id: ios/com.apple.wifi/threebars_networks
+version: 1
+title: "Wi-Fi ThreeBars cache: networks"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "root/Library/Caches/com.apple.wifid/ThreeBars.sqlite"   # threeBars.py:22
+  optional_columns:
+    ZNETWORK: [ZVENUEGROUP, ZVENUETYPE, ZTILEKEY, ZQUALITYSCOREVALUE, ZPOPULARITYSCOREVALUE]   # threeBars.py null_absent_columns
+  query: |
+    SELECT Z_PK AS pk, ZCREATED AS created,
+           CASE WHEN NOT (ZCENTROIDLAT = 0 AND ZCENTROIDLNG = 0) THEN ZCENTROIDLAT END AS latitude,
+           CASE WHEN NOT (ZCENTROIDLAT = 0 AND ZCENTROIDLNG = 0) THEN ZCENTROIDLNG END AS longitude,
+           ZNAME AS name, ZIDENTIFIER AS identifier, ZACCESSPOINTCOUNT AS access_points, ZCAPTIVE AS captive, ZPUBLIC AS public,
+           ZMOVING AS moving, ZSUSPICIOUS AS suspicious, ZLOWQUALITY AS low_quality, ZQUALITYSCOREVALUE AS quality_score,
+           ZPOPULARITYSCOREVALUE AS popularity_score, ZAUTHMASK AS auth_mask, ZTYPE AS type, ZVENUEGROUP AS venue_group,
+           ZVENUETYPE AS venue_type, ZTILEKEY AS tile_key
+    FROM ZNETWORK ORDER BY Z_PK
+fields:
+  id:               { from: pk, type: string, key: true }                                            # Z_PK
+  timestamp:        { from: created, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZCREATED
+  latitude:         { from: latitude, type: float, nullable: true }                                  # ZCENTROIDLAT
+  longitude:        { from: longitude, type: float, nullable: true }                                 # ZCENTROIDLNG
+  ssid:             { from: name, type: string, nullable: true }                                     # ZNAME
+  identifier:       { from: identifier, type: string, nullable: true }                               # ZIDENTIFIER
+  access_points:    { from: access_points, type: integer, nullable: true }                           # ZACCESSPOINTCOUNT
+  captive:          { from: captive, type: boolean, nullable: true }                                 # ZCAPTIVE
+  public:           { from: public, type: boolean, nullable: true }                                  # ZPUBLIC
+  moving:           { from: moving, type: boolean, nullable: true }                                  # ZMOVING
+  suspicious:       { from: suspicious, type: boolean, nullable: true }                              # ZSUSPICIOUS
+  low_quality:      { from: low_quality, type: boolean, nullable: true }                             # ZLOWQUALITY
+  quality_score:    { from: quality_score, type: integer, nullable: true }                           # as stored
+  popularity_score: { from: popularity_score, type: integer, nullable: true }                        # as stored
+  auth_mask:        { from: auth_mask, type: integer, nullable: true }                               # as stored
+  network_type:     { from: type, type: integer, nullable: true }                                    # ZTYPE as stored
+  venue_group:      { from: venue_group, type: integer, nullable: true }                             # as stored
+  venue_type:       { from: venue_type, type: integer, nullable: true }                              # as stored
+  tile_key:         { from: tile_key, type: string, nullable: true }                                 # ZTILEKEY
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: ssid }
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/root/Library/Caches/com.apple.wifid/ThreeBars.sqlite
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/threeBars.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

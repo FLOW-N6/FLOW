@@ -1,0 +1,38 @@
+# Google Drive for desktop (DriveFS): local folders the user chose to back up or sync to Drive
+# ("My Computer" roots) from DriveFS\root_preference_sqlite.db (table roots) – title, local path,
+# last seen absolute path, sync type, account token (= account ID). Shows which local data left the
+# computer. Not yet verified against real files (synthetic fixture after the public schema
+# description).
+# Format knowledge: public descriptions of root_preference_sqlite.db (e.g. DriveFS Sleuth).
+schema: 1
+id: windows/com.google.drivefs/sync_roots
+version: 1
+title: "Google Drive for desktop (DriveFS): synced local folders"
+status: tested
+app:
+  package: com.google.drivefs
+  name: Google Drive for desktop
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Google/DriveFS/root_preference_sqlite.db"
+  query: |
+    SELECT root_id, account_token, title, root_path, last_seen_absolute_path, sync_type, destination
+      FROM roots ORDER BY root_id
+fields:
+  root_id:       { from: root_id, type: integer, key: true }
+  account_id:    { from: account_token, type: string, nullable: true }
+  title:         { from: title, type: string, nullable: true }
+  local_path:    { from: root_path, type: string, nullable: true }
+  last_seen_path: { from: last_seen_absolute_path, type: string, nullable: true }
+  sync_type:     { from: sync_type, type: integer, nullable: true }
+  destination:   { from: destination, type: integer, nullable: true }
+maps_to:
+  case: uco-observable:ApplicationAccount
+fixtures:
+  - fixtures/com.google.drivefs/seed/Users/quorvin/AppData/Local/Google/DriveFS/root_preference_sqlite.db
+ground_truth:
+  - truth/com.google.drivefs/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

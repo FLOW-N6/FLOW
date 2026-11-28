@@ -1,0 +1,64 @@
+# Wi-Fi access points with position cached by locationd (WifiLocation in cache_encryptedB.db).
+# Structure from `flowN6 inspect` of an iOS 18 cache_encryptedB.db: PRIMARY KEY (MAC, FenceForeignKey), MAC is the
+# 48-bit BSSID as integer, Timestamp is Cocoa seconds (~7.876e8). -1 marks unknown speed/course/accuracy; 0/0 marks no position.
+schema: 1
+id: ios/com.apple.locationd/wifi_locations
+version: 4
+title: "locationd: Wi-Fi access point locations"
+status: tested
+app:
+  package: com.apple.locationd
+  name: locationd
+  versions: ["18.0"]
+platform: ios
+category: wifi_location
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/locationd/cache_encryptedB.db"
+  optional_columns:   # absent in older schemas (iOS 13) -> NULL
+    WifiLocation: [ZaxisHarvestTraces]
+  query: |
+    SELECT MAC || ':' || FenceForeignKey AS row_key, MAC AS mac_int,
+           substr(printf('%012x', MAC), 1, 2) || ':' || substr(printf('%012x', MAC), 3, 2) || ':' || substr(printf('%012x', MAC), 5, 2) || ':' ||
+           substr(printf('%012x', MAC), 7, 2) || ':' || substr(printf('%012x', MAC), 9, 2) || ':' || substr(printf('%012x', MAC), 11, 2) AS mac,
+           Channel AS channel, InfoMask AS info_mask, Timestamp AS ts,
+           CASE WHEN NOT (Latitude = 0 AND Longitude = 0) THEN Latitude END AS latitude,
+           CASE WHEN NOT (Latitude = 0 AND Longitude = 0) THEN Longitude END AS longitude,
+           CASE WHEN HorizontalAccuracy >= 0 THEN HorizontalAccuracy END AS horizontal_accuracy,
+           Altitude AS altitude, CASE WHEN VerticalAccuracy >= 0 THEN VerticalAccuracy END AS vertical_accuracy,
+           CASE WHEN Speed >= 0 THEN Speed END AS speed, CASE WHEN Course >= 0 THEN Course END AS course,
+           Confidence AS confidence, Score AS score, Reach AS reach, FenceForeignKey AS fence_id,
+           ZaxisHarvestTraces AS zaxis_harvest_traces
+    FROM WifiLocation
+    ORDER BY MAC, FenceForeignKey
+fields:
+  id:                   { from: row_key, type: string, key: true }                          # MAC:FenceForeignKey (table primary key)
+  mac:                  { from: mac, type: string }                                         # MAC as aa:bb:cc:dd:ee:ff
+  mac_int:              { from: mac_int, type: integer }                                    # MAC as stored
+  timestamp:            { from: ts, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }        # Timestamp, Cocoa s
+  latitude:             { from: latitude, type: float, nullable: true }                     # Latitude (0/0 -> NULL)
+  longitude:            { from: longitude, type: float, nullable: true }                    # Longitude (0/0 -> NULL)
+  horizontal_accuracy:  { from: horizontal_accuracy, type: float, nullable: true }          # HorizontalAccuracy, metres (-1 -> NULL)
+  altitude:             { from: altitude, type: float, nullable: true }                     # Altitude, as stored
+  vertical_accuracy:    { from: vertical_accuracy, type: float, nullable: true }            # VerticalAccuracy (-1 -> NULL)
+  speed:                { from: speed, type: float, nullable: true }                        # Speed m/s (-1 -> NULL)
+  course:               { from: course, type: float, nullable: true }                       # Course degrees (-1 -> NULL)
+  channel:              { from: channel, type: integer, nullable: true }                    # Channel
+  info_mask:            { from: info_mask, type: integer, nullable: true }                  # InfoMask (as stored)
+  confidence:           { from: confidence, type: integer, nullable: true }                 # Confidence (0..100)
+  score:                { from: score, type: float, nullable: true }                        # Score (as stored)
+  reach:                { from: reach, type: integer, nullable: true }                      # Reach (as stored)
+  fence_id:             { from: fence_id, type: integer, nullable: true }                   # FenceForeignKey (-1 = none)
+  zaxis_harvest_traces: { from: zaxis_harvest_traces, type: integer, nullable: true }       # ZaxisHarvestTraces (as stored)
+views:
+  map: { lat: latitude, lon: longitude, time: timestamp, label: mac }
+  timeline: [timestamp]
+maps_to:
+  case: uco-location:Location
+fixtures:
+  - fixtures/com.apple.locationd/18.0/private/var/root/Library/Caches/locationd/cache_encryptedB.db
+  - fixtures/com.apple.locationd/ios13/private/var/root/Library/Caches/locationd/cache_encryptedB.db
+ground_truth:
+  - truth/com.apple.locationd/18.0/truth.jsonl
+  - truth/com.apple.locationd/ios13/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

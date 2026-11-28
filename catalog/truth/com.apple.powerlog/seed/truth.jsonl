@@ -1,0 +1,4 @@
+{"artifact": "ios/com.apple.powerlog/app_runtime", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "raw_timestamp": "datetime", "bundle_id": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.powerlog/app_state", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "raw_timestamp": "datetime", "identifier": "string"}, "origin": "seed"}
+{"artifact": "ios/com.apple.powerlog/battery_level", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "raw_timestamp": "datetime", "level": "float"}, "origin": "seed"}
+{"artifact": "ios/com.apple.powerlog/device_lock", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime", "raw_timestamp": "datetime", "locked": "boolean"}, "origin": "seed"}

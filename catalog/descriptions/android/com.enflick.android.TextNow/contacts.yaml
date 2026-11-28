@@ -1,0 +1,56 @@
+# Ported from ALEAPP scripts/artifacts/textnow.py (MIT): get_textnow_contacts.
+schema: 1
+id: android/com.enflick.android.TextNow/contacts
+version: 2
+title: TextNow contacts
+description: >-
+  contacts of databases/textnow_data.db (ALEAPP). Older app versions (database user_version 18,
+  observed on a real device) have no contacts table; there the conversation partners of
+  conversations (contact_value, contact_name) are reported instead (variant conversations).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.enflick.android.TextNow
+  name: TextNow
+  versions: []
+platform: android
+category: contacts
+source:
+  kind: sqlite
+  path_glob: "**/com.enflick.android.TextNow/databases/textnow_data.db"   # ALEAPP textnow.py:57
+  variants:
+    - name: contacts
+      # Query from ALEAPP textnow.py:197-203; rowid added as key.
+      requires: { contacts: [contact_value, contact_name] }
+      query: |
+        SELECT C.rowid AS row_id,
+               C.contact_value AS number,
+               CASE WHEN contact_name IS NULL OR contact_name = '' THEN contact_value ELSE contact_name END AS name
+          FROM contacts AS C
+    - name: conversations
+      # Older layout without contacts table: conversation partners.
+      requires: { conversations: [contact_value, contact_name] }
+      query: |
+        SELECT C.rowid AS row_id,
+               C.contact_value AS number,
+               CASE WHEN contact_name IS NULL OR contact_name = '' THEN contact_value ELSE contact_name END AS name
+          FROM conversations AS C
+fields:
+  id:     { from: row_id, type: integer, key: true }       # contacts / conversations rowid
+  number: { from: number, type: string }                   # textnow.py:197
+  name:   { from: name, type: string }                     # textnow.py:198-202
+maps_to:
+  case: uco-observable:Contact
+fixtures:
+  - fixtures/com.enflick.android.TextNow/seed/data/data/com.enflick.android.TextNow/databases/textnow_data.db
+  - fixtures/com.enflick.android.TextNow/app_data/data/data/com.enflick.android.TextNow/databases/textnow_data.db
+ground_truth:
+  - truth/com.enflick.android.TextNow/seed/truth.jsonl
+  - truth/com.enflick.android.TextNow/app_data/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/textnow.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

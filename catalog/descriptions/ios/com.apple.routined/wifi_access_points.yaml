@@ -1,0 +1,43 @@
+# Wi-Fi access points routined saw while fingerprinting a place ("device connectivity"):
+# ZRTWIFIACCESSPOINTMO in Cache.sqlite, joined to the fingerprint (ZRTFINGERPRINTMO) it belongs to.
+# Structure from `flowN6 inspect` of an iOS 18 Cache.sqlite; ZDATE/ZSTART are Cocoa seconds (~7.876e8).
+# Rows recovered from free space (deleted: true) can lack the time; it is nullable so such rows are kept.
+schema: 1
+id: ios/com.apple.routined/wifi_access_points
+version: 2
+title: "Routined: Wi-Fi access points seen"
+status: tested
+app:
+  package: com.apple.routined
+  name: routined (Significant Locations)
+  versions: ["18.0"]
+platform: ios
+category: network
+source:
+  kind: sqlite
+  path_glob: "Library/Caches/com.apple.routined/Cache.sqlite"
+  query: |
+    SELECT a.Z_PK AS pk, a.ZDATE AS seen, a.ZMAC AS mac, a.ZRSSI AS rssi, a.ZCHANNEL AS channel, a.ZAGE AS age,
+           f.ZSTART AS fingerprint_start, f.ZSETTLEDSTATE AS settled_state, NULLIF(hex(f.ZIDENTIFIER), '') AS fingerprint_id
+    FROM ZRTWIFIACCESSPOINTMO a
+    LEFT JOIN ZRTFINGERPRINTMO f ON f.Z_PK = a.ZFINGERPRINT
+    ORDER BY a.Z_PK
+fields:
+  id:                { from: pk, type: string, key: true }                                   # ZRTWIFIACCESSPOINTMO.Z_PK
+  timestamp:         { from: seen, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true }        # ZDATE, ~7.876e8 -> Cocoa s
+  mac:               { from: mac, type: string, nullable: true }                              # ZMAC (BSSID as text, as stored)
+  rssi:              { from: rssi, type: integer, nullable: true }                            # ZRSSI dBm (-97..-33)
+  channel:           { from: channel, type: integer, nullable: true }                         # ZCHANNEL
+  age_s:             { from: age, type: float, nullable: true }                               # ZAGE, seconds since the scan result was seen
+  fingerprint_id:    { from: fingerprint_id, type: string, nullable: true }                   # ZRTFINGERPRINTMO.ZIDENTIFIER (16-byte UUID, hex)
+  fingerprint_start: { from: fingerprint_start, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # ZRTFINGERPRINTMO.ZSTART
+  settled_state:     { from: settled_state, type: integer, nullable: true }                   # ZRTFINGERPRINTMO.ZSETTLEDSTATE (code as stored)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:WifiAddress
+fixtures:
+  - fixtures/com.apple.routined/18.0/private/var/mobile/Library/Caches/com.apple.routined/Cache.sqlite
+ground_truth:
+  - truth/com.apple.routined/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

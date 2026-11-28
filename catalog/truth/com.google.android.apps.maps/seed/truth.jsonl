@@ -1,0 +1,8 @@
+{"artifact": "android/com.google.android.apps.maps/destination_history", "match": {}, "expect_types": {"id": "integer", "timestamp": "datetime"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.maps/saved_places", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "android/com.google.android.apps.maps/directions", "match": {"record_type": "17"}, "expect": {"latitude": 0.512345, "longitude": 0.234567, "to_latitude": 0.456789, "to_longitude": 0.345678}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.maps/sync_labeled_places", "match": {"client_id": "c11-0001"}, "expect": {"label": "Home", "location": "1 Example Road, Exampleville", "latitude": 0.512345, "longitude": 0.234567, "timestamp": "2026-03-02T10:00:01Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.maps/sync_saved_places", "match": {"client_id": "c14-0001"}, "expect": {"title": "Example Bakery", "location": "2 Sample Street, Exampleville", "place_id": "ChIJexample0001", "latitude": 0.612345}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.maps/sync_people", "match": {"client_id": "c1-0001"}, "expect": {"name": "Quelda Example", "photo_url": "//photos.example.com/p/1.jpg", "timestamp": "2026-03-02T10:00:03Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.maps/navigated_history", "match": {}, "expect": {"title": "Example Museum", "timestamp": "2026-03-02T10:10:00Z"}, "origin": "synthesized"}
+{"artifact": "android/com.google.android.apps.maps/voice_guidance_audio", "match": {"name": "tts-1772446200"}, "expect": {"size": 1644, "mime_type": "audio/wav"}, "origin": "synthesized"}

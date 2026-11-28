@@ -1,0 +1,1 @@
+{"artifact": "ios/com.hammerandchisel.discord/messages", "match": {}, "expect_types": {"id": "string", "timestamp": "datetime", "channel_id": "string", "author_id": "string", "author_username": "string"}, "origin": "seed"}

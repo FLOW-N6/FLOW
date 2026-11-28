@@ -1,0 +1,54 @@
+# Visual voicemail entries from voicemail.db (with the 'map' table that links a label to the receiving account/ICCID).
+# Source: iLEAPP scripts/artifacts/voicemail.py @ 41ecc6b8 (MIT), query lines 73-84; audio <ROWID>.amr (113).
+# date and trashed_date are kept as raw integers: iLEAPP states their epoch is not sourced (voicemail.py:10-11),
+# so no datetime format is asserted here. Without the 'map' table (older iOS) use voicemail.py:91-100 - not covered.
+schema: 1
+id: ios/com.apple.voicemail/voicemail
+version: 3
+title: Voicemail
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.apple.voicemail
+  name: Voicemail
+  versions: []
+platform: ios
+category: voicemail
+source:
+  kind: sqlite
+  path_glob: "mobile/Library/Voicemail/voicemail.db"   # voicemail.py:19
+  optional_columns:
+    map: [label, account]
+    voicemail: [label]
+  query: |
+    SELECT voicemail.ROWID AS row_id, voicemail.date AS date_raw, voicemail.sender AS sender,
+           voicemail.receiver AS receiver, map.account AS account, voicemail.duration AS duration,
+           voicemail.trashed_date AS trashed_date_raw, voicemail.flags AS flags,
+           voicemail.ROWID || '.amr' AS audio_file
+    FROM voicemail
+    LEFT OUTER JOIN map ON voicemail.label = map.label
+fields:
+  id:               { from: row_id, type: integer, key: true }         # voicemail.py:81
+  date_raw:         { from: date_raw, type: integer, nullable: true }  # voicemail.py:75, 109 (as stored, epoch not sourced)
+  sender:           { from: sender, type: string, nullable: true }     # voicemail.py:76
+  receiver:         { from: receiver, type: string, nullable: true }   # voicemail.py:77
+  account:          { from: account, type: string, nullable: true }    # voicemail.py:78, 83 map.account (ICCID of receiver)
+  duration_s:       { from: duration, type: integer, nullable: true }  # voicemail.py:79 (seconds; iLEAPP formats with time())
+  trashed_date_raw: { from: trashed_date_raw, type: integer, nullable: true } # voicemail.py:80, 110 (as stored)
+  flags:            { from: flags, type: integer, nullable: true }     # voicemail.py:80, 111 (as stored)
+  audio:            { from: audio_file, type: media_ref }              # voicemail.py:113 '<ROWID>.amr' next to voicemail.db
+maps_to:
+  case: uco-observable:Call
+fixtures:
+  - fixtures/com.apple.voicemail/seed/private/var/mobile/Library/Voicemail/voicemail.db
+  - fixtures/com.apple.voicemail/ios13/private/var/mobile/Library/Voicemail/voicemail.db
+ground_truth:
+  - truth/com.apple.voicemail/seed/truth.jsonl
+  - truth/com.apple.voicemail/ios13/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/voicemail.py
+    commit: 41ecc6b8cbcb2a67aaba3f8deaf9c0206b01f2db
+    license: MIT
+    what: query and column mapping

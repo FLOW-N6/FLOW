@@ -1,0 +1,2 @@
+{"artifact": "ios/com.apple.remotemanagementd/app_usage", "match": {}, "expect_types": {"id": "integer", "block_start": "datetime", "block_row": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.apple.remotemanagementd/pickups_notifications", "match": {}, "expect_types": {"id": "integer", "block_start": "datetime", "block_row": "integer"}, "origin": "seed"}

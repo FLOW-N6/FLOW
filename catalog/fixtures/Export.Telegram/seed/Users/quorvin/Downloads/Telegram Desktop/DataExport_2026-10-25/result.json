@@ -1,0 +1,55 @@
+{
+ "about": "Here is the data you requested.",
+ "chats": {
+  "about": "This page lists all chats from this export.",
+  "list": [
+   {
+    "name": "Ann Example",
+    "type": "personal_chat",
+    "id": 4711,
+    "messages": [
+     {
+      "id": 1,
+      "type": "message",
+      "date": "2026-10-19T10:00:00",
+      "date_unixtime": "1792396800",
+      "from": "Ann Example",
+      "from_id": "user4711",
+      "text": [
+       "Treffen am ",
+       {
+        "type": "bold",
+        "text": "Hafen"
+       }
+      ],
+      "text_entities": []
+     },
+     {
+      "id": 2,
+      "type": "message",
+      "date": "2026-10-19T10:05:00",
+      "date_unixtime": "1792397100",
+      "from": "Quorvin Testperson",
+      "from_id": "user1",
+      "reply_to_message_id": 1,
+      "photo": "photos/photo_1@19-10-2026_10-05-00.png",
+      "width": 1,
+      "height": 1,
+      "text": ""
+     },
+     {
+      "id": 3,
+      "type": "service",
+      "date": "2026-10-19T11:00:00",
+      "date_unixtime": "1792400400",
+      "actor": "Ann Example",
+      "actor_id": "user4711",
+      "action": "phone_call",
+      "duration_seconds": 42,
+      "text": ""
+     }
+    ]
+   }
+  ]
+ }
+}

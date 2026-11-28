@@ -1,0 +1,41 @@
+# Security log: accounts created (4720), enabled (4722), password changes/resets (4723, 4724), disabled
+# (4725), deleted (4726), changed (4738), locked out (4740) and group membership added (4728, 4732, 4756).
+# Format knowledge: EVTX (libyal "Windows XML Event Log (EVTX) format"); event IDs and data names as
+# documented by Microsoft for the respective provider. All chunks of the file are read, including
+# chunks a not cleanly closed log has not yet counted in its header.
+schema: 1
+id: windows/Microsoft.Windows.EventLog/account_changes
+version: 1
+title: "User and group changes (Security log)"
+status: tested
+app:
+  package: Microsoft.Windows.EventLog
+  name: Windows Event Log
+  versions: []
+platform: windows
+category: accounts
+source:
+  kind: evtx
+  path_glob: "Windows/System32/winevt/Logs/Security.evtx"
+  where:
+    event_id: "^(4720|4722|4723|4724|4725|4726|4728|4732|4738|4740|4756)$"
+fields:
+  record_id: { from: record_id, type: integer, key: true }
+  timestamp: { from: time, type: datetime, format: iso8601, tz: utc }
+  event_id: { from: event_id, type: integer }
+  target: { from: "data.TargetUserName", type: string, nullable: true }
+  target_domain: { from: "data.TargetDomainName", type: string, nullable: true }
+  target_sid: { from: "data.TargetSid", type: string, nullable: true }
+  member_sid: { from: "data.MemberSid", type: string, nullable: true }
+  member: { from: "data.MemberName", type: string, nullable: true }
+  by_user: { from: "data.SubjectUserName", type: string, nullable: true }
+  by_domain: { from: "data.SubjectDomainName", type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx
+ground_truth:
+  - truth/Microsoft.Windows.EventLog/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

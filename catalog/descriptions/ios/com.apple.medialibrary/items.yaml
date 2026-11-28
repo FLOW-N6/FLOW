@@ -1,0 +1,76 @@
+# Media items of the Music/iTunes library (MediaLibrary.sqlitedb): songs, videos, podcasts, books with album, artist,
+# store account and purchase date.
+# Source: iLEAPP scripts/artifacts/mediaLibrary.py @ ecea871c (MIT), _MEDIA_QUERY line 104 ff. (inner joins made LEFT, one
+# artwork token per item to keep one record per item, K9). media_kind as stored (notes); date_purchased Cocoa seconds, 0 = unset.
+schema: 1
+id: ios/com.apple.medialibrary/items
+version: 1
+title: "Media library: items"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.medialibrary
+  name: Media Library
+  versions: []
+platform: ios
+category: media
+source:
+  kind: sqlite
+  path_glob: "**/{MediaLibrary,medialibrary}.sqlitedb"   # mediaLibrary.py:32 '**/[Mm]edia[Ll]ibrary.sqlitedb*'
+  query: |
+    SELECT e.item_pid, e.title, e.media_kind, p.format, e.location, e.total_time_ms, e.file_size, e.year,
+           a.album, aa.album_artist, c.composer, g.genre, i.track_number,
+           (SELECT t.artwork_token FROM artwork_token t WHERE t.entity_pid = e.item_pid ORDER BY t.rowid LIMIT 1) AS artwork_token,
+           v.extended_content_rating, v.movie_info, e.description_long, s.account_id,
+           CASE WHEN s.date_purchased > 0 THEN s.date_purchased END AS date_purchased,
+           s.store_item_id, s.purchase_history_id, e.copyright
+    FROM item_extra e
+    LEFT JOIN item_store s ON s.item_pid = e.item_pid
+    LEFT JOIN item i ON i.item_pid = e.item_pid
+    LEFT JOIN item_playback p ON p.item_pid = e.item_pid
+    LEFT JOIN item_video v ON v.item_pid = e.item_pid
+    LEFT JOIN album a ON a.album_pid = i.album_pid
+    LEFT JOIN album_artist aa ON aa.album_artist_pid = i.album_artist_pid
+    LEFT JOIN composer c ON c.composer_pid = i.composer_pid
+    LEFT JOIN genre g ON g.genre_id = i.genre_id
+    ORDER BY e.item_pid
+fields:
+  id:                  { from: item_pid, type: string, key: true }                                            # item_extra.item_pid
+  timestamp:           { from: date_purchased, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # item_store.date_purchased
+  title:               { from: title, type: string, nullable: true }
+  media_kind:          { from: media_kind, type: integer, nullable: true }                                    # as stored
+  file_format:         { from: format, type: string, nullable: true }                                         # item_playback.format
+  path:                { from: location, type: string, nullable: true }                                       # item_extra.location (file name under iTunes_Control/Music)
+  media:               { from: location, type: media_ref, nullable: true }                                    # same file, located by name
+  duration_ms:         { from: total_time_ms, type: integer, nullable: true }
+  file_size:           { from: file_size, type: integer, nullable: true }
+  year:                { from: year, type: integer, nullable: true }
+  album:               { from: album, type: string, nullable: true }
+  album_artist:        { from: album_artist, type: string, nullable: true }
+  composer:            { from: composer, type: string, nullable: true }
+  genre:               { from: genre, type: string, nullable: true }
+  track_number:        { from: track_number, type: integer, nullable: true }
+  artwork_token:       { from: artwork_token, type: string, nullable: true }
+  content_rating:      { from: extended_content_rating, type: string, nullable: true }
+  movie_info:          { from: movie_info, type: string, nullable: true }
+  body:                { from: description_long, type: string, nullable: true }                              # description_long
+  account:             { from: account_id, type: string, nullable: true }                                     # item_store.account_id
+  store_item_id:       { from: store_item_id, type: string, nullable: true }
+  purchase_history_id: { from: purchase_history_id, type: string, nullable: true }
+  copyright:           { from: copyright, type: string, nullable: true }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:File
+fixtures:
+  - fixtures/com.apple.medialibrary/seed/private/var/mobile/Media/iTunes_Control/iTunes/MediaLibrary.sqlitedb
+ground_truth:
+  - truth/com.apple.medialibrary/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/mediaLibrary.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

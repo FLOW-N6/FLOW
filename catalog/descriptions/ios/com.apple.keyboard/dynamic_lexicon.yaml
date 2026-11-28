@@ -1,0 +1,37 @@
+# Learned words of the keyboard (dynamic-lexicon.dat in <language>-dynamic.lm): printable ASCII runs of 3+ characters.
+# Source: iLEAPP scripts/artifacts/keyboard.py @ ecea871c (MIT), keyboardLexicon lines 227-246: the format is not parsed,
+# printable strings longer than two characters are taken (iLEAPP skips the header string 'DynamicDictionary-9'; it is kept here
+# as one row because the engine's where has no negative match). What the presence
+# of a word means is not established (description 4-7). Words are unique in the lexicon, so the word is the key.
+schema: 1
+id: ios/com.apple.keyboard/dynamic_lexicon
+version: 1
+title: "Keyboard: learned words (dynamic lexicon)"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.keyboard
+  name: Keyboard
+  versions: []
+platform: ios
+category: dictionary
+source:
+  kind: text
+  path_glob: "mobile/Library/Keyboard/*-dynamic.lm/dynamic-lexicon.dat"   # keyboard.py:14
+  multiline: true
+  pattern: '(?P<word>[ -~]{3,})'                                         # keyboard.py:236-240 printable runs > 2 characters
+fields:
+  word:     { from: word, type: string, key: true }        # printable string
+  language: { from: $file.dir, type: string }              # folder <language>-dynamic.lm
+fixtures:
+  - fixtures/com.apple.keyboard/seed/private/var/mobile/Library/Keyboard/en-dynamic.lm/dynamic-lexicon.dat
+ground_truth:
+  - truth/com.apple.keyboard/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/keyboard.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: format knowledge only
+generated_by: "claude-code/claude-opus-5-5"

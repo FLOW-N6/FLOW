@@ -1,0 +1,1 @@
+{"artifact": "ios/com.cardify.tinder/account", "match": {"email": "zorblax@example.com"}, "expect": {"account_created": "2025-06-01T12:00:00Z", "first_consecutive_login": "2025-12-30T08:00:00Z", "last_consecutive_login": "2026-01-01T09:30:00Z", "previously_logged_in": true}, "origin": "synthesized"}

@@ -1,0 +1,46 @@
+# Ported from ALEAPP scripts/artifacts/build.py (MIT): paths and the property keys it reports.
+schema: 1
+requires: 4
+id: android/android/build_prop
+version: 1
+title: Android build properties (build.prop)
+description: >-
+  One row per property line (key=value) of the system and vendor build.prop: manufacturer, brand,
+  model, device, Android version, SDK level, security patch level, build fingerprint and date.
+  Unlike the ALEAPP module, every property line is kept (not only thirteen keys); comments and
+  blank lines are skipped. line is the 1-based line number in the file named by build_file.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: android
+  name: Android system (build properties)
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: text
+  # ALEAPP build.py:18 paths ('*/vendor/build.prop', '*/system/build.prop').
+  path_glob: "**/{system,vendor}/build.prop"
+  unmatched: expected   # the pattern picks lines on purpose; the others are no records
+  # ALEAPP build.py notes (lines 37-42): first '=' separates key and value, whole line trimmed.
+  pattern: '^\s*(?P<property>[A-Za-z0-9_][A-Za-z0-9_.\-]*)=(?P<value>.*?)\s*$'
+fields:
+  line:       { from: line, type: integer, key: true }                   # line number (text source)
+  property:   { from: property, type: string }                           # ALEAPP build.py:66-80 (stored key, e.g. ro.product.system.model)
+  value:      { from: value, type: string, nullable: true }              # ALEAPP build.py notes: text after the first '='
+  build_file: { from: $file.path, type: string }                         # system or vendor build.prop
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/android/seed/system/build.prop
+  - fixtures/android/seed/vendor/build.prop
+ground_truth:
+  - truth/android/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/build.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: paths only
+generated_by: "claude-code/claude-opus-5-5"

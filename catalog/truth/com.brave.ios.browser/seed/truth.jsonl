@@ -1,0 +1,4 @@
+{"artifact": "ios/com.brave.ios.browser/bookmarks", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.brave.ios.browser/recent_searches", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.brave.ios.browser/recently_closed", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}
+{"artifact": "ios/com.brave.ios.browser/tabs", "match": {}, "expect_types": {"id": "integer"}, "origin": "seed"}

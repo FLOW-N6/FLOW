@@ -1,0 +1,34 @@
+# iCloud backup state from Library/Preferences/com.apple.mobile.ldbackup.plist (one row: the plist root).
+# LastCloudBackupDate is an integer in Cocoa seconds (7.87e8 on iOS 18), UTC; LastCloudBackupTZ is the zone
+# name at backup time (e.g. GMT-5), kept as text.
+schema: 1
+id: ios/com.apple.MobileBackup/cloud_backup
+version: 1
+title: "iCloud backup state"
+description: >-
+  Whether iCloud backup is turned on and when the last iCloud backup ran.
+status: tested
+app:
+  package: com.apple.MobileBackup
+  name: iCloud Backup
+  versions: ["18.0"]
+platform: ios
+category: device_info
+source:
+  kind: plist
+  path_glob: "mobile/Library/Preferences/com.apple.mobile.ldbackup.plist"
+  path: "$"
+fields:
+  version:        { from: Version, type: string, key: true }                                    # $.Version (format version of the file, single row)
+  backup_enabled: { from: CloudBackupEnabled, type: boolean, nullable: true }                   # $.CloudBackupEnabled
+  last_backup:    { from: LastCloudBackupDate, type: datetime, format: apple_cocoa_s, tz: utc, nullable: true } # $.LastCloudBackupDate, 7.87e8 → Cocoa s
+  last_backup_tz: { from: LastCloudBackupTZ, type: string, nullable: true }                     # $.LastCloudBackupTZ
+views:
+  timeline: [last_backup]
+maps_to:
+  case: uco-observable:Device
+fixtures:
+  - fixtures/com.apple.MobileBackup/18.0/private/var/mobile/Library/Preferences/com.apple.mobile.ldbackup.plist
+ground_truth:
+  - truth/com.apple.MobileBackup/18.0/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

@@ -1,0 +1,42 @@
+# Ported from ALEAPP scripts/artifacts/setupWizardinfo.py (MIT).
+schema: 1
+id: android/com.google.android.settings.intelligence/setup_wizard_info
+version: 1
+title: Setup wizard finished time
+description: >-
+  suw_finished_time_ms from Settings Intelligence's shared_prefs/setup_wizard_info.xml: when the
+  setup wizard was finished (Unix ms), an indicator of device setup after a factory reset.
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.google.android.settings.intelligence
+  name: Settings Intelligence
+  versions: []
+platform: android
+category: device_info
+source:
+  kind: xml
+  # ALEAPP setupWizardinfo.py:11 ('*/com.google.android.settings.intelligence/shared_prefs/setup_wizard_info.xml').
+  path_glob: "**/com.google.android.settings.intelligence/shared_prefs/setup_wizard_info.xml"
+  path: "$.map.long[*]"
+  # ALEAPP setupWizardinfo.py:65 (only the key suw_finished_time_ms).
+  where: { "@name": "^suw_finished_time_ms$" }
+fields:
+  name:      { from: "@name", type: string, key: true }                                   # setupWizardinfo.py:65
+  timestamp: { from: "@value", type: datetime, format: unix_ms, tz: utc }                 # setupWizardinfo.py:66 (/1000, UTC)
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Event
+fixtures:
+  - fixtures/com.google.android.settings.intelligence/seed/data/data/com.google.android.settings.intelligence/shared_prefs/setup_wizard_info.xml
+ground_truth:
+  - truth/com.google.android.settings.intelligence/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/setupWizardinfo.py
+    commit: 7c8eb7eb2acaf843c2af60569cf01fa48f5085de
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

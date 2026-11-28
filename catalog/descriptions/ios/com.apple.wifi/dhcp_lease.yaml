@@ -1,0 +1,40 @@
+# DHCP lease the device received, one plist per interface under db/dhcpclient/leases/ (en0 = Wi-Fi).
+# Source: iLEAPP scripts/artifacts/dhcpl.py @ ecea871c (MIT), keys lines 32-33, 59-65; LeaseStartDate is a plist date (UTC, notes 11).
+schema: 1
+id: ios/com.apple.wifi/dhcp_lease
+version: 1
+title: "DHCP received lease"
+status: seed
+seeded_at: "2026-11-18"
+app:
+  package: com.apple.wifi
+  name: Wi-Fi
+  versions: []
+platform: ios
+category: network
+source:
+  kind: plist
+  path_glob: "db/dhcpclient/leases/en*"   # dhcpl.py paths '*/db/dhcpclient/leases/en*'
+  path: "$"
+fields:
+  lease_file:        { from: $file.name, type: string, key: true }                                       # file name = interface (+ router)
+  timestamp:         { from: LeaseStartDate, type: datetime, format: iso8601, tz: utc, nullable: true }    # dhcpl.py:62-63 plist date
+  ip_address:        { from: IPAddress, type: string, nullable: true }                                    # dhcpl.py:32
+  lease_length_s:    { from: LeaseLength, type: integer, nullable: true }                                 # dhcpl.py:32 seconds
+  router_ip_address: { from: RouterIPAddress, type: string, nullable: true }                              # dhcpl.py:33
+  router_mac:        { from: RouterHardwareAddress, type: string, nullable: true, binary_as_hex: true }   # dhcpl.py:64-65 bytes (MAC)
+  ssid:              { from: SSID, type: string, nullable: true }                                         # dhcpl.py:33
+views:
+  timeline: [timestamp]
+fixtures:
+  - fixtures/com.apple.wifi/seed/private/var/db/dhcpclient/leases/en0.plist
+ground_truth:
+  - truth/com.apple.wifi/seed/truth.jsonl
+derived_from:
+  - project: iLEAPP
+    url: https://github.com/abrignoni/iLEAPP
+    path: scripts/artifacts/dhcpl.py
+    commit: ecea871c198152bfdc1c5c36170193baf2505c0b
+    license: MIT
+    what: query and column mapping
+generated_by: "claude-code/claude-opus-5-5"

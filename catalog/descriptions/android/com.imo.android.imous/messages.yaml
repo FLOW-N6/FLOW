@@ -1,0 +1,64 @@
+# Ported from ALEAPP scripts/artifacts/imo.py (MIT): get_imo_messages.
+schema: 1
+id: android/com.imo.android.imous/messages
+version: 2
+title: imo messages
+description: >-
+  messages table of imofriends.db. The timestamp unit is not sourced; ALEAPP reads it as
+  nanoseconds since 1970 (all observed values were whole milliseconds). Direction maps
+  message_type 1/2 (not sourced from the app; 0 was observed and is reported as stored).
+  The attachment path is original_path, else local_path, from the imdata JSON.
+  Package directory as named by ALEAPP (com.imo.android.imous).
+status: seed
+seeded_at: "2026-10-28"
+app:
+  package: com.imo.android.imous
+  name: imo
+  versions: []
+platform: android
+category: messaging
+source:
+  kind: sqlite
+  path_glob: "**/com.imo.android.imous/databases/imofriends.db"   # ALEAPP imo.py:47
+  # Query from ALEAPP imo.py:117-119; from/to logic imo.py:130-134; attachment imo.py:135-143.
+  query: |
+    SELECT messages.rowid AS row_id,
+           messages.buid AS buid,
+           last_message,
+           timestamp,
+           CASE message_type WHEN 1 THEN 'Incoming' WHEN 2 THEN 'Outgoing'
+                ELSE CAST(message_type AS TEXT) END AS direction,
+           CASE WHEN message_type = 1 THEN messages.buid END AS from_id,
+           CASE WHEN message_type = 2 THEN messages.buid END AS to_id,
+           message_read,
+           CASE WHEN json_valid(imdata)
+                THEN COALESCE(NULLIF(json_extract(imdata, '$.original_path'), ''), json_extract(imdata, '$.local_path'))
+           END AS attachment
+      FROM messages
+     ORDER BY timestamp
+fields:
+  id:           { from: row_id, type: integer, key: true }                          # messages rowid (row identity)
+  chat_partner: { from: buid, type: string }                                        # imo.py:117 (buid), 148 (Chat Partner)
+  body:         { from: last_message, type: string, nullable: true }                # imo.py:117 (last_message)
+  timestamp:    { from: timestamp, type: datetime, format: unix_ns, tz: utc, nullable: true }  # imo.py:117 (/1000000000), 146-147
+  direction:    { from: direction, type: string, nullable: true }                   # imo.py:118
+  from_id:      { from: from_id, type: string, nullable: true }                     # imo.py:130-132
+  to_id:        { from: to_id, type: string, nullable: true }                       # imo.py:133-134
+  read:         { from: message_read, type: integer, nullable: true }               # imo.py:118 (message_read)
+  attachment:   { from: attachment, type: media_ref, nullable: true }               # imo.py:138-143 (original_path, else local_path)
+views:
+  chat: { thread: chat_partner, sender: from_id, recipient: to_id, body: body, time: timestamp, direction: direction, media: attachment }
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:Message
+fixtures:
+  - fixtures/com.imo.android.imous/seed/data/data/com.imo.android.imous/databases/imofriends.db
+ground_truth:
+  - truth/com.imo.android.imous/seed/truth.jsonl
+derived_from:
+  - project: ALEAPP
+    url: https://github.com/abrignoni/ALEAPP
+    path: scripts/artifacts/imo.py
+    commit: 1822b5733f528d0ecac15bb86a73ecd54a1e193e
+    license: MIT
+    what: query and column mapping

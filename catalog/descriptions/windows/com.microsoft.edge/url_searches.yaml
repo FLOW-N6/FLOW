@@ -1,0 +1,47 @@
+# Search terms from search-result URLs in the Microsoft Edge history (urls table). The keyword_search_terms
+# table (windows/com.microsoft.edge/keyword_searches) only holds searches typed into the address bar with the default
+# engine; searches entered on a search engine's own page, on another engine or inside a site
+# (shop, video portal) appear only as result URLs. One row per such URL with the decoded term, its
+# last visit and visit count. Rule: the URL is a result page (/search?, DuckDuckGo /?, YouTube
+# /results?, Amazon /s?, Baidu /s?) and carries a query parameter q, p, query, text, wd,
+# search_query or k.
+# Format knowledge: Chromium History schema (urls) and the query parameters of common engines.
+schema: 1
+id: windows/com.microsoft.edge/url_searches
+version: 1
+title: "Microsoft Edge: searches from result URLs"
+status: tested
+app:
+  package: com.microsoft.edge
+  name: Microsoft Edge
+  versions: []
+platform: windows
+category: searches
+source:
+  kind: sqlite
+  path_glob: "Users/*/AppData/Local/Microsoft/Edge/User Data/*/History"
+  query: |
+    SELECT id, url, title, visit_count, NULLIF(last_visit_time, 0) AS last_visit_time
+    FROM urls
+    WHERE url LIKE '%/search?%' OR url LIKE '%/search/?%' OR url LIKE '%duckduckgo.com/?%'
+       OR url LIKE '%/results?search_query=%' OR url LIKE '%amazon.%/s?%' OR url LIKE '%baidu.com/s?%'
+    ORDER BY id
+  records: "$.url"
+  pattern: '[?&](?:q|p|query|text|wd|search_query|k)=(?P<term>[^&#]+)'
+  decode: { item_term: url }
+fields:
+  id:          { from: id, type: string, key: true }
+  term:        { from: item_term, type: string }
+  timestamp:   { from: last_visit_time, type: datetime, format: webkit_us, tz: utc, nullable: true, label: "Last visit" }
+  visit_count: { from: visit_count, type: integer, nullable: true }
+  title:       { from: title, type: string, nullable: true }
+  url:         { from: url, type: string }
+views:
+  timeline: [timestamp]
+maps_to:
+  case: uco-observable:URL
+fixtures:
+  - "fixtures/com.microsoft.edge/seed/Users/quorvin/AppData/Local/Microsoft/Edge/User Data/Default/History"
+ground_truth:
+  - truth/com.microsoft.edge/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"
