@@ -67,7 +67,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: web-dist, path: web/dist }
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
       # Typed API answers (ADR 0081): `cargo test` regenerates the TypeScript types; they must be committed.
       - if: runner.os == 'Linux'
         name: Generated TypeScript types up to date

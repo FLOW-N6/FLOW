@@ -536,7 +536,13 @@ mod tests {
         let sub = d.path().join("a");
         std::fs::create_dir(&sub).expect("test");
         let c = canonical_path(&sub.join("..").join("a"));
-        assert_eq!(c, d.path().canonicalize().expect("test").join("a"));
+        // Windows: `canonicalize` gives `\\?\C:\…`; `canonical_path` drops that prefix on purpose.
+        let base = d.path().canonicalize().expect("test");
+        let base = base
+            .to_str()
+            .and_then(|s| s.strip_prefix(r"\\?\"))
+            .map_or(base.clone(), PathBuf::from);
+        assert_eq!(c, base.join("a"));
         assert!(canonical_path(Path::new("does-not-exist")).is_absolute());
     }
 }

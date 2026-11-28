@@ -51,9 +51,11 @@ pub fn immutable_uri(path: &Path) -> Option<String> {
 /// stays read-only.
 pub fn open_raw(path: &Path) -> Result<(Connection, bool)> {
     // Locked file: do not wait long, read without a lock instead.
+    // The short wait comes first: rusqlite opens with 5 s, and `untrusted_schema` already
+    // reads the schema.
     let first = Connection::open_with_flags(path, flags()).and_then(|c| {
-        crate::untrusted_schema(&c)?;
         c.busy_timeout(Duration::from_millis(300))?;
+        crate::untrusted_schema(&c)?;
         probe(&c)?;
         c.busy_timeout(Duration::from_secs(5))?;
         Ok(c)
@@ -1326,7 +1328,9 @@ ground_truth: [truth/x/t.jsonl]
     #[test]
     fn uri_escapes() {
         let u = immutable_uri(Path::new("/a b/c?#%.db")).expect("uri");
-        assert!(u.starts_with("file:///a%20b/c%3F%23%25.db?"), "{u}");
+        // Windows puts the current drive in front (`file:///D:/a%20b/…`).
+        assert!(u.starts_with("file:///"), "{u}");
+        assert!(u.contains("/a%20b/c%3F%23%25.db?"), "{u}");
         assert!(u.ends_with("immutable=1"), "{u}");
     }
 }

@@ -319,11 +319,16 @@ fn locked_case_still_opens() {
         .expect("lock");
     let t = Instant::now();
     let c = flown6_case::open_read_only(&q).expect("opens locked case file");
+    let opened = t.elapsed();
     let n: i64 = c
         .query_row("SELECT count(*) FROM artifacts", [], |r| r.get(0))
         .expect("n");
     assert_eq!(n, N);
-    assert!(t.elapsed() < Duration::from_secs(10));
+    assert!(
+        t.elapsed() < Duration::from_secs(10),
+        "open {opened:?}, open + count {:?}",
+        t.elapsed()
+    );
     locker.execute_batch("ROLLBACK").expect("rollback");
 }
 
