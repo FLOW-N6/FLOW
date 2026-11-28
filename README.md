@@ -78,7 +78,7 @@ older versions and release notes: [all releases](https://github.com/FLOW-N6/FLOW
    open the finished case in **FLOW Explore**.
 
 <p align="center">
-  <img src="docs/images/flow-explore.png" alt="FLOW Explore with the reference example" width="900">
+  <img src="docs/images/flow-explore.png" alt="FLOW Explore: conversation view of messages, synthetic demo data" width="900">
 </p>
 
 Notes:
