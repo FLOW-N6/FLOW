@@ -2111,7 +2111,8 @@ mod tests {
 
     /// Names with `\` or invalid UTF-8 are acquired (Linux), stored escaped with their
     /// original bytes, and read back consistently from AFF4-L and zip.
-    #[cfg(unix)]
+    /// Not on macOS: APFS refuses names that are not valid UTF-8.
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn odd_host_names_are_acquired_escaped() {
         use sha2::Digest;

@@ -298,13 +298,12 @@ fn open_evidence_file(p: &Path) -> std::io::Result<std::fs::File> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
 mod unreadable_tests {
     use super::*;
 
     /// An unreadable subfolder leaves out its files with a note, the rest stays readable.
-    #[cfg(unix)]
     #[test]
     fn unreadable_subfolder_is_a_note() {
         use std::os::unix::fs::PermissionsExt;

@@ -675,8 +675,13 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
         for (const row of all(`SELECT a.id, a.description_id, a.data, a.ts / 1000000, s.path, a.record_key FROM ${FROM} WHERE ${sqlOf(where)} AND a.description_id IN (${placeholders(list.length)})`, [...where.values, ...list]))
           b.addRow(Number(row[0]), String(row[1]), String(row[2]), num(row[3]), String(row[4]), String(row[5] ?? ""));
       }
-      if (count("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'locations')")) {
-        for (const row of all(`SELECT g.artifact_id, g.lat, g.lon, g.t, s.path FROM locations g JOIN artifacts a ON a.id = g.artifact_id JOIN source_files s ON s.id = a.source_file_id WHERE ${sqlOf(wl)}`, wl.values))
+      // Only positions of the device link it to places (`views.map.subject: device`, G2), like the server.
+      const deviceMaps = cat.descs.filter((d) => d.views?.map?.subject === "device").map((d) => d.id);
+      if (deviceMaps.length && count("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'locations')")) {
+        for (const row of all(
+          `SELECT g.artifact_id, g.lat, g.lon, g.t, s.path FROM locations g JOIN artifacts a ON a.id = g.artifact_id JOIN source_files s ON s.id = a.source_file_id WHERE g.description_id IN (${placeholders(deviceMaps.length)}) AND ${sqlOf(wl)}`,
+          [...deviceMaps, ...wl.values]
+        ))
           b.addLocation(Number(row[0]), Number(row[1]), Number(row[2]), num(row[3]), String(row[4]));
       }
       base = b.finish();
@@ -1306,7 +1311,7 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
       if (cat.derived) {
         // Map points from `locations` (schema 5); like `locations_derived` in the server.
         const maps = cat.idsWhere((d) => !!d.views?.map && (!scope || scope.includes(d.id)));
-        if (!maps.length) return { points: [] };
+        if (!maps.length) return { points: [], totalIsLowerBound: false, total: 0 };
         const clauses: string[] = [];
         const values: Bind[] = [];
         if (scope) {
@@ -1319,11 +1324,19 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
           values.push(...w.values);
           from = refs(sqlOf(w), "s") ? "locations g JOIN artifacts a ON a.id = g.artifact_id JOIN source_files s ON s.id = a.source_file_id" : "locations g JOIN artifacts a ON a.id = g.artifact_id";
         }
-        const points = all(
-          `SELECT g.artifact_id, g.lat, g.lon, g.t, g.label, g.description_id FROM ${from} WHERE ${clauses.length ? clauses.join(" AND ") : "1=1"} ORDER BY g.t IS NULL, g.t, g.artifact_id LIMIT 20000`,
-          values
-        ).map((r) => ({ id: Number(r[0]), lat: Number(r[1]), lon: Number(r[2]), time: num(r[3]), label: r[4] === null ? null : String(r[4]), descriptionId: String(r[5]) }));
-        return { points: addPointSources(points), totalIsLowerBound: points.length >= 20000 };
+        const where = clauses.length ? clauses.join(" AND ") : "1=1";
+        const points = all(`SELECT g.artifact_id, g.lat, g.lon, g.t, g.label, g.description_id FROM ${from} WHERE ${where} ORDER BY g.t IS NULL, g.t, g.artifact_id LIMIT 20000`, values).map((r) => ({
+          id: Number(r[0]),
+          lat: Number(r[1]),
+          lon: Number(r[2]),
+          time: num(r[3]),
+          label: r[4] === null ? null : String(r[4]),
+          descriptionId: String(r[5])
+        }));
+        const truncated = points.length >= 20000;
+        // Real number of points, like the server (`total`).
+        const total = truncated ? count(`SELECT count(*) FROM ${from} WHERE ${where}`, values) : points.length;
+        return { points: addPointSources(points), totalIsLowerBound: truncated, total };
       }
       const parts: string[] = [];
       const values: Bind[] = [];
@@ -1343,8 +1356,9 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
         );
         values.push(d.id, ...w.values, jpath(m.lat), jpath(m.lon));
       }
-      if (!parts.length) return { points: [] };
-      const points = all(`SELECT id, lat, lon, t, label, d FROM (${parts.join(" UNION ALL ")}) WHERE lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180 ORDER BY t IS NULL, t, id LIMIT 20000`, values).map((r) => ({
+      if (!parts.length) return { points: [], totalIsLowerBound: false, total: 0 };
+      const union = `(${parts.join(" UNION ALL ")}) WHERE lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180`;
+      const points = all(`SELECT id, lat, lon, t, label, d FROM ${union} ORDER BY t IS NULL, t, id LIMIT 20000`, values).map((r) => ({
         id: Number(r[0]),
         lat: Number(r[1]),
         lon: Number(r[2]),
@@ -1352,7 +1366,9 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
         label: r[4] === null ? null : String(r[4]),
         descriptionId: String(r[5])
       }));
-      return { points: addPointSources(points), totalIsLowerBound: points.length >= 20000 };
+      const truncated = points.length >= 20000;
+      const total = truncated ? count(`SELECT count(*) FROM ${union}`, values) : points.length;
+      return { points: addPointSources(points), totalIsLowerBound: truncated, total };
     },
     async events(q) {
       const p = toParams(q);

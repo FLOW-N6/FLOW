@@ -1,5 +1,7 @@
 //! An unreadable media file does not abort the other artifacts of the source file: it counts
 //! as an unresolved reference and appears as an error example.
+//! Unix only: the test makes the file unreadable via permissions.
+#![cfg(unix)]
 
 use flown6_catalog::{Catalog, parse_yaml};
 

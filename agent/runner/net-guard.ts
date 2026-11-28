@@ -221,7 +221,10 @@ export function installNetGuard(p: NetPolicy = policyFromEnv()): NetPolicy {
       obj[k] = function (this: unknown, ...args: any[]) {
         // reverse/lookupService take an address: reverse lookups only for loopback.
         const name = args[0];
-        if (nameOk(name)) return orig.apply(this, args);
+        // `lookup` of an IP literal sends no query (Node 22 binds UDP sockets to 0.0.0.0 that way);
+        // connections to the address are still checked by the socket patches above.
+        const literal = (k === "lookup") && typeof name === "string" && net.isIP(name) !== 0;
+        if (literal || nameOk(name)) return orig.apply(this, args);
         if (promises) return Promise.reject(dnsError(name));
         const cb = args.find((a) => typeof a === "function");
         if (cb) process.nextTick(cb, dnsError(name));

@@ -2,6 +2,8 @@
 //! sample is limited to it, and after finishing the viewer writes the result including ground
 //! truth to `contrib/<n>/private/verification.json` and calls `flowN6 round apply`.
 
+// Unix only: the round runs a fake `flowN6` shell script.
+#![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
 mod support;

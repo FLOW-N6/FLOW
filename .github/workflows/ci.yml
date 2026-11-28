@@ -13,6 +13,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # Full debug info fills the runner disks (ld bus error / ENOSPC); line tables keep backtraces readable.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
   web:
@@ -56,6 +59,10 @@ jobs:
       # Catalog fixtures have paths longer than 260 characters.
       - if: runner.os == 'Windows'
         run: git config --system core.longpaths true
+      # The hosted Linux runners have ~14 GB free; the workspace build needs more.
+      - if: runner.os == 'Linux'
+        name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: web-dist, path: web/dist }
@@ -157,9 +164,11 @@ jobs:
         shell: bash
         run: |
           d=$(mktemp -d)
+          # Fixed local token (ADR 0086): without it every request is refused.
+          export FLOWN6_LOCAL_TOKEN=$(openssl rand -hex 32)
           target/debug/examples/demo-case "$d/case.db" --lists --export "$d/html" --serve --no-open --port 7791 &
-          for _ in $(seq 60); do curl -sf http://127.0.0.1:7791/ >/dev/null && break; sleep 1; done
-          cd web && CHROME=/usr/bin/google-chrome node scripts/compare.mjs http://127.0.0.1:7791/ "$d/html/index.html"
+          for _ in $(seq 60); do curl -sf -H "Authorization: Bearer $FLOWN6_LOCAL_TOKEN" http://127.0.0.1:7791/api/meta >/dev/null && break; sleep 1; done
+          cd web && CHROME=/usr/bin/google-chrome node scripts/compare.mjs "http://127.0.0.1:7791/?t=$FLOWN6_LOCAL_TOKEN" "$d/html/index.html"
 
   agent:
     runs-on: ubuntu-latest
@@ -212,6 +221,10 @@ jobs:
       # Catalog fixtures have paths longer than 260 characters.
       - if: runner.os == 'Windows'
         run: git config --system core.longpaths true
+      # The hosted Linux runners have ~14 GB free; the workspace build needs more.
+      - if: runner.os == 'Linux'
+        name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: web-dist, path: web/dist }

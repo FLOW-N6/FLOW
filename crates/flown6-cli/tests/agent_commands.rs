@@ -381,6 +381,7 @@ fn truth_extract_contract() {
     );
 }
 
+#[cfg(unix)]
 fn fake_bin(dir: &Path, log: &Path) -> String {
     std::fs::create_dir_all(dir).expect("mkdir");
     for name in ["gh", "git"] {
@@ -526,6 +527,7 @@ fn contribute_contract() {
     }
 }
 
+#[cfg(unix)]
 fn walk(dir: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {

@@ -80,8 +80,8 @@ const queries = [
   // Several arguments as an array: pages of the history (newest first) and the attachments.
   ["messages", [`${CHAT}|Zephyrine Moss`, {}]],
   ["messages", [`${CHAT}|Bergtour Planung`, { limit: 4, offset: 3 }]],
-  ["attachments", `${CHAT}|Bergtour Planung`],
-  ["attachments", `${CHAT}|Zephyrine Moss`],
+  ["attachments", [`${CHAT}|Bergtour Planung`, {}]],
+  ["attachments", [`${CHAT}|Zephyrine Moss`, { limit: 2 }]],
   ["locations", { group: "locations" }],
   ["locations", { group: "locations", q: "Nordtor" }],
   ["events", {}],
@@ -212,9 +212,12 @@ for (const [method, arg] of queries) {
   if (isDeepStrictEqual(results.http, results.sqljs)) console.log(`ok   ${method} ${JSON.stringify(arg)}`);
   else {
     failed += 1;
-    console.log(`DIFF ${method} ${JSON.stringify(arg)}\n  http : ${a.slice(0, 600)}\n  sqljs: ${b.slice(0, 600)}`);
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i += 1;
+    const from = Math.max(0, i - 200);
+    console.log(`DIFF ${method} ${JSON.stringify(arg)} (from character ${from})\n  http : ${a.slice(from, from + 600)}\n  sqljs: ${b.slice(from, from + 600)}`);
   }
 }
 await browser.close();
-console.log(failed ? `${failed} Abweichung(en)` : "Beide Adapter liefern identische Ergebnisse.");
+console.log(failed ? `${failed} difference(s)` : "Both adapters return identical results.");
 process.exit(failed ? 1 : 0);
