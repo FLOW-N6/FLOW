@@ -114,6 +114,8 @@ fn share_level1_then_verify_passes_and_level2_needs_declaration() {
         .query_row(q, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .expect("qb");
     assert_eq!(ra, rb);
+    // Closed before the next share replaces the package (Windows refuses to delete open files).
+    drop((a, b));
     let rep =
         flown6_contrib::verify::verify(&reference_yaml(), &pkg, Some("tester")).expect("verify");
     assert!(rep.passed, "{:?}", rep.issues);

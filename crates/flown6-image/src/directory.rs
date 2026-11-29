@@ -230,7 +230,9 @@ impl ImageSource for DirectorySource {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[cfg(not(target_os = "macos"))]
     use std::io::Read;
+    #[cfg(not(target_os = "macos"))]
     use std::os::unix::ffi::OsStrExt;
 
     /// On Unix `\` and non-UTF-8 bytes are allowed in file names; such files were

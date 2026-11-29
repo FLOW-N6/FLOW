@@ -375,17 +375,18 @@ async fn start(
                     ("failed", format!("{}: failed ({e})", k.label()))
                 }
             };
-            j2.set(|s| {
-                s["state"] = json!(state);
-                s["finishedAt"] = json!(crate::time::now_ms());
-                s["current"] = J::Null;
-            });
             let action = if state == "cancelled" {
                 "verify.cancel"
             } else {
                 "verify.result"
             };
+            // Logged before the job reports its end: whoever sees the finished job finds the entry.
             log(&st, &author, action, &detail);
+            j2.set(|s| {
+                s["state"] = json!(state);
+                s["finishedAt"] = json!(crate::time::now_ms());
+                s["current"] = J::Null;
+            });
             st.bump();
         });
     if let Err(e) = spawned {
