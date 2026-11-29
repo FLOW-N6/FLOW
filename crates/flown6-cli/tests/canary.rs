@@ -182,4 +182,8 @@ fn canary_never_reaches_the_diagnostic_log() {
     // Not vacuous: the log has the events of these runs.
     assert!(log.contains("\"cli.command_start\""), "{log}");
     assert!(log.contains("\"cli.command_failed\""), "{log}");
+    // The panic and the crash are recorded, with location and description id only.
+    assert!(log.contains("\"log.panic\""), "{log}");
+    assert!(log.contains("\"guard.crash\""), "{log}");
+    assert!(log.contains("\"guard.skipped\""), "{log}");
 }
