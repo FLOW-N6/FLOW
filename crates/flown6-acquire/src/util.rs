@@ -234,29 +234,7 @@ const RUN_FRESH_MS: i64 = 20_000;
 /// [`RUN_FRESH_MS`] old and it belongs to this computer. With `FLOWN6_NO_RUN_STATUS` runs write no
 /// status files and are not seen.
 pub fn processing_run_active() -> bool {
-    let os = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    dirs.extend(os("FLOWN6_CONFIG_DIR"));
-    if let Some(dir) = std::env::current_exe().ok().and_then(|e| {
-        let d = e.parent()?;
-        d.join("portable.txt")
-            .is_file()
-            .then(|| d.join("flown6-data"))
-    }) {
-        dirs.push(dir);
-    }
-    let system = if cfg!(windows) {
-        os("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        os("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        os("XDG_CONFIG_HOME").or_else(|| os("HOME").map(|h| h.join(".config")))
-    };
-    dirs.extend(system.map(|d| d.join("flown6")));
+    let dirs = flown6_log::dirs::all_config_dirs();
     // Host names as the status writers may have recorded them.
     let mut hosts: Vec<String> = ["COMPUTERNAME", "HOSTNAME"]
         .iter()

@@ -24,34 +24,8 @@ pub const STORE_ENV: &str = "FLOWN6_KEY_STORE";
 const SERVICE: &str = "FLOW model key";
 const INDEX_FILE: &str = "keys.json";
 
-/// Portable mode: if `portable.txt` lies next to the program, settings and
-/// "recently opened" stay in the folder `flown6-data/` next to it (USB stick, network drive) instead of in the
-/// user profile.
-pub fn portable_dir() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    dir.join("portable.txt")
-        .is_file()
-        .then(|| dir.join("flown6-data"))
-}
-
-/// The user's own configuration folder of the system, whatever options and environment say
-/// (`%APPDATA%\flown6`, `~/.config/flown6`, `~/Library/Application Support/flown6`).
-pub fn system_config_dir() -> Option<PathBuf> {
-    let os = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let dir = if cfg!(windows) {
-        os("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        os("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        os("XDG_CONFIG_HOME").or_else(|| os("HOME").map(|h| h.join(".config")))
-    };
-    dir.map(|d| d.join("flown6"))
-}
+/// Configuration folders: resolved in one place, [`flown6_log::dirs`].
+pub use flown6_log::dirs::{portable_dir, system_config_dir};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

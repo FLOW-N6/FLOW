@@ -1986,6 +1986,7 @@ dependencies = [
  "flate2",
  "flown6-guard",
  "flown6-image",
+ "flown6-log",
  "libc",
  "lz4_flex",
  "md-5",
@@ -2163,8 +2164,16 @@ name = "flown6-keys"
 version = "0.1.0"
 dependencies = [
  "flown6-guard",
+ "flown6-log",
  "keyring",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "flown6-log"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 

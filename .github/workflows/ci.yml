@@ -47,6 +47,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: THIRD_PARTY_LICENSES up to date and all licenses allowed
         run: python3 tools/third_party_licenses.py --check
+      - name: No ad-hoc diagnostic output in library and desktop code (ADR 0090)
+        run: python3 tools/check_diagnostic_output.py
 
   test:
     needs: web
