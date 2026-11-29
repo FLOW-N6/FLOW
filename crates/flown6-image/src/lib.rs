@@ -9,7 +9,6 @@
 //! no panic on broken input; encrypted volumes are detected and, with a known
 //! key, decrypted while reading ([`crypt`], ADR 0023).
 
-pub mod diag;
 pub mod block;
 mod bytes;
 pub mod carve;
@@ -17,6 +16,7 @@ pub mod container;
 pub mod crypt;
 pub mod damage;
 pub mod detect;
+pub mod diag;
 pub mod directory;
 pub mod fs;
 pub mod hash;

@@ -122,6 +122,8 @@ impl AgentRunner for ProcessRunner {
             .args(args)
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .envs(bridge.as_ref().and_then(|b| b.env()))
+            // Diagnostic log of the agent (ADR 0090): technical events only, next to ours.
+            .envs(agent_log_env())
             .no_console_window()
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -979,4 +981,12 @@ fn say_local(p: &mut dyn Prompter, report: &J) {
         "Already described locally, counts as covered: {}",
         names.join(", ")
     ));
+}
+
+/// `FLOWN6_AGENT_LOG` for the runner: `<config>/logs/flow-agent.jsonl`, if the folder exists or can
+/// be created; otherwise the agent writes no diagnostic log.
+fn agent_log_env() -> Option<(&'static str, std::path::PathBuf)> {
+    let dir = flown6_log::dirs::config_dir()?.join("logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(("FLOWN6_AGENT_LOG", dir.join("flow-agent.jsonl")))
 }

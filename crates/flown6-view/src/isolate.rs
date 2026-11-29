@@ -82,6 +82,13 @@ pub fn maybe_run_worker() -> Option<i32> {
         return None;
     }
     let _ = RELAY.set(Mutex::new(std::io::stdout()));
+    // Own diagnostic log of the worker (ADR 0090), next to the parent's in the same folder.
+    flown6_log::init(flown6_log::Options {
+        program: "flow-worker",
+        version: env!("CARGO_PKG_VERSION"),
+        config_dir: flown6_log::dirs::config_dir(),
+        panic_hook: true,
+    });
     let mut first = String::new();
     let mut stdin = BufReader::new(std::io::stdin());
     if stdin.read_line(&mut first).is_err() {

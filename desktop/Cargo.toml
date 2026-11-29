@@ -56,6 +56,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 flown6-view = { path = "../crates/flown6-view", default-features = false }
+flown6-log = { path = "../crates/flown6-log", features = ["sqlite"] }
 tauri = { version = "2", features = [] }
 # Confirmation on close while a job is running: system message box. Deliberately `rfd`
 # directly and not `tauri-plugin-dialog`: its startup script replaces `window.confirm`/`window.alert`

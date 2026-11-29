@@ -2085,6 +2085,7 @@ dependencies = [
 name = "flown6-guard"
 version = "0.1.0"
 dependencies = [
+ "flown6-log",
  "libc",
  "serde",
  "serde_json",

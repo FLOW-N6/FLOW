@@ -224,3 +224,26 @@ Rough sizes, one developer:
   stream as well, or stay separate case records.
 - Exact size caps and rotation of the diagnostic log; behaviour on full disks.
 - How the hub (behind a reverse proxy) exposes its diagnostic report to its operator.
+
+## Addendum 2026-11-29 – deviations found during implementation
+
+- **No `tracing`.** `flown6-log` is its own small core. In `tracing` field values are untyped, so
+  a class could only be a naming convention; with own types the class is checked by the compiler
+  (`tech()` does not accept a runtime `String`). Spans are thread-local and handed to other threads
+  explicitly (`current_spans` / `enter_spans`). Phase 0.5 and ADR 0004 need no new dependency.
+- **Dropping is routing, not an error.** One event goes to several sinks; a case field that a
+  diagnostic sink drops is the intended behaviour, so there is no drop counter. Leaks are found
+  by the canary test.
+- **Lint as a script.** `clippy.toml` applies to every target of a package, including tests,
+  examples and `build.rs`, which print legitimately. `tools/check_diagnostic_output.py` checks
+  `src` of library and desktop code outside `#[cfg(test)]`, with an allow-list that only shrinks
+  (CI `lint` job).
+- **Projection without a derive macro.** Each crate implements `Diagnostic` in `src/diag.rs` with
+  an exhaustive `match` (no wildcard), so a new variant must be classified to compile; no
+  proc-macro crate. Where an error becomes text for the user (`map_err(|e| …)`), `report_any!(e)`
+  records the projection if the type has one (resolved at compile time).
+- **`ApiError` keeps its shape** (built at hundreds of sites). SQLite and case errors record their
+  projection when they are converted; every server error is recorded as `view.api_error`.
+- **Fault injection** reuses `FLOWN6_GUARD_TEST_FAULT` (`panic`, `abort`, `hang`, `oom`).
+- **Event list:** `tools/gen_events.py` generates `docs/events.md` from the `codes!` blocks and the
+  agent's `CODES`; `--check` in the CI `lint` job.

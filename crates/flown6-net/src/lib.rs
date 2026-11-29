@@ -18,10 +18,10 @@
 //! Without network mode nothing in this crate is called (rule 2 of the implementation guide);
 //! [`llm`] only when the agent search is switched on.
 
-pub mod diag;
 pub mod browser;
 pub mod client;
 pub mod config;
+pub mod diag;
 pub mod download;
 pub mod identity;
 pub mod ldap;

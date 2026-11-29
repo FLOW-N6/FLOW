@@ -28,9 +28,9 @@
 //! Nothing here opens a connection unless enrichment is switched on and a run is started or the
 //! user tests a connection or downloads a model (rule 2 of the implementation guide).
 
-pub mod diag;
 pub mod audio;
 pub mod catalog;
+pub mod diag;
 pub mod embed;
 pub mod enrich;
 pub mod langid;

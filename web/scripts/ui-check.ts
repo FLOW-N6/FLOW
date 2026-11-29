@@ -6,6 +6,7 @@ import { buildHash, isNewStep, navParam, pageAddress, parseHash, parseNav, getUr
 import { searchable, searchWords } from "../src/search.ts";
 import { autoCollapses, AUTO_COLLAPSE_BELOW } from "../src/filterLayout.ts";
 import { missingGlyphs, scriptSample, type Painter } from "../src/fontCheck.ts";
+import { bundleFile, firstFrame, reportOf } from "../src/diag.ts";
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, m: string) => {
@@ -99,6 +100,21 @@ const ALL = { group: "all", category: null, description: null };
   eq(missingGlyphs(["本"], "24px x", blank), ["本"], "empty drawing counts as missing");
   // No painter result: nothing reported.
   eq(missingGlyphs(["本"], "24px x", () => null), [], "no canvas");
+}
+
+// ---------------------------------------------------------------- diagnostic reports (ADR 0090)
+{
+  const CANARY = "CANARY-7f3a";
+  eq(bundleFile("http://flown6.localhost/assets/index-3f2a1b.js"), "index-3f2a1b.js", "bundle file");
+  eq(bundleFile(`file:///C:/cases/${CANARY}/report.html`), undefined, "no page addresses");
+  eq(bundleFile(undefined), undefined, "no file");
+  const e = new TypeError(`cannot read ${CANARY}`);
+  e.stack = `TypeError: cannot read ${CANARY}
+    at f (http://flown6.localhost/assets/index-3f2a1b.js:12:345)`;
+  eq(firstFrame(e.stack), { file: "index-3f2a1b.js", line: 12, col: 345 }, "first frame");
+  const r = JSON.stringify(reportOf("rejection", e));
+  eq(r.includes("CANARY") || r.includes("7f3a"), false, "no message in the report");
+  eq(reportOf("error", CANARY).kind, "other", "non-errors");
 }
 
 console.log(failed ? `${failed} failed` : "ok");

@@ -493,7 +493,9 @@ pub fn router(hub: HubRef) -> Router {
         .route("/api/launcher/settings", post(save_settings))
         .route("/api/launcher/settings/defaults", post(save_defaults))
         .route("/api/launcher/about", get(about))
-        .route("/api/launcher/licenses", get(third_party_licenses));
+        .route("/api/launcher/licenses", get(third_party_licenses))
+        // Errors of the user interface for the diagnostic log (ADR 0090): class and location only.
+        .route("/api/diag", post(crate::diag::frontend));
     let r = match hub.base.app {
         #[cfg(feature = "viewer")]
         App::Viewer => ai_settings_routes(r)

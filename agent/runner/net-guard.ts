@@ -10,6 +10,7 @@
 // threads are refused (they get a fresh, unpatched `net`; the runner uses none); child processes
 // may only start commands registered with allowChildCommand (the `flowN6 mcp` server, which enforces
 // FLOWN6_NET itself for its model call).
+import { CODES, event } from "./diag-log.ts";
 import childProcess from "node:child_process";
 import dgram from "node:dgram";
 import dns from "node:dns";
@@ -161,6 +162,7 @@ export function installNetGuard(p: NetPolicy = policyFromEnv()): NetPolicy {
     const msg = blockMessage(p, host);
     if (!logged.has(host)) {
       logged.add(host);
+      event("warn", CODES.NET_BLOCKED, { kind: "socket", policy: p.level });
       process.stderr.write(`flown6-agent: ${msg}\n`);
     }
     return new Error(msg);
@@ -252,6 +254,7 @@ export function installNetGuard(p: NetPolicy = policyFromEnv()): NetPolicy {
       const msg = `Child process blocked by the network guard: ${cmd}`;
       if (!blockedChildren.has(cmd)) {
         blockedChildren.add(cmd);
+        event("warn", CODES.NET_BLOCKED, { kind: "child", policy: p.level });
         process.stderr.write(`flown6-agent: ${msg}\n`);
       }
       throw new Error(msg);
@@ -261,6 +264,7 @@ export function installNetGuard(p: NetPolicy = policyFromEnv()): NetPolicy {
   syncBuiltinESMExports();
 
   const what = p.level === "off" ? "no connections" : ["loopback", ...p.hosts].join(", ");
+  event("info", CODES.NET_POLICY, { policy: p.level });
   process.stderr.write(`flown6-agent: Network ${p.level} (${what})\n`);
   return p;
 }

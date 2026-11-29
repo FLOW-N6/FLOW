@@ -12,10 +12,10 @@
 //! Sources are only read. All formats are own pure-Rust implementations (ADR 0002);
 //! every result is cross-checked with the readers from `flown6-image`.
 
-pub mod diag;
 pub mod aff4;
 pub mod browse;
 pub mod crypt;
+pub mod diag;
 #[cfg(any(target_os = "macos", test))]
 mod diskutil;
 pub mod ewf;

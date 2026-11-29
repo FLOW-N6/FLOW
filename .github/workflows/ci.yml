@@ -49,6 +49,8 @@ jobs:
         run: python3 tools/third_party_licenses.py --check
       - name: No ad-hoc diagnostic output in library and desktop code (ADR 0090)
         run: python3 tools/check_diagnostic_output.py
+      - name: Event list docs/events.md up to date (ADR 0090)
+        run: python3 tools/gen_events.py --check
 
   test:
     needs: web
