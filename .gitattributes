@@ -1,3 +1,8 @@
+# Same bytes on every platform: no CRLF conversion on Windows checkouts (description hashes,
+# ground-truth hashes and determinism depend on them). Fixtures are taken byte for byte.
+* text=auto eol=lf
+catalog/fixtures/** -text
+docs/examples/importer/data/** -text
 # Verification packages (section 9): real or redacted source files live in Git LFS.
 catalog/verification/** filter=lfs diff=lfs merge=lfs -text
 # Manifest and ground truth stay in the repo as text, readable and diffable.

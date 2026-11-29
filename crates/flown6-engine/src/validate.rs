@@ -742,7 +742,8 @@ fn pii_scan_value(v: &Value, location: &str, hits: &mut Vec<PiiHit>) {
 }
 
 fn pii_scan_sqlite(path: &Path, location: &str) -> Result<Vec<PiiHit>, rusqlite::Error> {
-    let uri = format!("file:{}?immutable=1&mode=ro", path.display());
+    // Drive, UNC and verbatim (`\\?\`) paths encoded correctly; `format!("file:{}")` breaks on them.
+    let uri = flown6_case::fall::sqlite_uri(path, true);
     let conn = rusqlite::Connection::open_with_flags(
         uri,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,

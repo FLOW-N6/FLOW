@@ -92,7 +92,8 @@ async fn supplement_round_is_verified_and_applied() {
     std::fs::write(
         &cli,
         format!(
-            "#!/bin/sh\nsed -i 's/\"status\":\"pending\"/\"status\":\"verified\"/' '{}'\necho '{{\"passed\":true,\"groundTruth\":{{\"matched\":3,\"entries\":3}}}}'\n",
+            // No `sed -i`: BSD sed (macOS) reads its argument differently.
+            "#!/bin/sh\nf='{}'\nsed 's/\"status\":\"pending\"/\"status\":\"verified\"/' \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"\necho '{{\"passed\":true,\"groundTruth\":{{\"matched\":3,\"entries\":3}}}}'\n",
             round_dir.join("round.json").display()
         ),
     )

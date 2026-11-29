@@ -16,10 +16,7 @@ use std::sync::atomic::AtomicBool;
 use tower::ServiceExt;
 
 fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
+    flown6_case::store::canonical_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 fn image() -> PathBuf {
@@ -377,7 +374,9 @@ async fn run_open_close_and_overwrite_protection() {
     let run: Value = serde_json::from_slice(&std::fs::read(out.join("run.json")).unwrap()).unwrap();
     assert_eq!(
         run["image"]["path"],
-        other.canonicalize().unwrap().display().to_string()
+        flown6_case::store::canonical_path(&other)
+            .display()
+            .to_string()
     );
     // Back to the first image for the rest of the test.
     let mut back = over.clone();

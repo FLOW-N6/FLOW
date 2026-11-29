@@ -174,7 +174,9 @@ pub fn pending_limit(pending: u64) -> u64 {
             let reserve = total * (100 - SHARE_PERCENT) / 100;
             (pending + avail.saturating_sub(reserve) / 2).clamp(PENDING_MIN, PENDING_MAX)
         }
-        None => 512 << 20,
+        // Memory unknown (macOS): a fixed reserve, but never below what is already pending –
+        // like the branch above.
+        None => pending.max(512 << 20).clamp(PENDING_MIN, PENDING_MAX),
     }
 }
 

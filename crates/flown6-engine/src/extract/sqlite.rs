@@ -344,10 +344,7 @@ pub(crate) fn register_helpers(conn: &Connection) -> rusqlite::Result<()> {
 
 /// Opens a copy read-only and immutably and checks that it is a SQLite file.
 fn open_immutable(db: &Path) -> Result<Connection, ExtractError> {
-    let uri = format!(
-        "file:{}?immutable=1&mode=ro",
-        uri_escape(&db.to_string_lossy())
-    );
+    let uri = flown6_case::fall::sqlite_uri(db, true);
     let conn = Connection::open_with_flags(
         uri,
         OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -460,17 +457,6 @@ pub(crate) fn watch_for(conn: &Connection, limit: std::time::Duration) {
             });
         drop(spawned);
     }
-}
-
-fn uri_escape(p: &str) -> String {
-    let mut s = String::new();
-    for c in p.chars() {
-        match c {
-            '%' | '?' | '#' | ' ' => s.push_str(&format!("%{:02X}", c as u32)),
-            _ => s.push(c),
-        }
-    }
-    s
 }
 
 /// Upper limit for an unpacked gzip database.
@@ -625,10 +611,7 @@ fn attach_siblings(
         std::fs::create_dir_all(&sub)?;
         let mut f = ctx.image.open(&path)?;
         let db = make_copy(ctx.image, &path, &mut *f, &sub, None, lease)?;
-        let uri = format!(
-            "file:{}?immutable=1&mode=ro",
-            uri_escape(&db.to_string_lossy())
-        );
+        let uri = flown6_case::fall::sqlite_uri(&db, true);
         let alias_q = alias.replace('"', "");
         if conn
             .execute(&format!("ATTACH DATABASE ?1 AS \"{alias_q}\""), [uri])

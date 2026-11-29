@@ -235,6 +235,8 @@ mod tests {
 
     /// On Unix `\` and non-UTF-8 bytes are allowed in file names; such files were
     /// listed but could not be opened (the image path was used as the host path).
+    /// Not on macOS: APFS refuses names that are not valid UTF-8.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn odd_names_can_be_opened() {
         let dir = tempfile::tempdir().unwrap();

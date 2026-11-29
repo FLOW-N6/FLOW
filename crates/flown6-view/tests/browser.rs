@@ -17,10 +17,7 @@ use tower::ServiceExt;
 const PASSWORD: &str = "a long enough password";
 
 fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
+    flown6_case::store::canonical_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 fn hub(config: &Path) -> Arc<Hub> {

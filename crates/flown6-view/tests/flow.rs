@@ -18,10 +18,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
+    flown6_case::store::canonical_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 fn hub_in(dir: &Path, app: App) -> Arc<Hub> {
@@ -74,10 +71,16 @@ fn snapshot(dir: &Path) -> BTreeMap<String, (u64, std::time::SystemTime)> {
         .map(|e| {
             let e = e.unwrap();
             let md = e.metadata().unwrap();
-            (
-                e.file_name().to_string_lossy().into_owned(),
-                (md.len(), md.modified().unwrap()),
-            )
+            // Folders by their number of entries: NTFS updates a folder's time stamp late.
+            let v = if md.is_dir() {
+                (
+                    std::fs::read_dir(e.path()).unwrap().count() as u64,
+                    std::time::UNIX_EPOCH,
+                )
+            } else {
+                (md.len(), md.modified().unwrap())
+            };
+            (e.file_name().to_string_lossy().into_owned(), v)
         })
         .collect()
 }
@@ -356,7 +359,15 @@ async fn processing_status_is_visible_in_flow() {
     assert_eq!(run["outputExists"], true);
     // Result deleted: no "Open in FLOW Explore" any more.
     std::fs::rename(out.join("case.db"), out.join("case.db.weg")).unwrap();
-    let (_, runs) = get(&hex, "/api/launcher/runs").await;
+    // Exact at once on a fast local disk; a slow check (busy CI runner) is reused up to 20 s.
+    let t = std::time::Instant::now();
+    let runs = loop {
+        let (_, runs) = get(&hex, "/api/launcher/runs").await;
+        if runs["rows"][0]["outputExists"] == false || t.elapsed().as_secs() > 25 {
+            break runs;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    };
     assert_eq!(runs["rows"][0]["outputExists"], false);
     std::fs::rename(out.join("case.db.weg"), out.join("case.db")).unwrap();
 

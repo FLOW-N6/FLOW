@@ -659,6 +659,30 @@ fn canon(p: &Path) -> PathBuf {
     p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
 }
 
+/// Like [`canon`], for a destination folder that may not exist yet.
+fn canon_target(p: &Path) -> PathBuf {
+    if let Ok(c) = p.canonicalize() {
+        return c;
+    }
+    // Not there yet (a new destination folder): the deepest existing folder canonical plus the
+    // rest, so it compares with canonical paths (macOS `/var` → `/private/var`, Windows `\\?\`).
+    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut rest = Vec::new();
+    let mut cur = abs.as_path();
+    while let Some(parent) = cur.parent() {
+        let Some(name) = cur.file_name() else {
+            return abs.clone();
+        };
+        rest.push(name.to_os_string());
+        if let Ok(mut c) = parent.canonicalize() {
+            c.extend(rest.iter().rev());
+            return c;
+        }
+        cur = parent;
+    }
+    abs.clone()
+}
+
 /// Name of the case folder in the package: the folder of the case file.
 fn case_folder_name(case: &Path) -> String {
     let raw = canon(case)
@@ -793,7 +817,10 @@ fn prepare_out(out_dir: &Path, stores: &[PathBuf]) -> Result<bool, ViewError> {
                 out_dir.display()
             )));
         }
-        if stores.iter().any(|s| canon(out_dir).starts_with(canon(s))) {
+        if stores
+            .iter()
+            .any(|s| canon_target(out_dir).starts_with(canon(s)))
+        {
             return Err(input(
                 "The destination folder is inside the media store of the case; please choose a different folder.",
             ));
@@ -901,7 +928,7 @@ pub fn export_portable_fall(
         }
         drop(flown6_case::open_read_only(&case)?);
     }
-    if canon(out_dir).starts_with(canon(&f.dir)) {
+    if canon_target(out_dir).starts_with(canon(&f.dir)) {
         return Err(input(
             "The destination folder is inside the case folder; please choose a different folder.",
         ));

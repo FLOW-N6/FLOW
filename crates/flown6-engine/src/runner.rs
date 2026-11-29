@@ -2236,11 +2236,31 @@ fn commit_case(tmp: &Path, out: &Path) -> Result<(), EngineError> {
     for suffix in ["-wal", "-shm", "-journal"] {
         let p = std::path::PathBuf::from(format!("{}{suffix}", out.display()));
         if p.exists() {
-            std::fs::remove_file(&p)?;
+            retry_in_use(|| std::fs::remove_file(&p))?;
         }
     }
-    std::fs::rename(tmp, out)?;
+    retry_in_use(|| std::fs::rename(tmp, out))?;
     Ok(())
+}
+
+/// Windows refuses to replace or delete a file another handle still has open: a virus scanner
+/// or the index, or FLOW Explore's background threads in the seconds after a case was closed.
+/// Such handles go away by themselves, so try again for a while instead of failing the run.
+fn retry_in_use(mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match f() {
+            // ERROR_ACCESS_DENIED (5) and ERROR_SHARING_VIOLATION (32).
+            Err(e)
+                if cfg!(windows)
+                    && matches!(e.raw_os_error(), Some(5 | 32))
+                    && std::time::Instant::now() < until =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            r => return r,
+        }
+    }
 }
 
 /// Description files over all files (`app.package: filesystem`, glob `**/*`, e.g.

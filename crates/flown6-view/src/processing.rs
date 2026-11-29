@@ -2113,7 +2113,10 @@ fn run_job(
         };
         let opts = flown6_engine::RunOptions {
             hash_algos,
-            image_label: image_path.display().to_string(),
+            // Canonical, like `flowN6 run` (PROC-11).
+            image_label: flown6_case::store::canonical_path(image_path)
+                .display()
+                .to_string(),
             write_report: true,
             cancel: Some(job.cancel.clone()),
             skip_doc_previews: !req.doc_previews,

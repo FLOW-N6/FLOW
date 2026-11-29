@@ -5,10 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
+    flown6_case::store::canonical_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 fn flown6(args: &[&str]) -> Output {
@@ -426,7 +423,8 @@ fn extract_copies_media_byte_identical() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("does not seem to belong"), "{err}");
     assert!(
-        err.contains(EXAMPLE_IMAGE),
+        // Windows writes the path with `\`.
+        err.replace('\\', "/").contains(EXAMPLE_IMAGE),
         "names the recorded image: {err}"
     );
 }
@@ -807,7 +805,8 @@ fn read_json(p: &Path) -> serde_json::Value {
 #[test]
 fn run_reports_are_named_after_the_case_file() {
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = tmp.path().canonicalize().expect("canon");
+    // Without the `\\?\` prefix Windows' `canonicalize` adds, like the recorded paths.
+    let dir = flown6_case::store::canonical_path(tmp.path());
     let (a, b) = (dir.join("a.db"), dir.join("b.db"));
     for case in [&a, &b] {
         let o = run_example(case, &[], false);
@@ -825,7 +824,7 @@ fn run_reports_are_named_after_the_case_file() {
         assert!(Path::new(image).is_absolute(), "{image}");
         assert_eq!(
             Path::new(image),
-            repo().join(EXAMPLE_IMAGE).canonicalize().expect("canon")
+            flown6_case::store::canonical_path(&repo().join(EXAMPLE_IMAGE))
         );
         let build = r["engine_build"].as_str().expect("engine_build");
         assert!(!build.is_empty());

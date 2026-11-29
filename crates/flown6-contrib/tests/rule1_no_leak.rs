@@ -121,7 +121,8 @@ fn no_tool_payload_contains_image_content() {
     // file name or in the description file.
     let paths: String = walk(&image)
         .iter()
-        .map(|p| p.display().to_string())
+        // With `/`: the payload names files that way on Windows too.
+        .map(|p| p.display().to_string().replace('\\', "/"))
         .collect::<Vec<_>>()
         .join("\n");
     let mut checked = 0;

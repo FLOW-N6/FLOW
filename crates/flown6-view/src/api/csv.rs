@@ -407,7 +407,10 @@ pub fn write_csv_limited(
     );
     {
         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = n.log(actor, "export.csv", None, Some(&detail));
+        // The file is already on its way; a missing log entry must at least be visible.
+        if let Err(e) = n.log(actor, "export.csv", None, Some(&detail)) {
+            eprintln!("Warning: CSV export not recorded in the activity log: {e}");
+        }
     }
     match send_or_give_up(tx, out.into()) {
         Sent::Stalled => Err(ApiError(
