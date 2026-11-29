@@ -89,6 +89,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: flowN6-ubuntu-latest, path: bin }
       - run: chmod +x bin/flowN6
+      # Ubuntu 24.04 lets only AppArmor-profiled programs create user namespaces (`unshare -rn`).
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: run/export/view in a network namespace without a route
         run: tests/network-namespace.sh bin/flowN6
       - name: Determinism of the reference example
@@ -111,6 +114,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      # Catalog fixtures have paths longer than 260 characters.
+      - if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: "flowN6-${{ matrix.os }}", path: bin }
