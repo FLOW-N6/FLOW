@@ -11,6 +11,8 @@ pub mod codes {
         WRITE = "acquire.write", "writing the image failed";
         VERIFY = "acquire.verify", "verification failed";
         IO = "acquire.io", "I/O error";
+        /// An acquisition ended; fields: state, duration, size of the image.
+        FINISHED = "acquire.finished", "acquisition ended";
     }
 }
 

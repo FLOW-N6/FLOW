@@ -181,6 +181,180 @@ pub struct Report {
     /// Earlier runs of this acquisition that `--resume` continued (oldest first).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub previous_runs: Vec<PreviousRun>,
+    /// Seal of this report (ADR 0091 phase 7): set by [`Report::save`], checked by
+    /// [`check_seal`] (`flowN6 audit acquisition`). Absent in reports written before 2026-11-29.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<Seal>,
+}
+
+/// Seal of an acquisition report: SHA-256 over the report itself and over its error log, chained
+/// over the saves of one acquisition (`running` → `verifying` → `done`). A later change of the
+/// report, of the error log or of an earlier state no longer matches.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Seal {
+    /// `sha256`.
+    pub algorithm: String,
+    /// `report` of the previous save of this report; empty for the first.
+    pub previous: String,
+    /// SHA-256 of the error log (`errors_file`) at the time of this save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors_file: Option<String>,
+    /// Other files of the acquisition (hash lists of logical and live acquisitions).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SealedFile>,
+    /// SHA-256 of this report as JSON without this field (compact, keys in written order).
+    pub report: String,
+}
+
+/// A file next to the report covered by its seal.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SealedFile {
+    /// File name (looked up next to the report).
+    pub name: String,
+    pub sha256: String,
+}
+
+/// Reports that carry a [`Seal`].
+pub trait Sealable: Serialize {
+    fn seal_slot(&mut self) -> &mut Option<Seal>;
+}
+
+/// Seals `report` (see [`Seal`]): chains to its previous seal, hashes the error log and the
+/// companion files, then the report itself. On error the previous seal stays.
+pub fn apply_seal<T: Sealable>(
+    report: &mut T,
+    errors_file: Option<&Path>,
+    files: &[&Path],
+) -> std::io::Result<()> {
+    let previous = report
+        .seal_slot()
+        .as_ref()
+        .map(|s| s.report.clone())
+        .unwrap_or_default();
+    let errors_file = errors_file
+        .and_then(|p| std::fs::read(p).ok())
+        .map(|b| sha256_hex(&b));
+    let files = files
+        .iter()
+        .filter_map(|p| {
+            Some(SealedFile {
+                name: p.file_name()?.to_string_lossy().into_owned(),
+                sha256: sha256_hex(&std::fs::read(p).ok()?),
+            })
+        })
+        .collect();
+    let old = report.seal_slot().replace(Seal {
+        algorithm: "sha256".into(),
+        previous,
+        errors_file,
+        files,
+        report: String::new(),
+    });
+    match serde_json::to_value(&*report).map(|v| report_hash(&v)) {
+        Ok(h) => {
+            if let Some(s) = report.seal_slot().as_mut() {
+                s.report = h;
+            }
+            Ok(())
+        }
+        Err(e) => {
+            *report.seal_slot() = old;
+            Err(std::io::Error::other(e))
+        }
+    }
+}
+
+impl Sealable for Report {
+    fn seal_slot(&mut self) -> &mut Option<Seal> {
+        &mut self.seal
+    }
+}
+
+/// Result of [`check_seal`].
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SealCheck {
+    /// The report has a seal at all (reports before 2026-11-29 have none).
+    pub sealed: bool,
+    /// The report matches its seal.
+    pub report_ok: bool,
+    /// The error log matches the seal; `None` if the report names none or it is not found.
+    pub errors_ok: Option<bool>,
+    /// The sealed hash (the value to note down).
+    pub seal: Option<String>,
+    /// State of the report (`done`, `failed`, …).
+    pub state: Option<String>,
+    /// Sealed companion files (hash lists) that are missing or changed.
+    pub files_changed: Vec<String>,
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Hash of a report as JSON value without `seal.report`.
+fn report_hash(v: &serde_json::Value) -> String {
+    let mut v = v.clone();
+    if let Some(seal) = v.get_mut("seal").and_then(|s| s.as_object_mut()) {
+        seal.remove("report");
+    }
+    sha256_hex(v.to_string().as_bytes())
+}
+
+/// Checks the seal of `<base>.acquire.json`: the report against `seal.report`, the error log
+/// against `seal.errorsFile` (looked up where the report names it, else next to the report).
+pub fn check_seal(report: &Path) -> std::io::Result<SealCheck> {
+    let bytes = std::fs::read(report)?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(std::io::Error::other)?;
+    let mut c = SealCheck {
+        state: v["state"].as_str().map(str::to_string),
+        ..SealCheck::default()
+    };
+    let Some(seal) = v.get("seal").filter(|s| s.is_object()) else {
+        return Ok(c);
+    };
+    c.sealed = true;
+    let stored = seal["report"].as_str().unwrap_or_default().to_string();
+    c.report_ok = !stored.is_empty() && report_hash(&v) == stored;
+    c.seal = Some(stored);
+    if let Some(want) = seal["errorsFile"].as_str()
+        && let Some(named) = v["errorsFile"].as_str()
+    {
+        let named = PathBuf::from(named);
+        let beside = report
+            .parent()
+            .zip(named.file_name())
+            .map(|(d, n)| d.join(n));
+        let found = [Some(named), beside]
+            .into_iter()
+            .flatten()
+            .find(|p| p.is_file());
+        c.errors_ok = match found {
+            Some(p) => Some(sha256_hex(&std::fs::read(p)?) == want),
+            None => None,
+        };
+    }
+    if let Some(files) = seal["files"].as_array() {
+        for f in files {
+            let (Some(name), Some(want)) = (f["name"].as_str(), f["sha256"].as_str()) else {
+                continue;
+            };
+            let p = report.parent().map(|d| d.join(name));
+            let ok = match p.filter(|p| p.is_file()) {
+                Some(p) => sha256_hex(&std::fs::read(p)?) == want,
+                None => false,
+            };
+            if !ok {
+                c.files_changed.push(name.to_string());
+            }
+        }
+    }
+    Ok(c)
 }
 
 /// A report value as one printable line: control characters (a newline in a file name) are
@@ -694,6 +868,20 @@ impl Report {
                 let _ = writeln!(s, "  - {}", printable(p));
             }
         }
+        if let Some(seal) = &self.seal {
+            let _ = writeln!(s, "\nSeal");
+            line(&mut s, "  SHA-256 of the report", &seal.report);
+            if let Some(e) = &seal.errors_file {
+                line(&mut s, "  SHA-256 of the error log", e);
+            }
+            if !seal.previous.is_empty() {
+                line(&mut s, "  Previous state", &seal.previous);
+            }
+            let _ = writeln!(
+                s,
+                "  Check with: flowN6 audit acquisition --report <this report's .acquire.json>"
+            );
+        }
         s
     }
 
@@ -705,6 +893,14 @@ impl Report {
         let mut txt = base.as_os_str().to_os_string();
         txt.push(".acquire.txt");
         let prev = self.report_file.replace(json.display().to_string());
+        let prev_seal = self.seal.clone();
+        let errors = self.errors_file.as_ref().map(PathBuf::from);
+        let list = self
+            .logical
+            .as_ref()
+            .and_then(|l| l.file_list.as_ref())
+            .map(PathBuf::from);
+        apply_seal(self, errors.as_deref(), list.as_deref().as_slice())?;
         let res = serde_json::to_vec_pretty(self)
             .map_err(std::io::Error::other)
             .and_then(|body| write_atomic(&json, &body))
@@ -713,6 +909,7 @@ impl Report {
             Ok(()) => Ok(json),
             Err(e) => {
                 self.report_file = prev;
+                self.seal = prev_seal;
                 Err(e)
             }
         }
@@ -752,6 +949,45 @@ fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A saved report checks; a changed value or a changed error log does not; the seal chains
+    /// over the saves of one acquisition.
+    #[test]
+    fn seal_detects_changes() {
+        let d = tempfile::tempdir().expect("tmp");
+        let base = d.path().join("img");
+        let errors = d.path().join("img.errors.jsonl");
+        std::fs::write(&errors, "{\"range\":[0,512]}\n").expect("errors");
+        let mut r = Report {
+            version: 1,
+            tool: "t".into(),
+            state: "running".into(),
+            errors_file: Some(errors.display().to_string()),
+            ..Report::default()
+        };
+        let json = r.save(&base).expect("save");
+        let first = r.seal.clone().expect("seal").report;
+        r.state = "done".into();
+        r.save(&base).expect("save");
+        assert_eq!(r.seal.as_ref().expect("seal").previous, first);
+        let c = check_seal(&json).expect("check");
+        assert!(
+            c.sealed && c.report_ok && c.errors_ok == Some(true),
+            "{c:?}"
+        );
+        let text = std::fs::read_to_string(d.path().join("img.acquire.txt")).expect("txt");
+        assert!(text.contains(&r.seal.as_ref().expect("seal").report));
+
+        let changed = std::fs::read_to_string(&json)
+            .expect("read")
+            .replace("\"done\"", "\"failed\"");
+        std::fs::write(&json, changed).expect("write");
+        assert!(!check_seal(&json).expect("check").report_ok);
+
+        r.save(&base).expect("save");
+        std::fs::write(&errors, "{}\n").expect("errors");
+        assert_eq!(check_seal(&json).expect("check").errors_ok, Some(false));
+    }
 
     /// Control characters in values (a file name with a newline) do not break the lines of the
     /// text report.

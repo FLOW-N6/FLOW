@@ -19,6 +19,13 @@ pub enum Sub {
         #[arg(long)]
         case: PathBuf,
     },
+    /// Check the seal of an acquisition report (`<image>.acquire.json`) and of its error log;
+    /// exit 2 if the report or the error log was changed after the acquisition.
+    Acquisition {
+        /// The report, `<image>.acquire.json`.
+        #[arg(long)]
+        report: PathBuf,
+    },
     /// Check the audit log of this node in network mode (sign-ins, opened cases): every line
     /// against the one before, also across rotated files; exit 2 if a line was changed.
     Node,
@@ -44,6 +51,7 @@ pub fn run(a: Args, json: bool) -> CliResult {
     match a.command {
         Sub::Verify { case } => verify(&case, json),
         Sub::Node => node(json),
+        Sub::Acquisition { report } => acquisition(&report, json),
         Sub::Viewing {
             case,
             off,
@@ -219,6 +227,53 @@ fn node(json: bool) -> CliResult {
         );
         if !prev.is_empty() {
             println!("Last hash: {prev}");
+        }
+    }
+    Ok(())
+}
+
+fn acquisition(report: &Path, json: bool) -> CliResult {
+    let c = flown6_acquire::report::check_seal(report).map_err(input)?;
+    if json {
+        out::json("audit_acquisition", &c)?;
+    }
+    if !c.sealed {
+        return Err(input(anyhow::anyhow!(
+            "{} has no seal (written before FLOW sealed its reports)",
+            report.display()
+        )));
+    }
+    if !c.report_ok {
+        return Err(validation(anyhow::anyhow!(
+            "The acquisition report {} was changed after the acquisition",
+            report.display()
+        )));
+    }
+    if !c.files_changed.is_empty() {
+        return Err(validation(anyhow::anyhow!(
+            "Files of the acquisition {} were changed or are missing: {}",
+            report.display(),
+            c.files_changed.join(", ")
+        )));
+    }
+    if c.errors_ok == Some(false) {
+        return Err(validation(anyhow::anyhow!(
+            "The error log of {} was changed after the acquisition",
+            report.display()
+        )));
+    }
+    if !json {
+        println!(
+            "Acquisition report intact ({}){}",
+            c.state.as_deref().unwrap_or("?"),
+            match c.errors_ok {
+                Some(true) => ", error log intact",
+                None => ", no error log to check",
+                Some(false) => "",
+            }
+        );
+        if let Some(s) = &c.seal {
+            println!("Seal: {s}");
         }
     }
     Ok(())

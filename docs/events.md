@@ -9,6 +9,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | Code | Message | Notes |
 |---|---|---|
 | `acquire.cancelled` | acquisition cancelled |  |
+| `acquire.finished` | acquisition ended | An acquisition ended; fields: state, duration, size of the image. |
 | `acquire.input` | invalid input |  |
 | `acquire.io` | I/O error |  |
 | `acquire.read` | read error on the source |  |

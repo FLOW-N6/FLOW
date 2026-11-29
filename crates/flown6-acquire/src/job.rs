@@ -2251,6 +2251,19 @@ pub fn acquire_from(
         report.error = error;
         report.finished = iso(now_secs());
         report.duration_secs = t0.elapsed().as_secs_f64();
+        // Diagnostic log (ADR 0090): state, duration and size only, never device data or paths.
+        let st: &'static str = match state {
+            "done" => "done",
+            "failed" => "failed",
+            "cancelled" => "cancelled",
+            _ => "other",
+        };
+        flown6_log::info!(
+            crate::diag::codes::FINISHED,
+            state = flown6_log::tech(st),
+            duration = flown6_log::tech(t0.elapsed()),
+            size = flown6_log::tech(report.media_size)
+        );
     };
     let acquired = match result {
         Ok(a) => a,
@@ -2271,6 +2284,7 @@ pub fn acquire_from(
             return Err(AcquireError::Input(m));
         }
         Err(e) => {
+            flown6_log::report(flown6_log::Level::Error, &e);
             probs.add(Problem::new("acquire", error_kind(&e), e.to_string()));
             finish(&mut report, "failed", Some(e.to_string()));
             save_all(&mut report, &mut probs, &p.base, on);
