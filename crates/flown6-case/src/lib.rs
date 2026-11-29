@@ -4,6 +4,7 @@
 //! The case file is written only by `flowN6 run` and never again afterwards; everything an
 //! analyst adds (tags, notes, bookmarks, reports, settings) lives in the sidecar.
 
+pub mod diag;
 pub mod activity;
 pub mod agent;
 pub mod derived;

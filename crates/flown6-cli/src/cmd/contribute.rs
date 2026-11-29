@@ -88,8 +88,10 @@ fn default_runner(agent_dir: &Path) -> Vec<String> {
 
 pub fn run(a: Args, json: bool) -> CliResult {
     let catalog = super::catalog_path(a.catalog)?;
-    let catalog = std::fs::canonicalize(&catalog)
-        .map_err(|e| input(anyhow::anyhow!("Catalog {}: {e}", catalog.display())))?;
+    let catalog = std::fs::canonicalize(&catalog).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("Catalog {}: {e}", catalog.display()))
+    })?;
     let author = author();
     let target = match &a.case {
         Some(c) => Some(
@@ -108,8 +110,10 @@ pub fn run(a: Args, json: bool) -> CliResult {
         (None, Some(i)) => i.clone(),
         (None, None) => return Err(input(anyhow::anyhow!("--image or --case missing"))),
     };
-    let image = std::fs::canonicalize(&image_arg)
-        .map_err(|e| input(anyhow::anyhow!("Image {}: {e}", image_arg.display())))?;
+    let image = std::fs::canonicalize(&image_arg).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("Image {}: {e}", image_arg.display()))
+    })?;
     let staging = match &target {
         Some(t) => Some(flown6_contrib::round::rounds_dir(&t.fall).join("scan")),
         None => a.staging.clone(),

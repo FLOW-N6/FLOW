@@ -446,9 +446,14 @@ pub fn run(a: Args, json: bool) -> CliResult {
                 let d = dir
                     .as_deref()
                     .ok_or_else(|| input(anyhow::anyhow!("no configuration folder")))?;
-                let v: serde_json::Value =
-                    serde_json::from_str(&set).map_err(|e| input(anyhow::anyhow!("--set: {e}")))?;
-                s.merge_from_ui(&v).map_err(|e| input(anyhow::anyhow!(e)))?;
+                let v: serde_json::Value = serde_json::from_str(&set).map_err(|e| {
+                    flown6_log::report_any!(e);
+                    input(anyhow::anyhow!("--set: {e}"))
+                })?;
+                s.merge_from_ui(&v).map_err(|e| {
+                    flown6_log::report_any!(e);
+                    input(anyhow::anyhow!(e))
+                })?;
                 // A misspelled key would otherwise be dropped silently by the merge.
                 let merged = serde_json::to_value(&s).map_err(crate::out::internal)?;
                 let unknown = unknown_keys(&v, &merged, "");

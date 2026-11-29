@@ -57,7 +57,10 @@ fn config(c: &Common) -> Option<PathBuf> {
 }
 
 fn open_fall(c: &Common) -> Result<flown6_case::fall::Fall, crate::out::CliError> {
-    flown6_case::fall::Fall::open(&c.case).map_err(|e| input(anyhow::anyhow!("{e}")))
+    flown6_case::fall::Fall::open(&c.case).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("{e}"))
+    })
 }
 
 pub fn run(a: Args, json: bool) -> CliResult {

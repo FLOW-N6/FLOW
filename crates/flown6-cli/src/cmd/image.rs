@@ -273,8 +273,14 @@ pub fn run(a: Args, json: bool) -> CliResult {
 fn writeblock(a: WriteblockArgs, json: bool) -> CliResult {
     use flown6_acquire::writeblock;
     let st = match a.action.as_str() {
-        "on" => writeblock::set_policy(true).map_err(|e| input(anyhow::anyhow!("{e}")))?,
-        "off" => writeblock::set_policy(false).map_err(|e| input(anyhow::anyhow!("{e}")))?,
+        "on" => writeblock::set_policy(true).map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!("{e}"))
+        })?,
+        "off" => writeblock::set_policy(false).map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!("{e}"))
+        })?,
         _ => writeblock::policy_status(),
     };
     if json {
@@ -408,8 +414,10 @@ fn print_volume(v: &flown6_acquire::SourceInfo, depth: usize) {
 fn browse(a: BrowseArgs, json: bool) -> CliResult {
     use flown6_acquire::browse::{Browser, Mode};
     let mode = a.read_mode.as_deref().and_then(Mode::parse);
-    let b = Browser::open(&a.source, a.mount.as_deref(), mode, &super::keys())
-        .map_err(|e| input(anyhow::anyhow!("{}: {e}", a.source.display())))?;
+    let b = Browser::open(&a.source, a.mount.as_deref(), mode, &super::keys()).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("{}: {e}", a.source.display()))
+    })?;
     if (a.snapshots || a.versions) && !b.snapshots().is_empty() {
         eprintln!("Reading {} shadow copies …", b.snapshots().len());
         b.load_snapshots();
@@ -452,9 +460,10 @@ fn browse(a: BrowseArgs, json: bool) -> CliResult {
         }
         return Ok(());
     }
-    let nodes = b
-        .list(&a.dir)
-        .map_err(|e| input(anyhow::anyhow!("{}: {e}", a.dir)))?;
+    let nodes = b.list(&a.dir).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("{}: {e}", a.dir))
+    })?;
     if json {
         for n in &nodes {
             out::jsonl(n)?;
@@ -553,7 +562,10 @@ fn create(a: CreateArgs, json: bool) -> CliResult {
             })?;
             Format::Aff4
         }
-        (Some(f), false) => parse_format(f).map_err(|e| input(anyhow::anyhow!(e)))?,
+        (Some(f), false) => parse_format(f).map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!(e))
+        })?,
     };
     let mut o = Options::new(a.source.clone(), a.out.clone(), format);
     o.snapshot = a.snapshot;

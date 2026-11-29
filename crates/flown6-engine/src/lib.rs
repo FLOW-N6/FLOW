@@ -1,6 +1,7 @@
 //! FLOW engine: extractors, typing, catalog runner, validation (the four checks
 //! from section 6), redactor and synthesizer.
 
+pub mod diag;
 pub mod abx;
 pub mod aes_record;
 mod bytes;

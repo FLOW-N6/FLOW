@@ -5,6 +5,7 @@
 
 mod cancel;
 mod cmd;
+mod diag;
 mod out;
 
 use clap::{Parser, Subcommand};
@@ -101,6 +102,13 @@ fn main() {
     if let Some(code) = flown6_view::maybe_run_worker() {
         std::process::exit(code);
     }
+    // Diagnostic log (ADR 0090): `<config>/logs/flowN6.jsonl`, technical class at most.
+    flown6_log::init(flown6_log::Options {
+        program: "flowN6",
+        version: env!("CARGO_PKG_VERSION"),
+        config_dir: flown6_log::dirs::config_dir(),
+        panic_hook: false,
+    });
     // clap reports argument errors with exit 2; the CLI contract wants 1 (input error) for that.
     // `--help` and `--version` are success (0).
     let cli = match Cli::try_parse() {
@@ -128,11 +136,24 @@ fn main() {
         {
             out::closed_pipe_exit();
         }
-        eprintln!("flowN6: internal error: {info}");
+        // Recorded with location and code only (ADR 0090 §6.3). The message may contain paths or
+        // values of the evidence: shown on the terminal in debug builds only.
+        flown6_log::record_panic(info);
+        if cfg!(debug_assertions) {
+            eprintln!("flowN6: internal error: {info}");
+        } else {
+            eprintln!(
+                "flowN6: internal error ({}) at {}",
+                flown6_log::codes::PANIC.code,
+                flown6_log::panic_location(info)
+            );
+        }
     }));
+    diag::command_start(&cli.command);
     let code = match std::panic::catch_unwind(|| cmd::dispatch(cli)) {
         Ok(Ok(())) => 0,
         Ok(Err(e)) => {
+            diag::command_failed(&e.error, e.code);
             eprintln!("flowN6: {}", e.error);
             for cause in e.error.chain().skip(1) {
                 eprintln!("  caused by: {cause}");

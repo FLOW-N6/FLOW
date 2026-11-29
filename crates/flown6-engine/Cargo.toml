@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-catalog.workspace = true
 flown6-image.workspace = true
 flown6-mail.workspace = true

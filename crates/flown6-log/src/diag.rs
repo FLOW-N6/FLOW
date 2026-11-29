@@ -126,6 +126,41 @@ pub fn report(level: Level, err: &dyn Diagnostic) {
     crate::emit(level, err.code(), &fields);
 }
 
+/// Wrapper for [`report_any!`](crate::report_any): selects [`ReportDiag`] if the type has a
+/// projection, [`ReportNone`] otherwise (autoref specialisation, resolved at compile time).
+pub struct Probe<'a, T>(pub &'a T);
+
+#[doc(hidden)]
+pub trait ReportDiag {
+    fn report_diag(&self);
+}
+
+impl<T: Diagnostic> ReportDiag for Probe<'_, T> {
+    fn report_diag(&self) {
+        report(Level::Warn, self.0);
+    }
+}
+
+#[doc(hidden)]
+pub trait ReportNone {
+    fn report_diag(&self);
+}
+
+impl<T> ReportNone for &Probe<'_, T> {
+    fn report_diag(&self) {}
+}
+
+/// Records the projection of an error if its type has one (`report_any!(e)` in a `map_err` that
+/// turns the error into text for the user); a no-op for other types.
+#[macro_export]
+macro_rules! report_any {
+    ($e:expr) => {{
+        #[allow(unused_imports)]
+        use $crate::{ReportDiag as _, ReportNone as _};
+        (&$crate::Probe(&$e)).report_diag();
+    }};
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +176,14 @@ mod tests {
         fn cause(&self) -> Option<&dyn Diagnostic> {
             Some(&self.0)
         }
+    }
+
+    #[test]
+    fn report_any_selects_by_type() {
+        let e = std::io::Error::other("x");
+        crate::report_any!(e);
+        let s = String::from("not a diagnostic");
+        crate::report_any!(s);
     }
 
     #[test]

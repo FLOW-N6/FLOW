@@ -31,6 +31,7 @@ pub mod cases;
 pub(crate) mod cli_session;
 pub mod compress;
 pub mod contrib_rounds;
+pub mod diag;
 pub mod embed_api;
 pub mod enrich_api;
 pub mod export;

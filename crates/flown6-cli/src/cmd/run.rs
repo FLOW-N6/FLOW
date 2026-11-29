@@ -551,6 +551,7 @@ pub fn run(a: Args, json: bool) -> CliResult {
         tracker.observe(m)
     })
     .map_err(|e| {
+        flown6_log::report_any!(e);
         // Cancelled while opening (carving, volumes): exit 3 instead of "image not readable".
         if crate::cancel::requested() {
             tracker.finish("cancelled", None, Some(out::EXIT_ABORT), None);
@@ -577,6 +578,7 @@ pub fn run(a: Args, json: bool) -> CliResult {
         }
     })
     .map_err(|e| {
+        flown6_log::report_any!(e);
         let e = engine_error(e);
         // The lock file lives in the created folder: release it first.
         drop(target.take());

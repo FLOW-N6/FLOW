@@ -14,7 +14,7 @@ crates/flown6-pdfthumb/src/main.rs 2
 crates/flown6-query/src/content_hits.rs 1
 crates/flown6-view/src/ai_api.rs 1
 crates/flown6-view/src/api/csv.rs 1
-crates/flown6-view/src/api/mod.rs 3
+crates/flown6-view/src/api/mod.rs 2
 crates/flown6-view/src/files.rs 2
 crates/flown6-view/src/launcher.rs 1
 crates/flown6-view/src/lib.rs 4

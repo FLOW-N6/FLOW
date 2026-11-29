@@ -10,6 +10,7 @@
 //! (`Inbox/Report Q3 [200024]`); its attachments are files below it, an embedded message is a
 //! directory below it. The engine names attachments by these paths, the image layer serves them.
 
+pub mod diag;
 pub mod mapi;
 pub mod msg;
 pub mod pst;

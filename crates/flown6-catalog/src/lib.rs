@@ -1,6 +1,7 @@
 //! Description file schema v1: types, loader, static checks, glob, SELECT-only,
 //! ground truth and findings format, PII gate.
 
+pub mod diag;
 pub mod findings;
 pub mod glob;
 pub mod importers;

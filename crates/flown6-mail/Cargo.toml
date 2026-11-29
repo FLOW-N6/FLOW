@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+flown6-log.workspace = true
 # PST/OST (MS-PST): copy of Microsoft's outlook-pst (MIT) with fixes for real-world PST files,
 # the 4 KiB OST layout of Outlook 2013+ and embedded messages; see third_party/outlook-pst/FLOW.md.
 outlook-pst = { path = "../../third_party/outlook-pst" }

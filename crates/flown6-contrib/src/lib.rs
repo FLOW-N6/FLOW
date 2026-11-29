@@ -7,6 +7,7 @@
 //! `view` and `export` do not depend on it (rule 2, test in `flown6-cli/tests/rule2_network.rs`).
 //! The agent tools are thin calls of the same library functions as the subcommands.
 
+pub mod diag;
 pub mod contribute;
 pub mod list;
 pub mod mcp;

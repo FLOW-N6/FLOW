@@ -24,7 +24,10 @@ pub struct Args {
 }
 
 pub fn run(a: Args, json: bool) -> CliResult {
-    let max = super::parse_size(&a.max_size).map_err(|e| input(anyhow::anyhow!(e)))?;
+    let max = super::parse_size(&a.max_size).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!(e))
+    })?;
     let st = flown6_contrib::staging::Staging::existing(&a.staging)
         .map_err(super::mcp::contrib_error)?;
     let image_path = a

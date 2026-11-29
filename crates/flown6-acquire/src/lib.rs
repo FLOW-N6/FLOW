@@ -12,6 +12,7 @@
 //! Sources are only read. All formats are own pure-Rust implementations (ADR 0002);
 //! every result is cross-checked with the readers from `flown6-image`.
 
+pub mod diag;
 pub mod aff4;
 pub mod browse;
 pub mod crypt;

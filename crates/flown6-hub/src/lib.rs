@@ -8,6 +8,7 @@
 //! Only the operator knows the reviewers' identity (name, organisation, contact) and keys
 //! (`flown6-hub reviewers list`). They appear in no public route and in no log.
 
+pub mod diag;
 pub mod web;
 
 use flown6_case::verification::format::{Submission, now_utc, os_major};

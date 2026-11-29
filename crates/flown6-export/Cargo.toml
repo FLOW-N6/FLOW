@@ -10,6 +10,7 @@ repository.workspace = true
 include = ["src/**", "case/**", "tests/**", "Cargo.toml"]
 
 [dependencies]
+flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-case.workspace = true
 flown6-catalog.workspace = true
 rusqlite.workspace = true

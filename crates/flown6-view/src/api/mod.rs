@@ -133,6 +133,13 @@ impl IntoResponse for ApiError {
             s if s.is_server_error() => "internal_error",
             _ => "error",
         };
+        if self.0.is_server_error() && self.0 != StatusCode::SERVICE_UNAVAILABLE {
+            flown6_log::error!(
+                crate::diag::codes::API_ERROR,
+                status = flown6_log::tech(self.0.as_u16()),
+                code = flown6_log::tech(code)
+            );
+        }
         let mut r = (self.0, Json(json!({ "error": self.1, "code": code }))).into_response();
         if self.0 == StatusCode::SERVICE_UNAVAILABLE {
             r.headers_mut()
@@ -144,6 +151,10 @@ impl IntoResponse for ApiError {
 
 impl From<rusqlite::Error> for ApiError {
     fn from(e: rusqlite::Error) -> Self {
+        // Diagnostic projection (code, result code) before the text becomes the user's message.
+        if !matches!(e, rusqlite::Error::QueryReturnedNoRows) {
+            flown6_log::report(flown6_log::Level::Warn, &e);
+        }
         match e {
             rusqlite::Error::QueryReturnedNoRows => {
                 ApiError(StatusCode::NOT_FOUND, "Not found".into())
@@ -174,6 +185,7 @@ pub const CORRUPT_PREFIX: &str = "The case file is damaged at this location";
 
 impl From<flown6_case::CaseError> for ApiError {
     fn from(e: flown6_case::CaseError) -> Self {
+        flown6_log::report(flown6_log::Level::Warn, &e);
         ApiError::internal(e)
     }
 }
@@ -456,15 +468,13 @@ pub fn router(state: AppRef) -> Router {
 pub async fn catch_panic(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     match CatchUnwind(Box::pin(next.run(req))).await {
         Ok(r) => r,
-        Err(p) => {
-            let msg = p
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| p.downcast_ref::<String>().cloned())
-                .unwrap_or_default();
-            eprintln!("Internal error in a request: {msg}");
-            ApiError::internal(format!("Internal error: {msg}")).into_response()
-        }
+        // The panic hook recorded location and code (ADR 0090 §6.3); the message may contain
+        // values of the evidence and goes neither to the log nor to the user interface.
+        Err(_) => ApiError::internal(format!(
+            "Internal error ({}). Details are in the diagnostic report.",
+            flown6_log::codes::PANIC.code
+        ))
+        .into_response(),
     }
 }
 
