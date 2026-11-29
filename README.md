@@ -104,6 +104,17 @@ FLOW grows with its catalog. Write a [description file](docs/description-format.
 you know, let [FLOW Identify](agent/README.md) draft one for you, or share verification results
 from real devices. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+> **Cloning on Windows:** the test fixtures in `catalog/fixtures` mirror real device file systems,
+> and some paths are longer than the Windows limit of 260 characters. Enable long paths before
+> cloning, otherwise the checkout fails with `Filename too long`:
+>
+> ```sh
+> git config --global core.longpaths true
+> ```
+>
+> Some tools additionally need long paths enabled in Windows itself (`LongPathsEnabled` in the
+> registry, requires administrator rights).
+
 ## Documentation
 
 [Getting started](docs/getting-started.md) ·
