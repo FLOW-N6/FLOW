@@ -34,7 +34,9 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `ai.input` | invalid input |  |
 | `ai.io` | I/O error |  |
 | `ai.model` | model error |  |
+| `ai.model_download_retry` | model download failed, retrying |  |
 | `ai.service` | AI service error |  |
+| `ai.settings_warning` | AI settings file needs attention |  |
 | `ai.sql` | SQLite error |  |
 
 ## `case`
@@ -64,6 +66,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `catalog.glob_escapes` | path_glob is absolute or leaves its folder |  |
 | `catalog.invalid` | invalid description file |  |
 | `catalog.io` | catalog file could not be read |  |
+| `catalog.local_warning` | local catalog needs attention |  |
 | `catalog.not_found` | catalog folder not found |  |
 | `catalog.sql_empty` | query is empty |  |
 | `catalog.sql_forbidden` | query contains a forbidden keyword |  |
@@ -89,6 +92,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `contrib.abort` | cancelled by the user |  |
 | `contrib.input` | invalid input |  |
 | `contrib.internal` | internal error |  |
+| `contrib.no_sandbox` | network isolation not used, network guard only |  |
 | `contrib.validation` | validation failed |  |
 
 ## `desktop`
@@ -160,6 +164,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `hub.command_failed` | hub command failed | A command of the hub failed; fields: exit code. |
 | `hub.db` | database error |  |
 | `hub.id_conflict` | ID already stored with different content |  |
+| `hub.internal` | internal error in a request |  |
 | `hub.pending_limit` | too many pending submissions |  |
 | `hub.rate_limited` | too many submissions |  |
 | `hub.revoked` | reviewer key revoked |  |
@@ -177,6 +182,12 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `image.no_such_file` | file not in the image |  |
 | `image.not_found` | image not found |  |
 | `image.unsupported` | image format not supported |  |
+
+## `keys`
+
+| Code | Message | Notes |
+|---|---|---|
+| `keys.index_warning` | index of saved keys needs attention | The index of saved keys (`keys.json`) needs attention. |
 
 ## `log`
 
@@ -206,9 +217,21 @@ these codes (ADR 0090). A code is never reused or renamed.
 |---|---|---|
 | `net.auth_rejected` | sign-in rejected |  |
 | `net.auth_unavailable` | directory server unavailable |  |
+| `net.browser_cert_fallback` | own certificate not created, using the node certificate |  |
+| `net.browser_failed` | browser access could not start |  |
+| `net.browser_listening` | browser access listening |  |
+| `net.directory_recheck_failed` | looking up a signed-in person again failed |  |
+| `net.directory_unavailable` | directory server unavailable |  |
+| `net.exhibit_added` | exhibit added on the node |  |
+| `net.exhibit_not_added` | exhibit not added on the node |  |
 | `net.http` | HTTP error |  |
 | `net.io` | network I/O error |  |
 | `net.other` | network error |  |
+| `net.paired` | orchestrator paired |  |
+| `net.pairing_refused` | pairing refused (wrong code) |  |
+| `net.pairing_throttled` | pairing attempt throttled |  |
+| `net.restore_failed` | node could not restore a file |  |
+| `net.server_failed` | server could not start |  |
 | `net.timeout` | network timeout |  |
 | `net.tls` | TLS error |  |
 
@@ -216,13 +239,28 @@ these codes (ADR 0090). A code is never reused or renamed.
 
 | Code | Message | Notes |
 |---|---|---|
+| `view.activity_log_failed` | action not recorded in the activity log |  |
+| `view.ai_model_installed` | AI model installed |  |
 | `view.api_error` | request failed with a server error | A request ended with a server error; fields: HTTP status, API error code. |
+| `view.browser_open_failed` | browser could not be opened |  |
+| `view.carving_check_failed` | cross-check of the carving filter failed |  |
+| `view.carving_filter_fallback` | carved artifacts outside the expected ID ranges, filter falls back |  |
+| `view.child_failed` | helper program ended unsuccessfully | A helper program whose output is discarded ended unsuccessfully; fields: tool. |
+| `view.ffmpeg_installed` | ffmpeg installed |  |
 | `view.image` | image error |  |
 | `view.input` | invalid input |  |
 | `view.io` | I/O error |  |
+| `view.list_match_failed` | list matching failed |  |
 | `view.other` | viewer error |  |
+| `view.pdf_font_fallback` | PDF report falls back to Helvetica |  |
 | `view.pmtiles_compression` | unsupported compression of the map file |  |
 | `view.pmtiles_damaged` | damaged map file |  |
 | `view.pmtiles_invalid` | not a PMTiles v3 file |  |
 | `view.pmtiles_io` | I/O error on the map file |  |
+| `view.relations_warmup_failed` | warm-up of the relations failed |  |
+| `view.sidecar_warning` | warning about the sidecar of the case |  |
+| `view.similarity_failed` | similarity index failed |  |
 | `view.sql` | SQLite error |  |
+| `view.verify_findings_not_kept` | verification findings not kept in the sidecar |  |
+| `view.verify_media_store_failed` | verification of the media store failed |  |
+| `view.weak_token` | local token from the environment ignored |  |

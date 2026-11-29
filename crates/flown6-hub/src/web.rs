@@ -327,7 +327,8 @@ fn error(status: StatusCode, code: &str, msg: impl Into<String>) -> Response {
 }
 
 fn internal(msg: impl std::fmt::Display) -> Response {
-    eprintln!("flown6-hub: internal error: {msg}");
+    let _ = &msg;
+    flown6_log::error!(crate::diag::codes::INTERNAL);
     error(
         StatusCode::INTERNAL_SERVER_ERROR,
         "internal",

@@ -18,6 +18,34 @@ pub mod codes {
         PM_IO = "view.pmtiles_io", "I/O error on the map file";
         /// A request ended with a server error; fields: HTTP status, API error code.
         API_ERROR = "view.api_error", "request failed with a server error";
+        AI_MODEL_INSTALLED = "view.ai_model_installed", "AI model installed";
+        ACTIVITY_LOG_FAILED = "view.activity_log_failed", "action not recorded in the activity log";
+        CARVING_FILTER_FALLBACK = "view.carving_filter_fallback", "carved artifacts outside the expected ID ranges, filter falls back";
+        CARVING_CHECK_FAILED = "view.carving_check_failed", "cross-check of the carving filter failed";
+        WEAK_TOKEN = "view.weak_token", "local token from the environment ignored";
+        BROWSER_OPEN_FAILED = "view.browser_open_failed", "browser could not be opened";
+        SIDECAR_WARNING = "view.sidecar_warning", "warning about the sidecar of the case";
+        RELATIONS_WARMUP_FAILED = "view.relations_warmup_failed", "warm-up of the relations failed";
+        PDF_FONT_FALLBACK = "view.pdf_font_fallback", "PDF report falls back to Helvetica";
+        SIMILARITY_FAILED = "view.similarity_failed", "similarity index failed";
+        FFMPEG_INSTALLED = "view.ffmpeg_installed", "ffmpeg installed";
+        VERIFY_FINDINGS_NOT_KEPT = "view.verify_findings_not_kept", "verification findings not kept in the sidecar";
+        VERIFY_MEDIA_STORE_FAILED = "view.verify_media_store_failed", "verification of the media store failed";
+        LIST_MATCH_FAILED = "view.list_match_failed", "list matching failed";
+        BROWSER_ACCESS_LISTENING = "net.browser_listening", "browser access listening";
+        BROWSER_ACCESS_FAILED = "net.browser_failed", "browser access could not start";
+        BROWSER_CERT_FALLBACK = "net.browser_cert_fallback", "own certificate not created, using the node certificate";
+        DIRECTORY_RECHECK_FAILED = "net.directory_recheck_failed", "looking up a signed-in person again failed";
+        DIRECTORY_UNAVAILABLE = "net.directory_unavailable", "directory server unavailable";
+        EXHIBIT_ADDED = "net.exhibit_added", "exhibit added on the node";
+        EXHIBIT_NOT_ADDED = "net.exhibit_not_added", "exhibit not added on the node";
+        RESTORE_FAILED = "net.restore_failed", "node could not restore a file";
+        PAIRING_THROTTLED = "net.pairing_throttled", "pairing attempt throttled";
+        PAIRING_REFUSED = "net.pairing_refused", "pairing refused (wrong code)";
+        PAIRED = "net.paired", "orchestrator paired";
+        SERVER_FAILED = "net.server_failed", "server could not start";
+        /// A helper program whose output is discarded ended unsuccessfully; fields: tool.
+        CHILD_FAILED = "view.child_failed", "helper program ended unsuccessfully";
     }
 }
 

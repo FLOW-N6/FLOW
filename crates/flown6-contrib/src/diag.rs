@@ -9,6 +9,7 @@ pub mod codes {
         VALIDATION = "contrib.validation", "validation failed";
         ABORT = "contrib.abort", "cancelled by the user";
         INTERNAL = "contrib.internal", "internal error";
+        NO_SANDBOX = "contrib.no_sandbox", "network isolation not used, network guard only";
     }
 }
 

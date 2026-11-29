@@ -31,7 +31,7 @@ def strip_test_modules(src: str) -> str:
     """Removes `#[cfg(test)]` items with a body in braces (modules, functions, impls)."""
     out = []
     i = 0
-    marker = re.compile(r"#\[cfg\(test\)\]")
+    marker = re.compile(r"#\[cfg\((?:test|(?:all|any)\([^\]]*test[^\]]*\))\)\]")
     while True:
         m = marker.search(src, i)
         if not m:

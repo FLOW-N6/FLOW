@@ -1279,7 +1279,8 @@ pub fn to_pdf_report(doc: &Doc, lang: Option<&str>) -> (Vec<u8>, Uncovered) {
     match pdf::render_checked(doc, &mut book, pdf::Cjk::from_lang(lang)) {
         Ok(out) => out,
         Err(e) => {
-            eprintln!("PDF report: {e}; falling back to Helvetica (Latin-1 only)");
+            flown6_log::report_any!(e);
+            flown6_log::warn!(crate::diag::codes::PDF_FONT_FALLBACK);
             let missing = winansi_uncovered(doc);
             let note = (missing.count > 0).then(|| missing.note(&doc.uncovered_note));
             (to_pdf_helvetica(doc, note.as_deref()), missing)

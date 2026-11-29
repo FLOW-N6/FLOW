@@ -308,7 +308,9 @@ where
             {
                 Ok(rt) => rt,
                 Err(e) => {
-                    eprintln!("{name}: runtime cannot be started: {e}");
+                    flown6_log::report_any!(e);
+                    flown6_log::error!(crate::diag::codes::SERVER_FAILED);
+                    flown6_log::say(&format!("{name}: runtime cannot be started: {e}"));
                     return;
                 }
             };
@@ -367,7 +369,9 @@ async fn accept_loop<E>(
     let listener = match tokio::net::TcpListener::from_std(listener) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("{name}: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::error!(crate::diag::codes::SERVER_FAILED);
+            flown6_log::say(&format!("{name}: {e}"));
             return;
         }
     };
@@ -500,7 +504,7 @@ pub fn apply(hub: &HubRef) {
         match start(hub) {
             Ok(s) => {
                 if !quiet {
-                    eprintln!("FLOW Node “{}” listening on {}", cfg.name, s.addr);
+                    flown6_log::say(&format!("FLOW Node “{}” listening on {}", cfg.name, s.addr));
                 }
                 *g = Some(s);
                 *hub.net
@@ -520,8 +524,9 @@ pub fn apply(hub: &HubRef) {
                 }
             }
             Err(e) => {
+                flown6_log::error!(crate::diag::codes::SERVER_FAILED);
                 if !quiet {
-                    eprintln!("FLOW Node: {e}");
+                    flown6_log::say(&format!("FLOW Node: {e}"));
                 }
                 *hub.net
                     .node

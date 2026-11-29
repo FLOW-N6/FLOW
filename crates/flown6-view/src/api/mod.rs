@@ -563,12 +563,10 @@ fn verify_carved(st: &AppRef) {
             match ok {
                 Ok(true) => {}
                 Ok(false) => {
-                    eprintln!(
-                        "Filter \"Carving\": carved artifacts outside the expected ID ranges; the filter falls back to source_ref."
-                    );
+                    flown6_log::warn!(crate::diag::codes::CARVING_FILTER_FALLBACK);
                     st.bump();
                 }
-                Err(e) => eprintln!("Filter \"Carving\", cross-check: {e}"),
+                Err(_) => flown6_log::warn!(crate::diag::codes::CARVING_CHECK_FAILED),
             }
         });
 }

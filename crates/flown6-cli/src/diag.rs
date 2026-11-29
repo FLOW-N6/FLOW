@@ -53,6 +53,11 @@ pub fn command_name(c: &Command) -> &'static str {
 
 pub fn command_start(c: &Command) {
     flown6_log::info!(codes::COMMAND_START, command = tech(command_name(c)));
+    // Long-running servers at a terminal: warnings and errors also on stderr (code and technical
+    // fields only, like the diagnostic log).
+    if matches!(c, Command::View(_) | Command::Node(_)) {
+        flown6_log::add_sink(std::sync::Arc::new(flown6_log::Console));
+    }
 }
 
 /// Records a failed command: exit code and the projections of every error in the chain that has

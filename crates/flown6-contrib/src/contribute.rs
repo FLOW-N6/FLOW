@@ -103,9 +103,10 @@ impl AgentRunner for ProcessRunner {
                 Ok(b) => Some(b),
                 Err(why) => {
                     if !self.sandbox_said {
-                        eprintln!(
+                        flown6_log::warn!(crate::diag::codes::NO_SANDBOX);
+                        flown6_log::say(&format!(
                             "Network isolation not used ({why}); the runner's network guard alone applies."
-                        );
+                        ));
                         self.sandbox_said = true;
                     }
                     None

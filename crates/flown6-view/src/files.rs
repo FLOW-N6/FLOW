@@ -271,11 +271,12 @@ impl Phases {
             })
             .map(|a| format!(", anon {a}"))
             .unwrap_or_default();
-        eprintln!(
+        // Developer timing (FLOWN6_TIMING): terminal only.
+        flown6_log::say(&format!(
             "[files] {} {phase}: {:.2} s{anon}",
             self.what,
             self.t0.elapsed().as_secs_f64()
-        );
+        ));
     }
 }
 
@@ -2056,12 +2057,12 @@ fn load_index(
     let d = d.permuted(&mut view.members);
     ph.mark("reordered");
     if ph.on {
-        eprintln!(
+        flown6_log::say(&format!(
             "[files] index size: {} MB ({} rows, {} folders)",
             (d.heap() + view.heap()) >> 20,
             d.len(),
             d.dirs.len()
-        );
+        ));
     }
     let view = Arc::new(view);
     let plain = OnceLock::new();

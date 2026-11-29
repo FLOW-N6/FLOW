@@ -48,7 +48,8 @@ fn main() {
         [a] if a == "--version" => match find_library() {
             Some(lib) => match version(&lib) {
                 Ok(v) => {
-                    println!("{v}");
+                    use std::io::Write as _;
+                    let _ = writeln!(std::io::stdout(), "{v}");
                     0
                 }
                 Err(e) => fail(EXIT_NO_PDFIUM, &e),
@@ -83,8 +84,10 @@ fn main() {
     std::process::exit(code);
 }
 
+/// Message for the caller (FLOW reads it with the exit code); this helper writes no log.
 fn fail(code: i32, msg: &str) -> i32 {
-    eprintln!("flown6-pdfthumb: {msg}");
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "flown6-pdfthumb: {msg}");
     code
 }
 

@@ -27,6 +27,7 @@ pub mod codes {
         SQL_UNTERMINATED = "catalog.sql_unterminated", "query has an unterminated literal or comment";
         TRUTH_IO = "catalog.truth_io", "ground truth could not be read";
         TRUTH_PARSE = "catalog.truth_parse", "ground truth is invalid";
+        LOCAL_WARNING = "catalog.local_warning", "local catalog needs attention";
     }
 }
 

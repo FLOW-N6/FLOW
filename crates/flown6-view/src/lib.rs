@@ -277,7 +277,10 @@ pub(crate) fn open_browser(url: &str) {
             .stderr(std::process::Stdio::null())
             .spawn();
         if spawned.is_err() {
-            eprintln!("Could not open the browser; please open {url} manually.");
+            flown6_log::warn!(crate::diag::codes::BROWSER_OPEN_FAILED);
+            flown6_log::say(&format!(
+                "Could not open the browser; please open {url} manually."
+            ));
         }
     }
 }
@@ -349,7 +352,11 @@ async fn log_timing(
     let res = next.run(req).await;
     let ms = started.elapsed().as_millis();
     if ms >= timing_threshold_ms().unwrap_or(0) {
-        eprintln!("[timing] {ms:>6} ms {} {what}", res.status().as_u16());
+        // Developer timing (FLOWN6_TIMING): the request line may name records, terminal only.
+        flown6_log::say(&format!(
+            "[timing] {ms:>6} ms {} {what}",
+            res.status().as_u16()
+        ));
     }
     res
 }
@@ -370,7 +377,7 @@ pub fn maybe_run_worker() -> Option<i32> {
 
 pub fn serve(opts: ViewOptions) -> Result<(), ViewError> {
     serve_with(opts, |url| {
-        eprintln!("FLOW Explore: {url}  (quit with Ctrl+C)")
+        flown6_log::say(&format!("FLOW Explore: {url}  (quit with Ctrl+C)"))
     })
 }
 
@@ -388,7 +395,8 @@ pub fn serve_with(opts: ViewOptions, on_ready: impl FnOnce(&str)) -> Result<(), 
         // The sidecar warning is only settled once the case file's hash is computed.
         std::thread::spawn(move || {
             if let Some(w) = state.notes_warning() {
-                eprintln!("Warning: {w}");
+                flown6_log::warn!(crate::diag::codes::SIDECAR_WARNING);
+                flown6_log::say(&format!("Warning: {w}"));
             }
         });
     }

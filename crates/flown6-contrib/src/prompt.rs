@@ -59,7 +59,8 @@ impl Prompter for StdPrompter {
     }
 
     fn say(&mut self, text: &str) {
-        eprintln!("{text}");
+        // The guided mode talks to the user at the terminal.
+        flown6_log::say(text);
     }
 }
 

@@ -191,7 +191,11 @@ impl Steps {
     /// The step `name` is done: print its duration and start the next one.
     pub(crate) fn done(&mut self, name: &str) {
         if self.on {
-            eprintln!("[timing] {name}: {:.2} s", self.at.elapsed().as_secs_f64());
+            // Developer timing (FLOWN6_TIMING): terminal only.
+            flown6_log::say(&format!(
+                "[timing] {name}: {:.2} s",
+                self.at.elapsed().as_secs_f64()
+            ));
         }
         self.at = std::time::Instant::now();
     }

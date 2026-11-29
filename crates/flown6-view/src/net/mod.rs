@@ -567,7 +567,12 @@ impl Drop for NodeStart {
                 None => std::fs::remove_file(&path),
             };
             if let Err(e) = r {
-                eprintln!("FLOW Node: could not restore {}: {e}", path.display());
+                flown6_log::report_any!(e);
+                flown6_log::warn!(crate::diag::codes::RESTORE_FAILED);
+                flown6_log::say(&format!(
+                    "FLOW Node: could not restore {}: {e}",
+                    path.display()
+                ));
             }
         }
     }

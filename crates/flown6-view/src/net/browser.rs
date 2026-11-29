@@ -484,12 +484,17 @@ pub fn apply(hub: &HubRef) {
         match start(hub, &b) {
             Ok(s) => {
                 rt.load_sessions(hub.net.dir());
-                eprintln!("FLOW browser access listening on https://{}", s.addr);
+                flown6_log::info!(crate::diag::codes::BROWSER_ACCESS_LISTENING);
+                flown6_log::say(&format!(
+                    "FLOW browser access listening on https://{}",
+                    s.addr
+                ));
                 *g = Some((s, listening));
                 *lock(&rt.error) = None;
             }
             Err(e) => {
-                eprintln!("FLOW browser access: {e}");
+                flown6_log::error!(crate::diag::codes::BROWSER_ACCESS_FAILED);
+                flown6_log::say(&format!("FLOW browser access: {e}"));
                 *lock(&rt.error) = Some(e);
             }
         }
@@ -578,9 +583,11 @@ pub fn serve_on(hub: &HubRef, listener: std::net::TcpListener) -> Result<ServerH
             ) {
                 Ok(id) => std::sync::Arc::new(id),
                 Err(e) => {
-                    eprintln!(
+                    flown6_log::report_any!(e);
+                    flown6_log::warn!(crate::diag::codes::BROWSER_CERT_FALLBACK);
+                    flown6_log::say(&format!(
                         "FLOW browser access: own certificate not created ({e}); using the node certificate."
-                    );
+                    ));
                     hub.net.identity()?
                 }
             }
@@ -795,10 +802,12 @@ async fn recheck(h: &HubRef, key: &str, s: Arc<Session>) -> Option<Arc<Session>>
         Ok(p) => (judge(&s.person, p), now),
         Err(e) => {
             // The reason is for whoever runs this node; the person keeps working meanwhile.
-            eprintln!(
+            flown6_log::report_any!(e);
+            flown6_log::warn!(crate::diag::codes::DIRECTORY_RECHECK_FAILED);
+            flown6_log::say(&format!(
                 "FLOW browser access: looking up {} again: {e}",
                 s.person.login
-            );
+            ));
             (
                 Verdict::Keep(s.person.clone()),
                 now.saturating_sub(DIRECTORY_RECHECK) + DIRECTORY_RETRY,
@@ -980,7 +989,8 @@ async fn login(
         }
         Err(AuthError::Unavailable(e)) => {
             // The reason is for whoever runs this node, not for the person at the browser.
-            eprintln!("FLOW browser access: {e}");
+            flown6_log::warn!(crate::diag::codes::DIRECTORY_UNAVAILABLE);
+            flown6_log::say(&format!("FLOW browser access: {e}"));
             deny(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "The directory server cannot be reached right now; please tell the administrator",

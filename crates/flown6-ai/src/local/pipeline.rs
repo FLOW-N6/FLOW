@@ -136,7 +136,11 @@ pub fn transcribe<R: Recognizer>(
         // in 0 dB noise and under music: ≥ 0.98; noise, music, dial tone: 0.36–0.55.
         let (det_code, det_prob) = r.detect(&piece)?;
         if debug() {
-            eprintln!("[whisper] prepare+detect {} ms", t0.elapsed().as_millis());
+            // Developer output (debug switch of the pipeline): terminal only.
+            flown6_log::say(&format!(
+                "[whisper] prepare+detect {} ms",
+                t0.elapsed().as_millis()
+            ));
         }
         // Short pieces get a lower bar: 1-second speech was measured at 0.71.
         let bar = if p.end - p.start < 3.0 {
@@ -161,7 +165,8 @@ pub fn transcribe<R: Recognizer>(
         let started = std::time::Instant::now();
         let d = decode_with_fallback(r, &piece, code)?;
         if debug() {
-            eprintln!(
+            // The transcript is content of the evidence: terminal only, never a log.
+            flown6_log::say(&format!(
                 "[whisper] {:.1}-{:.1}s lang={code} p={prob:.3} logprob={:.2} compr={:.2} nospeech={:.3} {} ms: {}",
                 p.start,
                 p.end,
@@ -170,7 +175,7 @@ pub fn transcribe<R: Recognizer>(
                 d.no_speech_prob,
                 started.elapsed().as_millis(),
                 d.text
-            );
+            ));
         }
         // Model sure there is no speech and unsure about the text: nothing was said.
         if d.no_speech_prob > NO_SPEECH_THRESHOLD && d.avg_logprob < LOGPROB_THRESHOLD

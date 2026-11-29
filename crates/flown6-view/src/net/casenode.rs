@@ -136,12 +136,17 @@ fn scan_fall(h: &HubRef, dir: &Path) -> Vec<String> {
         match r {
             Ok(_) => {
                 let _ = std::fs::rename(&marker, marker.with_file_name(fall::PENDING_DONE));
-                eprintln!("FLOW Node: exhibit {} added to “{}”", p.id, f.manifest.name);
+                flown6_log::info!(crate::diag::codes::EXHIBIT_ADDED);
+                flown6_log::say(&format!(
+                    "FLOW Node: exhibit {} added to “{}”",
+                    p.id, f.manifest.name
+                ));
                 added.push(p.id.clone());
             }
             Err(e) => {
                 if p.error.as_deref() != Some(e.as_str()) {
-                    eprintln!("FLOW Node: exhibit {} not added: {e}", p.id);
+                    flown6_log::warn!(crate::diag::codes::EXHIBIT_NOT_ADDED);
+                    flown6_log::say(&format!("FLOW Node: exhibit {} not added: {e}", p.id));
                     let mut q = p.clone();
                     q.error = Some(e);
                     let _ = fall::write_pending(&case, &q);

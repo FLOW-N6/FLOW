@@ -19,6 +19,7 @@
 
 mod class;
 mod code;
+pub mod console;
 mod diag;
 pub mod dirs;
 mod file;
@@ -32,6 +33,7 @@ pub use class::{
     TechnicalValue, Value, VolumeNo, case, public, tech,
 };
 pub use code::{EventCode, Level, codes};
+pub use console::{Console, say, say_out};
 pub use diag::{Diagnostic, Probe, ReportDiag, ReportNone, report};
 pub use file::{DEBUG_UNTIL, DiagFile, FileOptions, enable_debug};
 pub use panic::{install_panic_hook, panic_location, record_panic};

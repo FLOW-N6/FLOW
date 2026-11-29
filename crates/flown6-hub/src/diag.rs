@@ -12,6 +12,7 @@ pub mod codes {
         PENDING_LIMIT = "hub.pending_limit", "too many pending submissions";
         RATE_LIMITED = "hub.rate_limited", "too many submissions";
         DB = "hub.db", "database error";
+        INTERNAL = "hub.internal", "internal error in a request";
     }
 }
 

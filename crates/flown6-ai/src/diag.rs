@@ -12,6 +12,8 @@ pub mod codes {
         CANCELLED = "ai.cancelled", "cancelled";
         IO = "ai.io", "I/O error";
         SQL = "ai.sql", "SQLite error";
+        MODEL_DOWNLOAD_RETRY = "ai.model_download_retry", "model download failed, retrying";
+        SETTINGS_WARNING = "ai.settings_warning", "AI settings file needs attention";
     }
 }
 

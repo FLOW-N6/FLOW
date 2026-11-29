@@ -24,6 +24,13 @@ pub const STORE_ENV: &str = "FLOWN6_KEY_STORE";
 const SERVICE: &str = "FLOW model key";
 const INDEX_FILE: &str = "keys.json";
 
+pub mod codes {
+    flown6_log::codes! {
+        /// The index of saved keys (`keys.json`) needs attention.
+        INDEX_WARNING = "keys.index_warning", "index of saved keys needs attention";
+    }
+}
+
 /// Configuration folders: resolved in one place, [`flown6_log::dirs`].
 pub use flown6_log::dirs::{portable_dir, system_config_dir};
 
@@ -117,7 +124,8 @@ impl KeyStore {
         })
         .map_err(|e| e.to_string())?;
         if let Some(w) = &loaded.warning {
-            eprintln!("Saved keys: {w}");
+            let _ = w;
+            flown6_log::warn!(codes::INDEX_WARNING);
         }
         Ok(loaded.value.unwrap_or_default())
     }

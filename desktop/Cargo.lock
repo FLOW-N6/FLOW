@@ -2228,6 +2228,7 @@ version = "0.1.0"
 dependencies = [
  "flown6-case",
  "flown6-catalog",
+ "flown6-log",
  "rusqlite",
  "serde",
  "serde_json",

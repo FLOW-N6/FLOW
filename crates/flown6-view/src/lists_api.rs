@@ -339,7 +339,10 @@ pub fn spawn_match(st: &AppRef, id: i64) {
                 Ok(())
             };
             if let Err(e) = run() {
-                tracing_warn(&format!("List matching {id}: {e}"));
+                {
+                    let _ = &e;
+                    flown6_log::warn!(crate::diag::codes::LIST_MATCH_FAILED);
+                }
             }
             st.list_jobs
                 .lock()
@@ -350,16 +353,15 @@ pub fn spawn_match(st: &AppRef, id: i64) {
         });
     if let Err(e) = spawned {
         // Not started: otherwise the list would show "matching" for good and never match again.
-        tracing_warn(&format!("List matching {id}: {e}"));
+        {
+            let _ = &e;
+            flown6_log::warn!(crate::diag::codes::LIST_MATCH_FAILED);
+        }
         jobs.list_jobs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
     }
-}
-
-fn tracing_warn(msg: &str) {
-    eprintln!("{msg}");
 }
 
 #[derive(Deserialize)]

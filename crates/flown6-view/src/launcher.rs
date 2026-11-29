@@ -149,9 +149,10 @@ fn new_local_token() -> String {
         {
             return t.to_string();
         }
-        eprintln!(
+        flown6_log::warn!(crate::diag::codes::WEAK_TOKEN);
+        flown6_log::say(&format!(
             "Warning: {LOCAL_TOKEN_ENV} ignored (at least {MIN_TOKEN_LEN} characters A-Z a-z 0-9 - _); using a random token."
-        );
+        ));
     }
     let mut b = [0u8; 32];
     // Without system randomness a predictable token would be worse than not starting.
