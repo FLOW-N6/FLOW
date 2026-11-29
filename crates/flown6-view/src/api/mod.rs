@@ -471,8 +471,8 @@ pub async fn catch_panic(req: axum::extract::Request, next: axum::middleware::Ne
         // The panic hook recorded location and code (ADR 0090 §6.3); the message may contain
         // values of the evidence and goes neither to the log nor to the user interface.
         Err(_) => ApiError::internal(format!(
-            "Internal error ({}). Details are in the diagnostic report.",
-            flown6_log::codes::PANIC.code
+            "Internal error ({code}). Details are in the diagnostic report.",
+            code = flown6_log::codes::PANIC.code
         ))
         .into_response(),
     }

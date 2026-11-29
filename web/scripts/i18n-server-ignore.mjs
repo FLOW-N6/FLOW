@@ -2,6 +2,9 @@
 // each group with its reason. An entry ending in "…*" counts as the beginning of a longer text.
 // New messages for the UI do not belong here: add them, translated, to src/i18n/dict/server.ts.
 export const IGNORE = {
+  "Messages of event codes (`codes!`, ADR 0090): diagnostic log and docs/events.md, English by design": [
+    "node audit log not written",
+  ],
   "ffmpeg on request (ADR 0074): install commands, the builder's name, contents of tools/ffmpeg/SOURCE.txt": [
     "Gyan Doshi (gyan.dev)",
     "brew install ffmpeg",

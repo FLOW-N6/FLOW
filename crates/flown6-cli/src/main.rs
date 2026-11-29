@@ -93,6 +93,8 @@ pub enum Command {
     Version(cmd::version::Args),
     /// Check the activity log of a case (seals, ADR 0090).
     Audit(cmd::audit::Args),
+    /// Diagnostic report to report a problem (technical events only; nothing is sent).
+    Diagnose(cmd::diagnose::Args),
 }
 
 fn main() {

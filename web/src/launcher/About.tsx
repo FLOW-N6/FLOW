@@ -5,6 +5,7 @@ import { formatCount } from "../format";
 import { Icon } from "../icons";
 import { t, useLang } from "../i18n";
 import { useDialog } from "./useDialog";
+import { DiagReportSection } from "./DiagReport";
 
 // "About FLOW" (gear menu of every program): versions and the legal notices – licence, no
 // warranty, the licences of third-party parts (GPLv3 §5(d): an interactive program shows them).
@@ -137,6 +138,7 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
               {NOTICE}
             </pre>
           </details>
+          <DiagReportSection />
           <details onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadThird()}>
             <summary>{t("Licences of third-party parts")}</summary>
             {thirdErr ? <p className="reports-hint">{thirdErr}</p> : third ? <pre className="hx3-about__text" lang="en">{third}</pre> : <Busy variant="block" />}

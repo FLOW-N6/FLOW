@@ -496,7 +496,8 @@ pub fn router(hub: HubRef) -> Router {
         .route("/api/launcher/about", get(about))
         .route("/api/launcher/licenses", get(third_party_licenses))
         // Errors of the user interface for the diagnostic log (ADR 0090): class and location only.
-        .route("/api/diag", post(crate::diag::frontend));
+        .route("/api/diag", post(crate::diag::frontend))
+        .route("/api/diag/report", get(diag_report));
     let r = match hub.base.app {
         #[cfg(feature = "viewer")]
         App::Viewer => ai_settings_routes(r)
@@ -1810,6 +1811,20 @@ const LICENSE_ID: &str = "AGPL-3.0-or-later";
 const THIRD_PARTY: &str = include_str!("../../../THIRD_PARTY_LICENSES");
 
 /// "About FLOW": versions (program, engine, schemas, catalog) and the licence.
+/// The diagnostic report of this computer (ADR 0090 §7): technical events of every FLOW program,
+/// PII-checked; shown to the user, never sent.
+async fn diag_report(State(h): State<HubRef>) -> ApiResult<Json<flown6_log::report::DiagReport>> {
+    let dir = config_dir(&h.base).map(|d| d.join("logs"));
+    let label = match h.base.app {
+        App::Flow => "FLOW (dashboard)",
+        App::Imager => "FLOW Acquire",
+        App::Processing => "FLOW Process",
+        App::Viewer => "FLOW Explore",
+        App::Analyse => "FLOW Identify",
+    };
+    blocking(move || Ok(Json(flown6_log::report::build(dir.as_deref(), label)))).await
+}
+
 async fn about(State(h): State<HubRef>) -> ApiResult<Json<J>> {
     blocking(move || {
         let catalog = h.catalog_root(None).map(|root| catalog_info(&root));

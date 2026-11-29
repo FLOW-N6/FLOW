@@ -24,6 +24,7 @@ mod diag;
 pub mod dirs;
 mod file;
 mod panic;
+pub mod report;
 mod ring;
 mod span;
 mod time;

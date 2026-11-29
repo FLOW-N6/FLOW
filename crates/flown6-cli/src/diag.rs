@@ -49,6 +49,7 @@ pub fn command_name(c: &Command) -> &'static str {
         Command::Round(_) => "round",
         Command::Version(_) => "version",
         Command::Audit(_) => "audit",
+        Command::Diagnose(_) => "diagnose",
     }
 }
 

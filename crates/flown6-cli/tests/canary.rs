@@ -179,6 +179,24 @@ fn canary_never_reaches_the_diagnostic_log() {
     assert_ne!(o.status.code(), Some(0));
 
     let log = assert_no_canary(&e);
+
+    // The diagnostic report built from these logs (what a user would post) has no marker either,
+    // and it has the events.
+    let o = flown6(&e, &["--json", "diagnose"], &[]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let report = String::from_utf8_lossy(&o.stdout).into_owned();
+    for frag in FRAGMENTS {
+        assert!(
+            !report.contains(frag),
+            "marker {frag:?} in the diagnostic report: {report}"
+        );
+    }
+    assert!(report.contains("guard.crash"), "{report}");
     // Not vacuous: the log has the events of these runs.
     assert!(log.contains("\"cli.command_start\""), "{log}");
     assert!(log.contains("\"cli.command_failed\""), "{log}");
