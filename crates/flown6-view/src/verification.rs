@@ -1017,12 +1017,13 @@ async fn submission_file(
         let body = sess
             .submission
             .ok_or_else(|| bad("The session is not finished"))?;
-        let _ = n.log(
+        n.log(
             &actor,
             "verification.export",
             None,
             Some(&format!("Download {}", sess.uuid)),
-        );
+        )
+        .map_err(case_err)?;
         Ok((
             [
                 (header::CONTENT_TYPE, "application/json".to_string()),

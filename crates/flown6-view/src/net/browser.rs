@@ -1385,7 +1385,15 @@ async fn in_case(h: HubRef, handle: String, rest: String, req: Request) -> Respo
                     let _router = super::casenode::state_for(&hub, &handle)?;
                     if let Some(st) = hub.net.node.cases.state(&handle) {
                         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
-                        let _ = n.log(&who, "case.open", None, Some(detail));
+                        // The node audit log has the opening already (and refuses to go on
+                        // without it); a missing entry in the case is at least an event.
+                        if let Err(e) = n.log(&who, "case.open", None, Some(detail)) {
+                            flown6_log::report_any!(e);
+                            flown6_log::error!(
+                                crate::diag::codes::ACTIVITY_LOG_FAILED,
+                                action = flown6_log::tech("case.open")
+                            );
+                        }
                     }
                     Ok(())
                 })

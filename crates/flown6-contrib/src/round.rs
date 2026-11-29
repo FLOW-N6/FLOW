@@ -457,9 +457,12 @@ pub fn reject(
     {
         fall.remove_exhibit(&id, author)
             .map_err(|e| ContribError::Input(e.to_string()))?;
-        if let Ok(n) = fall.notes() {
-            let _ = n.log(author, "contrib.supplement.reject", Some(&id), Some(why));
-        }
+        // Not recorded is not done (ADR 0090 §3): a failed entry fails the rejection.
+        let n = fall
+            .notes()
+            .map_err(|e| ContribError::Internal(e.to_string()))?;
+        n.log(author, "contrib.supplement.reject", Some(&id), Some(why))
+            .map_err(|e| ContribError::Internal(e.to_string()))?;
         fall.build_index(&mut |_| {})
             .map_err(|e| ContribError::Input(format!("Case index: {e}")))?;
     }

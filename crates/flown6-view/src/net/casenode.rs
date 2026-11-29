@@ -74,13 +74,13 @@ pub fn adopt_local(h: &HubRef, path: &str, force: bool) -> ApiResult<J> {
     if previous.as_ref().map(|c| &c.id) != Some(&me.id) {
         f.set_case_node(Some(me.clone()))
             .map_err(|e| ApiError::bad(&e.to_string()))?;
-        if let Ok(n) = f.notes() {
-            let detail = match &previous {
-                Some(p) => format!("{} (vorher {})", me.name, p.name),
-                None => me.name.clone(),
-            };
-            let _ = n.log(&me.name, "fall.case_node", None, Some(&detail));
-        }
+        let n = f.notes().map_err(|e| ApiError::bad(&e.to_string()))?;
+        let detail = match &previous {
+            Some(p) => format!("{} (vorher {})", me.name, p.name),
+            None => me.name.clone(),
+        };
+        n.log(&me.name, "fall.case_node", None, Some(&detail))
+            .map_err(|e| ApiError::bad(&e.to_string()))?;
     }
     let local = f.dir.canonicalize().unwrap_or_else(|_| f.dir.clone());
     let key = local.display().to_string();
