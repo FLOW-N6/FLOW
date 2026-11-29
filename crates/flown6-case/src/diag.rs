@@ -17,6 +17,8 @@ pub mod codes {
         FORMAT_INVALID = "case.verification_invalid", "invalid verification submission";
         FORMAT_SIGNATURE = "case.verification_signature", "invalid signature of a verification submission";
         STORE_OTHER = "case.verification_store", "verification store error";
+        /// Entries of the activity log could not be sealed when the sidecar was closed.
+        SEAL_FAILED = "case.seal_failed", "activity log not sealed on close";
     }
 }
 

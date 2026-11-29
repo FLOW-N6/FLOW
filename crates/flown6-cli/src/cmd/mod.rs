@@ -1,6 +1,7 @@
 //! One module per subcommand; each is a thin layer over the library crates.
 
 pub mod ai;
+pub mod audit;
 pub mod contribute;
 pub mod detect;
 pub mod export;
@@ -236,6 +237,7 @@ pub fn dispatch(cli: Cli) -> CliResult {
         Command::Pr(a) => pr::run(a, json),
         Command::Round(a) => round::run(a, json),
         Command::Version(a) => version::run(a, json),
+        Command::Audit(a) => audit::run(a, json),
     }
 }
 

@@ -48,6 +48,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `case.io` | I/O error on the case file |  |
 | `case.not_a_case` | not a FLOW case file |  |
 | `case.other` | case file error |  |
+| `case.seal_failed` | activity log not sealed on close | Entries of the activity log could not be sealed when the sidecar was closed. |
 | `case.sql` | SQLite error in the case file |  |
 | `case.too_new` | case file schema newer than this program |  |
 | `case.verification_invalid` | invalid verification submission |  |

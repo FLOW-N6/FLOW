@@ -254,6 +254,11 @@ const PLAIN_BUSY_MS: u32 = 20_000;
 
 impl Drop for Notes {
     fn drop(&mut self) {
+        // Entries of bulk writes are sealed at the latest when the sidecar is closed (ADR 0091
+        // phase 6). A read-only sidecar cannot seal; the next writer does.
+        if self.seal_activity().is_err() {
+            flown6_log::warn!(crate::diag::codes::SEAL_FAILED);
+        }
         // Own read connections first: while they are open the journal mode cannot change.
         if let Some(r) = &self.readers {
             r.close();

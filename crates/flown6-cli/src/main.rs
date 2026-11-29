@@ -91,6 +91,8 @@ pub enum Command {
     Round(cmd::round::Args),
     /// Engine, schema and catalog version.
     Version(cmd::version::Args),
+    /// Check the activity log of a case (seals, ADR 0090).
+    Audit(cmd::audit::Args),
 }
 
 fn main() {
