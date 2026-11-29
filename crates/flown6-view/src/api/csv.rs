@@ -388,6 +388,12 @@ pub fn write_csv_limited(
         out.push_str("\r\n");
     }
     hash.update(out.as_bytes());
+    // The query ends here: stopped at the limit, its read would otherwise still hold the sidecar
+    // (attached to the connection) and, without a write-ahead log (network drive), block the
+    // log entry below.
+    drop(rows);
+    drop(stmt);
+    drop(dup);
     // Rows, cut-off and the query behind the file: the log says what the exported file contains.
     let mut query: Vec<String> = p
         .iter()
