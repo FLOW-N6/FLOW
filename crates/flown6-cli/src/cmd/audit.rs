@@ -19,11 +19,37 @@ pub enum Sub {
         #[arg(long)]
         case: PathBuf,
     },
+    /// Check the audit log of this node in network mode (sign-ins, opened cases): every line
+    /// against the one before, also across rotated files; exit 2 if a line was changed.
+    Node,
+    /// Record who opened which record, conversation or media file (default), or stop doing so
+    /// for this case; the switch itself is an entry of the activity log.
+    Viewing {
+        /// Case file (`case.db`) or case folder.
+        #[arg(long)]
+        case: PathBuf,
+        /// Stop recording viewing for this case.
+        #[arg(long, conflicts_with = "on")]
+        off: bool,
+        /// Record viewing again.
+        #[arg(long)]
+        on: bool,
+        /// Name recorded as the author of the switch.
+        #[arg(long)]
+        author: Option<String>,
+    },
 }
 
 pub fn run(a: Args, json: bool) -> CliResult {
     match a.command {
         Sub::Verify { case } => verify(&case, json),
+        Sub::Node => node(json),
+        Sub::Viewing {
+            case,
+            off,
+            on,
+            author,
+        } => viewing(&case, off, on, author, json),
     }
 }
 
@@ -83,6 +109,117 @@ fn verify(case: &Path, json: bool) -> CliResult {
             case.display(),
             check.first_bad_seal.unwrap_or_default()
         )));
+    }
+    Ok(())
+}
+
+fn viewing(case: &Path, off: bool, on: bool, author: Option<String>, json: bool) -> CliResult {
+    let path = sidecar(case)?;
+    let n = flown6_case::notes::Notes::open_unbound(&path).map_err(input)?;
+    const KEY: &str = "audit.viewing";
+    if off || on {
+        let author = author
+            .or_else(|| std::env::var("USERNAME").ok())
+            .or_else(|| std::env::var("USER").ok())
+            .unwrap_or_else(|| "unknown".into());
+        n.set_setting(KEY, if off { "off" } else { "on" })
+            .map_err(input)?;
+        n.log(
+            &author,
+            if off {
+                "audit.viewing_off"
+            } else {
+                "audit.viewing_on"
+            },
+            None,
+            None,
+        )
+        .map_err(input)?;
+    }
+    let recording = n.setting(KEY).map_err(input)?.as_deref() != Some("off");
+    if json {
+        out::json(
+            "audit_viewing",
+            &serde_json::json!({ "recording": recording }),
+        )?;
+    } else {
+        println!(
+            "Viewing is {} for {}",
+            if recording {
+                "recorded"
+            } else {
+                "not recorded"
+            },
+            case.display()
+        );
+    }
+    Ok(())
+}
+
+fn node(json: bool) -> CliResult {
+    use flown6_view::net::browser::{AUDIT_FILE, verify_audit_file};
+    let dir = flown6_log::dirs::config_dir()
+        .ok_or_else(|| input(anyhow::anyhow!("No configuration folder")))?
+        .join("net");
+    // Oldest rotated file first, the current one last: the chain runs through all of them.
+    let mut files: Vec<PathBuf> = (1..=9)
+        .rev()
+        .map(|i| dir.join(format!("{AUDIT_FILE}.{i}")))
+        .filter(|p| p.is_file())
+        .collect();
+    let current = dir.join(AUDIT_FILE);
+    if current.is_file() {
+        files.push(current);
+    }
+    if files.is_empty() {
+        return Err(input(anyhow::anyhow!(
+            "This machine has no node audit log ({} is missing)",
+            dir.join(AUDIT_FILE).display()
+        )));
+    }
+    let mut prev = String::new();
+    let mut lines = 0usize;
+    for f in &files {
+        let text = std::fs::read_to_string(f).map_err(input)?;
+        // A rotated file older than the kept ones starts the chain somewhere: take its first
+        // line's `prev` as the start.
+        if f == &files[0]
+            && let Some(first) = text.lines().find(|l| !l.trim().is_empty())
+            && let Ok(v) = serde_json::from_str::<serde_json::Value>(first)
+        {
+            prev = v["prev"].as_str().unwrap_or_default().to_string();
+        }
+        match verify_audit_file(&text, prev.clone()) {
+            Ok(n) => lines += n,
+            Err(line) => {
+                return Err(validation(anyhow::anyhow!(
+                    "The node audit log was changed: {} line {line}",
+                    f.display()
+                )));
+            }
+        }
+        if let Some(h) = text
+            .lines()
+            .rev()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find_map(|v| v["hash"].as_str().map(str::to_string))
+        {
+            prev = h;
+        }
+    }
+    if json {
+        out::json(
+            "audit_node",
+            &serde_json::json!({ "ok": true, "lines": lines, "last_hash": prev }),
+        )?;
+    } else {
+        println!(
+            "Node audit log intact: {lines} lines in {} files",
+            files.len()
+        );
+        if !prev.is_empty() {
+            println!("Last hash: {prev}");
+        }
     }
     Ok(())
 }

@@ -145,6 +145,14 @@ impl std::ops::Deref for SqliteStore {
 }
 
 impl CaseStore for SqliteStore {
+    fn viewed(&self, actor: &str, action: &'static str, target: &str) {
+        // `a:<id>` (row number) becomes the stable `r:<record_key>` (ADR 0012).
+        let target = self
+            .normalize_target(target)
+            .unwrap_or_else(|_| target.to_string());
+        crate::audit::viewed(&self.notes, actor, action, &target);
+    }
+
     fn meta(&self, actor: &str) -> ApiResult<J> {
         self.read(|c| meta_json(c, self, actor))
     }

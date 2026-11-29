@@ -227,6 +227,7 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `net.exhibit_not_added` | exhibit not added on the node |  |
 | `net.http` | HTTP error |  |
 | `net.io` | network I/O error |  |
+| `net.node_audit_failed` | node audit log not written | A line of the node audit log could not be written. |
 | `net.other` | network error |  |
 | `net.paired` | orchestrator paired |  |
 | `net.pairing_refused` | pairing refused (wrong code) |  |
@@ -264,4 +265,5 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `view.sql` | SQLite error |  |
 | `view.verify_findings_not_kept` | verification findings not kept in the sidecar |  |
 | `view.verify_media_store_failed` | verification of the media store failed |  |
+| `view.view_not_recorded` | viewing not recorded in the activity log | Opening a record or a media file could not be recorded in the activity log. |
 | `view.weak_token` | local token from the environment ignored |  |

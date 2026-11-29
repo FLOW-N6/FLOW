@@ -24,6 +24,7 @@ pub mod anchors;
 pub mod api;
 pub mod api_errors;
 pub mod assets;
+pub mod audit;
 /// Memory budget of the process, shared by all open cases.
 pub mod budget;
 pub mod cache;

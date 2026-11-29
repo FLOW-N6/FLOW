@@ -75,6 +75,58 @@ const SESSIONS_FILE: &str = "browser-sessions.json";
 const AUDIT_ROTATE_BYTES: u64 = 10 << 20;
 const AUDIT_KEEP: u32 = 5;
 
+/// Hash of an audit line: SHA-256 over its JSON without the `hash` field (key order as written).
+pub fn audit_line_hash(line: &serde_json::Value) -> String {
+    use sha2::{Digest, Sha256};
+    let mut v = line.clone();
+    if let Some(m) = v.as_object_mut() {
+        m.remove("hash");
+    }
+    Sha256::digest(v.to_string().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// `hash` of the last line of the node audit log (current file, else the newest rotated one);
+/// empty for the first line.
+fn last_audit_hash(dir: &Path) -> String {
+    for name in [AUDIT_FILE.to_string(), format!("{AUDIT_FILE}.1")] {
+        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else {
+            continue;
+        };
+        if let Some(last) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+            return serde_json::from_str::<serde_json::Value>(last)
+                .ok()
+                .and_then(|v| v["hash"].as_str().map(str::to_string))
+                .unwrap_or_default();
+        }
+    }
+    String::new()
+}
+
+/// Checks the chain of a node audit file: each line's `hash` matches its content and `prev`
+/// is the `hash` of the line before. Returns the number of lines, or the 1-based line that
+/// fails. Lines from before the chain (no `hash`) are counted and skipped.
+pub fn verify_audit_file(text: &str, mut prev: String) -> Result<usize, usize> {
+    let mut n = 0;
+    for (i, l) in text.lines().enumerate() {
+        if l.trim().is_empty() {
+            continue;
+        }
+        n += 1;
+        let v: serde_json::Value = serde_json::from_str(l).map_err(|_| i + 1)?;
+        let Some(hash) = v["hash"].as_str() else {
+            continue;
+        };
+        if v["prev"].as_str() != Some(prev.as_str()) || audit_line_hash(&v) != hash {
+            return Err(i + 1);
+        }
+        prev = hash.to_string();
+    }
+    Ok(n)
+}
+
 /// Renames a full audit log out of the way.
 fn rotate_audit(dir: &Path, limit: u64) {
     let file = dir.join(AUDIT_FILE);
@@ -257,18 +309,32 @@ impl BrowserRuntime {
     }
 
     /// One line in `<config>/net/browser-audit.jsonl`: who signed in from where, who opened
-    /// which case, what was refused. Append-only; never contains passwords.
-    fn record(&self, h: &HubRef, event: &str, user: &str, ip: Option<IpAddr>, case: Option<&Path>) {
-        let Some(dir) = h.net.dir() else { return };
-        let line = json!({
+    /// which case, what was refused. Append-only; never contains passwords. Each line carries
+    /// `prev` (the hash of the line before, also across rotated files) and `hash` =
+    /// SHA-256(`prev` and the line without `hash`): the node audit log of ADR 0091 phase 0.2.
+    /// Returns whether the line was written (a sign-in is refused otherwise).
+    fn record(
+        &self,
+        h: &HubRef,
+        event: &str,
+        user: &str,
+        ip: Option<IpAddr>,
+        case: Option<&Path>,
+    ) -> bool {
+        let Some(dir) = h.net.dir() else { return true };
+        let _g = lock(&self.audit);
+        rotate_audit(dir, AUDIT_ROTATE_BYTES);
+        let prev = last_audit_hash(dir);
+        let mut line = json!({
             "at": chrono_now(),
             "event": event,
             "user": user,
             "address": ip.map(|i| i.to_string()),
             "case": case.map(|p| p.display().to_string()),
+            "prev": prev,
         });
-        let _g = lock(&self.audit);
-        rotate_audit(dir, AUDIT_ROTATE_BYTES);
+        let hash = audit_line_hash(&line);
+        line["hash"] = json!(hash);
         let mut o = std::fs::OpenOptions::new();
         o.create(true).append(true);
         #[cfg(unix)]
@@ -276,9 +342,18 @@ impl BrowserRuntime {
             use std::os::unix::fs::OpenOptionsExt;
             o.mode(0o600);
         }
-        if let Ok(mut f) = o.open(dir.join(AUDIT_FILE)) {
+        let written = o.open(dir.join(AUDIT_FILE)).and_then(|mut f| {
             use std::io::Write;
-            let _ = writeln!(f, "{line}");
+            writeln!(f, "{line}")?;
+            f.sync_data()
+        });
+        match written {
+            Ok(()) => true,
+            Err(e) => {
+                flown6_log::report_any!(e);
+                flown6_log::error!(crate::diag::codes::NODE_AUDIT_FAILED);
+                false
+            }
         }
     }
 
@@ -967,7 +1042,14 @@ async fn login(
     match sign_in(&b, &r.user, &r.password).await {
         Ok(s) => {
             lock(&rt.throttle).success(ip, &r.user);
-            rt.record(&h, "sign-in", &s.person.login, Some(ip), None);
+            // No sign-in that is not recorded (ADR 0090: records of access block).
+            if !rt.record(&h, "sign-in", &s.person.login, Some(ip), None) {
+                return deny(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Sign-in is not possible: the audit log of this node cannot be written.",
+                    "audit_unavailable",
+                );
+            }
             let user = user_json(&h, &s);
             let token = rt.start_session(h.net.dir(), s);
             let mut resp = Json(json!({ "user": user })).into_response();
@@ -2062,5 +2144,27 @@ mod tests {
         assert_eq!(t.len(), 20, "{t}");
         assert!(t.ends_with('Z') && t.as_bytes()[10] == b'T', "{t}");
         assert!(t.as_str() >= "2026-01-01T00:00:00Z", "{t}");
+    }
+}
+
+#[cfg(test)]
+mod audit_chain_tests {
+    use super::*;
+
+    #[test]
+    fn chain_detects_a_changed_line() {
+        let mut lines = Vec::new();
+        let mut prev = String::new();
+        for (i, who) in ["anna", "ben", "carla"].iter().enumerate() {
+            let mut v = json!({"at": i, "event": "sign-in", "user": who, "prev": prev});
+            let h = audit_line_hash(&v);
+            v["hash"] = json!(h.clone());
+            lines.push(v.to_string());
+            prev = h;
+        }
+        let text = lines.join("\n");
+        assert_eq!(verify_audit_file(&text, String::new()), Ok(3));
+        let changed = text.replacen("\"ben\"", "\"eve\"", 1);
+        assert_eq!(verify_audit_file(&changed, String::new()), Err(2));
     }
 }

@@ -252,6 +252,13 @@ pub fn read_with<T>(
 /// long tag-filtered query holds the file for the duration of that query.
 const PLAIN_BUSY_MS: u32 = 20_000;
 
+impl Notes {
+    /// The sidecar file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 impl Drop for Notes {
     fn drop(&mut self) {
         // Entries of bulk writes are sealed at the latest when the sidecar is closed (ADR 0091

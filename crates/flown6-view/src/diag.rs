@@ -46,6 +46,10 @@ pub mod codes {
         SERVER_FAILED = "net.server_failed", "server could not start";
         /// A helper program whose output is discarded ended unsuccessfully; fields: tool.
         CHILD_FAILED = "view.child_failed", "helper program ended unsuccessfully";
+        /// Opening a record or a media file could not be recorded in the activity log.
+        VIEW_NOT_RECORDED = "view.view_not_recorded", "viewing not recorded in the activity log";
+        /// A line of the node audit log could not be written.
+        NODE_AUDIT_FAILED = "net.node_audit_failed", "node audit log not written";
     }
 }
 

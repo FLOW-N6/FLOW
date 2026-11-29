@@ -4497,3 +4497,24 @@ ground_truth: [truth/x/t.jsonl]
     assert_eq!(sf["hashNote"], "partial: implausible size");
     assert_eq!(sf["hashedBytes"], 4096);
 }
+
+/// Opening a record and its conversation is in the activity log, with the stable record key
+/// (ADR 0091 phase 6); listing records is not.
+#[tokio::test]
+async fn opening_a_record_is_recorded() {
+    let f = fixture();
+    let _ = get_ok(&f.router, "/api/artifacts?limit=5").await;
+    let _ = get_ok(&f.router, "/api/artifacts/1").await;
+    let _ = get_ok(&f.router, "/api/artifacts/1").await;
+    let a = get_ok(&f.router, "/api/activity").await;
+    let views: Vec<&Value> = a["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["action"].as_str().unwrap().starts_with("view."))
+        .collect();
+    assert_eq!(views.len(), 1, "{views:?}");
+    assert_eq!(views[0]["action"], "view.record");
+    let key = record_key_of(&f.demo.case, 1);
+    assert_eq!(views[0]["target"], format!("r:{key}"));
+}
