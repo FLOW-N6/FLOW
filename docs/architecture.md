@@ -15,6 +15,7 @@ input and the same catalog and engine version produce a byte-identical case file
 | `crates/flown6-export` | JSONL, Parquet, CASE/UCO |
 | `crates/flown6-view` | Viewer server (axum) with embedded frontend; FLOW, FLOW Acquire, FLOW Process, FLOW Explore and FLOW Identify as features; run status files, HTML export. The read API is in `src/api/` (one module per area; typed records in `api/dto.rs`, ADR 0081) |
 | `crates/flown6-query` | Query layer of the viewer: filters, sort and paging as SQL over the case file, case catalog, derived structures, carving index, content hits, folder filter, the relations analysis; no HTTP (ADR 0081). The HTML export mirrors it in `web/src/adapter/sql.ts` |
+| `crates/flown6-log` | Typed events with data classes: diagnostic log, ring buffer, panic recording, diagnostic projection of errors, diagnostic report ([ADR 0090](decisions/0090-logging-and-records.md), [ADR 0091](decisions/0091-logging-migration.md)) |
 | `crates/flown6-guard` | Hardening against broken data: time/memory budgets, supervised child process with restart, `errors.jsonl` ([ADR 0065](decisions/0065-hardening-against-broken-data.md)) |
 | `crates/flown6-acquire` | Create and verify disk images, logical acquisition, volatile data (`flowN6 image`, `flowN6 live`) |
 | `crates/flown6-contrib` | Contribution layer: MCP server, `contribute`, `share`, `verify`, `truth extract`, `pr`, analysis rounds in a case; the only crate with an HTTP client |

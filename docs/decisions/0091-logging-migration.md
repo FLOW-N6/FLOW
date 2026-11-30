@@ -1,6 +1,6 @@
 # 0091 – Logging and records: migration plan
 
-Date: 2026-11-29 · Status: proposed · implements: 0090 (logging and records) · relates to: 0004
+Date: 2026-11-29 · Status: proposed, implemented on branch `logging` (2026-11-30) · implements: 0090 (logging and records) · relates to: 0004
 (additional crates), 0014 (status files of runs), 0021 (creating disk images), 0062 (default
 settings next to the program), 0065 (hardening against broken data)
 
@@ -247,3 +247,46 @@ Rough sizes, one developer:
 - **Fault injection** reuses `FLOWN6_GUARD_TEST_FAULT` (`panic`, `abort`, `hang`, `oom`).
 - **Event list:** `tools/gen_events.py` generates `docs/events.md` from the `codes!` blocks and the
   agent's `CODES`; `--check` in the CI `lint` job.
+
+## Addendum 2026-11-30 – implementation of phases 3 to 9
+
+- **Worker and agent write their own log** in the same folder instead of relaying events to the
+  parent: simpler, and a crashed worker's events survive it. Program names: `flow-worker`,
+  `flow-agent` (`FLOWN6_AGENT_LOG`, set by `flowN6 contribute`).
+- **Operator output stays.** Text meant for the person at a terminal (server address, pairing codes,
+  interactive questions, `flowN6 view --json`) goes through `flown6_log::say`; it is not diagnostics.
+  Developer timings behind `FLOWN6_TIMING` stay terminal-only, because the SQL trace and the whisper
+  debug line carry case contents.
+- **Crash journal stays where it is.** The guard's journal keys keep the file path: the restart must
+  skip exactly the file that crashed, and a numbering that changes between attempts would skip the
+  wrong one. The journal is operational state of one run (owner-only, in the temp folder, deleted
+  afterwards), not a log. What the diagnostic report needs comes from events instead: `log.panic`
+  (location only), `guard.crash` and `guard.skipped` (attempt, activity kind, description id; never
+  the file). A panic's message no longer reaches `errors.jsonl`, the API or a log.
+- **Seals instead of a hash column.** Bulk writes of the activity log (`INSERT … SELECT` over millions
+  of records) cannot chain row by row without losing their speed. `activity_seal` holds seals over
+  ranges (`SHA-256(previous seal, entries)`), written after every `log` and when the sidecar closes;
+  the first seal of an existing log covers it from its first entry. Same evidence, no migration of
+  the entries.
+- **Viewing is recorded best effort.** A read-only case (DVD, write-protected share) stays viewable; a
+  failed entry is an event. Actions that change the case or export from it fail when their entry
+  cannot be written; a sign-in at the browser access is refused when the node audit log cannot be
+  written.
+- **Acquisition reports are sealed, not re-rendered.** FLOW Acquire, `flowN6 image verify` and
+  re-verification read the existing formats. Each report (disk, logical, RAM, live) gets a `seal`:
+  SHA-256 over the report, its error log and its hash lists, chained over the saves of one
+  acquisition. `flowN6 audit acquisition` checks it.
+- **Diagnostic report on request.** It is offered in *About FLOW → Report a problem* and by
+  `flowN6 diagnose`; an internal error tells the user that details are in it. No automatic dialog
+  after a crash yet.
+- **Build size.** Local test builds need `CARGO_PROFILE_DEV_DEBUG=line-tables-only` and
+  `CARGO_PROFILE_TEST_DEBUG=line-tables-only` as in CI; with full debug information the test binaries
+  of the workspace take about 185 GB.
+
+### Still open
+
+- Anchoring the hash chains outside the machine (signature, trusted time stamps): the seal hashes are
+  printed for noting down, nothing more.
+- Free-text warnings of acquisition reports have no codes yet; the report's `error` has the code of
+  its error in the diagnostic log only.
+- Showing the diagnostic report automatically after a crash of the previous session.

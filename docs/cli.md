@@ -867,6 +867,42 @@ program, in the configuration folder and in the folders of `FLOWN6_IMPORTERS`; `
   `{"id", "files": [{"path", "rows", "errors", "error", "samples"}], "rows": [{"file", "at", "data",
   "error"}], "total"}`. An importer that cannot be loaded is exit 1.
 
+### `flowN6 audit verify|viewing|node|acquisition`
+
+Records that belong to the case or the image ([ADR 0090](decisions/0090-logging-and-records.md),
+[ADR 0091](decisions/0091-logging-migration.md)). Checking is read-only and changes nothing; a
+changed record is exit 2.
+
+- `audit verify --case <case.db | case folder> [--json]`: recomputes every seal of the case's activity
+  log (table `activity_seal` in the sidecar: SHA-256 over the previous seal and the entries since).
+  Prints the hash of the last seal, the value to note down as an anchor. JSON (`kind`
+  `audit_verify`): `{"ok", "seals", "sealed_upto", "unsealed", "last_hash", "first_bad_seal"}`;
+  `unsealed` counts entries written after the last seal by a program that ended before sealing.
+- `audit viewing --case <case> [--off | --on] [--author <name>] [--json]`: whether opening a record,
+  a conversation or a media file in full is recorded in the activity log (`view.record`, `view.raw`,
+  `view.thread`, `view.media`; default on). Switching is an entry itself (`audit.viewing_off`,
+  `audit.viewing_on`).
+- `audit node [--json]`: checks the audit log of this machine in network mode
+  (`<config>/net/browser-audit.jsonl` and its rotated files): every line carries `prev` and `hash`.
+- `audit acquisition --report <image>.acquire.json [--json]`: checks the seal of an acquisition
+  report (disk, logical, RAM, live): the report, its error log and its hash lists. Reports written
+  before 2026-11-29 have no seal (exit 1).
+
+### `flowN6 diagnose [--save <file>] [--json]`
+
+The diagnostic report ([ADR 0090](decisions/0090-logging-and-records.md) §7): the technical events of
+every FLOW program on this computer of the last 7 days from `<config>/logs/` (codes, versions,
+places in the program, durations; never paths, names or contents), after a privacy check that
+withholds anything that looks like an address, a path or a long number. Nothing is sent: the report is
+printed with the address of a prefilled GitHub issue; `--save` also writes it to a file to attach.
+JSON (`kind` `diagnose`): `{"text", "issueUrl", "events", "withheld", "truncated"}`. The desktop
+programs offer the same under *About FLOW → Report a problem*.
+
+Diagnostic log: every program writes `<config>/logs/<program>.jsonl` (portable: `flown6-data/logs/`),
+JSON lines, technical class only, rotated at 4 MB, 64 MB in all, entries older than 30 days removed.
+A file `debug-until` with a Unix time in that folder switches on `debug` until then (at most 24 h).
+`flowN6 view` and `flowN6 node` also show warnings on stderr. Event codes: [events.md](events.md).
+
 ## Catalog
 
 ### `flowN6 validate [<description.yaml|dir>…] [--catalog <dir>] [--fix-requires] [--json]`
