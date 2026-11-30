@@ -261,18 +261,26 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           r=desktop/target/release
+          # Canary (ADR 0090): the image lies in a folder named after the marker; the diagnostic
+          # log must not contain it afterwards.
+          canary="$RUNNER_TEMP/CANARY-7f3a-image"; cp -r catalog/fixtures/com.example.chat/14.3.2 "$canary"
+          export FLOWN6_CONFIG_DIR="$RUNNER_TEMP/canary-config"
           xvfb-run -a $r/flow-process --catalog catalog \
-            --self-test "$PWD/p.txt" --self-test-image catalog/fixtures/com.example.chat/14.3.2 || true
+            --self-test "$PWD/p.txt" --self-test-image "$canary" || true
           xvfb-run -a $r/flow-explore "$PWD/p.txt.case/case.db" --catalog catalog --self-test "$PWD/v.txt" || true
           xvfb-run -a $r/flow-identify --catalog catalog --self-test "$PWD/a.txt" || true
           xvfb-run -a $r/flow --catalog catalog --self-test "$PWD/h.txt" || true
           cat p.txt v.txt a.txt h.txt
           grep -q '^ok' p.txt && grep -q '^ok' v.txt && grep -q '^ok' a.txt && grep -q '^ok' h.txt
+          python3 tools/canary_scan.py "$FLOWN6_CONFIG_DIR/logs"
       - name: Self-test (Windows, WebView2)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $img = Join-Path $PWD "catalog\fixtures\com.example.chat\14.3.2"
+          # Canary (ADR 0090), as on Linux.
+          $img = Join-Path $env:RUNNER_TEMP "CANARY-7f3a-image"
+          Copy-Item -Recurse (Join-Path $PWD "catalog\fixtures\com.example.chat\14.3.2") $img
+          $env:FLOWN6_CONFIG_DIR = Join-Path $env:RUNNER_TEMP "canary-config"
           $r = "desktop\target\release"
           Start-Process -FilePath $r\flow-process.exe -Wait -ArgumentList @(
             "--catalog", "catalog", "--self-test", "$PWD\p.txt", "--self-test-image", $img)
@@ -287,3 +295,5 @@ jobs:
             if (-not (Select-String -Path $f -Pattern '^ok')) { exit 1 }
           }
           if (-not (Get-ChildItem v.txt.downloads\*.csv)) { Write-Error "Download missing"; exit 1 }
+          python tools/canary_scan.py (Join-Path $env:FLOWN6_CONFIG_DIR "logs")
+          if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -200,10 +200,13 @@ jobs:
           tar -xzf FLOW-portable-*-linux-*.tar.gz -C "$out"; F=$out/FLOW; cd "$out"
           "$F/flowN6" --version && "$F/flown6-pdfthumb" --version && "$F/agent/node" --version
           [ ! -e "$F/whisper" ] || "$F/whisper/flown6-whisper" --devices
-          xvfb-run -a "$F/FLOW-Process" --self-test "$out/p" --self-test-image "$repo/catalog/fixtures/com.example.chat/14.3.2" || true
+          # Canary (ADR 0090): the portable package logs to FLOW/flown6-data/logs.
+          canary="$out/CANARY-7f3a-image"; cp -r "$repo/catalog/fixtures/com.example.chat/14.3.2" "$canary"
+          xvfb-run -a "$F/FLOW-Process" --self-test "$out/p" --self-test-image "$canary" || true
           cat "$out/p"; grep -q '^ok' "$out/p"
           xvfb-run -a "$F/FLOW-Explore" "$out/p.case/case.db" --self-test "$out/v" || true
           cat "$out/v"; grep -q '^ok' "$out/v"
+          python3 "$repo/tools/canary_scan.py" "$F/flown6-data/logs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-linux-${{ matrix.arch }}
@@ -318,8 +321,11 @@ jobs:
           app=$PWD/FLOW/FLOW.app; out=$(mktemp -d); cd "$out"
           "$app/Contents/MacOS/flowN6" --version && "$app/Contents/MacOS/flown6-pdfthumb" --version
           "$app/Contents/MacOS/whisper/flown6-whisper" --devices
-          "$app/Contents/MacOS/FLOW-Process" --self-test "$out/p" --self-test-image "$GITHUB_WORKSPACE/catalog/fixtures/com.example.chat/14.3.2" || true
+          canary="$out/CANARY-7f3a-image"; cp -r "$GITHUB_WORKSPACE/catalog/fixtures/com.example.chat/14.3.2" "$canary"
+          export FLOWN6_CONFIG_DIR="$out/canary-config"
+          "$app/Contents/MacOS/FLOW-Process" --self-test "$out/p" --self-test-image "$canary" || true
           cat "$out/p"; grep -q '^ok' "$out/p"
+          python3 "$GITHUB_WORKSPACE/tools/canary_scan.py" "$FLOWN6_CONFIG_DIR/logs"
       - name: ZIP
         run: ditto -c -k --keepParent FLOW "FLOW-portable-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
