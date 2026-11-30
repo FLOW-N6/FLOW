@@ -433,13 +433,7 @@ fn iso_ms(ms: i64) -> String {
 /// neither the memory of the browser nor of the server, and nobody's writes wait for the
 /// download.
 pub(crate) async fn activity_csv(State(st): State<AppRef>) -> ApiResult<Response> {
-    {
-        let st = st.clone();
-        let actor = crate::api::request_user().unwrap_or_else(|| st.default_author.clone());
-        drop(tokio::task::spawn_blocking(move || {
-            crate::audit::exported(&st.notes, &actor, crate::audit::ACTIVITY_CSV, None, None);
-        }));
-    }
+    let actor = crate::api::request_user().unwrap_or_else(|| st.default_author.clone());
     let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<axum::body::Bytes>>(4);
     let aborted = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let a2 = aborted.clone();
@@ -479,6 +473,8 @@ pub(crate) async fn activity_csv(State(st): State<AppRef>) -> ApiResult<Response
         if !buf.is_empty() {
             send(&tx, buf);
         }
+        // Recorded once the log is read: the export is never part of its own file.
+        crate::audit::exported(&st.notes, &actor, crate::audit::ACTIVITY_CSV, None, None);
     });
     Ok((
         [

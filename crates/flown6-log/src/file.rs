@@ -121,7 +121,9 @@ fn rotate(dir: &Path, program: &str) -> io::Result<()> {
     fs::rename(current_path(dir, program), to)
 }
 
-/// Removes log files past their retention, then the oldest until the total fits.
+/// Removes log files past their retention, then the oldest until the total fits. The current file
+/// of any program (`<program>.jsonl`, no time stamp in the name) is never removed: with equal
+/// modification times the order alone would not protect it.
 fn cleanup(dir: &Path, opts: &FileOptions) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;
@@ -131,6 +133,13 @@ fn cleanup(dir: &Path, opts: &FileOptions) {
     for e in rd.flatten() {
         let p = e.path();
         if p.extension().and_then(|x| x.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let current = p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| !s.contains('.'));
+        if current {
             continue;
         }
         let Ok(m) = e.metadata() else { continue };
