@@ -7,6 +7,7 @@
 pub mod activity;
 pub mod agent;
 pub mod derived;
+pub mod diag;
 pub mod enrich;
 pub mod fall;
 pub mod filetype;

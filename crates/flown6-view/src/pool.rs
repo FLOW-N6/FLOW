@@ -104,7 +104,9 @@ impl Pool {
                     {
                         let sql = s.expanded_sql().unwrap_or_else(|| s.sql().into_owned());
                         let cut: String = sql.chars().take(200_000).collect();
-                        eprintln!("[sql] {:>6} ms {cut}", d.as_millis());
+                        // Developer timing (FLOWN6_TIMING): the SQL carries values of the
+                        // case, so terminal only, never a log.
+                        flown6_log::say(&format!("[sql] {:>6} ms {cut}", d.as_millis()));
                     }
                 }),
             )?;

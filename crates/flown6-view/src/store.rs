@@ -134,6 +134,10 @@ pub trait CaseStore: Send + Sync + 'static {
 
     // ---------------------------------------------------------------- Activity log
     fn activity(&self, limit: usize, before: Option<i64>) -> ApiResult<J>;
+    /// Records that `actor` opened `target` ([`crate::audit`]); best effort, never fails the view.
+    fn viewed(&self, actor: &str, action: &'static str, target: &str) {
+        let _ = (actor, action, target);
+    }
 
     // ---------------------------------------------------------------- Annotations
     //

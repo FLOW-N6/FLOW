@@ -86,7 +86,40 @@ enum ReviewersCmd {
 #[error("{0}")]
 struct InputError(String);
 
+/// Output for the operator at the terminal (results of commands). Diagnostics are events
+/// (`flown6_log`, ADR 0090).
+macro_rules! say {
+    ($($a:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($a)*);
+    }};
+}
+
+/// Like [`say!`] on stderr (status lines, errors for the operator).
+macro_rules! say_err {
+    ($($a:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($a)*);
+    }};
+}
+
+mod codes {
+    flown6_log::codes! {
+        /// The hub serves; fields: none (the address is configuration of the operator).
+        SERVE = "hub.serve", "hub server started";
+        /// A command of the hub failed; fields: exit code.
+        COMMAND_FAILED = "hub.command_failed", "hub command failed";
+    }
+}
+
 fn main() {
+    // Diagnostic log (ADR 0090): `<config>/logs/flown6-hub.jsonl`, technical class at most.
+    flown6_log::init(flown6_log::Options {
+        program: "flown6-hub",
+        version: env!("CARGO_PKG_VERSION"),
+        config_dir: flown6_log::dirs::config_dir(),
+        panic_hook: true,
+    });
     let cli = match Cli::try_parse() {
         Ok(c) => c,
         Err(e) => {
@@ -95,8 +128,19 @@ fn main() {
         }
     };
     if let Err(e) = run(cli) {
-        eprintln!("flown6-hub: {e:#}");
-        std::process::exit(if e.is::<InputError>() { 1 } else { 4 });
+        let code = if e.is::<InputError>() { 1 } else { 4 };
+        for cause in e.chain() {
+            if let Some(d) = cause.downcast_ref::<flown6_hub::SubmitError>() {
+                flown6_log::report(flown6_log::Level::Warn, d);
+            } else if let Some(d) = cause.downcast_ref::<rusqlite::Error>() {
+                flown6_log::report(flown6_log::Level::Warn, d);
+            } else if let Some(d) = cause.downcast_ref::<std::io::Error>() {
+                flown6_log::report(flown6_log::Level::Warn, d);
+            }
+        }
+        flown6_log::error!(codes::COMMAND_FAILED, exit = flown6_log::tech(code));
+        say_err!("flown6-hub: {e:#}");
+        std::process::exit(code);
     }
 }
 
@@ -127,7 +171,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         ),
         Command::Coverage { db } => {
             let c = flown6_hub::coverage(&open(&db)?)?;
-            println!("{}", serde_json::to_string_pretty(&c)?);
+            say!("{}", serde_json::to_string_pretty(&c)?);
             Ok(())
         }
         Command::Reviewers { command } => match command {
@@ -135,13 +179,13 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 let rows = flown6_hub::reviewers(&open(&db)?)?;
                 if json {
                     for r in &rows {
-                        println!("{}", serde_json::to_string(r)?);
+                        say!("{}", serde_json::to_string(r)?);
                     }
                 } else if rows.is_empty() {
-                    println!("No reviewers.");
+                    say!("No reviewers.");
                 } else {
                     for r in &rows {
-                        println!(
+                        say!(
                             "{:<24} {:<10} {} | {} | {}\n  key {}  submissions {}  first {}  last {}",
                             r.alias,
                             r.status.as_str(),
@@ -166,7 +210,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 fn set(db: &std::path::Path, who: &str, status: Status) -> anyhow::Result<()> {
     match flown6_hub::set_status(&open(db)?, who, status)? {
         Some(alias) => {
-            println!("{alias}: {}", status.as_str());
+            say!("{alias}: {}", status.as_str());
             Ok(())
         }
         None => Err(InputError(format!("No reviewer with alias or key `{who}`")).into()),
@@ -183,7 +227,8 @@ fn serve(
         let listener = tokio::net::TcpListener::bind(bind)
             .await
             .map_err(|e| InputError(format!("--bind {bind}: {e}")))?;
-        eprintln!(
+        flown6_log::info!(codes::SERVE);
+        say_err!(
             "flown6-hub: listening on http://{}",
             listener.local_addr().context("address")?
         );

@@ -1,8 +1,10 @@
 //! One module per subcommand; each is a thin layer over the library crates.
 
 pub mod ai;
+pub mod audit;
 pub mod contribute;
 pub mod detect;
+pub mod diagnose;
 pub mod export;
 pub mod extract;
 pub mod fall;
@@ -165,8 +167,10 @@ fn resolve_unlock(args: &[String]) -> Result<Vec<String>, crate::out::CliError> 
     {
         match stdin_kind(spec) {
             Some(kind) => {
-                let v = read_secret(spec, kind)
-                    .map_err(|e| input(anyhow::anyhow!("--unlock {kind}:-: {e}")))?;
+                let v = read_secret(spec, kind).map_err(|e| {
+                    flown6_log::report_any!(e);
+                    input(anyhow::anyhow!("--unlock {kind}:-: {e}"))
+                })?;
                 out.push(format!("{}{v}", &spec[..spec.len() - 1]));
             }
             None => out.push(spec.to_string()),
@@ -194,8 +198,10 @@ pub fn dispatch(cli: Cli) -> CliResult {
         }
     };
     if !specs.is_empty() {
-        let k = flown6_image::crypt::Keys::parse_all(&specs)
-            .map_err(|e| input(anyhow::anyhow!("--unlock: {e}")))?;
+        let k = flown6_image::crypt::Keys::parse_all(&specs).map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!("--unlock: {e}"))
+        })?;
         let _ = KEYS.set(k);
         let _ = UNLOCK_SPECS.set(specs);
     }
@@ -232,6 +238,8 @@ pub fn dispatch(cli: Cli) -> CliResult {
         Command::Pr(a) => pr::run(a, json),
         Command::Round(a) => round::run(a, json),
         Command::Version(a) => version::run(a, json),
+        Command::Audit(a) => audit::run(a, json),
+        Command::Diagnose(a) => diagnose::run(a, json),
     }
 }
 
@@ -252,16 +260,19 @@ pub fn catalog_path(flag: Option<PathBuf>) -> Result<PathBuf, crate::out::CliErr
 }
 
 pub fn load_catalog(root: &Path) -> Result<flown6_catalog::Catalog, crate::out::CliError> {
-    let catalog = flown6_catalog::Catalog::load(root).map_err(|e| match e {
-        flown6_catalog::CatalogError::Invalid { path, issues } => {
-            let lines: Vec<String> = issues.iter().map(ToString::to_string).collect();
-            input(anyhow::anyhow!(
-                "invalid description file {}:\n  {}",
-                path.display(),
-                lines.join("\n  ")
-            ))
+    let catalog = flown6_catalog::Catalog::load(root).map_err(|e| {
+        flown6_log::report_any!(e);
+        match e {
+            flown6_catalog::CatalogError::Invalid { path, issues } => {
+                let lines: Vec<String> = issues.iter().map(ToString::to_string).collect();
+                input(anyhow::anyhow!(
+                    "invalid description file {}:\n  {}",
+                    path.display(),
+                    lines.join("\n  ")
+                ))
+            }
+            other => input(other),
         }
-        other => input(other),
     })?;
     // ADR 0078: files for a newer FLOW are left out, not fatal; say so once.
     for s in &catalog.skipped {
@@ -388,6 +399,7 @@ pub fn open_image_opts(
         crate::out::progress(m)
     })
     .map_err(|e| {
+        flown6_log::report_any!(e);
         input(anyhow::anyhow!(
             "Image not readable: {e}{}",
             unlock_hint(&e)

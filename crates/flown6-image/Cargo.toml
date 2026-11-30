@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+flown6-log.workspace = true
 flown6-guard.workspace = true
 flown6-mail.workspace = true
 thiserror.workspace = true

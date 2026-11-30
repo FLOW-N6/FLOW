@@ -28,6 +28,7 @@ ai-cuda = ["ai-local", "flown6-ai/cuda"]
 imager = ["dep:flown6-acquire", "processing"]
 
 [dependencies]
+flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-case.workspace = true
 flown6-query.workspace = true
 flown6-catalog.workspace = true

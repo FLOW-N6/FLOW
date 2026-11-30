@@ -12,6 +12,7 @@ name = "flown6-hub"
 path = "src/main.rs"
 
 [dependencies]
+flown6-log = { workspace = true, features = ["sqlite"] }
 # Shared format code (schema, signature, snapshot); no parser of its own.
 flown6-case.workspace = true
 axum.workspace = true

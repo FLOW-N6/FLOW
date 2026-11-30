@@ -12,6 +12,7 @@ build = "../flown6-engine/build.rs"
 [dependencies]
 flown6-image.workspace = true
 flown6-guard.workspace = true
+flown6-log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

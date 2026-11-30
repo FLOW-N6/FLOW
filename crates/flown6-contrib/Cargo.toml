@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+flown6-log.workspace = true
 flown6-catalog = { path = "../flown6-catalog" }
 flown6-engine = { path = "../flown6-engine" }
 flown6-image = { path = "../flown6-image" }

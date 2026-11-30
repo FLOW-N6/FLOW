@@ -111,6 +111,15 @@ pub struct MemoryReport {
     pub warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_file: Option<String>,
+    /// Seal of this report (ADR 0091 phase 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<crate::report::Seal>,
+}
+
+impl crate::report::Sealable for MemoryReport {
+    fn seal_slot(&mut self) -> &mut Option<crate::report::Seal> {
+        &mut self.seal
+    }
 }
 
 impl MemoryReport {
@@ -183,9 +192,17 @@ impl MemoryReport {
         let mut txt = base.as_os_str().to_os_string();
         txt.push(".acquire.txt");
         self.report_file = Some(json.display().to_string());
+        crate::report::apply_seal(self, None, &[])?;
         let body = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
         std::fs::write(&json, body)?;
-        std::fs::write(PathBuf::from(txt), self.text())?;
+        let mut text = self.text();
+        if let Some(seal) = &self.seal {
+            text.push_str(&format!(
+                "\nSeal (SHA-256 of the report): {}\n",
+                seal.report
+            ));
+        }
+        std::fs::write(PathBuf::from(txt), text)?;
         Ok(json)
     }
 }
@@ -680,6 +697,7 @@ mod linux {
             helper: None,
             warnings,
             report_file: None,
+            seal: None,
         };
         report.save(&target)?;
         on(Event::Phase {
@@ -934,6 +952,7 @@ mod windows {
             helper: Some(helper),
             warnings,
             report_file: None,
+            seal: None,
         };
         report.save(&target)?;
         on(Event::Phase {

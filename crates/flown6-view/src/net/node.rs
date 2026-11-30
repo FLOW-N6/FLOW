@@ -458,7 +458,11 @@ async fn pair(State(h): State<HubRef>, req: Request) -> Response {
         .unwrap_or_else(|e| e.into_inner())
         .attempt(ip, Instant::now());
     if let Err(wait) = attempt {
-        eprintln!("FLOW Node: pairing attempt from {} throttled.", peer.addr);
+        flown6_log::warn!(crate::diag::codes::PAIRING_THROTTLED);
+        flown6_log::say(&format!(
+            "FLOW Node: pairing attempt from {} throttled.",
+            peer.addr
+        ));
         return throttled(wait);
     }
     let body = match axum::body::to_bytes(req.into_body(), 64 << 10).await {
@@ -510,20 +514,28 @@ async fn pair(State(h): State<HubRef>, req: Request) -> Response {
             .wrong(ip, Instant::now());
         if replace {
             let next = h.net.node.rotate_code(h.net.dir());
-            eprintln!(
+            flown6_log::warn!(
+                crate::diag::codes::PAIRING_REFUSED,
+                code_rotated = flown6_log::tech(true)
+            );
+            flown6_log::say(&format!(
                 "FLOW Node: pairing from {} refused (wrong code); too many wrong attempts, new pairing code: {next}",
                 peer.addr
-            );
+            ));
             return deny(
                 StatusCode::FORBIDDEN,
                 "Wrong pairing code. The node now shows a new code.",
                 "wrong_code",
             );
         }
-        eprintln!(
+        flown6_log::warn!(
+            crate::diag::codes::PAIRING_REFUSED,
+            code_rotated = flown6_log::tech(false)
+        );
+        flown6_log::say(&format!(
             "FLOW Node: pairing from {} refused (wrong code).",
             peer.addr
-        );
+        ));
         return deny(StatusCode::FORBIDDEN, "Wrong pairing code.", "wrong_code");
     }
     // One-time code: consumed by the successful pairing.
@@ -563,10 +575,11 @@ async fn pair(State(h): State<HubRef>, req: Request) -> Response {
         Err(e) => return e.into_response(),
     };
     // The console of a node without a window is where the next code is read.
-    eprintln!(
+    flown6_log::info!(crate::diag::codes::PAIRED);
+    flown6_log::say(&format!(
         "FLOW Node: orchestrator “{}” ({}) paired; new pairing code: {next}",
         entry.name, peer.addr
-    );
+    ));
     Json(json!({
         "proof": pairing::proof(&code, "node", &node_fp, &peer.fingerprint, &r.nonce, &nonce_n),
         "id": node_fp.id(),

@@ -95,7 +95,10 @@ pub fn run(a: Args, json: bool) -> CliResult {
             return Err(input(anyhow::anyhow!("File not found: {}", f.display())));
         }
         let fixed = if a.fix_requires {
-            fix_requires(f).map_err(|e| input(anyhow::anyhow!("{}: {e}", f.display())))?
+            fix_requires(f).map_err(|e| {
+                flown6_log::report_any!(e);
+                input(anyhow::anyhow!("{}: {e}", f.display()))
+            })?
         } else {
             None
         };

@@ -118,7 +118,8 @@ impl LocalCatalog {
     pub fn load(config_dir: &Path) -> Result<LocalCatalog, CatalogError> {
         let (lc, warning) = Self::load_checked(config_dir)?;
         if let Some(w) = warning {
-            eprintln!("Local catalog: {w}");
+            let _ = w;
+            flown6_log::warn!(crate::diag::codes::LOCAL_WARNING);
         }
         Ok(lc)
     }

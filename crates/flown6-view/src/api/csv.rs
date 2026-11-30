@@ -415,7 +415,11 @@ pub fn write_csv_limited(
         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
         // The file is already on its way; a missing log entry must at least be visible.
         if let Err(e) = n.log(actor, "export.csv", None, Some(&detail)) {
-            eprintln!("Warning: CSV export not recorded in the activity log: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::error!(
+                crate::diag::codes::ACTIVITY_LOG_FAILED,
+                action = flown6_log::tech("export.csv")
+            );
         }
     }
     match send_or_give_up(tx, out.into()) {

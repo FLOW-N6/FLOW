@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-catalog.workspace = true
 # Error log `fall.errors.jsonl` (damaged exhibits, ADR 0065) in the same format as runs.
 flown6-guard.workspace = true

@@ -113,11 +113,11 @@ pub fn run(a: Args, json: bool) -> CliResult {
             }
         }
     })
-    .map_err(|e| match e {
+    .map_err(|e| { flown6_log::report_any!(e); match e {
         flown6_view::ViewError::Input(m) | flown6_view::ViewError::Image(m) => input(anyhow::anyhow!(m)),
         flown6_view::ViewError::Case(e) => input(e),
         other => internal(other),
-    })
+    } })
 }
 
 /// The notice of `view --app flow` while this computer is shared in the LAN.

@@ -307,6 +307,15 @@ pub struct VolatileReport {
     pub warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_file: Option<String>,
+    /// Seal of this report (ADR 0091 phase 7); covers the hash list as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<crate::report::Seal>,
+}
+
+impl crate::report::Sealable for VolatileReport {
+    fn seal_slot(&mut self) -> &mut Option<crate::report::Seal> {
+        &mut self.seal
+    }
 }
 
 impl VolatileReport {
@@ -403,9 +412,19 @@ impl VolatileReport {
     pub fn save(&mut self, dir: &Path) -> io::Result<PathBuf> {
         let json = dir.join(format!("{REPORT_BASE}.acquire.json"));
         self.report_file = Some(json.display().to_string());
+        let list = dir.join(&self.files_list);
+        let list = list.is_file().then_some(list);
+        crate::report::apply_seal(self, None, list.as_deref().as_slice())?;
         let body = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
         std::fs::write(&json, body)?;
-        std::fs::write(dir.join(format!("{REPORT_BASE}.acquire.txt")), self.text())?;
+        let mut text = self.text();
+        if let Some(seal) = &self.seal {
+            text.push_str(&format!(
+                "\nSeal (SHA-256 of the report): {}\n",
+                seal.report
+            ));
+        }
+        std::fs::write(dir.join(format!("{REPORT_BASE}.acquire.txt")), text)?;
         Ok(json)
     }
 }
@@ -675,6 +694,7 @@ pub fn collect_volatile(
         files_list_sha256: crate::hash::hex(&Sha256::digest(csv.as_bytes())),
         warnings: ctx.warnings,
         report_file: None,
+        seal: None,
     };
     report.save(out_dir).map_err(|e| AcquireError::Write {
         path: out_dir.to_path_buf(),

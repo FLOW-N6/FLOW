@@ -25,7 +25,10 @@ pub struct Args {
 
 pub fn run(a: Args, json: bool) -> CliResult {
     let max = super::parse_size_or_all(&a.max_size)
-        .map_err(|e| input(anyhow::anyhow!(e)))?
+        .map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!(e))
+        })?
         .unwrap_or(u64::MAX);
     let store = a
         .out
@@ -42,7 +45,10 @@ pub fn run(a: Args, json: bool) -> CliResult {
         catalog.as_deref(),
         &mut |m| out::progress(m),
     )
-    .map_err(|e| input(anyhow::anyhow!(e)))?;
+    .map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!(e))
+    })?;
     // Not a single medium in the image (or all with a different hash): almost always the wrong
     // image for this case – say so instead of a quiet "0 copied".
     let nothing_found = s.missing > 0 && s.copied == 0 && s.already_present == 0;

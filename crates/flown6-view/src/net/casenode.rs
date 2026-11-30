@@ -74,13 +74,13 @@ pub fn adopt_local(h: &HubRef, path: &str, force: bool) -> ApiResult<J> {
     if previous.as_ref().map(|c| &c.id) != Some(&me.id) {
         f.set_case_node(Some(me.clone()))
             .map_err(|e| ApiError::bad(&e.to_string()))?;
-        if let Ok(n) = f.notes() {
-            let detail = match &previous {
-                Some(p) => format!("{} (vorher {})", me.name, p.name),
-                None => me.name.clone(),
-            };
-            let _ = n.log(&me.name, "fall.case_node", None, Some(&detail));
-        }
+        let n = f.notes().map_err(|e| ApiError::bad(&e.to_string()))?;
+        let detail = match &previous {
+            Some(p) => format!("{} (vorher {})", me.name, p.name),
+            None => me.name.clone(),
+        };
+        n.log(&me.name, "fall.case_node", None, Some(&detail))
+            .map_err(|e| ApiError::bad(&e.to_string()))?;
     }
     let local = f.dir.canonicalize().unwrap_or_else(|_| f.dir.clone());
     let key = local.display().to_string();
@@ -136,12 +136,17 @@ fn scan_fall(h: &HubRef, dir: &Path) -> Vec<String> {
         match r {
             Ok(_) => {
                 let _ = std::fs::rename(&marker, marker.with_file_name(fall::PENDING_DONE));
-                eprintln!("FLOW Node: exhibit {} added to “{}”", p.id, f.manifest.name);
+                flown6_log::info!(crate::diag::codes::EXHIBIT_ADDED);
+                flown6_log::say(&format!(
+                    "FLOW Node: exhibit {} added to “{}”",
+                    p.id, f.manifest.name
+                ));
                 added.push(p.id.clone());
             }
             Err(e) => {
                 if p.error.as_deref() != Some(e.as_str()) {
-                    eprintln!("FLOW Node: exhibit {} not added: {e}", p.id);
+                    flown6_log::warn!(crate::diag::codes::EXHIBIT_NOT_ADDED);
+                    flown6_log::say(&format!("FLOW Node: exhibit {} not added: {e}", p.id));
                     let mut q = p.clone();
                     q.error = Some(e);
                     let _ = fall::write_pending(&case, &q);

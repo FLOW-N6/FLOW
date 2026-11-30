@@ -196,15 +196,27 @@ fn extraction_json(c: &Connection, description_id: &str, source_file_id: i64) ->
 
 pub(crate) async fn artifact_detail(
     State(st): State<StoreRef>,
+    Actor(actor): Actor,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<J>> {
-    with_store(&st, move |s| Ok(Json(s.artifact(id)?))).await
+    with_store(&st, move |s| {
+        let r = s.artifact(id)?;
+        s.viewed(&actor, crate::audit::RECORD, &format!("a:{id}"));
+        Ok(Json(r))
+    })
+    .await
 }
 
 /// Raw source of a record (opens the exhibit's image in a fall if needed).
 pub(crate) async fn artifact_raw(
     State(st): State<StoreRef>,
+    Actor(actor): Actor,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<J>> {
-    with_store(&st, move |s| Ok(Json(s.artifact_raw(id)?))).await
+    with_store(&st, move |s| {
+        let r = s.artifact_raw(id)?;
+        s.viewed(&actor, crate::audit::RAW, &format!("a:{id}"));
+        Ok(Json(r))
+    })
+    .await
 }

@@ -198,6 +198,20 @@ pub(crate) async fn report_file(
             .unwrap_or(0))
     })
     .await?;
+    {
+        let st = st.clone();
+        let actor = crate::api::request_user().unwrap_or_else(|| st.default_author.clone());
+        let format = if docx { "docx" } else { "pdf" };
+        drop(tokio::task::spawn_blocking(move || {
+            crate::audit::exported(
+                &st.notes,
+                &actor,
+                crate::audit::REPORT,
+                Some(&format!("report:{id}")),
+                Some(format),
+            );
+        }));
+    }
     let stamp = time::iso_from_ms(created).replace([':', '.'], "-");
     let (mime, ext) = if docx {
         (

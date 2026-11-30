@@ -401,7 +401,11 @@ async fn start(
 fn log(st: &AppState, author: &str, action: &str, detail: &str) {
     let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
     if let Err(e) = n.log(author, action, None, Some(detail)) {
-        eprintln!("Activity log: {e}");
+        flown6_log::report_any!(e);
+        flown6_log::error!(
+            crate::diag::codes::ACTIVITY_LOG_FAILED,
+            action = flown6_log::tech("verify")
+        );
     }
     drop(n);
     st.bump();
@@ -547,7 +551,11 @@ fn run_exhibits(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
         let text = serde_json::to_string(&saved).unwrap_or_else(|_| "[]".into());
         if let Err(e) = n.set_setting(EXHIBIT_FINDINGS, &text) {
-            eprintln!("Verify exhibits: findings not kept in the sidecar: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::warn!(
+                crate::diag::codes::VERIFY_FINDINGS_NOT_KEPT,
+                what = flown6_log::tech("exhibits")
+            );
         }
     }
     let all_ok = differ.is_empty();
@@ -743,7 +751,8 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
             Ok(())
         })();
         if let Err(e) = r {
-            eprintln!("Verify media store: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::warn!(crate::diag::codes::VERIFY_MEDIA_STORE_FAILED);
         }
     }
     let n_damaged = damaged_set.len();
@@ -757,7 +766,11 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
         let text = serde_json::to_string(&saved).unwrap_or_else(|_| "[]".into());
         if let Err(e) = n.set_setting(MEDIA_FINDINGS, &text) {
-            eprintln!("Verify media: findings not kept in the sidecar: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::warn!(
+                crate::diag::codes::VERIFY_FINDINGS_NOT_KEPT,
+                what = flown6_log::tech("media")
+            );
         }
     }
     job.set(|s| {

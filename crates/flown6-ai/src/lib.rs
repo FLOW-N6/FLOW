@@ -30,6 +30,7 @@
 
 pub mod audio;
 pub mod catalog;
+pub mod diag;
 pub mod embed;
 pub mod enrich;
 pub mod langid;

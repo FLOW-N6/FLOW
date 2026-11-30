@@ -224,10 +224,16 @@ pub fn thread_one(c: &Connection, st: &AppState, d: &str, t: &str) -> ApiResult<
 
 pub(crate) async fn thread_detail(
     State(st): State<StoreRef>,
+    Actor(actor): Actor,
     Query(p): Query<Params>,
 ) -> ApiResult<Json<J>> {
     let (d, t) = split_key(&p)?;
-    with_store(&st, move |s| Ok(Json(s.thread(&d, &t)?))).await
+    with_store(&st, move |s| {
+        let r = s.thread(&d, &t)?;
+        s.viewed(&actor, crate::audit::THREAD, &format!("t:{d}|{t}"));
+        Ok(Json(r))
+    })
+    .await
 }
 
 pub(crate) fn thread_where(st: &AppState, d: &str, t: &str) -> Sql {

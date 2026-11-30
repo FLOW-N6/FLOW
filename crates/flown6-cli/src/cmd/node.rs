@@ -216,7 +216,10 @@ fn browser(a: &Args, b: &BrowserArgs, json: bool) -> CliResult {
         .ok_or_else(|| input(anyhow::anyhow!("No configuration folder")))?
         .join("net");
     let api = |e: flown6_view::api::ApiError| input(anyhow::anyhow!("{}", e.1));
-    let current = BrowserConfig::load_strict(&dir).map_err(|e| input(anyhow::anyhow!("{e}")))?;
+    let current = BrowserConfig::load_strict(&dir).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("{e}"))
+    })?;
 
     let mut patch = serde_json::Map::new();
     if b.enable || b.disable {
@@ -545,8 +548,10 @@ fn peers(a: &Args, remove: Option<&str>, json: bool) -> CliResult {
     let dir = config_dir(a)
         .ok_or_else(|| input(anyhow::anyhow!("No configuration folder")))?
         .join("net");
-    let mut cfg =
-        flown6_net::NetConfig::load_strict(&dir).map_err(|e| input(anyhow::anyhow!("{e}")))?;
+    let mut cfg = flown6_net::NetConfig::load_strict(&dir).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!("{e}"))
+    })?;
     let mut removed = None;
     if let Some(which) = remove.map(str::trim).filter(|s| !s.is_empty()) {
         let low = which.to_lowercase();
@@ -676,7 +681,7 @@ fn serve(a: Args, json: bool) -> CliResult {
             println!("Stop with Ctrl+C.");
         }
     })
-    .map_err(|e| if e.is_input_error() { input(e) } else { internal(e) })
+    .map_err(|e| { flown6_log::report_any!(e); if e.is_input_error() { input(e) } else { internal(e) } })
 }
 
 /// Windows: scheduled task at system startup (account SYSTEM, highest privileges – the imager needs

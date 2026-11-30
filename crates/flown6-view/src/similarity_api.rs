@@ -191,7 +191,8 @@ impl AppState {
                     Ok(_) => None,
                     Err(e) => {
                         if !st.stopped() {
-                            eprintln!("Similarity index: {e}");
+                            flown6_log::report_any!(e);
+                            flown6_log::warn!(crate::diag::codes::SIMILARITY_FAILED);
                         }
                         None
                     }
@@ -344,7 +345,8 @@ async fn compute(State(st): State<AppRef>) -> ApiResult<StatusCode> {
                 Ok(())
             };
             if let Err(e) = run() {
-                eprintln!("Similarity index: {e}");
+                flown6_log::report_any!(e);
+                flown6_log::warn!(crate::diag::codes::SIMILARITY_FAILED);
             }
             // The rebuild is marked as running before the recomputation ends: no moment in
             // between in which the status reports neither.

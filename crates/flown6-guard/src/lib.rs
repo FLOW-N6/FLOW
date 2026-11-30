@@ -613,19 +613,17 @@ pub fn install_panic_hook() {
             let in_activity =
                 STACK.with(|s| s.try_borrow().map(|s| !s.is_empty()).unwrap_or(false));
             if in_activity {
-                let msg = info
-                    .payload()
-                    .downcast_ref::<&str>()
-                    .map(|s| s.to_string())
-                    .or_else(|| info.payload().downcast_ref::<String>().cloned())
-                    .unwrap_or_else(|| "unknown".into());
-                let at = info
-                    .location()
-                    .map(|l| format!(" ({}:{})", l.file(), l.line()))
-                    .unwrap_or_default();
+                // Location and code only (ADR 0090 §6.3): the message of a panic in a parser may
+                // contain values of the evidence; it goes neither to a log nor to a case record.
+                flown6_log::record_panic(info);
+                let text = format!(
+                    "{} at {}",
+                    flown6_log::codes::PANIC.code,
+                    flown6_log::panic_location(info)
+                );
                 LAST_PANIC.with(|p| {
                     if let Ok(mut p) = p.try_borrow_mut() {
-                        *p = Some(format!("{msg}{at}"));
+                        *p = Some(text);
                     }
                 });
             } else {

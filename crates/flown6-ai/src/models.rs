@@ -338,7 +338,11 @@ pub fn download(
                 Err(_) if cancel.load(Ordering::Relaxed) => return Err(AiError::Cancelled),
                 Err(e) if attempt < 3 => {
                     attempt += 1;
-                    eprintln!("Model download {f}: {e}; retrying ({attempt}/3)");
+                    flown6_log::report_any!(e);
+                    flown6_log::warn!(
+                        crate::diag::codes::MODEL_DOWNLOAD_RETRY,
+                        attempt = flown6_log::tech(attempt)
+                    );
                     std::thread::sleep(Duration::from_secs(2 * attempt));
                 }
                 Err(e) => return Err(e.into()),

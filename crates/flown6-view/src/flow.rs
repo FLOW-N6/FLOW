@@ -835,7 +835,13 @@ fn open_in_file_manager(p: &FsPath) -> std::io::Result<()> {
         .stderr(Stdio::null())
         .spawn()?;
     std::thread::spawn(move || {
-        let _ = child.wait();
+        // Its output is discarded; the exit status goes to the diagnostic log (ADR 0091 phase 4).
+        if !child.wait().is_ok_and(|s| s.success()) {
+            flown6_log::warn!(
+                crate::diag::codes::CHILD_FAILED,
+                tool = flown6_log::tech("file_manager")
+            );
+        }
     });
     Ok(())
 }

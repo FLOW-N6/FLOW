@@ -6,6 +6,7 @@
 //! The HTML export belongs to `flown6-view` (section 7).
 
 pub mod case;
+pub mod diag;
 pub mod fixture_check;
 pub mod jsonl;
 pub mod parquet_out;

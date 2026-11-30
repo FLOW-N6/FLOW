@@ -558,7 +558,15 @@ pub async fn media(
 ) -> Response {
     let download = matches!(q.download.as_deref(), Some("1" | "true"));
     let name = download.then(|| download_file_name(&sha.0, q.name.as_deref()));
+    let audit = (st.0.clone(), sha.0.clone());
     let mut resp = media_inner(st, sha, headers).await;
+    if resp.status().is_success() {
+        let (st, sha) = audit;
+        let actor = crate::api::request_user().unwrap_or_else(|| st.default_author.clone());
+        drop(tokio::task::spawn_blocking(move || {
+            crate::audit::viewed(&st.notes, &actor, crate::audit::MEDIA, &format!("m:{sha}"));
+        }));
+    }
     // Only a delivered original becomes a download; error pages stay as they are.
     if let Some(name) = name
         && resp.status().is_success()

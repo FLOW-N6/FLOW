@@ -971,10 +971,10 @@ impl AppState {
                                 let started = std::time::Instant::now();
                                 step(&st, d, &c);
                                 if crate::timing_enabled() {
-                                    eprintln!(
+                                    flown6_log::say(&format!(
                                         "[timing] {:>6} ms warm-up {name}",
                                         started.elapsed().as_millis()
-                                    );
+                                    ));
                                 }
                             }
                         }

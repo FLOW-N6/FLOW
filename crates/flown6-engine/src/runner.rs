@@ -977,14 +977,10 @@ enum Msg<'i> {
 }
 
 /// Text of a panic, without contents (panic messages of the extractors contain no data).
-fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
-    let msg = p
-        .downcast_ref::<&str>()
-        .map(|s| s.to_string())
-        .or_else(|| p.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "unknown error".into());
-    // The panic hook (flown6_guard) records message and source location without printing them.
-    let msg = flown6_guard::take_panic().unwrap_or(msg);
+fn panic_text(_p: &(dyn std::any::Any + Send)) -> String {
+    // The panic hook (flown6_guard) keeps code and source location; the message of the panic may
+    // contain values of the evidence and is not recorded (ADR 0090 §6.3).
+    let msg = flown6_guard::take_panic().unwrap_or_else(|| flown6_log::codes::PANIC.code.into());
     format!("internal error while processing the file (run continued): {msg}")
 }
 

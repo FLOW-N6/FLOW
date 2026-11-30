@@ -1986,6 +1986,7 @@ dependencies = [
  "flate2",
  "flown6-guard",
  "flown6-image",
+ "flown6-log",
  "libc",
  "lz4_flex",
  "md-5",
@@ -2014,6 +2015,7 @@ dependencies = [
  "flown6-catalog",
  "flown6-guard",
  "flown6-keys",
+ "flown6-log",
  "flown6-net",
  "http",
  "regex",
@@ -2040,6 +2042,7 @@ dependencies = [
  "ed25519-dalek",
  "flown6-catalog",
  "flown6-guard",
+ "flown6-log",
  "getrandom 0.4.3",
  "image",
  "md-5",
@@ -2057,6 +2060,7 @@ name = "flown6-catalog"
 version = "0.1.0"
 dependencies = [
  "flown6-guard",
+ "flown6-log",
  "indexmap 2.14.2",
  "jsonschema",
  "libc",
@@ -2072,6 +2076,7 @@ dependencies = [
 name = "flown6-desktop"
 version = "0.1.0"
 dependencies = [
+ "flown6-log",
  "flown6-view",
  "rfd",
  "tauri",
@@ -2096,6 +2101,7 @@ dependencies = [
  "flown6-catalog",
  "flown6-guard",
  "flown6-image",
+ "flown6-log",
  "flown6-mail",
  "hmac",
  "indexmap 2.14.2",
@@ -2122,6 +2128,7 @@ dependencies = [
 name = "flown6-guard"
 version = "0.1.0"
 dependencies = [
+ "flown6-log",
  "libc",
  "serde",
  "serde_json",
@@ -2137,6 +2144,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "flown6-guard",
+ "flown6-log",
  "flown6-mail",
  "libc",
  "lz4_flex",
@@ -2163,7 +2171,17 @@ name = "flown6-keys"
 version = "0.1.0"
 dependencies = [
  "flown6-guard",
+ "flown6-log",
  "keyring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "flown6-log"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
  "serde",
  "serde_json",
 ]
@@ -2174,6 +2192,7 @@ version = "0.1.0"
 dependencies = [
  "cfb 0.16.0",
  "encoding_rs",
+ "flown6-log",
  "outlook-pst",
  "thiserror 2.0.21",
 ]
@@ -2184,6 +2203,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "flown6-guard",
+ "flown6-log",
  "hmac",
  "http",
  "http-body-util",
@@ -2209,6 +2229,7 @@ version = "0.1.0"
 dependencies = [
  "flown6-case",
  "flown6-catalog",
+ "flown6-log",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2230,6 +2251,7 @@ dependencies = [
  "flown6-guard",
  "flown6-image",
  "flown6-keys",
+ "flown6-log",
  "flown6-net",
  "flown6-query",
  "fontdb",

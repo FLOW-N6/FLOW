@@ -107,6 +107,7 @@ fn test(importer: &Path, data: &Path, n: usize, json: bool) -> CliResult {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let loaded = flown6_catalog::importers::load_file(importer, dir).map_err(|e| {
+        flown6_log::report_any!(e);
         input(anyhow::anyhow!(
             "{}: {}",
             importer.display(),
@@ -145,10 +146,16 @@ fn test(importer: &Path, data: &Path, n: usize, json: bool) -> CliResult {
         }
         loaded.desc.source.path_glob = glob_literal(name);
     }
-    let tmp = tempfile::tempdir().map_err(|e| input(anyhow::anyhow!(e)))?;
+    let tmp = tempfile::tempdir().map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!(e))
+    })?;
     let out_case = tmp.path().join("test.case");
     let (report, artifacts) = flown6_engine::validate::run_single(&loaded, dir, &folder, &out_case)
-        .map_err(|e| input(anyhow::anyhow!(e)))?;
+        .map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!(e))
+        })?;
     let res = report.results.first();
     let files: Vec<_> = res.map(|r| r.files.iter().collect()).unwrap_or_default();
     if json {

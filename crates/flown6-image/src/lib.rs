@@ -16,6 +16,7 @@ pub mod container;
 pub mod crypt;
 pub mod damage;
 pub mod detect;
+pub mod diag;
 pub mod directory;
 pub mod fs;
 pub mod hash;

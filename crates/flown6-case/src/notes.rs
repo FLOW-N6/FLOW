@@ -252,8 +252,20 @@ pub fn read_with<T>(
 /// long tag-filtered query holds the file for the duration of that query.
 const PLAIN_BUSY_MS: u32 = 20_000;
 
+impl Notes {
+    /// The sidecar file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 impl Drop for Notes {
     fn drop(&mut self) {
+        // Entries of bulk writes are sealed at the latest when the sidecar is closed (ADR 0091
+        // phase 6). A read-only sidecar cannot seal; the next writer does.
+        if self.seal_activity().is_err() {
+            flown6_log::warn!(crate::diag::codes::SEAL_FAILED);
+        }
         // Own read connections first: while they are open the journal mode cannot change.
         if let Some(r) = &self.readers {
             r.close();

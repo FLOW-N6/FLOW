@@ -437,7 +437,8 @@ pub fn warm(st: &AppState, p: Params) -> bool {
                     .map_err(|e| e.to_string())
                     .and_then(|c| base_for(&c, &st, &p).map_err(|e| e.1));
                 if let Err(e) = built {
-                    eprintln!("Relations warm-up: {e}");
+                    let _ = e;
+                    flown6_log::warn!(crate::diag::codes::RELATIONS_WARMUP_FAILED);
                 }
             }
             st.relations.warming.store(false, Ordering::SeqCst);

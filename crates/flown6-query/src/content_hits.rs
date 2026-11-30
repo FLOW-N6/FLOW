@@ -249,12 +249,13 @@ impl ContentHits {
         };
         let n: usize = parts.iter().map(Vec::len).sum();
         if std::env::var_os("FLOWN6_TIMING").is_some() {
-            eprintln!(
+            // Developer timing (FLOWN6_TIMING): terminal only.
+            flown6_log::say(&format!(
                 "[timing] {:>6} ms content hits: {} candidates in {} ms, {n} hits, {parts_n} parts",
                 started.elapsed().as_millis(),
                 candidates.len(),
                 found.as_millis()
-            );
+            ));
         }
         if n > MAX_HITS {
             return None;

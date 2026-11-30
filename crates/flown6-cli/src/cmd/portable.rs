@@ -72,9 +72,12 @@ pub struct Args {
 
 /// `--verify`: re-hash the package against its checksum file.
 fn verify(dir: &std::path::Path, json: bool) -> CliResult {
-    let c = flown6_view::portable::verify_package(dir, None).map_err(|e| match e {
-        flown6_view::ViewError::Input(m) => input(anyhow::anyhow!(m)),
-        other => internal(other),
+    let c = flown6_view::portable::verify_package(dir, None).map_err(|e| {
+        flown6_log::report_any!(e);
+        match e {
+            flown6_view::ViewError::Input(m) => input(anyhow::anyhow!(m)),
+            other => internal(other),
+        }
     })?;
     if json {
         out::json("portable-verify", &c)?;
@@ -128,9 +131,15 @@ pub fn run(a: Args, json: bool) -> CliResult {
     let Some(out_dir) = a.out.clone() else {
         return Err(input(anyhow::anyhow!("--out is required")));
     };
-    let max = super::parse_size_or_all(&a.max_media_size).map_err(|e| input(anyhow::anyhow!(e)))?;
+    let max = super::parse_size_or_all(&a.max_media_size).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!(e))
+    })?;
     let map_budget = super::parse_size_or_all(&a.map_size)
-        .map_err(|e| input(anyhow::anyhow!(e)))?
+        .map_err(|e| {
+            flown6_log::report_any!(e);
+            input(anyhow::anyhow!(e))
+        })?
         .unwrap_or(u64::MAX);
     if let Some(m) = &a.map
         && !m.is_file()
@@ -243,17 +252,20 @@ pub fn run(a: Args, json: bool) -> CliResult {
             "cancelled; the target folder was emptied again"
         )));
     }
-    let r = result.map_err(|e| match e {
-        flown6_view::ViewError::Input(m) | flown6_view::ViewError::Image(m) => {
-            input(anyhow::anyhow!(m))
+    let r = result.map_err(|e| {
+        flown6_log::report_any!(e);
+        match e {
+            flown6_view::ViewError::Input(m) | flown6_view::ViewError::Image(m) => {
+                input(anyhow::anyhow!(m))
+            }
+            flown6_view::ViewError::Case(e) => input(e),
+            // Read-only target, disk full, unreadable media store …: the environment, not a bug.
+            flown6_view::ViewError::Io(e) => input(anyhow::anyhow!(
+                "Building the package in {} failed: {e}",
+                out_dir.display()
+            )),
+            other => internal(other),
         }
-        flown6_view::ViewError::Case(e) => input(e),
-        // Read-only target, disk full, unreadable media store …: the environment, not a bug.
-        flown6_view::ViewError::Io(e) => input(anyhow::anyhow!(
-            "Building the package in {} failed: {e}",
-            out_dir.display()
-        )),
-        other => internal(other),
     })?;
     for w in &r.warnings {
         out::progress(&format!("Warning: {w}"));

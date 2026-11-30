@@ -447,3 +447,40 @@ fn verify_logical_containers() {
         );
     }
 }
+
+/// The acquisition report is sealed (ADR 0091 phase 7): `flowN6 audit acquisition` accepts it as
+/// written and refuses it after a change.
+#[test]
+fn acquisition_report_is_sealed() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("q.bin");
+    std::fs::write(&src, vec![7u8; 1 << 20]).unwrap();
+    let out = dir.path().join("img");
+    let o = flown6(&[
+        "--json",
+        "image",
+        "create",
+        src.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--format",
+        "raw",
+        "--examiner",
+        "Test",
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let report = v["reportFile"].as_str().unwrap().to_string();
+    let o = flown6(&["audit", "acquisition", "--report", &report]);
+    assert!(
+        o.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(String::from_utf8_lossy(&o.stdout).contains("intact"));
+    let text = std::fs::read_to_string(&report).unwrap();
+    std::fs::write(&report, text.replace("\"Test\"", "\"Someone else\"")).unwrap();
+    let o = flown6(&["audit", "acquisition", "--report", &report]);
+    assert_eq!(o.status.code(), Some(2));
+}

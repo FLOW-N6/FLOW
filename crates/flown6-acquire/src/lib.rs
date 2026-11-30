@@ -15,6 +15,7 @@
 pub mod aff4;
 pub mod browse;
 pub mod crypt;
+pub mod diag;
 #[cfg(any(target_os = "macos", test))]
 mod diskutil;
 pub mod ewf;

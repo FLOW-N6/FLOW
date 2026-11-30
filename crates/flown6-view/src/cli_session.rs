@@ -401,10 +401,17 @@ fn kill_tree(c: &mut Child) {
         k
     };
     #[cfg(any(unix, windows))]
-    let _ = k
+    if !k
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        flown6_log::warn!(
+            crate::diag::codes::CHILD_FAILED,
+            tool = flown6_log::tech("process_tree_kill")
+        );
+    }
     let _ = c.kill();
 }

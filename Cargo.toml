@@ -26,6 +26,7 @@ flown6-net = { path = "crates/flown6-net" }
 flown6-guard = { path = "crates/flown6-guard" }
 flown6-mail = { path = "crates/flown6-mail" }
 flown6-keys = { path = "crates/flown6-keys" }
+flown6-log = { path = "crates/flown6-log" }
 flown6-ai = { path = "crates/flown6-ai", default-features = false }
 
 rusqlite = { version = "0.43.0", features = ["bundled", "serde_json", "functions", "serialize"] }

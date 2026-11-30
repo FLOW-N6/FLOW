@@ -66,13 +66,20 @@ fn log_export(
         let notes = match fall {
             Some(d) => flown6_case::fall::Fall::open(d)
                 .and_then(|f| f.notes())
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| {
+                    flown6_log::report_any!(e);
+                    e.to_string()
+                })?,
             None if sidecar.is_file() => {
-                flown6_case::notes::Notes::open_unbound(sidecar).map_err(|e| e.to_string())?
+                flown6_case::notes::Notes::open_unbound(sidecar).map_err(|e| {
+                    flown6_log::report_any!(e);
+                    e.to_string()
+                })?
             }
-            None => {
-                flown6_case::notes::Notes::open(sidecar, case_sha256).map_err(|e| e.to_string())?
-            }
+            None => flown6_case::notes::Notes::open(sidecar, case_sha256).map_err(|e| {
+                flown6_log::report_any!(e);
+                e.to_string()
+            })?,
         };
         let mut detail = format!("{format} to {}", out_path.display());
         if let Some((sha, of)) = &digest {
@@ -93,7 +100,10 @@ fn log_export(
                 Some(&out_path.display().to_string()),
                 Some(&detail),
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| {
+                flown6_log::report_any!(e);
+                e.to_string()
+            })
     })();
     if let Err(e) = result {
         out::progress(&format!(
@@ -158,15 +168,18 @@ fn export_html(
         max_media_bytes: max_media_size,
         ..Default::default()
     };
-    let r = flown6_view::export_html(case, out, opts).map_err(|e| match e {
-        flown6_view::ViewError::Input(m) => input(anyhow::anyhow!(m)),
-        flown6_view::ViewError::Case(e) => input(e),
-        // Read-only target, disk full …: a matter of the environment, not a bug.
-        flown6_view::ViewError::Io(e) => input(anyhow::anyhow!(
-            "Writing the export to {} failed: {e}",
-            out.display()
-        )),
-        other => internal(other),
+    let r = flown6_view::export_html(case, out, opts).map_err(|e| {
+        flown6_log::report_any!(e);
+        match e {
+            flown6_view::ViewError::Input(m) => input(anyhow::anyhow!(m)),
+            flown6_view::ViewError::Case(e) => input(e),
+            // Read-only target, disk full …: a matter of the environment, not a bug.
+            flown6_view::ViewError::Io(e) => input(anyhow::anyhow!(
+                "Writing the export to {} failed: {e}",
+                out.display()
+            )),
+            other => internal(other),
+        }
     })?;
     for h in &r.media_too_large {
         out::progress(&format!("Medium above the limit, only hash and path: {h}"));
@@ -247,7 +260,10 @@ fn fall_index(dir: &Path, format: &str) -> Result<PathBuf, CliError> {
 }
 
 pub fn run(mut a: Args, json: bool) -> CliResult {
-    let max_media = super::parse_size(&a.max_media_size).map_err(|e| input(anyhow::anyhow!(e)))?;
+    let max_media = super::parse_size(&a.max_media_size).map_err(|e| {
+        flown6_log::report_any!(e);
+        input(anyhow::anyhow!(e))
+    })?;
     if a.annotations && a.format != "case" {
         return Err(input(anyhow::anyhow!(
             "--annotations only applies to --format case"
@@ -291,9 +307,14 @@ pub fn run(mut a: Args, json: bool) -> CliResult {
     )]);
     if a.format == "html" {
         // The target must not hit the case file, sidecar or media store (case.db is in the target).
-        flown6_export::check_out_path(&a.case, &a.out).map_err(|e| classify(e, &a.out))?;
-        flown6_export::check_out_path(&a.case, &a.out.join("case.db"))
-            .map_err(|e| classify(e, &a.out))?;
+        flown6_export::check_out_path(&a.case, &a.out).map_err(|e| {
+            flown6_log::report_any!(e);
+            classify(e, &a.out)
+        })?;
+        flown6_export::check_out_path(&a.case, &a.out.join("case.db")).map_err(|e| {
+            flown6_log::report_any!(e);
+            classify(e, &a.out)
+        })?;
         return export_html(&a.case, &a.out, max_media, json, &sidecar);
     }
     let f = a.format.as_str();
@@ -304,7 +325,10 @@ pub fn run(mut a: Args, json: bool) -> CliResult {
             &a.out,
             a.annotations.then_some(sidecar.as_path()),
         )
-        .map_err(|e| classify(e, &a.out))?,
+        .map_err(|e| {
+            flown6_log::report_any!(e);
+            classify(e, &a.out)
+        })?,
         None => {
             return Err(input(anyhow::anyhow!(
                 "unknown format `{f}` (jsonl, parquet, case, html)"

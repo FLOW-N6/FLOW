@@ -254,7 +254,8 @@ impl AiSettings {
         match Self::read_file_strict(config_dir) {
             Ok((s, warning)) => {
                 if let Some(w) = warning {
-                    eprintln!("AI settings: {w}");
+                    let _ = w;
+                    flown6_log::warn!(crate::diag::codes::SETTINGS_WARNING);
                 }
                 s
             }
@@ -294,7 +295,8 @@ impl AiSettings {
         match Self::read_checked(config_dir) {
             Ok((s, warning)) => {
                 if let Some(w) = warning {
-                    eprintln!("AI settings: {w}");
+                    let _ = w;
+                    flown6_log::warn!(crate::diag::codes::SETTINGS_WARNING);
                 }
                 s
             }
@@ -331,7 +333,8 @@ impl AiSettings {
         // Strict: a file that cannot be read is never overwritten.
         let (mut old, warning) = Self::read_file_strict(Some(config_dir))?;
         if let Some(w) = warning {
-            eprintln!("AI settings: {w}");
+            let _ = w;
+            flown6_log::warn!(crate::diag::codes::SETTINGS_WARNING);
         }
         let mut file = self.clone();
         for ((name, ep), (_, was)) in file.endpoints().into_iter().zip(old.endpoints()) {

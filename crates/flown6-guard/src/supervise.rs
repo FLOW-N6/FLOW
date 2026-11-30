@@ -175,6 +175,32 @@ pub struct Crash {
 }
 
 impl Crash {
+    /// Records the crash in the diagnostic log (ADR 0090): attempt, how the child ended and, per
+    /// guilty activity, its kind, the description id and why. Never the file of the activity.
+    pub fn record(&self) {
+        flown6_log::error!(
+            codes::CRASH,
+            attempt = flown6_log::tech(self.attempt),
+            suspects = flown6_log::tech(self.suspects.len())
+        );
+        for (key, kind) in &self.skipped {
+            let (activity, description) = key_parts(key);
+            match description {
+                Some(d) => flown6_log::error!(
+                    codes::SKIPPED,
+                    activity = flown6_log::tech(activity),
+                    artifact = flown6_log::tech(d),
+                    why = flown6_log::tech(kind.as_str())
+                ),
+                None => flown6_log::error!(
+                    codes::SKIPPED,
+                    activity = flown6_log::tech(activity),
+                    why = flown6_log::tech(kind.as_str())
+                ),
+            }
+        }
+    }
+
     /// One line for the log.
     pub fn summary(&self) -> String {
         let mut s = format!(
@@ -407,6 +433,7 @@ pub fn supervise(
             skipped: guilty.clone(),
             suspects: new_suspects.clone(),
         };
+        crash.record();
         on_crash(&crash);
         crashes.push(crash);
         for g in guilty {
@@ -528,5 +555,56 @@ mod tests {
         assert_eq!(skip.get("job:a b"), Some(&CrashKind::Memory));
         assert!(sus.contains("job:c"));
         assert!(!sus.contains("job:a b"));
+    }
+}
+
+pub mod codes {
+    flown6_log::codes! {
+        /// A supervised child process crashed, hung or ran out of memory; fields: attempt,
+        /// number of suspects.
+        CRASH = "guard.crash", "processing crashed, restarting";
+        /// An activity is skipped on the next attempt; fields: activity kind, description id, why.
+        SKIPPED = "guard.skipped", "activity skipped after a crash";
+    }
+}
+
+/// Kind of an activity key (`job:<description>:<file>`, …) and, for jobs, the description id.
+/// The file part is never returned.
+fn key_parts(key: &str) -> (&'static str, Option<flown6_log::CatalogId>) {
+    let mut it = key.splitn(3, ':');
+    let kind = match it.next().unwrap_or("") {
+        "job" => "job",
+        "volume" => "volume",
+        "preview" => "preview",
+        "carve" => "carve",
+        "image" => "image",
+        "index" => "index",
+        _ => "other",
+    };
+    let desc = (kind == "job")
+        .then(|| it.next())
+        .flatten()
+        .filter(|d| {
+            d.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+        })
+        .map(|d| flown6_log::CatalogId(d.to_string()));
+    (kind, desc)
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::key_parts;
+
+    #[test]
+    fn file_part_never_leaves() {
+        let (k, d) = key_parts("job:android/com.example.chat/messages:/x/CANARY-7f3a/msgstore.db");
+        assert_eq!(k, "job");
+        assert_eq!(
+            d.map(|d| d.0).as_deref(),
+            Some("android/com.example.chat/messages")
+        );
+        let (k, d) = key_parts("preview:/x/CANARY-7f3a.jpg");
+        assert_eq!((k, d), ("preview", None));
     }
 }

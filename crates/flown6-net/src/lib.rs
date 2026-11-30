@@ -21,6 +21,7 @@
 pub mod browser;
 pub mod client;
 pub mod config;
+pub mod diag;
 pub mod download;
 pub mod identity;
 pub mod ldap;

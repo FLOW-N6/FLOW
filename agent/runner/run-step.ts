@@ -2,6 +2,7 @@
 // Entry point for `flowN6 contribute`: reads a StepRequest from stdin, runs the step with the
 // chosen agent base and writes exactly one last line StepResult to stdout.
 // Everything else (progress, errors) goes to stderr. Base: FLOWN6_AGENT_BASE=pi|opencode|fake.
+import { CODES, errorKind, event } from "./diag-log.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { connectTools, NO_TOOLS } from "./mcp-client.ts";
@@ -41,8 +42,12 @@ export async function runStep(req: StepRequest, runner?: AgentRunner): Promise<S
   const transcript = transcriptWriter(req.transcript, req.step, req.attempt);
   const r = runner ?? (await selectRunner());
   const conn = req.mcp && req.tools.length && r.name !== "fake" ? await connectTools(req.mcp, req.tools) : null;
+  const start = Date.now();
+  event("info", CODES.STEP_START, { step: req.step, attempt: req.attempt ?? 1 });
   try {
-    return await r.run(req.step, conn?.bridge ?? NO_TOOLS, { request: req, systemPrompt, userPrompt, transcript });
+    const result = await r.run(req.step, conn?.bridge ?? NO_TOOLS, { request: req, systemPrompt, userPrompt, transcript });
+    event("info", CODES.STEP_END, { step: req.step, ok: result.ok, ms: Date.now() - start });
+    return result;
   } finally {
     conn?.close();
   }
@@ -65,6 +70,7 @@ async function main(): Promise<void> {
     result = await runStep(req);
   } catch (e) {
     const msg = scrub(e instanceof Error ? e.message : String(e));
+    event("error", CODES.STEP_FAILED, { kind: errorKind(e) });
     process.stderr.write(`flown6-agent: ${msg}\n`);
     result = { ok: false, summary: msg, data: {} };
   }

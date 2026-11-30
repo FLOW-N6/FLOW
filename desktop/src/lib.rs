@@ -42,6 +42,8 @@ use std::sync::{Arc, OnceLock};
 use tauri::webview::DownloadEvent;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+mod diag;
+
 const SCHEME: &str = "flown6";
 
 /// `identifier` from `tauri.conf.json`: name of the data folder (`<local data>/io.github.flow-n6.flow`).
@@ -146,11 +148,15 @@ fn parse_args() -> Args {
             a
         }
         Err(ArgError::Help) => {
-            println!("Usage: {} {USAGE}", program_name());
+            diag::say_out(&format!("Usage: {} {USAGE}", program_name()));
             std::process::exit(0);
         }
         Err(ArgError::Unknown(f)) => {
-            eprintln!("Unknown option `{f}`.\nUsage: {} {USAGE}", program_name());
+            flown6_log::warn!(diag::codes::BAD_OPTION);
+            diag::say(&format!(
+                "Unknown option `{f}`.\nUsage: {} {USAGE}",
+                program_name()
+            ));
             std::process::exit(1);
         }
     }
@@ -489,7 +495,9 @@ fn open_hub(opts: ViewOptions) -> HubRef {
         Ok(h) => h,
         Err(e) => {
             // Case file not readable: start with the case selection instead of aborting.
-            eprintln!("Could not open case: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::warn!(diag::codes::CASE_OPEN_FAILED);
+            diag::say(&format!("Could not open case: {e}"));
             let fallback = ViewOptions {
                 case: PathBuf::new(),
                 image: None,
@@ -498,8 +506,8 @@ fn open_hub(opts: ViewOptions) -> HubRef {
             match Hub::new(fallback) {
                 Ok(h) => h,
                 Err(e) => {
-                    eprintln!("FLOW could not start: {e}");
-                    std::process::exit(4);
+                    flown6_log::report_any!(e);
+                    diag::fatal(&format!("FLOW could not start: {e}"));
                 }
             }
         }
@@ -836,7 +844,9 @@ fn reveal(path: &std::path::Path) {
             .spawn()
     };
     if let Err(e) = r {
-        eprintln!("Saved to {} ({e})", path.display());
+        flown6_log::report_any!(e);
+        flown6_log::warn!(diag::codes::REVEAL_FAILED);
+        diag::say(&format!("Saved to {} ({e})", path.display()));
     }
 }
 
@@ -867,6 +877,8 @@ pub fn run(app: App) {
     if let Some(code) = flown6_view::maybe_run_worker() {
         std::process::exit(code);
     }
+    // Diagnostic log (ADR 0090): `<config>/logs/<program>.jsonl`, technical class at most.
+    diag::init(app);
     let args = parse_args();
     // FLOW as a node without a window (ADR 0034): the same router, only via TLS in the LAN.
     #[cfg(feature = "flow")]
@@ -878,15 +890,18 @@ pub fn run(app: App) {
             ..Default::default()
         };
         if let Err(e) = flown6_view::net::run_node(opts, Default::default(), |v| {
-            eprintln!("FLOW Node: {v}");
+            diag::say(&format!("FLOW Node: {v}"));
         }) {
-            eprintln!("FLOW Node: {e}");
+            flown6_log::report_any!(e);
+            flown6_log::error!(diag::codes::NODE_FAILED);
+            diag::say(&format!("FLOW Node: {e}"));
             std::process::exit(1);
         }
         return;
     }
     if args.node {
-        eprintln!("--node exists only in FLOW.");
+        flown6_log::warn!(diag::codes::BAD_OPTION);
+        diag::say("--node exists only in FLOW.");
         std::process::exit(1);
     }
     let window_title = app.title();
@@ -1162,8 +1177,8 @@ pub fn run(app: App) {
     match app {
         Ok(app) => app.run(|_, _| {}),
         Err(e) => {
-            eprintln!("FLOW could not start: {e}");
-            std::process::exit(4);
+            flown6_log::report_any!(e);
+            diag::fatal(&format!("FLOW could not start: {e}"));
         }
     }
 }

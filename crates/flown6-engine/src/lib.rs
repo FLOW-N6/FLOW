@@ -9,6 +9,7 @@ pub mod cbor;
 pub mod convert;
 pub mod crashdump;
 pub mod crypto;
+pub mod diag;
 pub mod encrypted;
 pub mod ese;
 pub mod evtx;

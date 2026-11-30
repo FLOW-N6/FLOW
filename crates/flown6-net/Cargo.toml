@@ -11,6 +11,7 @@ repository.workspace = true
 # (and in flown6-contrib). The engine does not depend on it; without network mode none of it is
 # executed.
 [dependencies]
+flown6-log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 flown6-guard.workspace = true

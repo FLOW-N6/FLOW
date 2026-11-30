@@ -366,7 +366,11 @@ async fn download(State(h): State<HubRef>, Json(b): Json<ModelReq>) -> ApiResult
                     Ok(m) => {
                         s["status"] = json!("done");
                         s["modelSha256"] = json!(m.model_sha256());
-                        eprintln!("AI model {id} installed by {user} ({})", m.model_sha256());
+                        flown6_log::info!(crate::diag::codes::AI_MODEL_INSTALLED);
+                        flown6_log::say(&format!(
+                            "AI model {id} installed by {user} ({})",
+                            m.model_sha256()
+                        ));
                     }
                     Err(flown6_ai::AiError::Cancelled) => s["status"] = json!("cancelled"),
                     Err(e) => {

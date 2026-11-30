@@ -8,6 +8,7 @@
 //! The agent tools are thin calls of the same library functions as the subcommands.
 
 pub mod contribute;
+pub mod diag;
 pub mod list;
 pub mod mcp;
 pub mod model;

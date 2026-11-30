@@ -28,6 +28,7 @@ import "./styles/studio-panels.css";
 import "./styles/nice.css";
 import { RELOAD_META } from "./components/VerifyChecks";
 import { Busy } from "./components/Busy";
+import { installDiag, reportOf, send as sendDiag } from "./diag";
 import { setAdapter, type CaseMeta, api } from "./adapter";
 import { httpAdapter } from "./adapter/http";
 import { exportData, loadCaseBytes, sqljsAdapter, type ExportData } from "./adapter/sqljs";
@@ -94,6 +95,8 @@ class ViewBoundary extends Component<{ children: ReactNode }, { error: string | 
   }
   componentDidCatch(e: unknown) {
     console.error(e);
+    // Class and location only (ADR 0090); the message stays on screen.
+    if (!exportData()) sendDiag(reportOf("boundary", e));
   }
   render() {
     if (this.state.error === null) return this.props.children;
@@ -355,7 +358,11 @@ function Boot() {
   return exp ? <App /> : <ServerBoot />;
 }
 
-if (!exportData()) setAdapter(httpAdapter());
+if (!exportData()) {
+  setAdapter(httpAdapter());
+  // Served by FLOW: errors of the interface go to the local diagnostic log (ADR 0090).
+  installDiag();
+}
 // For check scripts (web/scripts/compare.mjs): the same adapter the views use.
 (window as unknown as { flown6: unknown }).flown6 = { api };
 const root = document.getElementById("root");

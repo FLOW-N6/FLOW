@@ -141,11 +141,12 @@ async fn download(State(h): State<HubRef>) -> ApiResult<StatusCode> {
         set(&d, |s| match r {
             Ok(p) => {
                 s["status"] = json!("done");
-                eprintln!(
+                flown6_log::info!(crate::diag::codes::FFMPEG_INSTALLED);
+                flown6_log::say(&format!(
                     "ffmpeg {} installed: {}",
                     WINDOWS_OFFER.version,
                     p.display()
-                );
+                ));
             }
             Err(_) if d.cancel.load(Ordering::Relaxed) => s["status"] = json!("cancelled"),
             Err(e) => {

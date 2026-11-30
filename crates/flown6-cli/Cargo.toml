@@ -18,6 +18,7 @@ flown6-image.workspace = true
 flown6-catalog.workspace = true
 flown6-engine.workspace = true
 flown6-guard.workspace = true
+flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-case.workspace = true
 flown6-export.workspace = true
 # Contribution layer (MCP, share/verify/truth/pr/contribute); the only crate with an HTTP client.
