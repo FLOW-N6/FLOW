@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 # pdfium is loaded at run time (no linking at build time); MIT/ISC, without dependencies.
 # Rationale in docs/decisions/0029-document-thumbnails.md.
-libloading = "0.8"
+libloading = "0.9"
 # Identifier of the loaded library (`--version`).
 sha2.workspace = true
 
