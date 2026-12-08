@@ -6,6 +6,9 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
 ## [Unreleased]
 
 ### Added
+- Packed catalog: the catalog can be one file `catalog.zip` in place of the folder, read without
+  unpacking; the portable packages for Windows and Linux ship it that way, without fixtures and
+  ground truth, so no path is too long for Windows any more (ADR 0093).
 - OneNote: `.one` sections and `.onetoc2` tables of contents are identified, carved and read
   (pages, text, times, authors, earlier versions); embedded files appear under `[onenote]/…`;
   catalog descriptions `com.microsoft.OneNote` and an Explorer tab "OneNote" (ADR 0092).

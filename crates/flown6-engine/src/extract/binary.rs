@@ -187,7 +187,8 @@ impl Ksy {
         {
             return Err(ferr("ksy path must be relative to the catalog"));
         }
-        let text = std::fs::read_to_string(catalog_root.join(p))
+        // Also from a packed catalog (`catalog.zip`, ADR 0093).
+        let text = flown6_catalog::pack::read_to_string(&catalog_root.join(p))
             .map_err(|e| ferr(format!("{rel}: {e}")))?;
         Ksy::parse_text(&text)
     }

@@ -1640,7 +1640,7 @@ fn submit_with(
             "No catalog found – please choose the catalog directory.",
         ));
     };
-    if !root.join("descriptions").is_dir() {
+    if !flown6_catalog::pack::is_catalog(&root) {
         return Err(bad(format!(
             "Not a catalog (folder descriptions/ is missing): {}",
             root.display()

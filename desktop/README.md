@@ -54,7 +54,9 @@ FLOW/
   pdfium/                 the matching pdfium library (pdfium.dll, VERSION, LICENSE, licenses/; version pinned)
   ffmpeg.exe, ffmpeg/     only with FLOWN6_BUNDLE_FFMPEG=1 (ADR 0074): self-built LGPL FFmpeg with licence texts
                           and complete source; by default FLOW offers ffmpeg on request instead
-  catalog/                catalog (found automatically next to the program)
+  catalog.zip             packed catalog (ADR 0093): descriptions, formats, schema; found automatically next
+                          to the program and read without unpacking. No fixtures (their device paths are
+                          too long for Windows); a folder catalog/ next to it takes precedence
   portable.txt            enables portable mode
   flown6-defaults.json    optional: default settings (language, theme …), ADR 0062
   agent/                  agent for FLOW Identify (`flowN6.exe contribute`), no installation

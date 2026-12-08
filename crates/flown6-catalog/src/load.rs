@@ -274,7 +274,7 @@ fn add_raw_fields(d: &mut Description) {
 
 /// Loads a single description file (without context checks).
 pub fn load_file(path: &Path) -> Result<Loaded, CatalogError> {
-    let bytes = std::fs::read(path).map_err(|source| CatalogError::Io {
+    let bytes = crate::pack::read(path).map_err(|source| CatalogError::Io {
         path: path.to_path_buf(),
         source,
     })?;
@@ -306,7 +306,29 @@ pub fn load_file(path: &Path) -> Result<Loaded, CatalogError> {
 impl Catalog {
     /// Loads all `descriptions/**/*.yaml` under `root`. Invalid files abort loading,
     /// with all findings; a catalog is either entirely valid or not at all.
+    ///
+    /// `root` is the folder `catalog/` or a packed catalog (`catalog.zip`, [`crate::pack`]); the
+    /// files of a packed catalog carry the virtual path `<archive>/descriptions/…`.
     pub fn load(root: &Path) -> Result<Catalog, CatalogError> {
+        if crate::pack::is_pack(root) {
+            let pack = crate::pack::open(root).map_err(|source| CatalogError::Io {
+                path: root.to_path_buf(),
+                source,
+            })?;
+            if !pack.has_descriptions() {
+                return Err(CatalogError::NoCatalog(root.to_path_buf()));
+            }
+            let mut files: Vec<PathBuf> = pack
+                .description_files()
+                .into_iter()
+                .map(|rel| {
+                    rel.split('/')
+                        .fold(root.to_path_buf(), |p, part| p.join(part))
+                })
+                .collect();
+            files.sort();
+            return Catalog::from_files(root, &files);
+        }
         let dir = root.join("descriptions");
         if !dir.is_dir() {
             return Err(CatalogError::NoCatalog(root.to_path_buf()));
@@ -395,7 +417,8 @@ impl Catalog {
             }
         }
         for (k, path) in ksy {
-            let file = std::fs::read(path).map_or_else(|_| "-".to_string(), |b| sha256_hex(&b));
+            let file =
+                crate::pack::read(&path).map_or_else(|_| "-".to_string(), |b| sha256_hex(&b));
             h.update(format!("ksy {k} {file}\n").as_bytes());
         }
         hex(&h.finalize())
@@ -408,6 +431,10 @@ impl Catalog {
 
     /// The `.git` folder of the repo containing the catalog.
     fn git_dir(&self) -> Option<PathBuf> {
+        // A packed catalog (ADR 0093) is not a checkout, wherever the file lies: content hash.
+        if crate::pack::is_pack(&self.root) {
+            return None;
+        }
         let mut dir = std::fs::canonicalize(&self.root).ok()?;
         loop {
             let git = dir.join(".git");
@@ -1276,12 +1303,12 @@ fn check_catalog_file(
         return;
     }
     let full = root.join(p);
-    if !full.is_file() {
+    if !crate::pack::is_file(&full) {
         out.push(Issue::new("schema", at, format!("file missing: {rel}")));
         return;
     }
     if needs_license_header {
-        let head = std::fs::read_to_string(&full).unwrap_or_default();
+        let head = crate::pack::read_to_string(&full).unwrap_or_default();
         let head: String = head.lines().take(15).collect::<Vec<_>>().join("\n");
         if !head.to_ascii_lowercase().contains("license") {
             out.push(Issue::new(

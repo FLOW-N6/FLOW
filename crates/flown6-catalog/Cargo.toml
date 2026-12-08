@@ -18,6 +18,8 @@ sha2.workspace = true
 regex.workspace = true
 thiserror.workspace = true
 flown6-guard.workspace = true
+# Packed catalog (pack.rs, ADR 0093); already in the tree via engine and image.
+zip.workspace = true
 
 # Owner check before running git in a catalog repo (load.rs); already in the tree.
 [target.'cfg(unix)'.dependencies]

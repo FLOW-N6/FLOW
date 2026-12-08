@@ -31,7 +31,9 @@ Contents (folder `FLOW/` in the ZIP):
                           --no-whisper): from `desktop/build.sh whisper` / packaging/whisper/build-whisper.sh
   ffmpeg(.exe)            FFmpeg, LGPL 2.1+, built from source (ADR 0074; missing with --no-ffmpeg; Windows only)
   ffmpeg/                 its README.txt, BUILD.txt, licence texts and source/ (complete corresponding source)
-  catalog/                catalog without verification packages
+  catalog.zip             packed catalog (ADR 0093): descriptions, formats and schema in one file, read
+                          without unpacking; no fixtures, ground truth or verification packages (their
+                          device paths are too long for Windows and a run does not need them)
   portable.txt            turns on portable mode (data in flown6-data/ next to it)
   agent/                  agent for `flowN6 contribute` (missing with --no-agent):
     node.exe              portable Node.js runtime (tools/fetch_node.py, pinned)
@@ -65,7 +67,8 @@ from third_party_licenses import portable_text  # noqa: E402
 FIXED_TIME = (2000, 1, 1, 0, 0, 0)
 # name in the ZIP → name of the Cargo binary
 APPS = {"FLOW-Explore": "flow-explore", "FLOW-Process": "flow-process", "FLOW-Identify": "flow-identify", "FLOW": "flow", "FLOW-Acquire": "flow-acquire"}
-CATALOG_SKIP = {"verification"}
+# Not shipped: only `validate` and the contribution flow need them, from a catalog folder.
+CATALOG_SKIP = {"verification", "fixtures", "truth"}
 
 PORTABLE_TXT = """This file turns on the portable mode of FLOW.
 
@@ -106,9 +109,11 @@ Getting started
      installation.
 
 Command line (if included): flowN6{exe} --help
-  flowN6{exe} run --image <image> --catalog catalog --out <case>/case.db
+  flowN6{exe} run --image <image> --catalog catalog.zip --out <case>/case.db
 
-{agent}Portable mode: see portable.txt. The catalog lives in catalog/ and is found automatically.
+{agent}Portable mode: see portable.txt. The catalog is the file catalog.zip and is found automatically;
+it is read as it is, do not unpack it. A folder catalog/ next to the programs takes precedence
+(e.g. a full catalog from the repository, needed for flowN6 validate).
 
 Thumbnails for PDF (first page) are rendered by flown6-pdfthumb{exe} with the library in pdfium/,
 separate from processing in a process of its own. If either is missing, processing runs
@@ -363,6 +368,19 @@ def add_text(z, text, arc):
     z.write(arc, text.encode("utf-8"))
 
 
+def packed_catalog(root):
+    """The catalog as one ZIP (ADR 0093), byte-identical for the same content: sorted, fixed time."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in tree(root, CATALOG_SKIP):
+            info = zipfile.ZipInfo(os.path.relpath(f, root).replace(os.sep, "/"), FIXED_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            with open(f, "rb") as src:
+                z.writestr(info, src.read())
+    return buf.getvalue()
+
+
 # Hidden files are partly part of the fixtures (e.g. `home/<user>/.config/…`); only
 # tooling clutter is skipped.
 JUNK = {".git", ".DS_Store", "Thumbs.db", "__pycache__"}
@@ -468,8 +486,7 @@ def main():
         if a.webview2:
             for f in tree(a.webview2):
                 add_file(z, f, top + "WebView2/" + os.path.relpath(f, a.webview2).replace(os.sep, "/"))
-        for f in tree(a.catalog, CATALOG_SKIP):
-            add_file(z, f, top + "catalog/" + os.path.relpath(f, a.catalog).replace(os.sep, "/"))
+        z.write(top + "catalog.zip", packed_catalog(a.catalog))
         if not a.no_agent:
             add_file(z, a.node, top + "agent/node" + exe_suffix, executable=True)
             for f in tree(a.agent_dist):

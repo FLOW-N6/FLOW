@@ -10,6 +10,7 @@ pub mod load;
 pub mod local;
 pub mod magnitude;
 pub mod model;
+pub mod pack;
 pub mod pattern;
 pub mod pii;
 pub mod sql;

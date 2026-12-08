@@ -1041,6 +1041,11 @@ pub(crate) fn catalog_stamp(root: &FsPath) -> u64 {
         }
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    // Packed catalog (ADR 0093): the state of the one file.
+    if flown6_catalog::pack::is_pack(root) {
+        flown6_catalog::pack::stamp(root).hash(&mut h);
+        return h.finish();
+    }
     walk(&root.join("descriptions"), &mut h);
     h.finish()
 }
@@ -1069,12 +1074,14 @@ pub(crate) fn platform_of(id: &str) -> &str {
     id.split('/').next().unwrap_or(id)
 }
 
-/// Catalog without specification: `./catalog`, next to the binary, in the repo (`target/<profile>/` → `../../catalog`)
+/// Catalog without specification: `./catalog`, next to the binary (a folder `catalog` first, then a
+/// packed `catalog.zip`, ADR 0093), in the repo (`target/<profile>/` → `../../catalog`)
 /// or under `share/flown6/catalog` of an installation.
 fn detect_catalog() -> Option<PathBuf> {
     let mut candidates = vec![];
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join("catalog"));
+        candidates.push(cwd.join(flown6_catalog::pack::PACK_NAME));
     }
     if let Some(dir) = std::env::current_exe()
         .ok()
@@ -1082,13 +1089,14 @@ fn detect_catalog() -> Option<PathBuf> {
     {
         for d in program_dirs_of(&dir) {
             candidates.push(d.join("catalog"));
+            candidates.push(d.join(flown6_catalog::pack::PACK_NAME));
         }
         candidates.push(dir.join("../../catalog"));
         candidates.push(dir.join("../share/flown6/catalog"));
     }
     candidates
         .into_iter()
-        .find(|c| c.join("descriptions").is_dir())
+        .find(|c| flown6_catalog::pack::is_catalog(c))
         .and_then(|c| c.canonicalize().ok())
 }
 
