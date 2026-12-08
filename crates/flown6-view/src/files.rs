@@ -2422,7 +2422,62 @@ fn files_json<R: Rows>(
 /// File contents are streamed from the image or the store and stay outside the storage
 /// interface.
 pub fn routes() -> Router<AppRef> {
-    Router::new().route("/api/files/content", get(content))
+    Router::new()
+        .route("/api/files/content", get(content))
+        .route("/api/files/onenote", get(onenote))
+}
+
+/// Larger OneNote files are not parsed for the viewer (the whole file is read once).
+const ONENOTE_VIEW_MAX: usize = 512 << 20;
+
+/// A OneNote section or table of contents read into its plain model (ADR 0092), for the
+/// Explorer's OneNote tab: pages with text, times and authors, embedded files with the paths
+/// under which the image lists them (`filePaths`, relative to `[onenote]/<path>/`). The bytes
+/// come through [`content`], so hash set blocking and the media store apply as for the download.
+async fn onenote(State(st): State<AppRef>, Query(q): Query<ContentQuery>) -> Response {
+    let resp = content(
+        State(st),
+        Query(ContentQuery {
+            path: q.path.clone(),
+        }),
+        HeaderMap::new(),
+    )
+    .await;
+    if !resp.status().is_success() {
+        return resp;
+    }
+    let bytes = match axum::body::to_bytes(resp.into_body(), ONENOTE_VIEW_MAX).await {
+        Ok(b) => b,
+        Err(_) => {
+            return ApiError(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "OneNote file too large for the viewer".into(),
+            )
+            .into_response();
+        }
+    };
+    let parsed = tokio::task::spawn_blocking(move || {
+        flown6_onenote::parse(&bytes).map(|doc| {
+            let paths = doc.file_paths();
+            (doc, paths)
+        })
+    })
+    .await;
+    match parsed {
+        Ok(Ok((doc, paths))) => {
+            let mut v = serde_json::to_value(&doc).unwrap_or(J::Null);
+            if let J::Object(m) = &mut v {
+                m.insert("filePaths".into(), json!(paths));
+            }
+            Json(v).into_response()
+        }
+        Ok(Err(e)) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()).into_response(),
+        Err(_) => ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "OneNote file could not be read".into(),
+        )
+        .into_response(),
+    }
 }
 
 /// Listing and versions: queries of the storage interface.

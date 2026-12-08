@@ -2276,6 +2276,8 @@ const PLATFORM_NEUTRAL: &[&str] = &[
     "Microsoft.Windows.CrashDumps",
     // PST/OST/MSG (ADR 0085): mail stores are copied between systems; one description only.
     "com.microsoft.Outlook",
+    // OneNote sections and tables of contents (ADR 0092): copied, synchronised, on macOS too.
+    "com.microsoft.OneNote",
 ];
 
 /// Platform-neutral package: in [`PLATFORM_NEUTRAL`], a data export (`Export.…`, ADR 0085),
@@ -2885,6 +2887,7 @@ fn run_inner(
                         | "registry"
                         | "prefetch"
                         | "lnk"
+                        | "onenote"
                 )
             {
                 g.examples.push(e.path.clone());

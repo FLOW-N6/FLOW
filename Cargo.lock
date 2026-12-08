@@ -2042,6 +2042,7 @@ dependencies = [
  "flown6-image",
  "flown6-log",
  "flown6-mail",
+ "flown6-onenote",
  "hmac",
  "image",
  "indexmap",
@@ -2123,6 +2124,7 @@ dependencies = [
  "flown6-guard",
  "flown6-log",
  "flown6-mail",
+ "flown6-onenote",
  "libc",
  "lz4_flex",
  "lzma-rs",
@@ -2204,6 +2206,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "flown6-onenote"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "flown6-log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "flown6-pdfthumb"
 version = "0.1.0"
 dependencies = [
@@ -2244,6 +2257,7 @@ dependencies = [
  "flown6-keys",
  "flown6-log",
  "flown6-net",
+ "flown6-onenote",
  "flown6-query",
  "fontdb",
  "futures-core",

@@ -42,7 +42,7 @@
       "additionalProperties": false,
       "required": ["kind", "path_glob"],
       "properties": {
-        "kind": { "enum": ["sqlite", "plist", "json", "xml", "leveldb", "file", "binary", "segb", "text", "email", "mdplist", "ese", "evtx", "registry", "prefetch", "lnk", "usnjrnl", "crypto", "shimcache", "shellbags", "crashdump", "shell_history", "fsevents", "git", "export", "table"] },
+        "kind": { "enum": ["sqlite", "plist", "json", "xml", "leveldb", "file", "binary", "segb", "text", "email", "mdplist", "ese", "evtx", "registry", "prefetch", "lnk", "usnjrnl", "crypto", "shimcache", "shellbags", "crashdump", "shell_history", "fsevents", "git", "export", "table", "onenote"] },
         "path_glob": { "type": "string", "minLength": 1 },
         "query": { "type": "string" },
         "pattern": { "type": "string", "minLength": 1 },

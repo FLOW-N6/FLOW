@@ -290,6 +290,14 @@ pub const PST: Format = f(
     None,
     &["pst", "ost"],
 );
+/// OneNote section and notebook table of contents (MS-ONESTORE revision store, ADR 0092).
+pub const ONENOTE: Format = f("OneNote section", "application/onenote", None, &["one"]);
+pub const ONENOTE_TOC: Format = f(
+    "OneNote table of contents",
+    "application/onenote",
+    None,
+    &["onetoc2"],
+);
 pub const SQLITE: Format = quiet(f(
     "SQLite",
     "application/vnd.sqlite3",
@@ -343,6 +351,8 @@ pub const FORMATS: &[Format] = &[
     EVTX,
     LNK,
     PST,
+    ONENOTE,
+    ONENOTE_TOC,
     SQLITE,
     BPLIST,
 ];
@@ -421,6 +431,10 @@ pub fn identify(head: &[u8]) -> Option<Format> {
         LNK
     } else if starts(b"!BDN") {
         PST
+    } else if starts(&ONENOTE_GUID) {
+        ONENOTE
+    } else if starts(&ONENOTE_TOC_GUID) {
+        ONENOTE_TOC
     } else if starts(b"8BPS") {
         PSD
     } else if head.len() >= 5
@@ -439,6 +453,15 @@ pub fn identify(head: &[u8]) -> Option<Format> {
     };
     Some(found)
 }
+
+/// `guidFileType` of a OneNote section, `{7B5C52E4-D88C-4DA7-AEB1-5378D02996D3}` as stored.
+const ONENOTE_GUID: [u8; 16] = [
+    0xE4, 0x52, 0x5C, 0x7B, 0x8C, 0xD8, 0xA7, 0x4D, 0xAE, 0xB1, 0x53, 0x78, 0xD0, 0x29, 0x96, 0xD3,
+];
+/// `guidFileType` of a table of contents, `{43FF2FA1-EFD9-4C76-9EE2-10EA5722765F}`.
+const ONENOTE_TOC_GUID: [u8; 16] = [
+    0xA1, 0x2F, 0xFF, 0x43, 0xD9, 0xEF, 0x76, 0x4C, 0x9E, 0xE2, 0x10, 0xEA, 0x57, 0x22, 0x76, 0x5F,
+];
 
 /// Format with an unambiguous signature (without weak hits) – the "detected type" of a finding.
 pub fn identify_strong(head: &[u8]) -> Option<Format> {
@@ -721,6 +744,17 @@ mod tests {
         assert_eq!(identify(&ftyp(b"isom")), Some(MP4));
         assert_eq!(identify(b"\0\0\0\x08ftyp"), Some(MP4));
         assert_eq!(HEIC.label, MP4.label);
+    }
+
+    #[test]
+    fn onenote_by_file_type_guid() {
+        let mut one = ONENOTE_GUID.to_vec();
+        one.resize(64, 0);
+        assert_eq!(identify_strong(&one), Some(ONENOTE));
+        let mut toc = ONENOTE_TOC_GUID.to_vec();
+        toc.resize(64, 0);
+        assert_eq!(identify_strong(&toc), Some(ONENOTE_TOC));
+        assert_eq!(identify(&ONENOTE_GUID[..15]), None);
     }
 
     #[test]

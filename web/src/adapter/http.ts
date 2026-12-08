@@ -155,6 +155,7 @@ export function httpAdapter(): DataAdapter {
     fileVersions: (path) => get(`/api/files/versions${qs({ path })}`),
     folderCounts: (parent, q, signal) => get(`/api/folders/counts${qs({ ...q, parent })}`, signal),
     fileContentUrl: (path) => caseUrl(`/api/files/content${qs({ path })}`),
+    oneNote: (path, signal) => get(`/api/files/onenote${qs({ path })}`, signal),
     relations: (q, r, signal) => request("POST", "/api/relations", { query: q, ...r }, signal),
     warmRelations: (q) => request("POST", "/api/relations/warm", { query: q }),
     relationEvidence: (q, r, signal) => request("POST", "/api/relations/evidence", { query: q, ...r }, signal),

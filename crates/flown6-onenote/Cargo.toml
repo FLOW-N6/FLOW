@@ -1,0 +1,21 @@
+[package]
+name = "flown6-onenote"
+description = "OneNote sections (.one) and notebook tables of contents (.onetoc2) read into one plain model: pages, text, authors, times, embedded files, earlier versions (ADR 0092)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flown6-log.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Text in a legacy code page (`TextExtendedAscii`); already in the tree via flown6-mail.
+encoding_rs = "0.8"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

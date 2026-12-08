@@ -1,5 +1,6 @@
-//! Images in the image (ADR 0038) and mail containers (PST/OST/MSG, ADR 0085, files under
-//! `[mail]/…`, see [`crate::mailbox`]): VM disks (VDI, VMDK, VHDX, VHD, QCOW2) and raw disk images
+//! Images in the image (ADR 0038), mail containers (PST/OST/MSG, ADR 0085, files under
+//! `[mail]/…`, see [`crate::mailbox`]) and OneNote sections (ADR 0092, files under
+//! `[onenote]/…`, see [`crate::onenote`]): VM disks (VDI, VMDK, VHDX, VHD, QCOW2) and raw disk images
 //! (`.img`, `.raw`, `.dd`, `.001`, `.iso`) that lie as a file in an image are opened;
 //! their files appear under `[image]/<path of the container file>/<path in the inner image>`.
 //!
@@ -17,6 +18,7 @@
 
 use crate::container::util::{Backing, CHUNK_CACHE_SLOTS, read_chunked};
 use crate::mailbox::{MAIL_DIR, MAIL_EXT, MailboxSource};
+use crate::onenote::{ONENOTE_DIR, ONENOTE_EXT, OneNoteSource};
 use crate::{
     BlockDevice, CarveSummary, Entry, ImageError, ImageSource, OpenOptions, ReadSeek, Result,
     VolumeSource, crypt, normalize_path,
@@ -266,6 +268,10 @@ fn open_depth(
             if MAIL_EXT.contains(&ext.as_str()) {
                 return (e.size >= 512).then(|| (e.path.clone(), e.size, e.deleted.is_none()));
             }
+            // OneNote sections (ADR 0092): the header alone is 1 KiB.
+            if ONENOTE_EXT.contains(&ext.as_str()) {
+                return (e.size >= 1024).then(|| (e.path.clone(), e.size, e.deleted.is_none()));
+            }
             // VMDK descriptors are small text files.
             if e.size < if ext == "vmdk" { 512 } else { MIN_SIZE } {
                 return None;
@@ -325,6 +331,26 @@ fn open_depth(
                 Ok(None) => {}
                 Err(e) if report => {
                     warnings.push(format!("Mail container {path} not readable: {e}"))
+                }
+                Err(_) => {}
+            }
+            continue;
+        }
+        if ONENOTE_EXT.contains(&extension(&path).as_str()) {
+            let dev: Backing = Arc::new(ImageFileDevice::new(base.clone(), &path, size));
+            match OneNoteSource::open(dev) {
+                // Sections without embedded files add nothing to the tree.
+                Ok(Some(one)) if !one.entries().is_empty() => {
+                    progress(&format!(
+                        "OneNote section: {path} ({} embedded file(s))",
+                        one.entries().len()
+                    ));
+                    let one = open_depth(Box::new(one), opts, progress, depth + 1);
+                    inner.push((format!("{ONENOTE_DIR}/{path}/"), one));
+                }
+                Ok(_) => {}
+                Err(e) if report => {
+                    warnings.push(format!("OneNote section {path} not readable: {e}"))
                 }
                 Err(_) => {}
             }
@@ -420,7 +446,10 @@ fn open_one(
 
 impl NestedSource {
     fn route(&self, path: &str) -> Option<(&dyn ImageSource, usize)> {
-        if !path.starts_with(NESTED_DIR) && !path.starts_with(MAIL_DIR) {
+        if !path.starts_with(NESTED_DIR)
+            && !path.starts_with(MAIL_DIR)
+            && !path.starts_with(ONENOTE_DIR)
+        {
             return None;
         }
         self.inner

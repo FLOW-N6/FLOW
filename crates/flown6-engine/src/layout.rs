@@ -186,6 +186,9 @@ pub fn detect_type(path: &str, head: &[u8]) -> &'static str {
     if crate::lnk::is_lnk(head) {
         return "lnk";
     }
+    if flown6_onenote::detect(head).is_some() {
+        return "onenote";
+    }
     if name == "CURRENT"
         || name.starts_with("MANIFEST-")
         || name.ends_with(".ldb")

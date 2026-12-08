@@ -23,6 +23,7 @@ import { IWORK_EXTENSIONS } from "../components/viewers/iwork/iwork";
 import { TextPreview } from "../components/viewers/TextPreview";
 import { MailPreview } from "../components/viewers/mail/MailPreview";
 import { MAIL_EXTENSIONS } from "../components/viewers/mail/mail-parse";
+import { ONENOTE_EXTENSIONS, OneNotePreview } from "../components/viewers/onenote/OneNotePreview";
 import { looksLikeSqliteFile } from "../components/viewers/sqlite/sqlite-detect";
 import { SqlitePane } from "../components/viewers/lazy";
 import { Hl } from "../components/Highlight";
@@ -53,7 +54,7 @@ const TEXT_EXT = /\.(txt|log|csv|tsv|json|xml|ini|conf|cfg|md|html?|js|css|yaml|
 const PLIST_EXT = /\.plist$/i;
 const PLIST_MIME = /^application\/(x-)?(bplist|plist)/i;
 
-type Tab = "preview" | "iwork" | "mail" | "plist" | "text" | "sqlite" | "hex" | "info";
+type Tab = "preview" | "iwork" | "mail" | "onenote" | "plist" | "text" | "sqlite" | "hex" | "info";
 
 function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollapse: () => void; onPrev?: () => void; onNext?: () => void }) {
   const { setNav, setView, meta, setPendingFilter } = useApp();
@@ -67,11 +68,14 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
   const text = TEXT_EXT.test(f.name);
   // Mail file that is not in the media store: read from the image like the text tab.
   const mail = MAIL_EXTENSIONS.test(f.name) && f.kind === "file" && !media;
+  // OneNote section or table of contents (ADR 0092): read on the server, not in the HTML export.
+  const onenote = ONENOTE_EXTENSIONS.test(f.name) && f.kind === "file" && !!api.oneNote;
   // Only the name is known (or the content was overwritten): there is nothing to show but the details.
   const tabs: Array<[Tab, string]> = f.contentUnknown ? [["info", t("Details")]] : [
     ...((media ? [["preview", t("Preview")]] : []) as Array<[Tab, string]>),
     ...((iwork && !media ? [["iwork", "iWork"]] : []) as Array<[Tab, string]>),
     ...((mail ? [["mail", t("E-mail")]] : []) as Array<[Tab, string]>),
+    ...((onenote ? [["onenote", "OneNote"]] : []) as Array<[Tab, string]>),
     ...((sqlite ? [["sqlite", "SQLite"]] : []) as Array<[Tab, string]>),
     ...((plist ? [["plist", "Plist"]] : []) as Array<[Tab, string]>),
     ...((text ? [["text", t("Text")]] : []) as Array<[Tab, string]>),
@@ -110,6 +114,8 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
           <IworkPane url={url} />
         ) : tab === "mail" ? (
           <MailPreview url={url} size={f.size} fallback={<HexView url={url} size={f.size} />} />
+        ) : tab === "onenote" ? (
+          <OneNotePreview path={f.path} fallback={<HexView url={url} size={f.size} />} />
         ) : tab === "sqlite" ? (
           <SqlitePane contentUrl={url} fileSize={f.size} />
         ) : tab === "plist" ? (

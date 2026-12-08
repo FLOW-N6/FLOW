@@ -378,6 +378,8 @@ fn complete_files_of_every_type() {
         (WEBM.to_vec(), "webm"),
         (evtx_bytes(3, false), "evtx"),
         (regf_bytes(3), "hive"),
+        (onenote_bytes(), "one"),
+        (flown6_onenote::build::toc(&["A.one", "B.one"]), "onetoc2"),
     ];
     let (dev, at) = layout(&files.iter().map(|f| f.0.clone()).collect::<Vec<_>>());
     for fragments in [false, true] {
@@ -566,6 +568,7 @@ fn garbage_never_panics() {
         mpf_bytes().0,
         MPF.to_vec(),
         motion_photo_bytes(),
+        onenote_bytes(),
     ];
     let mut seed = 0x9E37_79B9u32;
     let mut rnd = move || {
@@ -596,6 +599,44 @@ fn garbage_never_panics() {
             let _ = run(dev, true, 1);
         }
     }
+}
+
+/// A OneNote section with an attachment (an embedded PNG inside belongs to the section).
+fn onenote_bytes() -> Vec<u8> {
+    flown6_onenote::build::section(&[flown6_onenote::build::PageSpec {
+        title: "Carving".into(),
+        paragraphs: vec!["Text auf der Seite".into()],
+        time: 1_796_652_522,
+        attachment: Some(("bild.png".into(), png_bytes(), ".png".into())),
+        earlier: None,
+    }])
+}
+
+#[test]
+fn onenote_header_root_list_and_length() {
+    let one = onenote_bytes();
+    // Root list footer damaged: only a fragment of the header.
+    let root = u64::from_le_bytes(one[172..180].try_into().unwrap()) as usize;
+    let cb = u32::from_le_bytes(one[180..184].try_into().unwrap()) as usize;
+    let broken = flip(one.clone(), root + cb - 3);
+    // Truncated: the header names more than is there.
+    let mut cut = one.clone();
+    cut.truncate(one.len() - 200);
+    // Unknown file format GUID: not OneNote at all.
+    let foreign = flip(one.clone(), 50);
+    let (dev, at) = layout(&[one.clone(), broken, foreign]);
+    let got = run(dev.clone(), false, 1);
+    assert_eq!(brief(&got), vec![(at[0], "one", true)]);
+    assert_eq!(got[0].len, one.len() as u64);
+    let got = run(dev, true, 1);
+    assert_eq!(
+        brief(&got),
+        vec![(at[0], "one", true), (at[1], "one", false)]
+    );
+    // At the end of the device the truncated section is a fragment.
+    let got = run(cut.clone(), true, 1);
+    assert_eq!(brief(&got), vec![(0, "one", false)]);
+    assert_eq!(run(cut, false, 1), Vec::new());
 }
 
 /// Changes one byte.

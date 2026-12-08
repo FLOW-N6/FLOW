@@ -9,6 +9,7 @@ input and the same catalog and engine version produce a byte-identical case file
 | --- | --- |
 | `crates/flown6-cli` | Binary `flowN6`: argument parsing only |
 | `crates/flown6-image` | Containers (directory, archives, raw, E01, AFF4, AD1 (logical image), VMDK, VHD/VHDX, QCOW2, raw CD formats cue/bin, nrg, mds/mdf, cdi, ccd, backups), partitions (GPT, MBR, APM, BSD disklabel), volume managers (LVM2, MD-RAID, LDM), encryption (BitLocker, LUKS), file systems (ext2/3/4, XFS, btrfs, F2FS, APFS, HFS, HFS+, NTFS, FAT/exFAT, ISO 9660/Joliet/Rock Ridge, UDF, SquashFS, EROFS, YAFFS2, UFS, JFS, ReiserFS) including deleted files under `[deleted]/…` |
+| `crates/flown6-onenote` | OneNote sections and tables of contents (MS-ONESTORE, MS-ONE): pages, text, times, authors, embedded files, earlier versions ([ADR 0092](decisions/0092-onenote.md)) |
 | `crates/flown6-catalog` | Description file schema v1, loader, static checks, glob, SELECT-only, PII gate |
 | `crates/flown6-engine` | Extractors, typing, runner, validation, redactor, synthesizer |
 | `crates/flown6-case` | Case file: schema, migrations, writer, thumbnails, media store, notes sidecar |

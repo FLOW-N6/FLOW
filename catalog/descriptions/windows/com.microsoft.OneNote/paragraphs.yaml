@@ -1,0 +1,35 @@
+# OneNote paragraphs (ADR 0092): one row per paragraph of a page with the time OneNote last changed
+# it and its author – the page-level row only has the page's last change, here every edit is on
+# the timeline. Same sections as windows/com.microsoft.OneNote/pages.
+# Format knowledge: MS-ONESTORE, MS-ONE (Microsoft Open Specifications).
+schema: 1
+requires: 6
+id: windows/com.microsoft.OneNote/paragraphs
+version: 1
+title: "OneNote: paragraph changes"
+status: tested
+app:
+  package: com.microsoft.OneNote
+  name: Microsoft OneNote
+  versions: []
+platform: windows
+category: notes
+source:
+  kind: onenote
+  path_glob: "**/*.one"
+  where: { item_kind: "^page$" }
+  records: "$.paragraphs[*]"
+fields:
+  modified:    { from: item.modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Changed" }
+  text:        { from: item.text, type: string }
+  author:      { from: item.author, type: string, nullable: true }
+  page:        { from: title, type: string, nullable: true }
+  page_number: { from: page_number, type: integer, label: "Page in the section" }
+  section:     { from: "$file.path", type: string, label: "Section file" }
+views:
+  timeline: [modified]
+fixtures:
+  - "fixtures/com.microsoft.OneNote/seed/Users/quorvin/Documents/OneNote Notebooks/Projekt Lanterne/Besprechungen.one"
+ground_truth:
+  - truth/com.microsoft.OneNote/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

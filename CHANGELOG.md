@@ -5,6 +5,11 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
 
 ## [Unreleased]
 
+### Added
+- OneNote: `.one` sections and `.onetoc2` tables of contents are identified, carved and read
+  (pages, text, times, authors, earlier versions); embedded files appear under `[onenote]/…`;
+  catalog descriptions `com.microsoft.OneNote` and an Explorer tab "OneNote" (ADR 0092).
+
 ## [0.1.0] – first public release (early preview)
 
 FLOW as a suite of standalone forensic programs that work together, plus the command line `flowN6`.

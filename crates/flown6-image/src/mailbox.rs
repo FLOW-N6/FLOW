@@ -201,8 +201,9 @@ impl ImageSource for MailboxSource {
     }
 }
 
-/// A single file given as the source (a `.pst`, `.ost` or `.msg` on its own): one entry, the
-/// file name. The mail container in it is opened like any file in an image.
+/// A single file given as the source (a `.pst`, `.ost` or `.msg` on its own, or a OneNote
+/// `.one`/`.onetoc2`): one entry, the file name. The container in it is opened like any file in
+/// an image.
 pub struct SingleFileSource {
     path: PathBuf,
     kind: &'static str,
@@ -220,7 +221,10 @@ impl SingleFileSource {
         // The mail container layer goes by extension; a renamed store (`export.bin`, `.ost`
         // given as `.pst` is fine) gets the extension of its content appended.
         let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-        let name = if ext.as_deref().is_some_and(|e| MAIL_EXT.contains(&e)) {
+        let name = if ext
+            .as_deref()
+            .is_some_and(|e| MAIL_EXT.contains(&e) || e == kind)
+        {
             name
         } else {
             format!("{name}.{kind}")

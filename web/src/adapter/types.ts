@@ -591,6 +591,8 @@ export interface DataAdapter {
   /** Row of the record with this stable key, or null: what a link to a record points to. */
   recordByKey(key: string): Promise<number | null>;
   artifactRaw?(id: number, signal?: AbortSignal): Promise<ArtifactDetail["raw"]>;
+  /** A OneNote section or table of contents of the image read into pages (ADR 0092); server only. */
+  oneNote?(path: string, signal?: AbortSignal): Promise<OneNoteDoc>;
   /** The other records of the duplicate group of `id` (ADR 0072), representative first. */
   duplicates(id: number, signal?: AbortSignal): Promise<{ rows: ArtifactRow[]; hasMore: boolean }>;
   threads(q: Query, signal?: AbortSignal): Promise<Page<ThreadRow> & { all: number; messages: number; histogram: Histogram }>;
@@ -720,3 +722,54 @@ export interface DataAdapter {
 /** Result of creating a report. With characters no installed font covers (ADR 0068 addendum):
  *  how many, up to 12 of them, and the same as code points (`U+8BC1, …`). */
 export type ReportCreated = { id: number; uncoveredChars?: number; uncoveredSample?: string; uncoveredCodePoints?: string };
+
+/** A paragraph of a OneNote page: text, last change (Unix seconds) and author. */
+export type OneNoteParagraph = { text: string; modified: number | null; author: string | null };
+/** A page of a OneNote section (ADR 0092). `linked: false`: the section no longer lists it. */
+export type OneNotePage = {
+  number: number;
+  id: string;
+  title: string | null;
+  level: number | null;
+  created: number | null;
+  modified: number | null;
+  authors: string[];
+  linked: boolean;
+  paragraphs: OneNoteParagraph[];
+  titleLines: string[];
+  links: string[];
+  /** Indexes into `OneNoteDoc.files`. */
+  files: number[];
+  /** Text only earlier revisions or page versions hold. */
+  history: OneNoteParagraph[];
+  revisions: number;
+};
+export type OneNoteFile = {
+  name: string | null;
+  extension: string | null;
+  reference: string;
+  storage: "inline" | "external" | "missing";
+  offset: number | null;
+  size: number | null;
+  page: number | null;
+  picture: boolean;
+};
+/** `/api/files/onenote`: the plain model of a `.one` or `.onetoc2`. */
+export type OneNoteDoc = {
+  kind: "section" | "toc";
+  fileGuid: string;
+  ancestorGuid: string | null;
+  fileVersion: string;
+  generation: number;
+  writers: number[];
+  expectedLen: number;
+  len: number;
+  encrypted: boolean;
+  pages: OneNotePage[];
+  sections: Array<{ name: string; fileGuid: string | null; order: number | null; current: boolean }>;
+  files: OneNoteFile[];
+  earlierTitles: string[];
+  warnings: string[];
+  /** Per file: path under `[onenote]/<path of the section>/`, null if its content is not in the file. */
+  filePaths: Array<string | null>;
+};

@@ -1,4 +1,4 @@
-//! Documents and databases: PDF, RTF, SQLite.
+//! Documents and databases: PDF, RTF, SQLite, OneNote.
 
 use super::marks::{Mark, MarkView};
 use super::{Outcome, Src};
@@ -161,4 +161,88 @@ pub(super) fn sqlite(s: &mut Src<'_>) -> Outcome {
         Some(2 | 5 | 10 | 13) => Outcome::Complete(len),
         _ => Outcome::No,
     }
+}
+
+/// OneNote section or table of contents (MS-ONESTORE 2.3.1): 1024-byte header with
+/// `guidFileType` and `guidFileFormat`; the length is `cbExpectedFileLength`. Complete if the
+/// root file node list lies inside that length with intact header and footer, and every list it
+/// references directly does too (object spaces, embedded file store).
+pub(super) fn onenote(s: &mut Src<'_>) -> (Outcome, &'static str) {
+    use flown6_onenote::store::{GUID_FORMAT, GUID_ONETOC2, GUID_PACKAGING};
+    const HEADER: u64 = 1024;
+    const MAX: u64 = 1 << 40;
+    const MAGIC: u64 = 0xA456_7AB1_F5F7_F4C4;
+    const FOOTER: u64 = 0x8BC2_15C3_8233_BA4B;
+    let ext = match s.get(0, 16) {
+        Some(g) if g == GUID_ONETOC2.0 => "onetoc2",
+        _ => "one",
+    };
+    let Some(format) = s.get(48, 16).map(<[u8]>::to_vec) else {
+        return (Outcome::No, ext);
+    };
+    if format == GUID_PACKAGING.0 {
+        // Alternative packaging: no length in the header.
+        return (Outcome::Open, ext);
+    }
+    if format != GUID_FORMAT.0 {
+        return (Outcome::No, ext);
+    }
+    let (Some(ffv), Some(len), Some(root), Some(root_cb)) =
+        (s.le32(64), s.le64(196), s.le64(172), s.le32(180))
+    else {
+        return (Outcome::No, ext);
+    };
+    if ffv == 0
+        || ffv > 0x100
+        || !(HEADER + 36..=MAX).contains(&len)
+        || root < HEADER
+        || root_cb < 36
+        || root.saturating_add(root_cb) > len
+    {
+        return (Outcome::No, ext);
+    }
+    let fragment_ok = |s: &mut Src<'_>, stp: u64, cb: u64| -> Option<bool> {
+        let magic = s.le64(stp)?;
+        let footer = s.le64(stp + cb - 8)?;
+        Some(magic == MAGIC && footer == FOOTER)
+    };
+    match fragment_ok(s, root, root_cb) {
+        Some(true) => {}
+        Some(false) => return (Outcome::Hard(HEADER), ext),
+        None => return (Outcome::Hard(len), ext),
+    }
+    // Lists the root list references (file node header: id, size, formats, base type 2).
+    let Some(nodes) = s
+        .get(root + 16, (root_cb - 36).min(64 << 10) as usize)
+        .map(<[u8]>::to_vec)
+    else {
+        return (Outcome::Hard(len), ext);
+    };
+    let mut pos = 0usize;
+    while pos + 4 <= nodes.len() {
+        let h = u32::from_le_bytes([nodes[pos], nodes[pos + 1], nodes[pos + 2], nodes[pos + 3]]);
+        let size = ((h >> 10) & 0x1FFF) as usize;
+        if h == 0 || h & 0x3FF == 0xFF || size < 4 || pos + size > nodes.len() {
+            break;
+        }
+        // Only the uncompressed 8/4-byte reference form is checked; others are skipped.
+        if (h >> 27) & 0xF == 2 && (h >> 23) & 3 == 0 && (h >> 25) & 3 == 0 && size >= 16 {
+            let b = &nodes[pos + 4..pos + 16];
+            let stp = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+            let cb = u64::from(u32::from_le_bytes([b[8], b[9], b[10], b[11]]));
+            if cb < 36 || stp < HEADER || stp.saturating_add(cb) > len {
+                return (Outcome::Hard(HEADER), ext);
+            }
+            match fragment_ok(s, stp, cb) {
+                Some(true) => {}
+                Some(false) => return (Outcome::Hard(HEADER), ext),
+                None => return (Outcome::Hard(len), ext),
+            }
+        }
+        pos += size;
+    }
+    if len > s.limit {
+        return (Outcome::Hard(len), ext);
+    }
+    (Outcome::Complete(len), ext)
 }

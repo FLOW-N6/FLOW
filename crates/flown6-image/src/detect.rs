@@ -10,7 +10,8 @@
 //! footer `NERO`/`NER5` → nrg, DiscJuggler footer → cdi, `.mdf`/`.img`/`.bin` with a
 //! descriptor next to it, sync pattern in sector 0/16 → bin; plain `.iso` stays raw) →
 //! tar → raw (with split segments). A PST/OST (`!BDN`) or MSG file on its own is a single-file
-//! source; the mail container layer opens it (ADR 0085).
+//! source; the mail container layer opens it (ADR 0085). So is a OneNote section or table of
+//! contents (ADR 0092).
 
 use crate::container::{
     ad1, adb, aff1, aff4, archive, cdimage, ewf, itunes, qcow2, raw, util, vdi, vhd, vhdx, vmdk,
@@ -139,6 +140,16 @@ fn open_container_inner(path: &Path, locked_as_files: bool) -> Result<Container>
     }
     // A mail store or message on its own (ADR 0085): one file; its attachments come from the
     // mail container layer like those of a PST inside an image.
+    // A OneNote section or table of contents on its own (ADR 0092).
+    if let Some((kind, _)) = flown6_onenote::detect(&head) {
+        let kind = match kind {
+            flown6_onenote::Kind::Section => "one",
+            flown6_onenote::Kind::Toc => "onetoc2",
+        };
+        return Ok(Container::Files(Box::new(SingleFileSource::open(
+            path, kind,
+        )?)));
+    }
     if head.starts_with(flown6_mail::PST_MAGIC) {
         return Ok(Container::Files(Box::new(SingleFileSource::open(
             path, "pst",

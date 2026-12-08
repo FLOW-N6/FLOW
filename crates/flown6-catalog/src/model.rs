@@ -161,6 +161,9 @@ pub enum SourceKind {
     /// header (ADR 0089). `table` names the sheet, `layout` the format if not detected
     /// (`csv`, `tsv`, `semicolon`, `pipe`, `xlsx`), `rows: no_header` for files without a header.
     Table,
+    /// OneNote section (`.one`, one row per page) or notebook table of contents (`.onetoc2`,
+    /// one row per section), ADR 0092.
+    Onenote,
 }
 
 impl SourceKind {
@@ -192,6 +195,7 @@ impl SourceKind {
             SourceKind::Git => "git",
             SourceKind::Export => "export",
             SourceKind::Table => "table",
+            SourceKind::Onenote => "onenote",
         }
     }
 }

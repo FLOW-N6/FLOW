@@ -238,6 +238,14 @@ these codes (ADR 0090). A code is never reused or renamed.
 | `net.timeout` | network timeout |  |
 | `net.tls` | TLS error |  |
 
+## `onenote`
+
+| Code | Message | Notes |
+|---|---|---|
+| `onenote.format` | OneNote file format error |  |
+| `onenote.not_onenote` | not a OneNote file |  |
+| `onenote.unsupported` | OneNote file variant not supported |  |
+
 ## `view`
 
 | Code | Message | Notes |

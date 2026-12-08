@@ -12,12 +12,12 @@ use crate::model::Description;
 ///
 /// Raise it when the description schema gains a capability that a description can use, and add
 /// one entry per capability to [`FEATURES`]. Bug fixes and performance work do not change it.
-pub const CATALOG_LEVEL: u32 = 5;
+pub const CATALOG_LEVEL: u32 = 6;
 
 /// SHA-256 of `catalog/schema/description.v1.json` (LF line endings) at [`CATALOG_LEVEL`].
 /// The test `schema_change_needs_a_level_decision` compares it, so that no capability is added to
 /// the schema without deciding about the level.
-pub const SCHEMA_SHA256: &str = "c61874762b7142aa325a4cd62578e623b78a5345dd167762412670ff63ba06be";
+pub const SCHEMA_SHA256: &str = "77d953653bb2540fa99d634d0eb6a3fafc1ca07791de27bdfc2f046767325d9f";
 
 /// A capability added after level 1.
 pub struct Feature {
@@ -107,6 +107,12 @@ pub const FEATURES: &[Feature] = &[
                 .and_then(|v| v.map.as_ref())
                 .is_some_and(|m| m.subject.is_some())
         },
+    },
+    // ADR 0092: OneNote sections and tables of contents.
+    Feature {
+        name: "kind: onenote",
+        since: 6,
+        used: |d| d.source.kind == crate::model::SourceKind::Onenote,
     },
 ];
 

@@ -33,6 +33,7 @@ flown6-case.workspace = true
 flown6-query.workspace = true
 flown6-catalog.workspace = true
 flown6-image.workspace = true
+flown6-onenote.workspace = true
 flown6-engine.workspace = true
 flown6-guard.workspace = true
 flown6-keys.workspace = true

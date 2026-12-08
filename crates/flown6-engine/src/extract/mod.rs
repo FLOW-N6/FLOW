@@ -19,6 +19,7 @@ mod jami;
 pub mod leveldb;
 pub mod lnk;
 pub mod mdplist;
+pub mod onenote;
 pub mod outlook;
 pub mod plist;
 pub mod prefetch;
@@ -486,6 +487,7 @@ fn inner_for_kind(kind: SourceKind) -> Box<dyn Extractor> {
         SourceKind::Git => Box::new(git::GitExtractor),
         SourceKind::Export => Box::new(export::ExportExtractor),
         SourceKind::Table => Box::new(table::TableExtractor),
+        SourceKind::Onenote => Box::new(onenote::OneNoteExtractor),
     }
 }
 

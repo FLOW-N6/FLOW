@@ -1,0 +1,33 @@
+# OneNote notebooks (ADR 0092): the table of contents of a notebook (.onetoc2, "Open Notebook" in
+# the notebook folder) lists its sections by file name in display order, with the identity each
+# section file carries (`section_guid` = `section_guid` of its pages). `current: false`: a section
+# only an earlier revision of the table of contents still names (removed or renamed).
+# Format knowledge: MS-ONESTORE, MS-ONE (Microsoft Open Specifications).
+schema: 1
+requires: 6
+id: windows/com.microsoft.OneNote/sections
+version: 1
+title: "OneNote: notebook sections"
+status: tested
+app:
+  package: com.microsoft.OneNote
+  name: Microsoft OneNote
+  versions: []
+platform: windows
+category: notes
+source:
+  kind: onenote
+  path_glob: "**/*.onetoc2"
+  where: { item_kind: "^section$" }
+fields:
+  name:          { from: name, type: string, label: "Section file name" }
+  order:         { from: order, type: integer, nullable: true, label: "Position" }
+  current:       { from: current, type: boolean, label: "In the current table of contents" }
+  section_guid:  { from: section_guid, type: string, nullable: true, label: "Section identity" }
+  notebook_guid: { from: notebook_guid, type: string, label: "Notebook identity" }
+  notebook:      { from: "$file.path", type: string, label: "Table of contents file" }
+fixtures:
+  - "fixtures/com.microsoft.OneNote/seed/Users/quorvin/Documents/OneNote Notebooks/Projekt Lanterne/Open Notebook.onetoc2"
+ground_truth:
+  - truth/com.microsoft.OneNote/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

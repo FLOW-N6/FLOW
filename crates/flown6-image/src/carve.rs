@@ -26,11 +26,11 @@
 //! Formats: JPEG, PNG, GIF, BMP, TIFF (also TIFF-based raw formats), WebP/AVI/WAV (RIFF),
 //! HEIC/AVIF/MP4/MOV/M4A/3GP (ISO BMFF), Matroska/WebM, PDF, ZIP including office formats (docx,
 //! xlsx, pptx, odt, ods, odp, epub, apk, jar), OLE2 (doc, xls, ppt, msg), 7z, RAR 4/5, RTF,
-//! SQLite, Windows event logs (EVTX), registry hives (`regf`) and headers of virtual disks
+//! SQLite, OneNote sections and tables of contents (`.one`, `.onetoc2`), Windows event logs (EVTX), registry hives (`regf`) and headers of virtual disks
 //! (VDI, VMDK, VHDX, QCOW2, VHD; [`DiskHeader`], ADR 0038). Sources: the
 //! public specifications of the formats (ITU T.81, PNG/ISO 15948, GIF89a, TIFF 6.0,
 //! ISO 14496-12, CIPA DC-007 (MPF), RFC 8794/9559 (EBML, Matroska), ISO 32000, APPNOTE.TXT,
-//! MS-CFB, 7zFormat.txt, RAR format descriptions, sqlite.org "Database File Format", the
+//! MS-CFB, 7zFormat.txt, RAR format descriptions, sqlite.org "Database File Format", MS-ONESTORE, the
 //! format descriptions of EVTX and REGF). Deliberately not included: gzip and MP3 – their end
 //! does not reliably follow from the structure.
 //!
@@ -507,6 +507,7 @@ impl Scanner<'_> {
             Kind::Rar => (archive::rar(&mut s), "rar"),
             Kind::Rtf => (document::rtf(&mut s), "rtf"),
             Kind::Sqlite => (document::sqlite(&mut s), "db"),
+            Kind::OneNote => document::onenote(&mut s),
             Kind::Evtx => (windows::evtx(&mut s), "evtx"),
             Kind::Regf => (windows::regf(&mut s), "hive"),
             Kind::VmDisk => match vm::probe(&mut s) {
@@ -753,6 +754,7 @@ enum Kind {
     Rar,
     Rtf,
     Sqlite,
+    OneNote,
     Evtx,
     Regf,
     VmDisk,
@@ -810,6 +812,12 @@ fn sniff(h: &[u8]) -> Option<Kind> {
         0xD0 if h.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) => Some(Kind::Ole),
         b'{' if h.starts_with(b"{\\rtf1") => Some(Kind::Rtf),
         b'S' if h.starts_with(b"SQLite format 3\0") => Some(Kind::Sqlite),
+        0xE4 | 0xA1
+            if h.starts_with(&flown6_onenote::store::GUID_ONE.0)
+                || h.starts_with(&flown6_onenote::store::GUID_ONETOC2.0) =>
+        {
+            Some(Kind::OneNote)
+        }
         b'<' | b'K' | b'v' | b'Q' | b'c' if vm::sniff(h) => Some(Kind::VmDisk),
         b'I' if h.starts_with(b"II*\0") => Some(Kind::Tiff),
         b'M' if h.starts_with(b"MM\0*") => Some(Kind::Tiff),

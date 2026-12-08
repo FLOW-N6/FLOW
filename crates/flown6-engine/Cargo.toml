@@ -12,6 +12,7 @@ flown6-log = { workspace = true, features = ["sqlite"] }
 flown6-catalog.workspace = true
 flown6-image.workspace = true
 flown6-mail.workspace = true
+flown6-onenote.workspace = true
 flown6-case.workspace = true
 flown6-guard.workspace = true
 rusqlite.workspace = true

@@ -1,0 +1,54 @@
+# OneNote pages (ADR 0092) from sections (.one) wherever they lie: notebooks in Documents, OneDrive
+# and SharePoint sync folders, OneNote's local backup folder, a lone section given as the source,
+# sections carved from unallocated space and sections attached to mail. One row per page with
+# title, times, authors and the page text in page order; files attached to the page and pictures
+# appear as files under [onenote]/<section>/<page>/ and `attachment` links them to the page.
+# `earlier_text` holds text that only earlier revisions or page versions of the page still keep
+# (overwritten or deleted text); `linked: false` marks pages the section no longer lists.
+# Not read: password-protected sections (a note in the run report) and the packaging of sections
+# synchronised through SharePoint/OneDrive caches (MS-FSSHTTPB).
+# Format knowledge: MS-ONESTORE, MS-ONE (Microsoft Open Specifications).
+schema: 1
+requires: 6
+id: windows/com.microsoft.OneNote/pages
+version: 1
+title: "OneNote: pages"
+status: tested
+app:
+  package: com.microsoft.OneNote
+  name: Microsoft OneNote
+  versions: []
+platform: windows
+category: notes
+source:
+  kind: onenote
+  path_glob: "**/*.one"
+  where: { item_kind: "^page$" }
+fields:
+  modified:     { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Last change" }
+  created:      { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }
+  title:        { from: title, type: string, nullable: true }
+  text:         { from: text, type: string, nullable: true }
+  authors:      { from: authors, type: string, nullable: true }
+  page_number:  { from: page_number, type: integer, label: "Page in the section" }
+  level:        { from: level, type: integer, nullable: true, label: "Page level (2, 3: subpage)" }
+  title_area:   { from: title_area, type: string, nullable: true, label: "Title area (title, date, time)" }
+  links:        { from: links, type: json }
+  attachment:   { from: attachment, type: media_ref, nullable: true, label: "Embedded files" }
+  attachment_names: { from: attachment_names, type: string, nullable: true }
+  earlier_text: { from: earlier_text, type: string, nullable: true, label: "Text only in earlier versions" }
+  linked:       { from: linked, type: boolean, label: "Listed in the section" }
+  revisions:    { from: revisions, type: integer, label: "Revisions in the file" }
+  page_id:      { from: page_id, type: string, label: "Page identity" }
+  section_guid: { from: section_guid, type: string, label: "Section identity" }
+  notebook_guid: { from: notebook_guid, type: string, nullable: true, label: "Notebook (table of contents) identity" }
+  section:      { from: "$file.path", type: string, label: "Section file" }
+views:
+  timeline: [modified, created]
+maps_to:
+  case: uco-observable:Note
+fixtures:
+  - "fixtures/com.microsoft.OneNote/seed/Users/quorvin/Documents/OneNote Notebooks/Projekt Lanterne/Besprechungen.one"
+ground_truth:
+  - truth/com.microsoft.OneNote/seed/truth.jsonl
+generated_by: "claude-code/claude-opus-5-5"

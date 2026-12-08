@@ -2256,6 +2256,35 @@ async fn filesystem_view_live_from_image() {
     assert_eq!(b, b"Hallo Welt");
 }
 
+/// The Explorer's OneNote tab (ADR 0092): a section read from the image into pages and the
+/// paths of its embedded files; something else is refused, not shown as an empty notebook.
+#[tokio::test]
+async fn onenote_section_for_the_viewer() {
+    let f = fixture_with(|dir, opts| {
+        let img = dir.join("img");
+        std::fs::create_dir_all(img.join("notes")).unwrap();
+        let one = flown6_onenote::build::section(&[flown6_onenote::build::PageSpec {
+            title: "Seite".into(),
+            paragraphs: vec!["Hallo OneNote".into()],
+            time: 1_796_652_522,
+            attachment: Some(("a.txt".into(), b"Anhang".to_vec(), ".txt".into())),
+            earlier: None,
+        }]);
+        std::fs::write(img.join("notes/Abschnitt.one"), one).unwrap();
+        std::fs::write(img.join("notes/plain.one"), b"no onenote here").unwrap();
+        opts.image = Some(img);
+    });
+    let doc = get_ok(&f.router, "/api/files/onenote?path=notes/Abschnitt.one").await;
+    assert_eq!(doc["kind"], "section");
+    assert_eq!(doc["pages"][0]["title"], "Seite");
+    assert_eq!(doc["pages"][0]["paragraphs"][0]["text"], "Hallo OneNote");
+    assert_eq!(doc["filePaths"][0], "001 Seite/a.txt");
+    let (s, _) = get(&f.router, "/api/files/onenote?path=notes/plain.one").await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(&f.router, "/api/files/onenote?path=notes/missing.one").await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
 /// A file read straight from the image (not in the case) is hashed before it is served: the
 /// hash set blocks it like a case file (SHA-256 or MD5), other image files stay readable.
 #[tokio::test]

@@ -23,6 +23,7 @@ pub mod hash;
 mod hostfile;
 pub mod mailbox;
 pub mod nested;
+pub mod onenote;
 pub mod partition;
 pub mod prefetch;
 pub mod prefixed;
