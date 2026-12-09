@@ -36,7 +36,7 @@ serde_yaml = "0.9.34"
 serde_json = { version = "1.0", features = ["preserve_order"] }
 jsonschema = { version = "0.61.2", default-features = false }
 axum = "0.8.9"
-tower-http = { version = "0.6.11", default-features = false, features = ["compression-gzip", "compression-br"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip", "compression-br"] }
 rust-embed = "8.13.0"
 clap = { version = "4.6.7", features = ["derive", "env"] }
 sha2 = "0.11.1"
