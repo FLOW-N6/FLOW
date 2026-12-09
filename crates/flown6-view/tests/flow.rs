@@ -304,7 +304,8 @@ async fn cases_are_enriched_read_only() {
     let (s, v) = post(
         &r,
         "/api/launcher/cases/remove",
-        json!({ "path": four.canonicalize().unwrap().display().to_string() }),
+        // As listed: absolute, the drive as given (no `\\?\` prefix on Windows).
+        json!({ "path": std::path::absolute(&four).unwrap().display().to_string() }),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{v}");

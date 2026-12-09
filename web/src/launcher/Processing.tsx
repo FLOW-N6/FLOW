@@ -147,20 +147,39 @@ export function DetectInfo({ detect }: { detect: Detect }) {
 export function ImageWarnings({ warnings, files }: { warnings: string[]; files?: number | null }) {
   const empty = files === 0;
   if (!warnings.length && !empty) return null;
+  // The headline and the number always show; the notices themselves (often long lists of
+  // paths) only on request, so a damaged image does not push the form off the screen.
+  const shown = warnings.slice(0, MAX_IMAGE_WARNINGS);
+  const list = (
+    <ul>
+      {shown.map((w) => {
+        const text = ts(w);
+        return (
+          <li key={w} title={text}>
+            {text}
+          </li>
+        );
+      })}
+      {warnings.length > shown.length ? <li>{tn(warnings.length - shown.length, "1 more notice in errors.jsonl", "{n} more notices in errors.jsonl")}</li> : null}
+    </ul>
+  );
   return (
     <div className="reports-hint wb-hint--warn wb-image-warnings" role="alert">
       <strong>{empty ? t("No files could be read from the image.") : t("The image could only be read in part.")}</strong>
-      {warnings.length ? (
-        <ul>
-          {warnings.slice(0, 8).map((w) => (
-            <li key={w}>{ts(w)}</li>
-          ))}
-          {warnings.length > 8 ? <li>{tn(warnings.length - 8, "1 more notice in errors.jsonl", "{n} more notices in errors.jsonl")}</li> : null}
-        </ul>
+      {warnings.length === 1 ? (
+        list
+      ) : warnings.length > 1 ? (
+        <details>
+          <summary>{tn(warnings.length, "Show 1 notice", "Show {n} notices")}</summary>
+          {list}
+        </details>
       ) : null}
     </div>
   );
 }
+
+/** Notices listed in the image warning; the rest are in `errors.jsonl`. */
+const MAX_IMAGE_WARNINGS = 50;
 
 /** Labelled field without numbers and explanatory text. */
 function Field({ label, children }: { label: string; children: ComponentChildren }) {

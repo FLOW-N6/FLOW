@@ -251,7 +251,9 @@ async fn orchestrator_and_node_over_tls() {
     assert_eq!(v["home"], canon_share.as_str());
     let (s, v) = get(&orch, &format!("{pre}/api/launcher/fs?path=")).await;
     assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["path"], canon_share.as_str());
+    // The listing shows the folder without the Windows `\\?\` prefix; the roots stay canonical.
+    let shown_share = canon_share.strip_prefix(r"\\?\").unwrap_or(&canon_share);
+    assert_eq!(v["path"], shown_share);
     let (s, v) = get(&orch, &format!("{pre}/api/launcher/fs?path=share%3Afaelle")).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     for outside in [

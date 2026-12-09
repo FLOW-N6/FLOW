@@ -28,7 +28,7 @@ flowN6 extract fall/case.db --image catalog/fixtures/com.example.chat/14.3.2
 # 3. View – server on 127.0.0.1, browser opens
 flowN6 view fall/case.db
 #    Without a case file: case selection. Create a case by click: flowN6 view --app processing --catalog catalog
-#    Overview of cases and runs: ./start-flow.sh  (= tools/start-view.sh --app flow)
+#    Overview of cases and runs: ./start-flow.sh  (= tools/start-view.sh --app flow; Windows: start-flow.cmd)
 
 # 4. Export
 flowN6 export fall/case.db --format jsonl   --out fall/artifacts.jsonl
@@ -64,7 +64,8 @@ hover explanations and help via F1; language and theme apply to all programs. De
 [ADR 0007](decisions/0007-analyse-in-app.md), [ADR 0009](decisions/0009-three-programs.md),
 [ADR 0014](decisions/0014-flow.md), [ADR 0021](decisions/0021-creating-disk-images.md).
 
-Without a desktop build, every program starts in the browser: `./start-flow.sh` (same as `tools/start-view.sh --app flow`)
+Without a desktop build, every program starts in the browser: `./start-flow.sh` (same as `tools/start-view.sh --app flow`;
+on Windows without Git Bash `start-flow.cmd`, also by double-click, or `tools\start-flow.ps1`)
 (or `--app processing`, `--app imager`, `--app agent`; without `--app`: FLOW Explore).
 
 ### Sharing a case

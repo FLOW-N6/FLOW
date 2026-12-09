@@ -679,6 +679,23 @@
 .wb-hint--warn {
   color: color-mix(in srgb, var(--warning) 70%, var(--on-surface));
 }
+.wb-image-warnings summary {
+  cursor: pointer;
+  margin-top: 4px;
+}
+.wb-image-warnings ul {
+  max-height: 16em;
+  overflow-y: auto;
+}
+/* A notice listing many paths: three lines, the whole text as tooltip and in errors.jsonl. */
+.wb-image-warnings li {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 .wb-notice__actions {
   display: flex;
   gap: 8px;

@@ -342,7 +342,7 @@ async fn create(State(h): State<HubRef>, Json(req): Json<CreateRequest>) -> ApiR
         let dir = user_path(&req.dir);
         flown6_case::fall::check_new_case_dir(&dir).map_err(bad)?;
         let f = Fall::create(&dir, &req.name, req.reference.as_deref()).map_err(bad)?;
-        let path = f.dir.canonicalize().unwrap_or(f.dir.clone());
+        let path = crate::launcher::shown_path(f.dir.clone());
         let _ = crate::launcher::push_recent(&h.base, path.display().to_string(), None);
         Ok(Json(
             json!({ "path": path.display().to_string(), "fall": f.manifest }),

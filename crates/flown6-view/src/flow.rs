@@ -714,7 +714,7 @@ async fn add_case(State(h): State<HubRef>, Json(req): Json<CaseRequest>) -> ApiR
         // Case with several exhibits (ADR 0033).
         if flown6_case::fall::is_fall(&p) {
             flown6_case::fall::Fall::open(&p).map_err(|e| ApiError::bad(&e.to_string()))?;
-            let path = p.canonicalize().unwrap_or(p).display().to_string();
+            let path = crate::launcher::shown_path(p).display().to_string();
             return remember_case(&h, path, None);
         }
         if p.is_dir() {
@@ -726,7 +726,7 @@ async fn add_case(State(h): State<HubRef>, Json(req): Json<CaseRequest>) -> ApiR
                 p.display()
             )));
         }
-        let p = p.canonicalize().unwrap_or(p);
+        let p = crate::launcher::shown_path(p);
         let f = case_facts(&p);
         if let Some(e) = f.error {
             return Err(ApiError::bad(&format!(

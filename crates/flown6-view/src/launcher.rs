@@ -444,7 +444,7 @@ impl Hub {
             .map(user_path)
             .or_else(|| self.base.catalog.clone())
             .or_else(detect_catalog)?;
-        Some(p.canonicalize().unwrap_or(p))
+        Some(shown_path(p))
     }
 }
 
@@ -1236,12 +1236,10 @@ pub(crate) fn push_recent(
     let image = image.map(absolute_text);
     let _lock = recent_lock();
     let mut list = read_recent(base);
-    let image = image.or_else(|| {
-        list.iter()
-            .find(|r| r.path == path)
-            .and_then(|r| r.image.clone())
-    });
-    list.retain(|r| r.path != path);
+    // Older entries may still carry `\\?\`: the same case, not a second one.
+    let same = |r: &Recent| r.path == path || absolute_text(r.path.clone()) == path;
+    let image = image.or_else(|| list.iter().find(|r| same(r)).and_then(|r| r.image.clone()));
+    list.retain(|r| !same(r));
     list.insert(
         0,
         Recent {
@@ -1254,13 +1252,43 @@ pub(crate) fn push_recent(
     write_recent(base, &list)
 }
 
-/// `p` as an absolute path (relative to the current folder; symlinks are kept as they are).
+/// `p` as an absolute path (relative to the current folder; symlinks are kept as they are),
+/// without the Windows `\\?\` prefix.
 #[cfg(any(feature = "viewer", feature = "flow"))]
 fn absolute_text(p: String) -> String {
     match std::path::absolute(&p) {
-        Ok(a) if !p.trim().is_empty() => a.display().to_string(),
+        Ok(a) if !p.trim().is_empty() => strip_verbatim(a).display().to_string(),
         _ => p,
     }
+}
+
+/// `p` the way the user knows it, for showing: absolute, `.` and `..` removed. On Windows
+/// drives are not resolved: `canonicalize` would turn a `subst` drive into its target
+/// (`X:\a` → `C:\long\a`), a network drive into its share (`Z:\a` → `\\?\UNC\server\share\a`)
+/// and add the `\\?\` prefix. Elsewhere symlinks are resolved, as before.
+pub(crate) fn shown_path(p: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        strip_verbatim(std::path::absolute(&p).unwrap_or(p))
+    } else {
+        p.canonicalize().unwrap_or(p)
+    }
+}
+
+/// Drops the Windows `\\?\` prefix: `\\?\C:\x` → `C:\x`, `\\?\UNC\s\x` → `\\s\x`. Other
+/// verbatim forms (`\\?\Volume{…}`) have no shorter spelling and stay as they are.
+pub(crate) fn strip_verbatim(p: PathBuf) -> PathBuf {
+    let Some(s) = p.to_str() else {
+        return p;
+    };
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\")
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(rest);
+    }
+    p
 }
 
 #[cfg(feature = "viewer")]
@@ -1950,13 +1978,15 @@ async fn fs_list(
         };
         let listing = list_dir(&dir, q.hidden, selected.as_deref(), MAX_DIR_ENTRIES)
             .map_err(|e| ApiError::bad(&format!("Folder not readable: {} ({e})", dir.display())))?;
-        let dir = dir.canonicalize().unwrap_or(dir);
+        // The share roots are canonical; what is shown keeps the drive the user chose.
+        let at_top = !tops.is_empty() && dir.canonicalize().is_ok_and(|c| tops.contains(&c));
+        let dir = shown_path(dir);
         let selected = selected.map(|n| dir.join(n).display().to_string());
         Ok(Json(json!({
             "path": dir.display().to_string(),
             "parent": dir
                 .parent()
-                .filter(|_| !tops.contains(&dir))
+                .filter(|_| !at_top)
                 .map(|p| p.display().to_string()),
             "entries": listing.entries,
             "truncated": listing.truncated,
@@ -2062,7 +2092,7 @@ async fn fs_mkdir(Json(req): Json<MkdirRequest>) -> ApiResult<Json<J>> {
                 ApiError::bad(&format!("Folder not created: {} ({e})", dir.display()))
             }
         })?;
-        let dir = dir.canonicalize().unwrap_or(dir);
+        let dir = shown_path(dir);
         Ok(Json(json!({ "path": dir.display().to_string() })))
     })
     .await
@@ -2258,8 +2288,34 @@ pub(crate) fn no_console_window(cmd: &mut std::process::Command) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{catalog_stamp, list_dir, program_dirs_of, run_summary, windows_to_wsl};
+    use super::{
+        catalog_stamp, list_dir, program_dirs_of, run_summary, shown_path, strip_verbatim,
+        windows_to_wsl,
+    };
     use std::path::{Path, PathBuf};
+
+    /// The `\\?\` prefix is dropped where a shorter spelling exists.
+    #[test]
+    fn verbatim_prefix_is_dropped() {
+        let s = |p: &str| strip_verbatim(PathBuf::from(p)).display().to_string();
+        assert_eq!(s(r"\\?\C:\Faelle\x"), r"C:\Faelle\x");
+        assert_eq!(s(r"\\?\UNC\server\share\x"), r"\\server\share\x");
+        assert_eq!(s(r"\\?\Volume{0000}\x"), r"\\?\Volume{0000}\x");
+        assert_eq!(s(r"C:\x"), r"C:\x");
+        assert_eq!(s("/home/x"), "/home/x");
+    }
+
+    /// Shown paths are absolute, without `..` and (Windows) without `\\?\`.
+    #[test]
+    fn shown_path_is_absolute_and_plain() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("a")).unwrap();
+        let p = shown_path(d.path().join("a").join("..").join("a"));
+        assert!(p.is_absolute());
+        assert!(!p.display().to_string().starts_with(r"\\?\"));
+        assert!(!p.components().any(|c| c == std::path::Component::ParentDir));
+        assert_eq!(p.file_name().unwrap(), "a");
+    }
 
     /// Only the shown fields of `run.json` are read; a changed file is read again.
     #[test]
