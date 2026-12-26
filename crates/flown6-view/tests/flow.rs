@@ -304,8 +304,8 @@ async fn cases_are_enriched_read_only() {
     let (s, v) = post(
         &r,
         "/api/launcher/cases/remove",
-        // As listed: absolute, the drive as given (no `\\?\` prefix on Windows).
-        json!({ "path": std::path::absolute(&four).unwrap().display().to_string() }),
+        // As listed, like the UI: absolute, links resolved (the temp folder of macOS is one).
+        json!({ "path": by_name["vier"]["path"] }),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{v}");
