@@ -4,12 +4,12 @@
 // submission contains only results (preview at completion).
 
 import { Busy, Spinner } from "../components/Busy";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ArtifactRow, type DescriptionInfo, type ThreadRow } from "../adapter";
 import { useApp } from "../state";
 import { fieldValue, messageDirection } from "../model";
 import { MediaThumb } from "../components/Media";
-import { formatCount, isoTime, zoneList } from "../format";
+import { canonicalZone, formatCount, isoTime, zoneList } from "../format";
 import { t, tn } from "../i18n";
 import { onVerificationSourceRequest, takeVerificationSource } from "../verify/contrib";
 import { ContribRounds } from "./ContribRounds";
@@ -147,7 +147,7 @@ function Bubble({ m, d, zone, marked }: { m: ArtifactRow; d: DescriptionInfo | u
   );
 }
 
-function useThread(key: string | null, onError?: (message: string) => void) {
+function useThread(key: string | null, onError?: (message: string) => void, attempt = 0) {
   const [thread, setThread] = useState<ThreadRow | null>(null);
   useEffect(() => {
     if (!key) return;
@@ -163,16 +163,22 @@ function useThread(key: string | null, onError?: (message: string) => void) {
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, attempt]);
   return thread;
 }
 
-/** Evidence item could not be loaded: say so instead of showing „Loading …“ forever. */
-function EvidenceError({ message }: { message: string }) {
+/** Evidence item could not be loaded: say so instead of showing „Loading …“ forever, or nothing –
+ *  missing evidence would be answered as "missing here". */
+function EvidenceError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="verify-evidence">
       <div className="verify-error" role="alert">
-        {t("Could not load entry: {error}", { error: message })}
+        {t("Could not load entry: {error}", { error: message })}{" "}
+        {onRetry ? (
+          <button type="button" className="list-match__link" onClick={onRetry}>
+            {t("Try again")}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -180,20 +186,31 @@ function EvidenceError({ message }: { message: string }) {
 
 function ThreadEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: DescriptionInfo | undefined }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const thread = useThread(c.thread, setFailed);
+  const [attempt, setAttempt] = useState(0);
+  const thread = useThread(c.thread, setFailed, attempt);
+  const [endsFailed, setEndsFailed] = useState<string | null>(null);
   const [ends, setEnds] = useState<{ newest: ArtifactRow | null; oldest: ArtifactRow | null }>({ newest: null, oldest: null });
   useEffect(() => {
     if (!c.thread || !thread) return;
     let alive = true;
     const key = c.thread;
+    setEndsFailed(null);
     Promise.all([api.messages(key, { offset: 0, limit: 1 }), api.messages(key, { offset: Math.max(0, thread.messageCount - 1), limit: 1 })])
       .then(([a, b]) => alive && setEnds({ newest: a.messages[0] ?? null, oldest: b.messages[0] ?? null }))
-      .catch(() => alive && setEnds({ newest: null, oldest: null }));
+      .catch((e: Error) => {
+        if (!alive) return;
+        setEnds({ newest: null, oldest: null });
+        setEndsFailed(e.message);
+      });
     return () => {
       alive = false;
     };
   }, [c.thread, thread]);
-  if (!thread && failed !== null) return <EvidenceError message={failed} />;
+  const retry = () => {
+    setFailed(null);
+    setAttempt((n) => n + 1);
+  };
+  if (!thread && failed !== null) return <EvidenceError message={failed} onRetry={retry} />;
   if (!thread) return <div className="verify-evidence verify-evidence--loading"><Busy variant="inline" /></div>;
   return (
     <div className="verify-evidence">
@@ -211,6 +228,7 @@ function ThreadEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: Desc
         <dt>{t("Last activity")}</dt>
         <dd>{deviceTime(thread.lastActivity, zone)}</dd>
       </dl>
+      {c.check !== "thread_count" && endsFailed !== null ? <EvidenceError message={endsFailed} onRetry={retry} /> : null}
       {c.check !== "thread_count" ? (
         <div className="verify-ends">
           {ends.oldest && c.check === "thread_bounds" ? (
@@ -232,25 +250,29 @@ function ThreadEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: Desc
 }
 
 function MessageEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: DescriptionInfo | undefined }) {
-  const thread = useThread(c.thread);
+  const [attempt, setAttempt] = useState(0);
+  const thread = useThread(c.thread, undefined, attempt);
   const [rows, setRows] = useState<ArtifactRow[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     // Never show the bubbles of the previous check while the next one loads.
     setRows(null);
+    setFailed(null);
     if (!c.thread) return;
     let alive = true;
     const offset = Math.max(0, (c.hint?.offset ?? 0) - 2);
     api
       .messages(c.thread, { offset, limit: 5 })
       .then((r) => alive && setRows([...r.messages].reverse()))
-      .catch(() => alive && setRows([]));
+      .catch((e: Error) => alive && setFailed(e.message));
     return () => {
       alive = false;
     };
-  }, [c.thread, c.hint?.offset]);
+  }, [c.thread, c.hint?.offset, attempt]);
   useEffect(() => {
     document.querySelector(".verify-marked")?.scrollIntoView({ block: "nearest" });
   }, [rows]);
+  if (failed !== null) return <EvidenceError message={failed} onRetry={() => setAttempt((n) => n + 1)} />;
   if (!rows) return <div className="verify-evidence verify-evidence--loading"><Busy variant="inline" /></div>;
   return (
     <div className="verify-evidence">
@@ -328,14 +350,18 @@ function LookupEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: Desc
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<ArtifactRow[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const search = async () => {
     if (!q.trim() || !c.descriptionId) return;
     setBusy(true);
     try {
       const r = await api.artifacts({ description: c.descriptionId, q: q.trim(), limit: 10, includeTotal: "false" });
       setRows(r.rows);
-    } catch {
-      setRows([]);
+      setFailed(null);
+    } catch (e) {
+      // Not "no hits": the reviewer would record the message as missing.
+      setRows(null);
+      setFailed((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -354,6 +380,7 @@ function LookupEvidence({ c, zone, d }: { c: PlannedCheck; zone: string; d: Desc
           {t("Search")}
         </button>
       </form>
+      {failed !== null ? <EvidenceError message={failed} onRetry={() => void search()} /> : null}
       {rows === null ? null : rows.length === 0 ? (
         <p className="verify-muted">{t("No hits in this app.")}</p>
       ) : (
@@ -442,29 +469,51 @@ function AppVersion({ c, session, onSession }: { c: PlannedCheck; session: Sessi
   );
 }
 
-function AnswerBar({ c, session, onAnswered }: { c: PlannedCheck; session: Session; onAnswered: (s: Session, advance: boolean) => void }) {
+/** After the flow moved on by itself, clicks this early still belong to the previous check. */
+const ANSWER_GRACE_MS = 400;
+
+/** One per check (`key`): nothing of the previous one is left over. `moved`: when the flow last
+ *  moved on by itself. */
+function AnswerBar({ c, session, moved, onAnswered }: { c: PlannedCheck; session: Session; moved: number; onAnswered: (s: Session, advance: boolean) => void }) {
   const r = session.results.find((x) => x.checkId === c.id);
   const [deviation, setDeviation] = useState<Deviation>(r?.deviation ?? (c.check === "message_lookup" || c.check === "thread_present" ? "missing" : "other"));
   const [note, setNote] = useState(r?.note ?? "");
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    setNote(r?.note ?? "");
-    setDeviation(r?.deviation ?? (c.check === "message_lookup" || c.check === "thread_present" ? "missing" : "other"));
-  }, [c.id]);
+  const [busy, setBusy] = useState(false);
+  /** One request after the other: a note saved on leaving the field must not overtake the answer. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const sending = useRef(false);
+  const store = (o: Outcome | null, dev: Deviation | null, advance: boolean) => {
+    const run = queue.current.then(async () => {
+      try {
+        const s = await verify.answer(session.id, c.id, o, dev, note);
+        setErr(null);
+        onAnswered(s, advance);
+      } catch (e) {
+        setErr((e as Error).message);
+      }
+    });
+    queue.current = run;
+    return run;
+  };
   const send = async (o: Outcome | null) => {
-    try {
-      const s = await verify.answer(session.id, c.id, o, o === "deviation" ? deviation : null, note);
-      setErr(null);
-      onAnswered(s, o !== null);
-    } catch (e) {
-      setErr((e as Error).message);
-    }
+    // A double click would answer the next check too.
+    if (sending.current || Date.now() - moved < ANSWER_GRACE_MS) return;
+    sending.current = true;
+    setBusy(true);
+    await store(o, o === "deviation" ? deviation : null, o !== null);
+    sending.current = false;
+    setBusy(false);
+  };
+  /** The note of an answered check, changed afterwards: saved with the answer as it is. */
+  const saveNote = () => {
+    if (r && !sending.current && note !== (r.note ?? "")) void store(r.outcome, r.deviation ?? null, false);
   };
   const okLabel = c.check === "message_lookup" ? t("Found, correct") : c.check === "apps_complete" ? t("All present") : t("Correct");
   return (
     <div className="verify-answer">
       <div className="verify-answer__buttons" role="group" aria-label={t("Result")}>
-        <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "ok" ? "ui-button--primary" : "ui-button--tonal"}`} onClick={() => void send("ok")}>
+        <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "ok" ? "ui-button--primary" : "ui-button--tonal"}`} disabled={busy} onClick={() => void send("ok")}>
           {okLabel}
         </button>
         <span className="verify-answer__deviation">
@@ -475,23 +524,24 @@ function AnswerBar({ c, session, onAnswered }: { c: PlannedCheck; session: Sessi
               </option>
             ))}
           </select>
-          <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "deviation" ? "ui-button--primary" : "ui-button--tonal"}`} onClick={() => void send("deviation")}>
+          <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "deviation" ? "ui-button--primary" : "ui-button--tonal"}`} disabled={busy} onClick={() => void send("deviation")}>
             {t("Mismatch")}
           </button>
         </span>
-        <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "not_checkable" ? "ui-button--primary" : "ui-button--ghost"}`} title={t("No longer on the device or not viewable")} onClick={() => void send("not_checkable")}>
+        <button type="button" className={`ui-button ui-button--sm ${r?.outcome === "not_checkable" ? "ui-button--primary" : "ui-button--ghost"}`} disabled={busy} title={t("No longer on the device or not viewable")} onClick={() => void send("not_checkable")}>
           {t("Not checkable")}
         </button>
         {r ? (
-          <button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => void send(null)}>
+          <button type="button" className="ui-button ui-button--ghost ui-button--sm" disabled={busy} onClick={() => void send(null)}>
             {t("Withdraw answer")}
           </button>
         ) : null}
       </div>
       <label className="verify-field">
         <span>{t("Note (stays local, never transmitted)")}</span>
-        <textarea rows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+        <textarea rows={2} value={note} onInput={(e) => setNote(e.currentTarget.value)} onBlur={saveNote} />
       </label>
+      {note !== (r?.note ?? "") ? <span className="verify-muted">{r ? t("Saved when you leave the field.") : t("Saved with the answer.")}</span> : null}
       {err ? <div className="verify-error">{err}</div> : null}
     </div>
   );
@@ -553,6 +603,7 @@ function RunPanel({ ov, session, onSession, reload }: { ov: Overview; session: S
   const { meta } = useApp();
   const firstOpen = () => Math.max(0, session.plan.findIndex((c) => !session.results.some((r) => r.checkId === c.id)));
   const [step, setStep] = useState(firstOpen);
+  const [moved, setMoved] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const c = session.plan[step];
@@ -699,11 +750,14 @@ function RunPanel({ ov, session, onSession, reload }: { ov: Overview; session: S
               <ThreadEvidence key={c.id} c={c} zone={zone} d={d} />
             )}
             <AnswerBar
+              key={`answer:${c.id}`}
               c={c}
               session={session}
+              moved={moved}
               onAnswered={(s, advance) => {
                 onSession(s);
                 if (advance) {
+                  setMoved(Date.now());
                   const next = s.plan.findIndex((p, i) => i > step && !s.results.some((r) => r.checkId === p.id));
                   if (next >= 0) setStep(next);
                   else if (s.plan.every((p) => s.results.some((r) => r.checkId === p.id))) setFinishing(true);
@@ -798,9 +852,16 @@ function StartPanel({ src, reload }: { src: SourceState; reload: () => Promise<v
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const start = async () => {
+    // An unknown name would be taken as UTC: every time shown would be shifted, and real records
+    // would be reported as wrong. An offset has no daylight saving time.
+    const name = /^\s*[+-]/.test(zone) ? null : canonicalZone(zone);
+    if (!name) {
+      setErr(t("Choose the time zone from the list, e.g. Europe/Zurich."));
+      return;
+    }
     setBusy(true);
     try {
-      await verify.start({ source: src.source, platform, osVersion: osVersion.trim(), timezone: zone });
+      await verify.start({ source: src.source, platform, osVersion: osVersion.trim(), timezone: name });
       setErr(null);
       await reload();
     } catch (e) {

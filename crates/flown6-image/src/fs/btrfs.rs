@@ -36,7 +36,10 @@
 mod file;
 mod tree;
 
-use super::util::{Index, MAX_DEPTH, check_count, join, le16, le32, le64, sub, u8_at, valid_name};
+use super::util::{
+    Index, MAX_DEPTH, check_count, escaped, gaps, join, le16, le32, le64, mapping_losses,
+    path_name, sub, u8_at, valid_name, with_lost,
+};
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use file::{FileReader, Kind, Piece};
@@ -88,12 +91,17 @@ const S_IFDIR: u32 = 0o040_000;
 /// Maximum number of tree nodes read for older states (deleted files).
 const OLD_NODE_BUDGET: u64 = 1 << 19;
 
+/// Does `head` carry the superblock magic?
+pub(crate) fn detect(head: &[u8]) -> bool {
+    sub(head, SB_OFF + 0x40, 8) == MAGIC
+}
+
 /// Recognises btrfs by the superblock magic and opens it.
 pub(crate) fn probe(
     dev: &Arc<dyn BlockDevice>,
     head: &[u8],
 ) -> Result<Option<Box<dyn FileSystem>>> {
-    if sub(head, SB_OFF + 0x40, 8) != MAGIC {
+    if !detect(head) {
         return Ok(None);
     }
     Ok(Some(Box::new(Btrfs::open(dev.clone(), head)?)))
@@ -475,7 +483,7 @@ impl Btrfs {
                         let name = sub(d, 10, len);
                         if name.len() == len {
                             s.refs.entry(k.obj).or_insert_with(|| {
-                                (k.off, String::from_utf8_lossy(name).into_owned())
+                                (k.off, escaped(String::from_utf8_lossy(name).into_owned()))
                             });
                         }
                     }
@@ -492,7 +500,7 @@ impl Btrfs {
                                 break;
                             }
                             list.push(DirEnt {
-                                name: String::from_utf8_lossy(name).into_owned(),
+                                name: escaped(String::from_utf8_lossy(name).into_owned()),
                                 ty: loc.ty,
                                 target: loc.obj,
                             });
@@ -522,7 +530,12 @@ impl Btrfs {
             };
             let mut names = HashSet::new();
             for e in ents {
-                if !valid_name(&e.name) || !names.insert(e.name.as_str()) {
+                if !valid_name(&e.name) {
+                    let _ = path_name(e.name.clone()); // counts it
+                    continue;
+                }
+                // The same entry occurs as DIR_ITEM and as DIR_INDEX.
+                if !names.insert(e.name.as_str()) {
                     continue;
                 }
                 let p = join(&path, &e.name);
@@ -1035,14 +1048,28 @@ impl FileSystem for Btrfs {
 
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         let loc = self.index.get(path)?;
-        Ok(Box::new(FileReader {
+        let before = mapping_losses();
+        let pieces = self.pieces(loc)?;
+        // With the feature NO_HOLES a gap is an ordinary hole; only after a skipped tree node
+        // are gaps suspicious.
+        let lost = if mapping_losses() == before {
+            Vec::new()
+        } else {
+            let mut covered = super::util::RunList::new();
+            for p in &pieces {
+                covered.push(p.start, p.len, None);
+            }
+            gaps(&covered.finish(loc.size), loc.size)
+        };
+        let r = FileReader {
             geo: &self.geo,
-            pieces: self.pieces(loc)?,
+            pieces,
             size: loc.size,
             pos: 0,
             sectorsize: self.sectorsize,
             cache: None,
-        }))
+        };
+        Ok(with_lost(Box::new(r), "btrfs", lost))
     }
 
     fn allocated(&self, path: &str) -> Option<u64> {

@@ -160,3 +160,21 @@ Tests: `versions.rs` (`duplicate_names_keep_their_path`), `fs_deleted_ntfs.rs`,
   kept for the last 8 folders, so paging through a sorted folder sorts once; there is no
   persistent index. Folders stay first; flat lists (all files below, search) keep the path
   order. The HTML export sorts the same way.
+
+## Addendum 2026-12-26: real files and folders called `[deleted]`
+
+`[deleted]/<state>/<path>` is FLOW's own tree. A real folder of that name on a source was taken for
+it: its files counted as deleted, and `[deleted]/mft/x` even lost the first two folders of its path.
+
+- **A real name `[deleted]` is written `[[deleted]]`**, `[[deleted]]` becomes `[[[deleted]]]` and so on
+  (`versions::real_name`, `source_name`; reversible). This is done where names enter FLOW: file system
+  readers, folders, archives, AD1, iTunes backups and the live view. `[deleted]` as a path segment
+  therefore always means FLOW's tree. A note names the number of such files and the first path.
+- **Containers of FLOW** say per file whether it was deleted (AFF4-L `flown6:deleted`, zip list column
+  `deleted`). The readers use that, so containers from before this date open correctly, too, and still
+  verify against their hash list and overall hash. New containers record the original name as for other
+  escaped names (ADR 0061).
+- **Existing cases** are not rewritten. Their paths open the file in the image, the viewer finds
+  their row, and a new run moves the annotations to the new path (`notes/keymove.rs`).
+- **Not resolvable:** a case from before shows such a file as deleted until it is processed again, as
+  only the path is stored. Folders called `[deleted]` inside mail stores and OneNote are not covered.

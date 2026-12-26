@@ -11,6 +11,8 @@ import { UnlockPanel } from "./Unlock";
 import { Side, Step, ToolFrame, sideTitle } from "./Tool";
 import { phaseLine } from "./phase";
 import { useLauncher, LauncherError, type Priority, type CarvingSummary, type StoredHashesCheck, type DetectResult, type JobState, type KeyKind, type LauncherStatus } from "./api";
+import { useForget, usePaused } from "./area";
+import { openViewerConfirmed } from "./openViewer";
 import { poll } from "./usePoll";
 import { ts, tsLines } from "../i18n/server";
 import { BatchProgress, MoreExhibits, extraMissing, extraPlatforms, toBatchExhibit, type ExtraExhibit } from "./Batch";
@@ -483,9 +485,13 @@ export interface ProcessingNet {
   caseNodes: Array<{ id: string; name: string }>;
   /** Name of the node the area runs on; missing = this machine. */
   node?: string | null;
+  /** Enrichment as that node is set up (older nodes: missing). */
+  enrich?: { active: boolean; after: boolean; cloudHosts: string[] } | null;
+  embed?: { active: boolean; after: boolean; cloudHosts: string[] } | null;
 }
 
-export function ProcessingPane({ active = true, net }: { active?: boolean; net?: ProcessingNet } = {}) {
+/** `showJob`: a run started elsewhere (image pipeline, preview) to be shown; `onJobShown` then clears it. */
+export function ProcessingPane({ active = true, net, showJob, onJobShown }: { active?: boolean; net?: ProcessingNet; showJob?: number | null; onJobShown?: () => void } = {}) {
   const launcher = useLauncher();
   const [st, setSt] = useState<LauncherStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -520,24 +526,58 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
   // AI enrichment (ADR 0071): only offered when the AI services are switched on in FLOW.
   const [ai, setAi] = useState<AiConfig | null>(null);
   const [enrich, setEnrich] = useState(false);
-  // Consent of the new case for cloud services of the enrichment (ADR 0071): given when starting.
-  const [enrichConsent, setEnrichConsent] = useState(false);
+  const enrichTouched = useRef(false);
+  /** The node's own setting is known and counts instead of the one of this computer. */
+  const nodeSet = useRef(false);
+  // Consent of the new case for cloud services of the enrichment (ADR 0071): given when starting,
+  // for the hosts shown at that moment (another computer or setting asks again).
+  const [enrichConsent, setEnrichConsent] = useState<string | null>(null);
   // Embeddings for search by meaning (ADR 0080): offered when a service is set up.
   const [embed, setEmbed] = useState(false);
+  const embedTouched = useRef(false);
+  const nodeEmbedSet = useRef(false);
+  const [embedConsent, setEmbedConsent] = useState<string | null>(null);
   useEffect(() => {
     aiApi
       .config()
       .then((c) => {
         setAi(c);
-        setEnrich(c.settings.enabled && c.settings.afterProcessing);
-        setEmbed(c.settings.enabled && c.settings.embeddings.provider === "endpoint" && c.settings.embeddings.afterProcessing);
+        if (!nodeSet.current) setEnrich(c.settings.enabled && c.settings.afterProcessing);
+        if (!nodeEmbedSet.current) setEmbed(c.settings.enabled && c.settings.embeddings.provider === "endpoint" && c.settings.embeddings.afterProcessing);
       })
       .catch(() => setAi(null));
   }, []);
-  const aiActive = !!ai && ai.settings.enabled && (ai.settings.transcription.provider !== "off" || ai.settings.translation.provider !== "off");
-  const embedActive = !!ai && ai.settings.enabled && ai.settings.embeddings.provider === "endpoint";
-  const enrichCloud = ai?.enrichCloudHosts ?? [];
-  const enrichCloudConsent = aiActive && enrich && enrichCloud.length > 0 && enrichConsent;
+  // The AI services may be changed while the form is open.
+  useEffect(() => {
+    const on = () =>
+      void aiApi
+        .config()
+        .then(setAi)
+        .catch(() => undefined);
+    window.addEventListener("flown6-ai-settings", on);
+    return () => window.removeEventListener("flown6-ai-settings", on);
+  }, []);
+  // On a node its own services do the work, not those of this computer.
+  const nodeEnrich = net?.node ? net.enrich : undefined;
+  nodeSet.current = !!nodeEnrich;
+  useEffect(() => {
+    if (nodeEnrich && !enrichTouched.current) setEnrich(nodeEnrich.active && nodeEnrich.after);
+  }, [!!nodeEnrich]);
+  const aiActive = nodeEnrich !== undefined ? !!nodeEnrich?.active : !!ai && ai.settings.enabled && (ai.settings.transcription.provider !== "off" || ai.settings.translation.provider !== "off");
+  const nodeEmbed = net?.node ? net.embed : undefined;
+  nodeEmbedSet.current = !!nodeEmbed;
+  useEffect(() => {
+    if (nodeEmbed && !embedTouched.current) setEmbed(nodeEmbed.active && nodeEmbed.after);
+  }, [!!nodeEmbed]);
+  const embedActive = nodeEmbed !== undefined ? !!nodeEmbed?.active : !!ai && ai.settings.enabled && ai.settings.embeddings.provider === "endpoint";
+  const enrichCloud = nodeEnrich !== undefined ? (nodeEnrich?.cloudHosts ?? []) : (ai?.enrichCloudHosts ?? []);
+  const embedCloud = nodeEmbed !== undefined ? (nodeEmbed?.cloudHosts ?? []) : (ai?.embedCloudHosts ?? []);
+  // Only a person at the computer that sends can approve (ADR 0034): not for a run on a node.
+  const embedConsented = !net?.node && embedCloud.length > 0 && embedConsent === embedCloud.join("\n");
+  const embedCloudHosts = embedActive && embed && embedConsented ? embedCloud : undefined;
+  const nodeApproval = (hosts: string[]) => <p className="reports-hint">{t("Sends content of the case to {hosts}. Only a person at the computer {name} can approve this, with the case open in FLOW Explore there. Until then nothing is sent; the run itself is not affected.", { hosts: hosts.join(", "), name: net?.node ?? "" })}</p>;
+  const enrichConsented = !net?.node && enrichCloud.length > 0 && enrichConsent === enrichCloud.join("\n");
+  const enrichCloudHosts = aiActive && enrich && enrichConsented ? enrichCloud : undefined;
   const aiUsesNetwork = !!ai && [ai.settings.transcription.provider, ai.settings.translation.provider].some((p) => p === "endpoint" || p === "node");
   // Portable case (ADR 0032): none, additionally (own folder) or portable only (package folder).
   const [portable, setPortable] = useState<"none" | "also" | "only">("none");
@@ -589,7 +629,8 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
         setSt(s);
         if (resetCatalog || !catalog) setCatalog(s.catalog.path ?? "");
         if (resetCatalog || platforms.size === 0) setPlatforms(new Set((s.catalog.platforms ?? []).map((p) => p.id)));
-        if (s.running.length && !jobRef.current && before === following.current) void follow(s.running[0]);
+        // The latest one: a run started just now is what the person is waiting for.
+        if (s.running.length && !jobRef.current && before === following.current) void follow(Math.max(...s.running));
       })
       .catch((e: Error) => setErr(e.message));
   };
@@ -603,6 +644,32 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
     void reload(true);
   }, []);
 
+  // A run started from FLOW Acquire: exactly that one, not whichever else is running. After the
+  // two effects above, so that their answer no longer takes over another run.
+  useEffect(() => {
+    if (!showJob) return;
+    setBatchId(null);
+    setLog([]);
+    setErr(null);
+    setViewerStarted(false);
+    void follow(showJob);
+    onJobShown?.();
+  }, [showJob]);
+
+  // An answer of the server about the destination ("already exists …") belongs to the input it was
+  // given for: with another destination, "Replace" would replace a case nobody was asked about.
+  useEffect(() => {
+    setExists(null);
+    setSameImage(null);
+    setDifferentImage(null);
+  }, [image, outDir, fallDir, target, portable, fallName, extras.map((x) => x.image).join("\n")]);
+
+  // Typed keys are dropped: the image is detected again without them.
+  const [redetect, setRedetect] = useState(0);
+  useForget(() => {
+    if (unlock.length || unlocking) setRedetect((n) => n + 1);
+  });
+
   // Detect the image (debounced, because the field reports on every keystroke); older responses expire.
   useEffect(() => {
     const p = image.trim();
@@ -612,7 +679,6 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
     // image's result (lock, key files) for 400 ms.
     setDetect(p ? { status: "running" } : { status: "idle" });
     setAnyway(false);
-    setSameImage(null);
     if (!p) return;
     const ac = new AbortController();
     const timer = window.setTimeout(() => {
@@ -632,7 +698,7 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
       // Another image: the server stops opening this one.
       ac.abort();
     };
-  }, [image]);
+  }, [image, redetect]);
 
   // A catalog typed or chosen in the field: read its platforms (debounced). Without this the platform
   // list stayed that of the default catalog – empty if there is none, so the run could never start.
@@ -675,6 +741,7 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
   // Follow the run: status and new log lines every 400 ms.
   // If the server does not answer (connection), keep asking; if it reports an error, polling ends
   // and the display gets the way back. Also ends when the view is closed.
+  const paused = usePaused();
   const follow = async (id: number) => {
     // Only the latest poll counts: a start while `reload` is taking over a running run
     // would otherwise yield two loops that overwrite the display alternately.
@@ -686,6 +753,7 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
     setStalled(false);
     await poll<JobState>({
       live: () => !stale(),
+      paused,
       fetch: () => launcher.job(id, since),
       onData: (j) => {
         if (failing) {
@@ -771,14 +839,14 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
           ftsFold,
           localPending,
           priority: net?.priority ? priority : undefined,
-          enrich: aiActive ? enrich : false, enrichCloudConsent, embed: embedActive ? embed : false
+          enrich: aiActive ? enrich : false, enrichCloudHosts, embed: embedActive ? embed : false, embedCloudHosts
         });
         setLog([]);
         setBatchId(r.batch);
         setBusy(false);
         return;
       }
-      const r = await launcher.run({ fall, image: image.trim(), outDir: dir, catalog: catalog.trim() || undefined, platforms: [...platforms], hashes: ["sha256", ...(md5 ? (["md5"] as const) : []), ...(sha1 ? (["sha1"] as const) : [])], extractMedia: extractMedia || only, maxMediaMb, carve: carveOn, carveFragments: carveOn && carveFragments, docPreviews, verifyStoredHashes: verifyStored || undefined, ftsFold, localPending, overwrite, replaceDifferentImage: replaceDifferentImage || undefined, keyFiles, unlock, portable: portableTarget, priority: net?.priority ? priority : undefined, enrich: aiActive ? enrich : false, enrichCloudConsent, embed: embedActive ? embed : false });
+      const r = await launcher.run({ fall, image: image.trim(), outDir: dir, catalog: catalog.trim() || undefined, platforms: [...platforms], hashes: ["sha256", ...(md5 ? (["md5"] as const) : []), ...(sha1 ? (["sha1"] as const) : [])], extractMedia: extractMedia || only, maxMediaMb, carve: carveOn, carveFragments: carveOn && carveFragments, docPreviews, verifyStoredHashes: verifyStored || undefined, ftsFold, localPending, overwrite, replaceDifferentImage: replaceDifferentImage || undefined, keyFiles, unlock, portable: portableTarget, priority: net?.priority ? priority : undefined, enrich: aiActive ? enrich : false, enrichCloudHosts, embed: embedActive ? embed : false, embedCloudHosts });
       setLog([]);
       // Stay blocked until the run is displayed (`follow` releases): no second start in between.
       void follow(r.id);
@@ -795,8 +863,8 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
     setErr(null);
     setBusy(true);
     try {
-      await launcher.openViewer(path, img);
-      setViewerStarted(true);
+      const r = await openViewerConfirmed(launcher, path, img, baseName(path.replace(/[\\/]case\.db$/, "")));
+      if (r) setViewerStarted(true);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -860,6 +928,9 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
               {batchId ? (
                 <BatchProgress
                   id={batchId}
+                  busy={busy}
+                  openErr={err}
+                  viewerStarted={viewerStarted}
                   onOpen={(fall) => void open(fall)}
                   onBack={() => {
                     setBatchId(null);
@@ -1162,20 +1233,32 @@ export function ProcessingPane({ active = true, net }: { active?: boolean; net?:
                       </label>
                       {aiActive ? (
                         <label className="reports-check" title={t("After the run: transcribe voice messages and recordings and translate chat texts with the AI services set up in FLOW (Settings › AI services …). Results go into the sidecar; the case file stays unchanged.")}>
-                          <input type="checkbox" checked={enrich} onChange={(e) => setEnrich(e.currentTarget.checked)} />
+                          <input type="checkbox" checked={enrich} onChange={(e) => {
+                            enrichTouched.current = true;
+                            setEnrich(e.currentTarget.checked);
+                          }} />
                           {t("Transcribe voice messages and translate texts (AI)")}
                         </label>
                       ) : null}
-                      {aiActive && enrich && enrichCloud.length ? (
+                      {aiActive && enrich && enrichCloud.length && net?.node ? nodeApproval(enrichCloud) : aiActive && enrich && enrichCloud.length ? (
                         <label className="reports-check" title={t("The enrichment sends voice messages and texts of this case to a service outside your network. Each case needs its own approval; it is recorded with your name in the activity log of the case. Without it the enrichment of this case is refused.")}>
-                          <input type="checkbox" checked={enrichConsent} onChange={(e) => setEnrichConsent(e.currentTarget.checked)} />
+                          <input type="checkbox" checked={enrichConsented} onChange={(e) => setEnrichConsent(e.currentTarget.checked ? enrichCloud.join("\n") : null)} />
                           {t("Approve sending the content of this case to {hosts}", { hosts: enrichCloud.join(", ") })}
                         </label>
                       ) : null}
                       {embedActive ? (
                         <label className="reports-check" title={t("After the run: turn the texts of the records and the thumbnails of the images into vectors with the embedding service set up in FLOW (Settings › AI services …). They make search by meaning and “similar content” possible in FLOW Explore. They are stored next to the case (case.vectors); the case file stays unchanged. For large cases this takes long; it can be continued later with flowN6 embed.")}>
-                          <input type="checkbox" checked={embed} onChange={(e) => setEmbed(e.currentTarget.checked)} />
+                          <input type="checkbox" checked={embed} onChange={(e) => {
+                            embedTouched.current = true;
+                            setEmbed(e.currentTarget.checked);
+                          }} />
                           {t("Create embeddings for search by meaning (AI)")}
+                        </label>
+                      ) : null}
+                      {embedActive && embed && embedCloud.length && net?.node ? nodeApproval(embedCloud) : embedActive && embed && embedCloud.length ? (
+                        <label className="reports-check" title={t("Search by meaning sends the texts and preview images of this case to a service outside your network. Each case needs its own approval; it is recorded with your name in the activity log of the case. Without it no embeddings are created.")}>
+                          <input type="checkbox" checked={embedConsented} onChange={(e) => setEmbedConsent(e.currentTarget.checked ? embedCloud.join("\n") : null)} />
+                          {t("Approve sending texts and preview images of this case to {hosts}", { hosts: embedCloud.join(", ") })}
                         </label>
                       ) : null}
                       <Field label={t("Carving")}>

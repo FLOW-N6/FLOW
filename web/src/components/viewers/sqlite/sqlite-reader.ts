@@ -1072,10 +1072,10 @@ export function formatSqliteValue(value: SqliteValue): string {
       return value.truncatedBytes > 0 ? `${value.text}… (${value.truncatedBytes} bytes truncated)` : value.text;
     case "blob":
       return value.byteLength === 0
-        ? "x'' (0 Bytes)"
-        : `x'${value.hex}${value.shownBytes < value.byteLength ? "…" : ""}' (${value.byteLength} Bytes)`;
+        ? "x'' (0 bytes)"
+        : `x'${value.hex}${value.shownBytes < value.byteLength ? "…" : ""}' (${value.byteLength} bytes)`;
     case "missing":
-      return "(Vorgabewert)";
+      return "(default value)";
     case "unavailable":
       return "(not read)";
   }

@@ -40,6 +40,9 @@ export const TOPICS: Array<{ id: string; parent?: string }> = [
 type Table = Record<string, string>;
 const tables = new Map<Lang, Table>();
 const loading = new Map<Lang, Promise<Table>>();
+/** Not asked again before this time after a failure (`text` runs while rendering). */
+const retryAt = new Map<Lang, number>();
+const RETRY_MS = 15_000;
 const listeners = new Set<() => void>();
 
 function load(l: Lang): Promise<Table> {
@@ -47,6 +50,7 @@ function load(l: Lang): Promise<Table> {
   if (done) return Promise.resolve(done);
   let p = loading.get(l);
   if (!p) {
+    if (Date.now() < (retryAt.get(l) ?? 0)) return Promise.resolve({});
     p = (async () => {
       let data: Table = {};
       try {
@@ -55,9 +59,14 @@ function load(l: Lang): Promise<Table> {
         else {
           const r = await fetch(`${import.meta.env.BASE_URL}help/${l}.json`);
           if (r.ok) data = await r.json();
+          // No help in this language: English. Any other answer is a failure.
+          else if (r.status !== 404) throw new Error(`HTTP ${r.status}`);
         }
       } catch {
-        // no help file: English, or nothing
+        // Not kept as an empty help: tried again later.
+        loading.delete(l);
+        retryAt.set(l, Date.now() + RETRY_MS);
+        return data;
       }
       tables.set(l, data);
       listeners.forEach((f) => f());

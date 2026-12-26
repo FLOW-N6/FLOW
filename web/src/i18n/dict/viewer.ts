@@ -349,5 +349,8 @@ export const viewer: Dict = {
   "No text on the page.": { de: "Kein Text auf der Seite.", fr: "Aucun texte sur la page.", it: "Nessun testo nella pagina.", es: "No hay texto en la página." },
   "Text only in earlier versions ({n})": { de: "Text nur in früheren Versionen ({n})", fr: "Texte uniquement dans des versions antérieures ({n})", it: "Testo solo in versioni precedenti ({n})", es: "Texto solo en versiones anteriores ({n})" },
   "stored next to the section": { de: "neben dem Abschnitt gespeichert", fr: "stocké à côté de la section", it: "salvato accanto alla sezione", es: "guardado junto a la sección" },
-  "content not in the file": { de: "Inhalt nicht in der Datei", fr: "contenu absent du fichier", it: "contenuto non presente nel file", es: "contenido no incluido en el archivo" }
+  "content not in the file": { de: "Inhalt nicht in der Datei", fr: "contenu absent du fichier", it: "contenuto non presente nel file", es: "contenido no incluido en el archivo" },
+  "Source file unknown: its entry was lost through damage to the case file": { de: "Quelldatei unbekannt: Ihr Eintrag ging durch einen Schaden am Case-File verloren", fr: "Fichier source inconnu : son entrée a été perdue à cause d'un dommage du fichier de cas", it: "File di origine sconosciuto: la sua voce è andata persa per un danno al file del caso", es: "Archivo de origen desconocido: su entrada se perdió por un daño en el archivo del caso" },
+  "Reveal this document": { de: "Dieses Dokument einblenden", fr: "Afficher ce document", it: "Mostra questo documento", es: "Mostrar este documento" },
+  "from paragraph changes": { de: "aus Absatzänderungen", fr: "d'après les modifications de paragraphes", it: "dalle modifiche dei paragrafi", es: "a partir de los cambios de párrafos" },
 };

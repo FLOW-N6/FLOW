@@ -31,17 +31,28 @@ export function buildPrompts(req: StepRequest): { systemPrompt: string; userProm
 
 /** Takes the last JSON object from the model answer (```json block or raw object). */
 export function parseStepResult(text: string): { ok: boolean; summary: string; data: Record<string, unknown> } | null {
-  const blocks = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]);
-  const candidates = blocks.length ? blocks.reverse() : [text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)];
-  for (const c of candidates) {
-    try {
-      const v = JSON.parse(c.trim());
-      if (v && typeof v === "object" && "data" in v) {
-        return { ok: Boolean(v.ok), summary: String(v.summary ?? ""), data: (v.data ?? {}) as Record<string, unknown> };
-      }
-    } catch {
-      // next candidate
+  // A string in the JSON may itself contain fences (`pr_text` with a yaml block): a block does not
+  // necessarily end at the next fence. Tried from the last opening fence, longest range first.
+  const fences = [...text.matchAll(/```/g)].map((m) => m.index);
+  for (const open of [...fences].reverse()) {
+    const start = open + 3 + (/^json/.exec(text.slice(open + 3))?.[0].length ?? 0);
+    if (!/^\s*\{/.test(text.slice(start))) continue;
+    for (const close of fences.filter((f) => f > open).reverse()) {
+      const v = stepResult(text.slice(start, close));
+      if (v) return v;
     }
+  }
+  return stepResult(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+}
+
+function stepResult(json: string): { ok: boolean; summary: string; data: Record<string, unknown> } | null {
+  try {
+    const v = JSON.parse(json.trim());
+    if (v && typeof v === "object" && "data" in v) {
+      return { ok: Boolean(v.ok), summary: String(v.summary ?? ""), data: (v.data ?? {}) as Record<string, unknown> };
+    }
+  } catch {
+    // not a step result
   }
   return null;
 }

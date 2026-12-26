@@ -420,6 +420,113 @@ async fn sign_in_cases_and_what_stays_out_of_reach() {
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
 
+/// A person who may only view a case: refused changes are in the audit log, repeats as one entry.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repeated_refusals_are_summed_up() {
+    use sha2::Digest;
+    let tmp = tempfile::tempdir().unwrap();
+    let a = support::demo::build(&tmp.path().join("a").join("case.db"));
+    let net = tmp.path().join("cfg/net");
+    let h = hub(&tmp.path().join("cfg"));
+    let local = flown6_view::hub_router(h.clone());
+    let browser = flown6_view::net::browser::router(h.clone());
+    let r = post(
+        &local,
+        "/api/net/config",
+        json!({ "enabled": true, "name": "Case server", "serve": true, "port": free_port(), "roles": ["case"] }),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Directory accounts without a directory: their sessions as a previous run left them.
+    let (alice, bob) = ("a1".repeat(32), "b0".repeat(32));
+    let mut sessions = json!({});
+    for (token, login) in [(&alice, "alice"), (&bob, "bob")] {
+        let key = flown6_catalog::hex(&sha2::Sha256::digest(token.as_bytes()));
+        sessions[key] = json!({
+            "person": { "login": login, "name": login, "dn": "", "groups": [] },
+            "localAdmin": false,
+            "expires": 32_503_680_000u64,
+        });
+    }
+    std::fs::write(net.join("browser-sessions.json"), sessions.to_string()).unwrap();
+    let r = post(
+        &local,
+        "/api/net/browser",
+        json!({
+            "enabled": true,
+            "port": free_port(),
+            "ldap": {
+                "url": "ldaps://127.0.0.1:1",
+                "userBind": "uid={user},dc=example,dc=org",
+                "baseDn": "dc=example,dc=org",
+            },
+            "grants": [{ "case": a.case, "principals": [], "readers": ["user:alice", "user:bob"] }],
+        }),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let pre = format!("/c/{}", flown6_view::cases::handle_of(&a.case));
+    let refused = || -> Vec<Value> {
+        let text = std::fs::read_to_string(net.join("browser-audit.jsonl")).unwrap();
+        flown6_view::net::browser::verify_audit_file(&text, String::new()).expect("chain");
+        text.lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter(|v| v["event"] == "change refused (view only)")
+            .collect()
+    };
+    let change = |who: &str, uri: &str| {
+        let (browser, uri) = (browser.clone(), format!("{pre}/{uri}"));
+        let cookie = format!("__Host-flow_session={who}");
+        async move {
+            let r = post(&browser, &uri, json!({ "name": "x" }), Some(&cookie)).await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+            assert_eq!(r.body["code"], "read_only");
+        }
+    };
+    for _ in 0..20 {
+        change(&alice, "api/tags").await;
+    }
+    change(&alice, "api/notes").await;
+    for _ in 0..3 {
+        change(&bob, "api/tags").await;
+    }
+    let l = refused();
+    assert_eq!(l.len(), 3, "the first of each kind, at once: {l:?}");
+    assert_eq!(l[0]["user"], "alice");
+    assert_eq!(l[0]["request"], "POST api/tags");
+    assert_eq!(l[0]["repeats"], Value::Null);
+    let before = l.clone();
+
+    // Alice signs out: her repeats are one entry, before the sign-out.
+    let r = post(
+        &browser,
+        "/api/auth/logout",
+        json!({}),
+        Some(&format!("__Host-flow_session={alice}")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let l = refused();
+    assert_eq!(l[..3], before[..], "written entries stay as they are");
+    assert_eq!(l.len(), 4, "{l:?}");
+    assert_eq!(l[3]["user"], "alice");
+    assert_eq!(l[3]["repeats"], 19);
+    assert!(l[3]["first"].as_str().unwrap() <= l[3]["last"].as_str().unwrap());
+
+    // The program ends: Bob's as well.
+    flown6_view::finish_logs();
+    let l = refused();
+    assert_eq!(l.len(), 5, "{l:?}");
+    assert_eq!(
+        (l[4]["user"].as_str(), l[4]["repeats"].as_u64()),
+        (Some("bob"), Some(2))
+    );
+    flown6_view::finish_logs();
+    assert_eq!(refused().len(), 5);
+}
+
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
 }

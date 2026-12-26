@@ -98,7 +98,7 @@ def cargo_packages(manifest=None):
     cmd = ["cargo", "metadata", "--format-version", "1", "--locked"]
     if manifest:
         cmd += ["--manifest-path", manifest]
-    meta = json.loads(subprocess.check_output(cmd, text=True))
+    meta = json.loads(subprocess.check_output(cmd, encoding="utf-8"))
     out = []
     for p in meta["packages"]:
         if p["name"].startswith(OWN_CRATES_PREFIX):

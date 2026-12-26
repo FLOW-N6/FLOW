@@ -395,7 +395,7 @@ fn open_viewer_blocking(h: &HubRef, req: OpenViewerRequest) -> ApiResult<Json<se
         if let Some(u) = &url
             && !h.base.no_open
         {
-            crate::open_browser(u);
+            crate::open_browser(&once_url(u));
         }
         let state = if url.is_some() || !cli {
             "running"
@@ -560,6 +560,36 @@ fn wait_for_start(key: &Path, id: u64, wait: Duration) -> StartOutcome {
         }
         std::thread::sleep(Duration::from_millis(25));
     }
+}
+
+/// The address of a running program for the browser: with a code for one use from that program
+/// instead of its access token, which would be readable in the browser's command line
+/// ([`crate::launcher::Hub::one_time_code`]). An older program without codes: as it is.
+fn once_url(url: &str) -> String {
+    fn ask(url: &str) -> Option<String> {
+        use std::io::{Read, Write};
+        let (base, token) = url.split_once("/?t=")?;
+        let host = base.strip_prefix("http://")?;
+        let limit = Duration::from_secs(3);
+        let mut s = std::net::TcpStream::connect_timeout(&host.parse().ok()?, limit).ok()?;
+        s.set_read_timeout(Some(limit)).ok()?;
+        s.set_write_timeout(Some(limit)).ok()?;
+        write!(
+            s,
+            "POST /api/launcher/one-time-code HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .ok()?;
+        let mut answer = String::new();
+        s.take(64 << 10).read_to_string(&mut answer).ok()?;
+        if !answer.starts_with("HTTP/1.1 200") {
+            return None;
+        }
+        let code = answer.split_once("\"code\":\"")?.1.split_once('"')?.0;
+        code.bytes()
+            .all(|b| b.is_ascii_hexdigit())
+            .then(|| format!("{base}/?once={code}"))
+    }
+    ask(url).unwrap_or_else(|| url.to_string())
 }
 
 /// `http://127.0.0.1:<port>/?t=<token>` → `http://127.0.0.1:<port>/`.

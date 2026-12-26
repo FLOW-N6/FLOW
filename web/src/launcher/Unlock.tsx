@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatBytes } from "../format";
 import { t } from "../i18n";
 import type { EncryptedVolume } from "./api";
+import { useForget } from "./area";
 import { ts } from "../i18n/server";
 
 // Encrypted volumes (ADR 0023): display and key input, shared by the Imager and
@@ -55,6 +56,7 @@ export function unlockSpecs(entries: Record<string, Entry>): string[] {
 export function UnlockPanel({ volumes, checking, onUnlock }: { volumes: EncryptedVolume[]; checking: boolean; onUnlock: (specs: string[]) => void }) {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [show, setShow] = useState(false);
+  useForget(() => setEntries({}));
   if (!volumes.length) return null;
   const set = (loc: string, e: Partial<Entry>) => setEntries((prev) => ({ ...prev, [loc]: { ...(prev[loc] ?? { kind: "password", value: "" }), ...e } }));
   const locked = volumes.filter((v) => !v.unlocked && v.supported);

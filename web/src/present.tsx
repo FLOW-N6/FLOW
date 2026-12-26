@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import type { ArtifactRow, CaseMeta, DescriptionInfo } from "./adapter";
 import { formatBytes, formatTime, recordTime } from "./format";
 import { t } from "./i18n";
+import { callDirection, callOutcome, type CallOutcome, type Direction } from "./calls";
 import { appOf, descriptionsFor, navKind, PATH_COLUMN, type Column, type Nav } from "./model";
 import { cleanMarkup, durationField, formatDuration, hostOf, searchTermOf } from "./readable";
 import { summary } from "./summary";
@@ -60,19 +61,11 @@ export function durationOf(data: Data): number | null {
   return null;
 }
 
-export type Direction = "incoming" | "outgoing" | "missed" | "unknown";
-
-/** Direction of a call from what the source says: a direction word, or the flags outgoing/answered. */
-export function callDirection(data: Data): Direction {
-  const word = [data.direction, data.call_type, data.call_state, data.call_result, data.outcome].map((v) => (typeof v === "string" ? v.toLowerCase() : "")).join(" ");
-  if (/miss|reject|declin|unanswer|verpasst/.test(word)) return "missed";
-  const flag = typeof data.outgoing === "boolean" ? data.outgoing : typeof data.originated === "boolean" ? data.originated : null;
-  const dir: Direction = /outgo|dial|ausgehend/.test(word) || flag === true ? "outgoing" : /incom|receiv|eingehend/.test(word) || flag === false ? "incoming" : "unknown";
-  return dir === "incoming" && data.answered === false ? "missed" : dir;
-}
-
-export function directionLabel(d: Direction): string {
-  return d === "incoming" ? t("Incoming") : d === "outgoing" ? t("Outgoing") : d === "missed" ? t("Missed") : "–";
+/** Direction and outcome of a call in words, e.g. "Outgoing · Missed"; "–" when the source says neither. */
+export function callLabel(direction: Direction, outcome: CallOutcome | null): string {
+  const dir = direction === "incoming" ? t("Incoming") : direction === "outgoing" ? t("Outgoing") : "";
+  const end = outcome === "missed" ? t("Missed") : outcome === "rejected" ? t("Rejected") : "";
+  return [dir, end].filter(Boolean).join(" · ") || "–";
 }
 
 // The other party of a call as the descriptions name it (phone number, account, JID); the first one with a value counts.
@@ -177,10 +170,11 @@ const mailFallback = (r: ArtifactRow) => first(r.data, ["file_name", "mailbox", 
 const KINDS: Record<string, (c: Ctx) => Column[]> = {
   calls: (c) => [
     TS,
-    col("direction", t("Direction"), 130, (r) => directionLabel(callDirection(r.data)), {
+    col("direction", t("Direction"), 170, (r) => callLabel(callDirection(r.data), callOutcome(r.data)), {
       render: (r) => {
         const d = callDirection(r.data);
-        return <span className={`cell-direction cell-direction--${d}`}>{directionLabel(d)}</span>;
+        const o = callOutcome(r.data);
+        return <span className={`cell-direction cell-direction--${o ?? d}`}>{callLabel(d, o)}</span>;
       }
     }),
     col("counterpart", t("Counterpart"), 260, (r) => [first(r.data, PERSON), first(r.data, NUMBER)].filter(Boolean).join(" · "), { kind: "primary", render: (r) => dim(first(r.data, PERSON) || first(r.data, NUMBER), first(r.data, PERSON) ? first(r.data, NUMBER) : "") }),
@@ -671,7 +665,8 @@ export function detailHead(record: ArtifactRow, d: DescriptionInfo | undefined, 
     case "calls": {
       const dir = callDirection(data);
       title = first(data, PERSON) || first(data, NUMBER);
-      if (dir !== "unknown") facts.push({ text: directionLabel(dir), tone: dir === "missed" ? "alert" : undefined });
+      const outcome = callOutcome(data);
+      if (dir !== "unknown" || outcome) facts.push({ text: callLabel(dir, outcome), tone: outcome === "missed" ? "alert" : undefined });
       if (dur !== null) facts.push({ text: `${t("Duration")} ${formatDuration(dur)}` });
       const where = first(data, ["location", "geocoded_location", "country_code"]);
       if (where) facts.push({ text: where });
@@ -830,14 +825,14 @@ export function mailOf(record: ArtifactRow, d: DescriptionInfo | undefined): { f
 }
 
 /** Call to read: the other party, the direction and the duration, as far as the record has them. */
-export function callOf(record: ArtifactRow, d: DescriptionInfo | undefined): { name: string; number: string; direction: Direction; duration: number | null; /** Fields the call block shows as they are. */ fields: string[] } | null {
+export function callOf(record: ArtifactRow, d: DescriptionInfo | undefined): { name: string; number: string; direction: Direction; outcome: CallOutcome | null; duration: number | null; /** Fields the call block shows as they are. */ fields: string[] } | null {
   if (d?.category !== "calls") return null;
   const data = record.data as Data;
   const name = first(data, PERSON);
   const number = first(data, NUMBER);
   // The direction is a reading of several fields (type, state, flags): those stay in the field list.
   const durationKey = Object.entries(data).find(([k, v]) => durationField(k, v) !== null)?.[0] ?? null;
-  return { name, number: number === name ? "" : number, direction: callDirection(data), duration: durationOf(data), fields: named(keyOf(data, PERSON), keyOf(data, NUMBER), durationKey) };
+  return { name, number: number === name ? "" : number, direction: callDirection(data), outcome: callOutcome(data), duration: durationOf(data), fields: named(keyOf(data, PERSON), keyOf(data, NUMBER), durationKey) };
 }
 
 /** All values of the named fields: a list as stored, or a text that lists several (comma, semicolon, line break). */

@@ -5,6 +5,7 @@
 //! States: `?` not tried, `*` not trimmed (block with error), `/` not scraped,
 //! `-` unreadable sector, `+` read.
 
+use crate::source::SourceInfo;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
@@ -39,6 +40,31 @@ impl St {
             _ => return None,
         })
     }
+}
+
+/// Marks the serial number of the source in the comments of a map file.
+const SERIAL: &str = "# Serial number of the source: ";
+
+/// Comment for [`RescueMap::save`]: what was done with which source, and its serial number if
+/// known (compared on resume, see [`source_serial`]).
+pub fn source_comment(what: &str, source: &SourceInfo) -> String {
+    let one_line = |s: &str| s.replace(['\r', '\n'], " ");
+    let mut c = format!("{what} {}", one_line(&source.path));
+    if let Some(s) = source.serial.as_deref().map(str::trim)
+        && !s.is_empty()
+    {
+        c.push_str(&format!("\n{SERIAL}{}", one_line(s)));
+    }
+    c
+}
+
+/// Serial number of the source recorded in a map file.
+pub fn source_serial(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .find_map(|l| l.strip_prefix(SERIAL))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 /// Contiguous ranges over `[0, size)`: start → (length, state).
@@ -161,13 +187,17 @@ impl RescueMap {
         // First write completely and durably, then rename: after a crash or
         // power failure either the old or the new map exists, never a half one.
         let tmp = path.with_extension("map.tmp");
-        {
-            use std::io::Write as _;
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(s.as_bytes())?;
-            f.sync_all()?;
+        let written = std::fs::File::create(&tmp)
+            .and_then(|mut f| {
+                use std::io::Write as _;
+                f.write_all(s.as_bytes())?;
+                f.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&tmp, path));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
-        std::fs::rename(&tmp, path)
+        written
     }
 
     pub fn load(path: &Path, size: u64) -> io::Result<RescueMap> {
@@ -239,6 +269,25 @@ mod tests {
         m.set(0, 100, St::Finished);
         assert_eq!(m.ranges(St::Finished), vec![(0, 100)]);
         assert_eq!(m.unread(), vec![]);
+    }
+
+    #[test]
+    fn serial_number_is_kept_in_the_comment() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join("x.map");
+        let m = RescueMap::new(4096);
+        let mut info = SourceInfo {
+            path: "/dev/sdb".into(),
+            ..SourceInfo::default()
+        };
+        m.save(&p, 0, 1, &source_comment("Rescue of", &info))
+            .expect("save");
+        assert_eq!(source_serial(&p), None);
+        info.serial = Some(" S1 ".into());
+        m.save(&p, 0, 1, &source_comment("Rescue of", &info))
+            .expect("save");
+        assert_eq!(source_serial(&p).as_deref(), Some("S1"));
+        assert_eq!(RescueMap::load(&p, 4096).expect("load").size(), 4096);
     }
 
     #[test]

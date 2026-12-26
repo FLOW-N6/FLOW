@@ -189,3 +189,25 @@ fn pst_walk_of_one_message() {
     assert_eq!(got[0].folder, main.folder);
     assert_eq!(got[0].attachments.len(), main.attachments.len());
 }
+
+/// A crash while one item is converted costs this item; the others are still delivered.
+#[test]
+fn crash_on_one_item_is_counted() {
+    let path = fixture(PST);
+    let (all, _) = items(&path);
+    let bad = all[0].id.clone();
+    let mut got = Vec::new();
+    let sum = flown6_mail::walk(
+        Box::new(std::fs::File::open(&path).expect("open")),
+        Format::Pst,
+        &mut |i| {
+            assert_ne!(i.id, bad, "test crash");
+            got.push(i.id);
+            true
+        },
+    )
+    .expect("walk");
+    assert_eq!(got.len(), all.len() - 1);
+    assert_eq!((sum.items, sum.error_count), (all.len() - 1, 1));
+    assert!(sum.errors[0].starts_with(&bad), "{:?}", sum.errors);
+}

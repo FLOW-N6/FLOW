@@ -5,7 +5,7 @@
 
 use crate::staging::{Staging, check_segment, validate_staged};
 use crate::{ContribError, Result};
-use flown6_engine::redact::Redactor;
+use flown6_engine::redact::{Redactor, Secret};
 use flown6_engine::synth::{SynthOptions, synthesize_file};
 use flown6_image::ImageSource;
 use serde_json::{Value as J, json};
@@ -21,6 +21,8 @@ pub struct ToolContext {
     /// in the run report and is not proposed again.
     pub local: Option<flown6_catalog::local::LocalCatalog>,
     image: OnceLock<std::result::Result<Box<dyn ImageSource>, String>>,
+    /// Samples and fixtures of one session belong together: equal values are replaced the same way.
+    secret: Secret,
 }
 
 impl ToolContext {
@@ -37,6 +39,7 @@ impl ToolContext {
             truth_dir,
             local: None,
             image: OnceLock::new(),
+            secret: Secret::random(),
         }
     }
 
@@ -115,7 +118,7 @@ pub fn run_report(ctx: &ToolContext) -> Result<J> {
     .map_err(|e| ContribError::Internal(e.to_string()))?;
     let mut v = to_json(&report)?;
     // Conversion errors can quote values; they go to the model only redacted.
-    let mut red = Redactor::new();
+    let mut red = Redactor::with_secret(&ctx.secret);
     if let Some(results) = v.get_mut("results").and_then(J::as_array_mut) {
         for r in results {
             for f in r
@@ -318,11 +321,12 @@ pub fn inspect(ctx: &ToolContext, file: Option<&str>, package: Option<&str>) -> 
 
 /// `flown6_sample` → always redacted (rule 3), at most 20 rows.
 pub fn sample(ctx: &ToolContext, file: &str, n: usize) -> Result<J> {
-    to_json(&flown6_engine::sample::sample_file(
+    to_json(&flown6_engine::sample::sample_file_in_run(
         ctx.image()?,
         file,
         n.clamp(1, 20),
         true,
+        &ctx.secret,
     )?)
 }
 
@@ -410,7 +414,10 @@ pub fn synthesize_fixture(
         &path,
         &out,
         truth.as_deref(),
-        &SynthOptions::default(),
+        &SynthOptions {
+            secret: ctx.secret.clone(),
+            ..SynthOptions::default()
+        },
     )?;
     let mut truth_rel = None;
     if let Some(entries) = rewritten {

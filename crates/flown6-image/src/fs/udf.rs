@@ -34,8 +34,8 @@ mod tests;
 mod volume;
 
 use super::util::{
-    Index, MAX_DEPTH, MAX_META_READ, Run, RunList, RunReader, allocated_bytes, check_count,
-    check_size, join, le16, le32, le64, sub, u8_at, valid_name,
+    Damage, Index, MAX_DEPTH, MAX_META_READ, Run, RunList, RunReader, allocated_bytes, check_count,
+    check_size, component, gaps, join, le16, le32, le64, path_name, sub, u8_at, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -70,21 +70,16 @@ const MAX_VAT_HISTORY: usize = 16;
 /// Maximum number of candidates (deleted FIDs incl. contents of deleted directories).
 const MAX_DELETED: usize = 200_000;
 
-/// Recognises UDF by the volume recognition sequence and opens it.
+/// Recognises UDF by the volume recognition sequence and opens it. On a bridge disc with a broken
+/// UDF the ISO 9660 reader takes over ([`super::optical`]).
 pub(crate) fn probe(
     dev: &Arc<dyn BlockDevice>,
     head: &[u8],
 ) -> Result<Option<Box<dyn FileSystem>>> {
-    let (nsr, iso) = scan_vrs(head);
-    if !nsr {
+    if !scan_vrs(head) {
         return Ok(None);
     }
-    match Udf::open(dev.clone()) {
-        Ok(u) => Ok(Some(Box::new(u))),
-        // Bridge disc with a broken UDF: the ISO 9660 reader takes over.
-        Err(_) if iso => Ok(None),
-        Err(e) => Err(e),
-    }
+    Ok(Some(Box::new(Udf::open(dev.clone())?)))
 }
 
 /// Location of a file: state (0 = current, otherwise an earlier VAT) and block of the file entry.
@@ -104,6 +99,8 @@ pub(crate) struct Udf {
     skipped_dirs: usize,
     /// Directory entries skipped because their file entry is unreadable (for `warnings()`).
     skipped_entries: usize,
+    /// Damaged parts of directories (ADR 0065).
+    damage: Damage,
 }
 
 /// A (extended) file entry that was read.
@@ -158,16 +155,28 @@ impl Fe {
     }
     fn fill(&self, e: &mut Entry) {
         let r = &self.raw;
-        if self.efe {
-            e.atime = timestamp(r, 80);
-            e.mtime = timestamp(r, 92);
-            e.btime = timestamp(r, 104);
-            e.ctime = timestamp(r, 116);
+        let (a, m, c) = if self.efe {
+            (80, 92, 116)
         } else {
-            e.atime = timestamp(r, 72);
-            e.mtime = timestamp(r, 84);
-            e.ctime = timestamp(r, 96);
+            (72, 84, 96)
+        };
+        e.atime = timestamp(r, a);
+        e.mtime = timestamp(r, m);
+        e.ctime = timestamp(r, c);
+        if self.efe {
+            e.btime = timestamp(r, 104);
         }
+        // Time zone "not specified": local time (ADR 0088).
+        let local = [
+            (a, crate::LOCAL_ATIME),
+            (m, crate::LOCAL_MTIME),
+            (c, crate::LOCAL_CTIME),
+            (104, crate::LOCAL_BTIME),
+        ]
+        .iter()
+        .filter(|(off, _)| zone_unknown(r, *off))
+        .fold(0, |all, (_, bit)| all | bit);
+        e.local_times = local & e.present_times();
         e.inode = Some(if self.at.part == 0 {
             self.at.lbn.to_string()
         } else {
@@ -192,20 +201,28 @@ struct Fid {
     name: Option<String>,
 }
 
-fn parse_fids(buf: &[u8]) -> Vec<Fid> {
+/// The entries of a directory and the offsets at which broken areas start.
+fn parse_fids(buf: &[u8]) -> (Vec<Fid>, Vec<usize>) {
     let mut out = Vec::new();
+    let mut broken = Vec::new();
+    let mut ok = true;
     let mut off = 0usize;
     while off + 38 <= buf.len() {
         let d = &buf[off..];
         if tag_id(d) != TAG_FID || !tag_checksum_ok(d) {
             // broken entry: resume at the next 4-byte boundary
+            if std::mem::take(&mut ok) {
+                broken.push(off);
+            }
             off += 4;
             continue;
         }
+        ok = true;
         let l_fi = u8_at(d, 19) as usize;
         let l_iu = le16(d, 36) as usize;
         let body = 38 + l_iu + l_fi;
         if body > d.len() {
+            broken.push(off);
             break;
         }
         let (icb_len, icb) = long_ad(d, 20);
@@ -218,7 +235,7 @@ fn parse_fids(buf: &[u8]) -> Vec<Fid> {
         });
         off += (body + 3) & !3;
     }
-    out
+    (out, broken)
 }
 
 /// Result of a tree walk.
@@ -245,6 +262,7 @@ impl Udf {
             index: Index::new(Vec::new()),
             skipped_dirs: 0,
             skipped_entries: 0,
+            damage: Damage::default(),
         };
         udf.load_meta()?;
         udf.load_vats()?;
@@ -653,11 +671,33 @@ impl Udf {
                     continue;
                 }
             };
-            for fid in parse_fids(&data) {
+            let (fids, broken) = parse_fids(&data);
+            // Earlier states share most directories with the current one: noted once.
+            if view == 0 {
+                for off in broken {
+                    self.damage.note(
+                        "directory area not readable, files or directories may be missing",
+                        || format!("/{path} (byte {off})"),
+                    );
+                }
+                if (data.len() as u64) < fe.size() {
+                    self.damage.note(
+                        "directory shorter than its size, files or directories may be missing",
+                        || format!("/{path}: {} of {} bytes", data.len(), fe.size()),
+                    );
+                }
+            }
+            for fid in fids {
                 if fid.chars & FID_PARENT != 0 {
                     continue;
                 }
-                let Some(name) = fid.name.filter(|n| valid_name(n)) else {
+                if view == 0 && fid.name.is_none() && fid.chars & FID_DELETED == 0 {
+                    self.damage.note(
+                        "directory entry without a readable name, not listed",
+                        || format!("/{path} (file entry at block {})", fid.icb.lbn),
+                    );
+                }
+                let Some(name) = fid.name.and_then(path_name) else {
                     continue;
                 };
                 let p = join(&path, &name);
@@ -730,11 +770,11 @@ impl Udf {
                     let Ok(data) = self.read_all(v, &fe) else {
                         continue;
                     };
-                    for fid in parse_fids(&data) {
+                    for fid in parse_fids(&data).0 {
                         if fid.chars & FID_PARENT != 0 || fid.icb_len & 0x3FFF_FFFF == 0 {
                             continue;
                         }
-                        if let Some(name) = fid.name.filter(|n| valid_name(n)) {
+                        if let Some(name) = fid.name.and_then(component) {
                             queue.push((join(&path, &name), fid.icb, fid.uid, depth + 1));
                         }
                     }
@@ -783,6 +823,7 @@ impl Udf {
                 d.atime = e.atime;
                 d.ctime = e.ctime;
                 d.btime = e.btime;
+                d.local_times = e.local_times;
                 d.inode = e.inode;
                 out.push((d, loc));
                 check_count(out.len(), FMT)?;
@@ -929,6 +970,7 @@ impl FileSystem for Udf {
                 self.skipped_entries
             ));
         }
+        w.extend(self.damage.list());
         w
     }
 
@@ -941,7 +983,12 @@ impl FileSystem for Udf {
         let size = fe.size();
         match self.content(v, &fe)? {
             Content::Embedded { data, .. } => Ok(Box::new(Cursor::new(data))),
-            Content::Runs(runs) => Ok(Box::new(RunReader::new(self.dev.clone(), runs, size))),
+            Content::Runs(runs) => {
+                // Unrecorded extents are holes; what no extent covers is lost.
+                let lost = gaps(&runs, size);
+                let r = RunReader::new(self.dev.clone(), runs, size);
+                Ok(with_lost(Box::new(r), FMT, lost))
+            }
         }
     }
 

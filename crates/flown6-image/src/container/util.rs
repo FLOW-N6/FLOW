@@ -501,6 +501,39 @@ pub(crate) fn read_chunked(
     offset: u64,
     buf: &mut [u8],
     damage: Option<&Damage>,
+    chunk: impl FnMut(u64) -> io::Result<Arc<Vec<u8>>>,
+) -> io::Result<usize> {
+    let whole = Window {
+        device: 0,
+        source: 0,
+        len: size,
+    };
+    read_chunked_in(
+        size,
+        chunk_size,
+        offset,
+        buf,
+        damage.map(|d| (d, whole)),
+        chunk,
+    )
+}
+
+/// Part of a chunked source (AFF4 stream, VMDK extent) that a device shows: `len` bytes from
+/// `source` lie at `device`. Damage is recorded with device offsets.
+#[derive(Clone, Copy)]
+pub(crate) struct Window {
+    pub device: u64,
+    pub source: u64,
+    pub len: u64,
+}
+
+/// Like [`read_chunked`] for a source that the device shows only in part or shifted.
+pub(crate) fn read_chunked_in(
+    size: u64,
+    chunk_size: u64,
+    offset: u64,
+    buf: &mut [u8],
+    damage: Option<(&Damage, Window)>,
     mut chunk: impl FnMut(u64) -> io::Result<Arc<Vec<u8>>>,
 ) -> io::Result<usize> {
     if offset >= size || buf.is_empty() || chunk_size == 0 {
@@ -516,10 +549,19 @@ pub(crate) fn read_chunked(
         let dst = &mut buf[done..done + n];
         let data = match (chunk(idx), damage) {
             (Ok(d), _) => d,
-            (Err(e), Some(dmg)) => {
+            (Err(e), Some((dmg, w))) => {
                 // The last chunk may be shorter: never report damage beyond the device end.
-                let start = idx.saturating_mul(chunk_size);
-                dmg.bad(start, chunk_size.min(size.saturating_sub(start)), &e);
+                let chunk_start = idx.saturating_mul(chunk_size);
+                let start = chunk_start.max(w.source);
+                let end = chunk_start
+                    .saturating_add(chunk_size)
+                    .min(size)
+                    .min(w.source.saturating_add(w.len));
+                dmg.bad(
+                    w.device.saturating_add(start - w.source),
+                    end.saturating_sub(start),
+                    &e,
+                );
                 dst.fill(0);
                 done += n;
                 continue;

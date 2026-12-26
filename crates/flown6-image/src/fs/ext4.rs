@@ -69,10 +69,11 @@ mod journal;
 
 use super::util::{
     Index, MAX_DEPTH, MetaWindows, Run, RunList, RunReader, allocated_bytes, check_count,
-    check_size, join, le16, le32, read_vec, sub, u8_at, valid_name,
+    check_size, escaped, join, le16, le32, path_name, read_vec, sub, u8_at, valid_name,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
+pub(crate) use fast_commit::crc32c;
 use fast_commit::{FastCommit, OldInode};
 use journal::{Journal, NOW};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -935,7 +936,7 @@ fn parse_dir(data: &[u8], start: usize, bs: usize) -> Vec<(String, u32)> {
         }
         if ino != 0 && name_len > 0 && 8 + name_len <= rec_len {
             let name = String::from_utf8_lossy(sub(data, p + 8, name_len)).into_owned();
-            if valid_name(&name) {
+            if let Some(name) = path_name(name) {
                 out.push((name, ino));
             }
         }
@@ -1775,7 +1776,7 @@ fn dirent_at(data: &[u8], p: usize, end: usize, max_ino: u32) -> Option<(Found, 
         return None;
     }
     let found = Found {
-        name: name.to_string(),
+        name: escaped(name.to_string()),
         ino,
         ftype,
         live: false,

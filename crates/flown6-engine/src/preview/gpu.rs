@@ -319,13 +319,16 @@ pub(crate) fn with_fallback<T>(
 /// Width × height of the first video stream from the `ffmpeg -i` message
 /// ("Stream #0:0: Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv), 3840x2160, …").
 pub fn parse_pixels(stderr: &str) -> Option<u64> {
-    let line = stderr.lines().find(|l| l.contains("Video:"))?;
+    // Metadata of the file (titles) stands in lines of its own.
+    let line = stderr
+        .lines()
+        .find(|l| l.trim_start().starts_with("Stream #") && l.contains("Video:"))?;
     line.split([',', ' ', '['])
         .filter_map(|tok| {
             let (w, h) = tok.split_once('x')?;
             let w: u64 = w.parse().ok()?;
             let h: u64 = h.parse().ok()?;
-            (w >= 2 && h >= 2).then_some(w * h)
+            (w >= 2 && h >= 2).then(|| w.checked_mul(h)).flatten()
         })
         .next()
 }
@@ -342,6 +345,13 @@ mod tests {
         let avc = "Stream #0:0: Video: h264 (avc1 / 0x31637661), yuv420p, 640x360, 25 fps";
         assert_eq!(parse_pixels(avc), Some(640 * 360));
         assert_eq!(parse_pixels("Stream #0:0: Audio: aac, 44100 Hz"), None);
+        // A crafted title neither counts as a stream nor overflows.
+        let title = format!("    title           : Video: 9999999999999x9999999999999\n  {avc}");
+        assert_eq!(parse_pixels(&title), Some(640 * 360));
+        assert_eq!(
+            parse_pixels("Stream #0:0: Video: x, 9999999999999x9999999999999"),
+            None
+        );
     }
 
     #[test]

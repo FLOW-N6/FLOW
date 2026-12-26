@@ -306,6 +306,25 @@
   height: auto;
 }
 
+/* PDF or document in its own frame. The frame of a PDF is blurred whole; the images of a DOCX
+   are blurred inside its document (`blurDocxImages`), so its frame has no `--blurred`. */
+.wb-blurbox--frame {
+  height: auto;
+}
+
+.wb-blurbox--frame iframe {
+  transition: filter 120ms ease;
+}
+
+.wb-blurbox--frame.wb-blurbox--blurred iframe {
+  filter: blur(22px) saturate(0.6);
+}
+
+/* Clear of the frame's own scrollbar. */
+.wb-blurbox--frame .wb-unblur {
+  right: 24px;
+}
+
 .wb-blurbox--doc img {
   height: auto;
   object-fit: contain;

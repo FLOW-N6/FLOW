@@ -58,6 +58,9 @@ type Props<R> = {
   source?: RowSource<R>;
   /** Position of the selected row when the caller knows it (a windowed row may not be loaded). */
   selectedIndex?: number | null;
+  /** The selected row left the list (e.g. tagged under a tag filter): the position of the row that
+   *  took its place, so that the arrow keys go on from there instead of from the top. */
+  selectedGap?: number | null;
   /** Changes with every new query: the list scrolls back to the top (also needed when the previous
    *  rows stay shown while a new query loads, see `usePaged` `keepStale`). */
   scrollKey?: string;
@@ -104,6 +107,9 @@ type Props<R> = {
   tableClassName?: string;
   wrapClassName?: string;
   empty?: ReactNode;
+  /** Shown over the empty rows of a query without a hit; unlike `empty` it stays in the middle
+   *  of the visible part when the columns are wider than the view. */
+  noHits?: ReactNode;
   /** A query is running: spinner over the table (after a short delay), no empty text. */
   loading?: boolean;
 };
@@ -155,7 +161,7 @@ const PLACEHOLDER = "data-table__row--placeholder";
 export function DataTable<R>(props: Props<R>) {
   const {
     rows, columns, rowKey, selectedKey, onSelect, sort, onSort, filters, onFilter, showFilters, filterValues,
-    selectable = false, checked, onCheck, annotations, onNeedMore, rowMark, tableClassName, wrapClassName, empty, onRowContextMenu, loading = false,
+    selectable = false, checked, onCheck, annotations, onNeedMore, rowMark, tableClassName, wrapClassName, empty, noHits, onRowContextMenu, loading = false,
     source, onCheckRange, allSelected = false
   } = props;
   // One access path for both kinds of lists.
@@ -171,6 +177,18 @@ export function DataTable<R>(props: Props<R>) {
   const body = useRef<HTMLTableSectionElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
+  /** Where the selected row of a list without `source` last stood (see `selectedGap`). */
+  const lastSelected = useRef<{ key: string; index: number } | null>(null);
+  useEffect(() => {
+    if (source) return;
+    if (selectedKey === null || !rows.length) {
+      lastSelected.current = null;
+      return;
+    }
+    const index = rows.findIndex((r) => rowKey(r) === selectedKey);
+    if (index >= 0) lastSelected.current = { key: selectedKey, index };
+    else if (lastSelected.current?.key !== selectedKey) lastSelected.current = null;
+  }, [source, rows, selectedKey]);
   /** Height of the sticky header: scrollable besides the rows. */
   const [headHeight, setHeadHeight] = useState(64);
   const vs = useVirtualScroll(viewport, count * rowHeight, rowHeight * SCROLL_STEP_ROWS, props.scrollKey, headHeight + BOTTOM_PAD);
@@ -274,7 +292,7 @@ export function DataTable<R>(props: Props<R>) {
     if (top < now) vs.scrollTo(top);
     else if (top + rowHeight > now + vp.clientHeight - head) vs.scrollTo(top + rowHeight - vp.clientHeight + head);
   };
-  /** Keyboard target whose page is still loading: the next key press continues from it. */
+  /** Row chosen by key or click whose page is still loading: the next key press continues from it. */
   const pending = useRef<number | null>(null);
   /** Select row `index`; in a windowed list it may first have to be loaded. */
   const go = (index: number) => {
@@ -388,7 +406,9 @@ export function DataTable<R>(props: Props<R>) {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     e.preventDefault();
     const index = pending.current ?? selectedAt();
-    const next = Math.min(count - 1, Math.max(0, index + by));
+    // The selected row is gone: down is the row now in its place, up the one before it.
+    const gap = index >= 0 ? null : source ? (props.selectedGap ?? null) : (lastSelected.current?.index ?? null);
+    const next = Math.min(count - 1, Math.max(0, gap === null ? index + by : by > 0 ? gap + by - 1 : gap + by));
     if (next >= 0) go(next);
   };
 
@@ -450,7 +470,13 @@ export function DataTable<R>(props: Props<R>) {
                       type="checkbox"
                       aria-label={source ? t("Select all rows") : t("Select all visible rows")}
                       checked={allChecked || allSelected}
-                      onChange={(e) => checkRange(0, count - 1, e.currentTarget.checked)}
+                      onChange={(e) => {
+                        const on = e.currentTarget.checked;
+                        // Ticked only once the rows are: the caller may still load them or refuse
+                        // (too many), and then no render would take the tick back.
+                        e.currentTarget.checked = allChecked || allSelected;
+                        checkRange(0, count - 1, on);
+                      }}
                     />
                   </th>
                 ) : null}
@@ -536,9 +562,10 @@ export function DataTable<R>(props: Props<R>) {
                 const r = rowAt(index);
                 const y = vs.place(index * rowHeight);
                 if (r === undefined) {
-                  // Not loaded yet (its page is on the way): an empty row of the same height.
+                  // Not loaded yet (its page is on the way): an empty row of the same height. A click
+                  // opens the record as soon as it is there, it must not get lost.
                   return (
-                    <tr key={`\u0000${index}`} className={PLACEHOLDER} aria-busy="true" data-index={index} style={{ position: "absolute", top: 0, left: 0, width: tableWidth, height: rowHeight, transform: `translateY(${y}px)` }}>
+                    <tr key={`\u0000${index}`} className={PLACEHOLDER} aria-busy="true" data-index={index} onClick={(e) => !e.shiftKey && !e.ctrlKey && !e.metaKey && go(index)} style={{ position: "absolute", top: 0, left: 0, width: tableWidth, height: rowHeight, transform: `translateY(${y}px)` }}>
                       {selectable ? <td className="data-table__select-col" /> : null}
                       {annotations ? <td className="data-table__annotation-col" /> : null}
                       {columns.map((c) => (
@@ -558,7 +585,7 @@ export function DataTable<R>(props: Props<R>) {
                     rowId={key}
                     index={index}
                     selected={key === selectedKey}
-                    isChecked={selectable && (checked?.has(key) ?? false)}
+                    isChecked={selectable && (allSelected || (checked?.has(key) ?? false))}
                     mark={rowMark?.(r) ?? null}
                     tagCount={annotations ? annotations.tagCount(r) : -1}
                     commentCount={annotations ? annotations.commentCount(r) : 0}
@@ -581,6 +608,7 @@ export function DataTable<R>(props: Props<R>) {
           {count === 0 && empty && !loading ? empty : null}
         </div>
       </div>
+      {count === 0 && !loading ? noHits : null}
       <Busy variant="overlay" active={loading} />
       <div className="data-table__xbar">
         <div className="data-table__xtrack" ref={track} aria-label={t("Scroll table horizontally")}>

@@ -334,7 +334,13 @@ fn broken_catalog_or_store_never_prevents_opening() {
     // Catalog without identifier, catalog offset behind the device, catalog chain in a cycle.
     let mut x = img.clone();
     x[cat] ^= 0xFF;
-    assert!(states(x).is_empty());
+    assert!(states(x.clone()).is_empty());
+    let w = open(x).warnings();
+    assert!(
+        w.iter()
+            .any(|w| w.starts_with("Catalog of the shadow copies")),
+        "{w:?}"
+    );
     let mut x = img.clone();
     x[HEADER + 48..HEADER + 56].copy_from_slice(&u64::MAX.to_le_bytes());
     assert!(states(x).is_empty());
@@ -346,7 +352,13 @@ fn broken_catalog_or_store_never_prevents_opening() {
     // from vss-2.
     let mut x = img.clone();
     x[list(old) + 20] = 7;
-    assert_eq!(states(x), ["vss-2"]);
+    assert_eq!(states(x.clone()), ["vss-2"]);
+    let w = open(x).warnings();
+    assert!(
+        w.iter()
+            .any(|w| w.starts_with("Shadow copy 1: store not readable")),
+        "{w:?}"
+    );
     // Newer store broken: the older one leads through it, so none.
     let mut x = img.clone();
     x[list(new) + 20] = 7;

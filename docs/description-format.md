@@ -96,7 +96,7 @@ not nested), e.g. `BatteryLife/**/*.{PLSQL,PLSQL.gz}`.
 | `crypto` | a cryptographic object of a file (AESCrypt, OpenPGP key/message, GnuPG keybox/private key, BitLocker recovery key) | `format`, `tool`, `version`, `key_id`, `fingerprint`, `algorithm`, `user_id`, `email`, `created`, `expires`, `is_secret`, `encryption`, `keygrip`, `protected`, `identifier`, `recovery_key`, `summary`, `item_id` | `where` (usually on `format`) |
 | `export` | a record of a data export of an app or provider (ADR 0085); the structure is named by `layout`: `whatsapp_txt` (WhatsApp "Export chat" text, iOS and Android, every language), `telegram_json` (Telegram Desktop `result.json`), `takeout_records` (Google location history `Records.json`, streamed), `takeout_semantic` (Google "Semantic Location History"), `meta_messages` (Facebook/Instagram `message_N.json`, Latin-1 mojibake repaired). A file without the structure yields no rows | see the module documentation in `crates/flown6-engine/src/extract/export.rs` | `layout` (required) |
 | `table` | a data row of a table: CSV/TSV text or an Excel workbook (`.xlsx`), ADR 0089. Format detected (ZIP = workbook; text: the delimiter that occurs most often in the first line), encoding by BOM, else UTF-8, else Windows-1252. The first non-empty row names the columns (empty names `col<n>`, repeated ones `_2`) | the column names of the header row; with `rows: no_header` `col1`, `col2` … | `layout` (`csv`, `tsv`, `semicolon`, `pipe`, `xlsx`) forces the format, `table` names the sheet of a workbook (default: the first), `rows: no_header` |
-| `onenote` | a page of a OneNote section (`.one`) or a section listed in a notebook table of contents (`.onetoc2`), ADR 0092; `item_kind` is `page` or `section` | pages: `title`, `page_number`, `page_id`, `level`, `created`, `modified` (Unix seconds), `authors`, `author_list`, `text`, `title_area`, `paragraphs` (list of `text`, `modified`, `author`), `links`, `attachment` (embedded files under `[onenote]/…`, a `media_ref` list), `attachment_names`, `earlier_text`, `earlier_versions`, `linked`, `revisions`, `section_guid`, `notebook_guid`; sections: `name`, `section_guid`, `order`, `current`, `notebook_guid` | – (catalog level 6) |
+| `onenote` | a page of a OneNote section (`.one`) or a section listed in a notebook table of contents (`.onetoc2`), ADR 0092; `item_kind` is `page` or `section` | pages: `title`, `page_number`, `page_id`, `level`, `created`, `modified` (Unix seconds), `created_source`, `modified_source` (filled only if the time is not stored for the page but taken from its paragraphs), `modified_stored`, `authors`, `author_list`, `text`, `title_area`, `paragraphs` (list of `text`, `modified`, `author`), `links`, `attachment` (embedded files under `[onenote]/…`, a `media_ref` list), `attachment_names`, `earlier_text`, `earlier_versions`, `linked`, `revisions`, `section_guid`, `notebook_guid`; sections: `name`, `section_guid`, `order`, `current`, `notebook_guid` | – (catalog level 6) |
 
 **Lines the pattern does not match** (`kind: text`, per line): non-empty lines that `pattern` does
 not match are not dropped silently. The run counts them per file and keeps an extraction note
@@ -185,6 +185,9 @@ state and whose content no longer occurs there are included: `source_ref`
 `recovered:<state>:rowid:<n>`, in the record `deleted: true` and `recovered_from` (`main` or `wal<n>`) –
 unless the description itself has a field of that name: its value from the source is kept (the record is
 deleted through its `source_ref`).
+If the database fails the integrity check together with its WAL but passes without it, the WAL is not
+applied and its history is not read: its rows are then newer than the state read, not deleted. The
+file error says so.
 Earlier **contents of rows that still exist** (an edited message) are included the same way: every earlier
 version whose content no longer occurs in the current state is a record of its own with
 `source_ref` `recovered:<state>:rowid:<n>`, `<state>` being the most recent state that held that version;
@@ -266,7 +269,8 @@ several separated by `, `), `subject`, `date` (ISO 8601 with offset → `format:
 `.emlx`, e.g. `emlx.flags`, `emlx.date-received`), `size`.
 Outlook files are recognised by content (ADR 0085): a PST/OST yields one row per item of every folder, an `.msg`
 one row, an embedded message (forwarded as attachment) a row of its own. Same columns, `date` = submit time and
-`received` = delivery time (UTC), plus `folder` (path in the store), `item_id`, `embedded_in`, `message_class`,
+`received` = delivery time (UTC); without a submit time `date` is a substitute and `date_source` names it
+(`mail header (Date)`, `delivery time`, `creation time`; empty for a real submit time), plus `folder` (path in the store), `item_id`, `embedded_in`, `message_class`,
 `read`, `draft`, `importance`, `sensitivity`, `conversation_topic`, `created`, `modified`, `sent_representing`,
 `body_rtf`, `attachment` (list of all attachments as files in the image, `[mail]/<store>/…`; for a `media_ref`
 field) and per attachment also `path`, `method`, `embedded`, `content_id`. `item_kind` (`message`, `contact`,
@@ -569,7 +573,7 @@ at most 24 characters of the value; the raw value is kept in full, text up to 4,
 | `webkit_us` | number | 1601-01-01, microseconds (Chrome) |
 | `filetime` | number | 1601-01-01, 100 ns (Windows) |
 | `iso8601` | text | `2026-10-20T14:03:12Z`, with offset, with fractions, or without zone |
-| `ole_date` | number | 1899-12-30, days with fraction |
+| `ole_date` | number | 1899-12-30, days with fraction (`kind: table`: 1904-01-01 if the workbook says so) |
 | `clf` | text | Common Log Format (Apache, Nginx): `19/Oct/2026:08:04:55 +0200`, brackets allowed, without zone UTC |
 
 `tz: utc` means: the value is UTC. `tz: <field name>` means: the value is local time and the named
@@ -646,7 +650,10 @@ Without `views`, the artifact appears as a table and with all datetime fields on
 ## Provenance, status, evidence
 
 - `fixtures` (required): synthetic test files under `catalog/fixtures/<package>/<app-version>/`.
-  For glob matches they lie in a directory tree that mirrors the device path.
+  For glob matches they lie in a directory tree that mirrors the device path. A harmless sample that
+  virus scanners delete from disk (e.g. a web shell) is stored as `<device path>.flown6-fixture.json`
+  (`tools/encode_fixture.py`: note, key and data in one file); `fixtures` keeps naming the device path,
+  `flowN6 validate` and `flowN6 sample` decode it in memory. Not for databases.
 - `ground_truth` (required): `catalog/truth/<package>/<app-version>/truth.jsonl`, see below.
 - `derived_from`: required for `status: seed`; `project`, `url`, `path`, `commit`, `license`, `what`
   (`query and column mapping` | `paths only` | `format knowledge only`). Every source is listed in `THIRD_PARTY_LICENSES`.

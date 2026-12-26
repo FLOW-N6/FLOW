@@ -36,6 +36,11 @@ pub type StoreRef = Arc<dyn CaseStore>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagChange {
     Done,
+    /// The tag was set on or removed from the targets. `changed`: those whose assignment
+    /// actually changed (for undo), `None` when all of them did (not worth echoing).
+    Set {
+        changed: Option<Vec<String>>,
+    },
     /// Removing would delete comments that hang on the assignments (ADR 0046); nothing was
     /// changed. The caller asks and repeats with `delete_comments`.
     CommentsAttached {

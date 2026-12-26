@@ -112,7 +112,12 @@ pub fn convert_row(d: &Description, row: &Row) -> Converted {
         let zero = match &raw {
             Some(Value::Int(0)) => true,
             Some(Value::Float(z)) => *z == 0.0,
-            Some(Value::Text(t)) => t.trim() == "0",
+            // Also `0.0` and the like, but only as a point in time (a text field keeps it).
+            Some(Value::Text(t)) => {
+                t.trim() == "0" || (numeric_time && t.trim().parse::<f64>() == Ok(0.0))
+            }
+            // Protobuf fixed64/fixed32: all bits zero is 0 as an integer and as a float.
+            Some(Value::Proto(Proto::Varint(0) | Proto::I64(0) | Proto::I32(0))) => true,
             _ => false,
         };
         let raw = match raw {
@@ -606,6 +611,22 @@ fn to_num(v: &Value) -> Result<Num, String> {
     }
 }
 
+/// Days from 1899-12-30 (`ole_date`) to 1904-01-01, day 0 of the 1904 date system of Excel.
+const DAYS_1904: f64 = 1462.0;
+
+/// Row of a workbook with the 1904 date system ([`crate::extract::table::DATE_1904`])?
+fn date1904(row: &Row) -> bool {
+    matches!(&row.node, Value::Map(m)
+        if matches!(m.get(crate::extract::table::DATE_1904), Some(Value::Bool(true))))
+}
+
+fn num_f64(n: Num) -> f64 {
+    match n {
+        Num::Int(i) => i as f64,
+        Num::Float(f) => f,
+    }
+}
+
 /// Upper bound (exclusive) for an offset in seconds from a `tz` field: 19 hours.
 const MAX_OFFSET_S: u64 = 19 * 3600;
 
@@ -634,15 +655,15 @@ fn to_datetime(
         let local = time::check_range(p.local_ns).map_err(|e| e.to_string())?;
         (local, p.offset_s)
     } else {
+        let mut n = match v {
+            Value::Proto(p) => proto_time(p, format)?,
+            other => to_num(other)?,
+        };
+        if format == DatetimeFormat::OleDate && date1904(row) {
+            n = Num::Float(DAYS_1904 + num_f64(n));
+        }
         (
-            time::epoch_to_ns(
-                format,
-                match v {
-                    Value::Proto(p) => proto_time(p, format)?,
-                    other => to_num(other)?,
-                },
-            )
-            .map_err(|e| e.to_string())?,
+            time::epoch_to_ns(format, n).map_err(|e| e.to_string())?,
             None,
         )
     };
@@ -1122,5 +1143,29 @@ ground_truth: [truth/x/t.jsonl]
         let c = convert_row(&d, &bad);
         assert_eq!(c.errors.len(), 4, "{:?}", c.errors);
         assert!(c.error_text().is_some_and(|e| e.contains("NULL")));
+    }
+
+    /// Zero means "not set" in every form a number can have: also as text and from protobuf.
+    #[test]
+    fn zero_times_are_empty_in_every_form() {
+        let d = flown6_catalog::parse_yaml(YAML).expect("yaml");
+        let ts = |v: Value| {
+            let c = convert_row(&d, &row(vec![("id", Value::Int(7)), ("ts", v)]));
+            c.data.get("ts").cloned().unwrap_or(J::Null)
+        };
+        for v in [
+            Value::Int(0),
+            Value::Text("0".into()),
+            Value::Text("0.0".into()),
+            Value::Proto(Proto::Varint(0)),
+            Value::Proto(Proto::I64(0)),
+            Value::Proto(Proto::I32(0)),
+        ] {
+            assert_eq!(ts(v.clone()), J::Null, "{v:?}");
+        }
+        assert_eq!(
+            ts(Value::Proto(Proto::Varint(1_792_504_992_000))),
+            J::String("2026-10-20T14:03:12Z".into())
+        );
     }
 }

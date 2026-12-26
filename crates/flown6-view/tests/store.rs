@@ -135,7 +135,10 @@ impl CaseStore for Recorder {
                 comments: 2,
             }
         } else {
-            TagChange::Done
+            // Of several targets only the first one changes here.
+            TagChange::Set {
+                changed: (c.targets.len() > 1).then(|| c.targets[..1].to_vec()),
+            }
         })
     }
     fn delete_tag(&self, actor: &str, id: i64, confirmed: bool) -> ApiResult<TagChange> {
@@ -207,6 +210,22 @@ async fn post(r: &axum::Router, uri: &str, body: Value) -> (StatusCode, Value) {
             .unwrap(),
     )
     .await
+}
+
+/// Undo in the viewer reverts only what a tag change altered: the answer names it on request;
+/// other clients keep their `204`.
+#[tokio::test]
+async fn tag_change_names_what_changed_on_request() {
+    let r = flown6_view::api::store_router(Arc::new(Recorder::default()));
+    let set = |targets: Value, changed: bool| json!({ "targets": targets, "tagId": 3, "on": true, "changed": changed });
+    let (s, v) = post(&r, "/api/tags", set(json!(["r:a", "r:b"]), true)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v, json!({ "all": false, "changed": ["r:a"] }));
+    let (s, v) = post(&r, "/api/tags", set(json!(["r:a"]), true)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v, json!({ "all": true, "changed": null }));
+    let (s, _) = post(&r, "/api/tags", set(json!(["r:a", "r:b"]), false)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]

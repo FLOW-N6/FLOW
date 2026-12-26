@@ -62,7 +62,8 @@ export function HexView({ url, size, initialOffset }: { url: string; size: numbe
   };
   const [state, setState] = useState<{ url: string; offset: number; bytes: Uint8Array; total: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-
+  /** Bumped by "Try again" after a page that could not be read. */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,9 +76,32 @@ export function HexView({ url, size, initialOffset }: { url: string; size: numbe
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure));
       });
     return () => controller.abort();
-  }, [url, offset, size]);
+  }, [url, offset, size, attempt]);
 
-  if (error) return <p className="hex-view__status">{error === "HTTP 404" ? t("No bytes: the file is empty or its content is not available.") : t("Content not readable ({error}).", { error })}</p>;
+  if (error) {
+    const none = error === "HTTP 404" && offset === 0;
+    return (
+      <div className="hex-view">
+        <p className="hex-view__status" role="alert">
+          {error === "HTTP 404" ? t("No bytes: the file is empty or its content is not available.") : t("Content not readable ({error}).", { error })}
+        </p>
+        {/* One unreadable page is no dead end: the others stay reachable. */}
+        {none ? null : (
+          <div className="hex-view__nav" role="group" aria-label={t("Hex pages")}>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              {t("Try again")}
+            </button>
+            <button type="button" onClick={() => setOffset(Math.max(0, offset - HEX_PAGE_SIZE))} disabled={offset === 0}>
+              ‹ {t("Back")}
+            </button>
+            <button type="button" onClick={() => setOffset(offset + HEX_PAGE_SIZE)} disabled={size !== null && offset + HEX_PAGE_SIZE >= size}>
+              {t("Forward")} ›
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
   if (!state || state.url !== url || state.offset !== offset) return <p className="hex-view__status">{t("Reading bytes …")}</p>;
   const total = state.total;
   const lines = formatHexLines(state.bytes, offset);

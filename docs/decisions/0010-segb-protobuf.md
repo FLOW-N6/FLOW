@@ -28,6 +28,8 @@ meaning. The existing type `blob` stores only length and hash; the content would
 - **Redaction:** field numbers are structure and are kept. Because they have no names, the coordinate rule
   does not apply via the name: floating-point numbers with a fractional part and magnitude up to 180 are shifted in samples, their
   integer reading is never shown, and in fixtures floating-point numbers without a time reference are replaced.
+  (Addendum 2026-12-26: no longer shifted, but replaced by a random point of the test rectangle that depends on
+  a secret of the run, see the addendum to rules 3 and 4 in ADR 0000.)
 
 ## Sources
 

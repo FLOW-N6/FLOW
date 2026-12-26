@@ -51,36 +51,67 @@ impl Extractor for ExportExtractor {
     ) -> Result<(), ExtractError> {
         match spec.layout.as_deref() {
             Some("whatsapp_txt") => {
-                let data = read_all(file, "export", ctx.entry.size.min(MAX_IN_MEMORY))?;
-                whatsapp(&data, &ctx.entry.path, emit)
+                let size = ctx.entry.size;
+                let data = read_all(file, "export", size.min(MAX_IN_MEMORY))?;
+                let mut n = 0usize;
+                whatsapp(&data, &ctx.entry.path, &mut |r| {
+                    n += 1;
+                    emit(r)
+                })?;
+                // The messages read are delivered; that the rest is missing is an error.
+                if n > 0 && size > MAX_IN_MEMORY {
+                    return Err(ExtractError::TooLarge {
+                        kind: "export",
+                        size,
+                        limit: MAX_IN_MEMORY,
+                    });
+                }
+                Ok(())
             }
             Some("telegram_json") => {
-                let data = read_all(file, "export", ctx.entry.size.min(MAX_IN_MEMORY))?;
-                let Ok(v) = serde_json::from_slice::<J>(&data) else {
-                    return Ok(());
-                };
-                telegram(&v, emit)
+                let marks = ["\"date_unixtime\"", "\"left_chats\"", "\"chats\""];
+                json(file, ctx.entry.size, &marks)?.map_or(Ok(()), |v| telegram(&v, emit))
             }
             Some("takeout_records") => takeout_records(file, emit),
-            Some("takeout_semantic") => {
-                let data = read_all(file, "export", ctx.entry.size.min(MAX_IN_MEMORY))?;
-                let Ok(v) = serde_json::from_slice::<J>(&data) else {
-                    return Ok(());
-                };
-                takeout_semantic(&v, emit)
-            }
-            Some("meta_messages") => {
-                let data = read_all(file, "export", ctx.entry.size.min(MAX_IN_MEMORY))?;
-                let Ok(v) = serde_json::from_slice::<J>(&data) else {
-                    return Ok(());
-                };
-                meta_messages(&v, emit)
-            }
+            Some("takeout_semantic") => json(file, ctx.entry.size, &["\"timelineObjects\""])?
+                .map_or(Ok(()), |v| takeout_semantic(&v, emit)),
+            Some("meta_messages") => json(file, ctx.entry.size, &["\"sender_name\""])?
+                .map_or(Ok(()), |v| meta_messages(&v, emit)),
             other => Err(ExtractError::format(
                 "export",
                 format!("unknown layout {other:?}"),
             )),
         }
+    }
+}
+
+/// How much of a file too large to be read is searched for the marks of an export.
+const HEAD: u64 = 4 << 20;
+
+/// The file as JSON; `None` if it is not JSON and none of `marks` (keys only this export has)
+/// occurs in it: another file of the same name. A damaged or too large export is an error, not
+/// an empty one.
+fn json(file: &mut dyn ReadSeek, size: u64, marks: &[&str]) -> Result<Option<J>, ExtractError> {
+    let is_export = |data: &[u8]| {
+        marks
+            .iter()
+            .any(|m| regex::bytes::Regex::new(&regex::escape(m)).is_ok_and(|re| re.is_match(data)))
+    };
+    let data = match read_all(file, "export", size) {
+        Err(e @ ExtractError::TooLarge { .. }) => {
+            let mut head = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(file, HEAD), &mut head)?;
+            return if is_export(&head) { Err(e) } else { Ok(None) };
+        }
+        r => r?,
+    };
+    match serde_json::from_slice::<J>(&data) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if is_export(&data) => Err(ExtractError::format(
+            "export",
+            format!("the export is damaged, no record could be read: {e}"),
+        )),
+        Err(_) => Ok(None),
     }
 }
 
@@ -311,6 +342,26 @@ fn wa_chat_name(path: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Where the marker of an edited message starts: a sentence in angle brackets at the end
+/// (`<This message was edited>`, `<Diese Nachricht wurde bearbeitet.>`). A link or a tag in
+/// brackets (`<https://…/edit>`) is text of the message.
+fn wa_edited_marker(body: &str) -> Option<usize> {
+    let t = body.trim_end();
+    let at = t.rfind('<')?;
+    let inner = t[at + 1..].strip_suffix('>')?;
+    let sentence = inner.len() < 48
+        && inner.split_whitespace().count() > 1
+        && inner
+            .chars()
+            .all(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '\'' | '’'));
+    let lower = inner.to_lowercase();
+    (sentence
+        && ["edit", "bearbeitet", "modif"]
+            .iter()
+            .any(|w| lower.contains(w)))
+    .then_some(at)
+}
+
 fn whatsapp(data: &[u8], path: &str, emit: &mut Emit<'_>) -> Result<(), ExtractError> {
     let raw = String::from_utf8_lossy(data);
     // Directional marks and narrow spaces that WhatsApp puts around dates and names.
@@ -367,6 +418,10 @@ fn whatsapp(data: &[u8], path: &str, emit: &mut Emit<'_>) -> Result<(), ExtractE
         // U+200E is a system line, not a message of that person. U+200E alone is not enough,
         // iOS also marks attachments and "image omitted" of real senders with it.
         let (sender, body) = match rest.split_once(": ") {
+            // A group name with a colon in a notice: `Ann changed the subject to "Trip: plan"`.
+            Some((s, _)) if s.contains(['"', '“', '”', '„', '«']) && wa_system_notice(s) => {
+                (None, rest.clone())
+            }
             Some((_, b)) if lrm && wa_system_notice(b) => (None, b.to_string()),
             Some((s, b)) if !s.is_empty() && s.chars().count() <= 80 && !s.contains('\n') => {
                 (Some(s.trim().to_string()), b.to_string())
@@ -374,23 +429,12 @@ fn whatsapp(data: &[u8], path: &str, emit: &mut Emit<'_>) -> Result<(), ExtractE
             _ => (None, rest.clone()),
         };
         let mut body = body;
-        let edited = {
-            let t = body.trim_end();
-            let marker = t
-                .rfind('<')
-                .filter(|&p| t.ends_with('>') && t.len() - p < 40)
-                .map(|p| t[p..].to_lowercase());
-            match marker {
-                Some(m)
-                    if m.contains("edit") || m.contains("bearbeitet") || m.contains("modif") =>
-                {
-                    let cut = t.len() - m.len();
-                    body = t[..cut].trim_end().to_string();
-                    true
-                }
-                _ => false,
-            }
-        };
+        let edited = wa_edited_marker(&body);
+        if let Some(at) = edited {
+            body.truncate(at);
+            body.truncate(body.trim_end().len());
+        }
+        let edited = edited.is_some();
         let attachment = wa_attachment(&body);
         let mut m = IndexMap::new();
         m.insert("chat".into(), text(chat.as_deref()));
@@ -456,6 +500,14 @@ fn jint(o: &serde_json::Map<String, J>, k: &str) -> Value {
         Some(J::Number(n)) => n.as_i64().map_or(Value::Null, Value::Int),
         Some(J::String(s)) => s.trim().parse().map_or(Value::Null, Value::Int),
         _ => Value::Null,
+    }
+}
+
+/// Like [`jint`], but a number with decimals is rounded (metres, metres per second).
+fn jround(o: &serde_json::Map<String, J>, k: &str) -> Value {
+    match (jint(o, k), o.get(k).and_then(J::as_f64)) {
+        (Value::Null, Some(f)) if f.abs() < 1e15 => Value::Int(f.round() as i64),
+        (v, _) => v,
     }
 }
 
@@ -595,10 +647,13 @@ fn takeout_records(file: &mut dyn ReadSeek, emit: &mut Emit<'_>) -> Result<(), E
     struct Root<'a, 'e> {
         emit: &'a mut Emit<'e>,
         failed: &'a mut Option<ExtractError>,
+        /// Records delivered; `None` until the list `locations` begins.
+        read: &'a mut Option<usize>,
     }
     struct Locations<'a, 'e> {
         emit: &'a mut Emit<'e>,
         failed: &'a mut Option<ExtractError>,
+        read: &'a mut Option<usize>,
     }
 
     impl<'de> Visitor<'de> for Root<'_, '_> {
@@ -612,6 +667,7 @@ fn takeout_records(file: &mut dyn ReadSeek, emit: &mut Emit<'_>) -> Result<(), E
                     map.next_value_seed(Locations {
                         emit: &mut *self.emit,
                         failed: &mut *self.failed,
+                        read: &mut *self.read,
                     })?;
                 } else {
                     map.next_value::<IgnoredAny>()?;
@@ -633,6 +689,7 @@ fn takeout_records(file: &mut dyn ReadSeek, emit: &mut Emit<'_>) -> Result<(), E
         }
         fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
             let mut index = 0usize;
+            *self.read = Some(0);
             while let Some(v) = seq.next_element::<J>()? {
                 if self.failed.is_some() {
                     continue;
@@ -653,9 +710,9 @@ fn takeout_records(file: &mut dyn ReadSeek, emit: &mut Emit<'_>) -> Result<(), E
                 m.insert("timestamp_ms".into(), ms);
                 m.insert("latitude".into(), e7(o.get("latitudeE7")));
                 m.insert("longitude".into(), e7(o.get("longitudeE7")));
-                m.insert("accuracy".into(), jint(o, "accuracy"));
-                m.insert("altitude".into(), jint(o, "altitude"));
-                m.insert("velocity".into(), jint(o, "velocity"));
+                m.insert("accuracy".into(), jround(o, "accuracy"));
+                m.insert("altitude".into(), jround(o, "altitude"));
+                m.insert("velocity".into(), jround(o, "velocity"));
                 m.insert("heading".into(), jint(o, "heading"));
                 m.insert("source".into(), jstr(o, "source"));
                 m.insert("device_tag".into(), jstr(o, "deviceTag"));
@@ -683,20 +740,30 @@ fn takeout_records(file: &mut dyn ReadSeek, emit: &mut Emit<'_>) -> Result<(), E
                     *self.failed = Some(e);
                 }
                 index += 1;
+                *self.read = Some(index);
             }
             Ok(())
         }
     }
 
     let mut failed = None;
+    let mut read = None;
     let reader = std::io::BufReader::with_capacity(1 << 20, file);
     let mut de = serde_json::Deserializer::from_reader(reader);
     let res = de.deserialize_map(Root {
         emit,
         failed: &mut failed,
+        read: &mut read,
     });
     if let Some(e) = failed {
         return Err(e);
+    }
+    // Damaged inside the list of locations: the records before are delivered, the rest is missing.
+    if let (Err(e), Some(n)) = (&res, read) {
+        return Err(ExtractError::format(
+            "export",
+            format!("the export is damaged after {n} record(s), the rest was not read: {e}"),
+        ));
     }
     // Not the expected structure (another `Records.json`): no rows, no error.
     if let Err(e) = res
@@ -765,7 +832,7 @@ fn takeout_semantic(v: &J, emit: &mut Emit<'_>) -> Result<(), ExtractError> {
                 e7(e.and_then(|l| l.get("longitudeE7"))),
             );
             m.insert("activity".into(), jstr(seg, "activityType"));
-            m.insert("distance".into(), jint(seg, "distance"));
+            m.insert("distance".into(), jround(seg, "distance"));
             m.insert("confidence".into(), jstr(seg, "confidence"));
         } else {
             continue;
@@ -998,6 +1065,85 @@ mod tests {
         assert_eq!(t(&r[2]["time"]), "2026-10-20T00:15:00");
         assert_eq!(r[2]["media_omitted"], Value::Bool(true));
         assert_eq!(t(&r[0]["date_order"]), "month-day-year");
+    }
+
+    /// Only WhatsApp's own marker is cut off, whatever the text in brackets is.
+    #[test]
+    fn whatsapp_edited_marker() {
+        let data = "19.10.26, 08:00 - Ann: see <https://docs.example.org/d/1/edit>\n\
+19.10.26, 08:01 - Ann: <İEDIT>\n\
+19.10.26, 08:02 - Ann: ja <This message was edited>\n\
+19.10.26, 08:03 - Ann: oui <Ce message a été modifié>\n";
+        let r = rows(|e| whatsapp(data.as_bytes(), "WhatsApp Chat with Ann.txt", e));
+        let got: Vec<(&str, bool)> = r
+            .iter()
+            .map(|x| (t(&x["text"]), x["edited"] == Value::Bool(true)))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("see <https://docs.example.org/d/1/edit>", false),
+                ("<İEDIT>", false),
+                ("ja", true),
+                ("oui", true)
+            ]
+        );
+    }
+
+    /// A colon in the group name does not make a sender out of a system line.
+    #[test]
+    fn whatsapp_android_notice_with_colon() {
+        let data = "19.10.26, 08:00 - Ann changed the subject to \"Trip: plan\"\n\
+19.10.26, 08:01 - Ann: \"Trip: plan\" is fine\n";
+        let r = rows(|e| whatsapp(data.as_bytes(), "WhatsApp Chat with Ann.txt", e));
+        assert_eq!(r[0]["sender"], Value::Null);
+        assert_eq!(
+            t(&r[0]["text"]),
+            "Ann changed the subject to \"Trip: plan\""
+        );
+        assert_eq!(t(&r[1]["sender"]), "Ann");
+    }
+
+    /// A damaged or too large export is an error; another file of that name is none.
+    #[test]
+    fn damaged_exports_are_errors() {
+        let read = |data: &str, size: Option<u64>| {
+            let mut c = std::io::Cursor::new(data.as_bytes().to_vec());
+            json(&mut c, size.unwrap_or(data.len() as u64), &["\"chats\""])
+        };
+        assert!(matches!(read("{\"chats\":{}}", None), Ok(Some(_))));
+        assert!(read("{\"chats\":{\"list\":[", None).is_err());
+        assert!(matches!(read("no json", None), Ok(None)));
+        let big = Some(MAX_IN_MEMORY + 1);
+        assert!(matches!(
+            read("{\"chats\":{}}", big),
+            Err(ExtractError::TooLarge { .. })
+        ));
+        assert!(matches!(read("{\"other\":{}}", big), Ok(None)));
+
+        let records = |data: &str| {
+            let mut c = std::io::Cursor::new(data.as_bytes().to_vec());
+            let mut n = 0;
+            let r = takeout_records(&mut c, &mut |_| {
+                n += 1;
+                Ok(())
+            });
+            (n, r.err().map(|e| e.to_string()))
+        };
+        let (n, e) = records(r#"{"locations":[{"altitude":1},{"altitude":2},{"alt#tude" 3}]}"#);
+        assert_eq!(n, 2);
+        assert!(e.is_some_and(|e| e.contains("after 2 record(s)")));
+        assert_eq!(records(r#"[1, 2]"#), (0, None));
+        assert_eq!(records("no json"), (0, None));
+    }
+
+    #[test]
+    fn decimals_are_rounded() {
+        let v: J = serde_json::from_str(r#"{"a":12.6,"b":7,"c":"x"}"#).expect("json");
+        let o = v.as_object().expect("object");
+        assert_eq!(jround(o, "a"), Value::Int(13));
+        assert_eq!(jround(o, "b"), Value::Int(7));
+        assert_eq!(jround(o, "c"), Value::Null);
     }
 
     #[test]

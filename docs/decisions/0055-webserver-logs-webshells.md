@@ -40,3 +40,23 @@ central trace existed only as file content. FLOW could not read Apache times
 - Real image (Windows Server, XAMPP): requests from `access.log` plus remnants from MFT slack;
   client addresses and module calls are visible; among thousands of PHP files only the actual
   webshells are hit. Accounts appear via ADR 0053 (SAM).
+
+## Addendum 2026-12-26: samples that virus scanners delete are stored encoded
+
+Windows Defender deletes two of the synthetic web shell samples (`up.php`, `uploads/shell.php`) as
+soon as they are checked out, so `flowN6 validate` failed on such a machine. They are now stored as
+`<device path>.flown6-fixture.json` (`flown6_catalog::fixture`), like a malware sample in a
+password-protected ZIP: a note says what the file is, the key is next to the data, and SHA-256 and
+size of the content are checked. The two plain files are removed on purpose.
+
+- Decoded **in memory only**, and only in fixture folders of a catalog: `flowN6 validate`
+  (fixture run, PII scan, static check), `flowN6 sample` and tests. A run over evidence never
+  decodes such a file; a folder of evidence cannot use the format to change what FLOW reads.
+- `fixtures:` and the ground truth keep naming the device path. The same fixture in plain and in
+  encoded form is an error; so is an encoded database, which SQLite could only read from disk.
+- `catalog.zip` holds no fixtures at all (ADR 0093), encoded or not.
+- The temporary case file of a fixture run holds the matched lines, as `truth.jsonl` in the
+  repository does; the script file itself is never written.
+- `tools/case-validate.sh` uses `flowN6 run`, which does not decode. It skips a description whose
+  fixtures are all encoded, with a message; `flowN6 validate` checks its CASE export.
+- `tools/encode_fixture.py` creates the files from git or stdin and shows them (`--show`).

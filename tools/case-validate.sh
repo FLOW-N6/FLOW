@@ -31,6 +31,10 @@ for desc in "${FILES[@]}"; do
   id=$(python3 -c 'import sys,re; t=open(sys.argv[1]).read(); print(re.search(r"^id:\s*(\S+)", t, re.M).group(1))' "$desc")
   fixture=$(python3 -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^fixtures:\s*\n\s*-\s*(\S+)", t, re.M); print(m.group(1) if m else "")' "$desc")
   [ -n "$fixture" ] || { echo "SKIP $id: no fixture"; continue; }
+  # Encoded fixtures (ADR 0055) are only decoded by `validate`, never by a run: without a plain
+  # fixture the export would be empty and the check would say nothing.
+  python3 -c 'import os,re,sys; t=open(sys.argv[1], encoding="utf-8").read(); fs=["catalog/"+f for f in re.findall(r"^\s*-\s*\"?(fixtures/.+?)\"?\s*$", t, re.M)]; sys.exit(any(os.path.exists(f+".flown6-fixture.json") for f in fs) and not any(map(os.path.exists, fs)))' "$desc" \
+    || { echo "SKIP $id: only encoded fixtures (checked by flowN6 validate)"; continue; }
   # image root = catalog/fixtures/<package>/<version>
   root=$(echo "catalog/$fixture" | cut -d/ -f1-4)
   name=$(echo "$id" | tr '/' '_')

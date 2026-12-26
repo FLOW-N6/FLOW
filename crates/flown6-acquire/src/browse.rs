@@ -141,6 +141,10 @@ pub struct FileMeta {
     /// bytes (`/`-separated; Unix: the bytes of the name, Windows: WTF-8), set when at least
     /// one name had to be escaped in [`FileMeta::path`] (see [`escape_name`]).
     pub raw_path: Option<Vec<u8>>,
+    /// Name of the alternate data stream (NTFS); the path then ends in `:<name>`.
+    pub stream: Option<String>,
+    /// An empty folder: no content, only its name and metadata.
+    pub dir: bool,
 }
 
 impl From<&Entry> for FileMeta {
@@ -158,6 +162,8 @@ impl From<&Entry> for FileMeta {
             inode: e.inode.clone(),
             recorded_size: e.recorded_size,
             raw_path: None,
+            stream: e.stream.clone(),
+            dir: false,
         }
     }
 }
@@ -436,7 +442,11 @@ impl Browser {
         let vs =
             flown6_image::VolumeSource::open_opts(dev, "device", Vec::new(), opts, &mut |_| {})
                 .map_err(|e| io::Error::other(e.to_string()))?;
-        Ok(Browser::raw_from(source, Box::new(vs), snaps))
+        Ok(Browser::raw_from(
+            source,
+            flown6_image::with_real_names(Box::new(vs)),
+            snaps,
+        ))
     }
 
     fn raw_from(source: &Path, vs: Box<dyn ImageSource>, snaps: Option<Snaps>) -> Browser {
@@ -466,6 +476,19 @@ impl Browser {
             index_full: OnceLock::new(),
             load_lock: Mutex::new(()),
             atime: AtimeLog::default(),
+        }
+    }
+
+    /// Notes of the source that only came up while reading (damage of an image is found when the
+    /// damaged part is read); those from opening are in `warnings`.
+    pub fn late_warnings(&self) -> Vec<String> {
+        match &self.inner {
+            Inner::Raw(s) => {
+                let mut w = s.warnings();
+                w.retain(|x| !self.warnings.contains(x));
+                w
+            }
+            Inner::Host(_) => Vec::new(),
         }
     }
 
@@ -754,7 +777,42 @@ impl Browser {
             }
             merged.push(n);
         }
+        // Empty folders of a logical container: they exist, whatever else has their name below it.
+        for f in self.empty_folders() {
+            let Some(name) = f
+                .path
+                .strip_prefix(prefix.as_str())
+                .and_then(|r| r.split('/').next())
+                .filter(|n| !n.is_empty())
+            else {
+                continue;
+            };
+            if let Some(n) = merged.iter_mut().find(|n| n.dir && n.name == name) {
+                n.deleted = false;
+                continue;
+            }
+            let path = format!("{prefix}{name}");
+            merged.push(Node {
+                name: name.to_string(),
+                dir: true,
+                size: 0,
+                files: Some(0),
+                mtime: f.mtime.filter(|_| path == f.path),
+                path,
+                deleted: false,
+                state: None,
+                versions: None,
+                differs: None,
+            });
+        }
         merged
+    }
+
+    fn empty_folders(&self) -> &[Entry] {
+        match &self.inner {
+            Inner::Raw(src) => src.empty_folders(),
+            Inner::Host(_) => &[],
+        }
     }
 
     /// Further versions and differing ones in a group (first = shown).
@@ -831,7 +889,8 @@ fn sort_nodes(out: &mut [Node]) {
 
 impl Browser {
     /// All files below the selected paths (files or folders; `""` = everything), each once,
-    /// sorted, with all versions. Unreadable folders (mounted) end up in `skipped`.
+    /// sorted, with all versions; also alternate data streams (as `path:stream`) and empty folders
+    /// ([`FileMeta::dir`]) as far as the source has them. Unreadable folders (mounted) end up in `skipped`.
     pub fn collect(&self, selection: &[String], skipped: &mut Vec<String>) -> Vec<FileMeta> {
         self.collect_with(selection, skipped, true)
     }
@@ -865,8 +924,18 @@ impl Browser {
                         self.exact(sel)
                     };
                     let below = self.below(sel);
+                    let known = out.len();
+                    out.extend(self.empty_folders().iter().filter_map(|f| {
+                        let r = f.path.strip_prefix(sel)?;
+                        let inside = sel.is_empty() || r.is_empty() || r.starts_with('/');
+                        inside.then(|| FileMeta {
+                            dir: true,
+                            ..FileMeta::from(f)
+                        })
+                    }));
                     // A selection that names nothing on the volume is never dropped silently.
-                    if !sel.is_empty() && exact.is_empty() && below.is_empty() {
+                    if !sel.is_empty() && exact.is_empty() && below.is_empty() && out.len() == known
+                    {
                         skipped.push(format!("{sel}: {NOT_FOUND}"));
                         continue;
                     }
@@ -954,6 +1023,19 @@ impl Browser {
     /// Opens a file returned by [`Browser::collect`]. Files read via the operating system
     /// whose name was escaped are opened via their raw path, never via the escaped one.
     pub fn open_meta(&self, m: &FileMeta) -> io::Result<Box<dyn ReadSeek + '_>> {
+        #[cfg(windows)]
+        if let (Inner::Host(root), Some(raw), Some(_)) = (&self.inner, &m.raw_path, &m.stream) {
+            // File and stream names hold no `:` on Windows.
+            let at = raw.iter().rposition(|b| *b == b':').unwrap_or(raw.len());
+            let part = |b: Option<&[u8]>| {
+                b.and_then(os_from_bytes).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "raw path not decodable")
+                })
+            };
+            let (base, name) = (part(raw.get(..at))?, part(raw.get(at + 1..))?);
+            let p = crate::ads::stream_path(&root.join(base), &name);
+            return Ok(Box::new(open_host_file(&p, &self.atime)?));
+        }
         if let (Inner::Host(root), Some(raw)) = (&self.inner, &m.raw_path) {
             let rel = os_from_bytes(raw).ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "raw path not decodable")
@@ -974,6 +1056,19 @@ impl Browser {
         match &self.inner {
             Inner::Raw(src) => src.open(path).map_err(|e| io::Error::other(e.to_string())),
             Inner::Host(root) => {
+                #[cfg(windows)]
+                if let Some((base, name)) = split_stream(path) {
+                    let base = host_path(root, base)?;
+                    let name = crate::ads::streams(&base, true)?
+                        .into_iter()
+                        .map(|s| s.name)
+                        .find(|n| stream_name(n) == name)
+                        .ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::NotFound, format!("no stream {name}"))
+                        })?;
+                    let p = crate::ads::stream_path(&base, &name);
+                    return Ok(Box::new(open_host_file(&p, &self.atime)?));
+                }
                 let p = host_path(root, path)?;
                 Ok(Box::new(open_host_file(&p, &self.atime)?))
             }
@@ -1094,6 +1189,22 @@ fn open_host_file(p: &Path, log: &AtimeLog) -> io::Result<std::fs::File> {
     }
 }
 
+/// `path:stream` → (path, stream): on Windows no file or folder name holds a `:`.
+#[cfg(windows)]
+fn split_stream(path: &str) -> Option<(&str, &str)> {
+    let (base, name) = path.rsplit_once(':')?;
+    (!name.is_empty() && !name.contains('/')).then_some((base, name))
+}
+
+/// Name of a data stream in a path: like [`escape_name`], but `[deleted]` is an ordinary name.
+#[cfg(windows)]
+fn stream_name(n: &OsStr) -> String {
+    match n.to_str() {
+        Some(s) => s.to_string(),
+        None => escape_name(n).0,
+    }
+}
+
 /// Path in the host file system; `..` and absolute paths are rejected. A segment that does
 /// not exist literally but contains `%` is tried percent-decoded ([`unescape_name`]).
 fn host_path(root: &Path, rel: &str) -> io::Result<PathBuf> {
@@ -1112,8 +1223,12 @@ fn host_resolve(root: &Path, rel: &str) -> io::Result<(PathBuf, Vec<OsString>)> 
                 format!("invalid path: {rel}"),
             ));
         }
+        let there = |n: &OsStr| std::fs::symlink_metadata(p.join(n)).is_ok();
+        // `[[deleted]]` always means a real `[deleted]` if there is one: the folder view shows a
+        // real `[[deleted]]` next to it in one more pair of brackets.
+        let bracketed = flown6_image::versions::source_name(seg).is_some();
         let name = match unescape_name(seg) {
-            Some(u) if std::fs::symlink_metadata(p.join(seg)).is_err() => u,
+            Some(u) if !there(OsStr::new(seg)) || bracketed && there(&u) => u,
             _ => OsString::from(seg),
         };
         p.push(&name);
@@ -1128,13 +1243,18 @@ fn host_resolve(root: &Path, rel: &str) -> io::Result<(PathBuf, Vec<OsString>)> 
 /// treat `\` as a separator. A name that is not valid UTF-8 (Unix bytes; Windows: unpaired
 /// UTF-16 surrogates, as WTF-8 bytes) or contains `\` is therefore percent-escaped: each
 /// invalid byte becomes `%XX`, `\` becomes `%5C` and `%` becomes `%25`; everything else stays.
-/// Other names are taken unchanged (also with `%`). The escaping is reversible
+/// Other names are taken unchanged (also with `%`), except a real `[deleted]`: it becomes
+/// `[[deleted]]`, because `[deleted]/` is FLOW's tree of deleted files
+/// ([`flown6_image::versions::real_name`]). The escaping is reversible
 /// ([`unescape_name`]); the raw bytes are kept in [`FileMeta::raw_path`].
 pub fn escape_name(name: &OsStr) -> (String, bool) {
     if let Some(s) = name.to_str()
         && !s.contains('\\')
     {
-        return (s.to_string(), false);
+        return match flown6_image::versions::real_name(s) {
+            Some(n) => (n, true),
+            None => (s.to_string(), false),
+        };
     }
     let mut out = String::new();
     for chunk in name.as_encoded_bytes().utf8_chunks() {
@@ -1152,9 +1272,12 @@ pub fn escape_name(name: &OsStr) -> (String, bool) {
     (out, true)
 }
 
-/// Reverses [`escape_name`]; `None` if `s` has no valid `%XX` or the bytes are no valid name
-/// on this system.
+/// Reverses [`escape_name`]; `None` if `s` is not `[[deleted]]` and has no valid `%XX`, or the
+/// bytes are no valid name on this system.
 pub fn unescape_name(s: &str) -> Option<OsString> {
+    if let Some(n) = flown6_image::versions::source_name(s) {
+        return Some(OsString::from(n));
+    }
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut any = false;
@@ -1319,6 +1442,21 @@ const MAX_DEPTH: usize = 256;
 pub const NOT_FOUND: &str = "not found on the source";
 
 fn walk_host(root: &Path, rel: &str, out: &mut Vec<FileMeta>, skipped: &mut Vec<String>) {
+    // A single stream (`file:stream`), as the container lists it.
+    #[cfg(windows)]
+    if let Some((base, name)) = split_stream(rel) {
+        let (mut all, mut why) = (Vec::new(), Vec::new());
+        walk_host(root, base, &mut all, &mut why);
+        match all
+            .into_iter()
+            .find(|m| m.stream.as_deref() == Some(name) && (m.path == rel || base.is_empty()))
+        {
+            Some(m) => out.push(m),
+            None if why.is_empty() => skipped.push(format!("{rel}: {NOT_FOUND}")),
+            None => skipped.append(&mut why),
+        }
+        return;
+    }
     let Ok((p, names)) = host_resolve(root, rel) else {
         skipped.push(format!("{rel}: invalid path"));
         return;
@@ -1382,21 +1520,23 @@ fn walk_host_at(
             return;
         }
     };
+    let meta = FileMeta {
+        path: rel.clone(),
+        size: md.len(),
+        mtime: secs(md.modified()),
+        atime: secs(md.accessed()),
+        ctime: ctime(&md),
+        btime: secs(md.created()),
+        attributes: attributes(&md),
+        allocated: allocated(&md),
+        raw_path: escaped.then(|| raw.clone()),
+        ..FileMeta::default()
+    };
+    if md.is_file() || md.is_dir() {
+        push_streams(p, &meta, &raw, top && rel.is_empty(), out, skipped);
+    }
     if md.is_file() {
-        out.push(FileMeta {
-            path: rel,
-            size: md.len(),
-            mtime: secs(md.modified()),
-            atime: secs(md.accessed()),
-            ctime: ctime(&md),
-            btime: secs(md.created()),
-            deleted: None,
-            attributes: attributes(&md),
-            allocated: allocated(&md),
-            inode: None,
-            recorded_size: None,
-            raw_path: escaped.then_some(raw),
-        });
+        out.push(meta);
         return;
     }
     if !md.is_dir() {
@@ -1420,13 +1560,89 @@ fn walk_host_at(
             return;
         }
     };
-    let mut names: Vec<OsString> = rd.filter_map(Result::ok).map(|e| e.file_name()).collect();
+    let mut names: Vec<OsString> = Vec::new();
+    let mut complete = true;
+    for e in rd {
+        match e {
+            Ok(e) => names.push(e.file_name()),
+            // Entries that cannot be read are missing from the container: say so.
+            Err(e) => {
+                complete = false;
+                skipped.push(format!(
+                    "{}: folder not completely readable: {e}",
+                    if rel.is_empty() { "/" } else { &rel }
+                ));
+            }
+        }
+    }
+    if names.is_empty() && complete {
+        if rel.is_empty() {
+            // The root has no name in the container.
+            skipped.push("/: the folder is empty".into());
+        } else {
+            out.push(FileMeta {
+                dir: true,
+                size: 0,
+                allocated: None,
+                ..meta
+            });
+        }
+        return;
+    }
     names.sort();
     for n in names {
         let (mut path, mut r, mut e) = (rel.clone(), raw.clone(), escaped);
         push_name(&mut path, &mut r, &mut e, &n);
         walk_host_at(&p.join(&n), path, r, e, depth + 1, false, out, skipped);
     }
+}
+
+/// Adds the alternate data streams of the file or folder `p` (`meta`, `raw`: its raw path).
+#[cfg(windows)]
+fn push_streams(
+    p: &Path,
+    meta: &FileMeta,
+    raw: &[u8],
+    root: bool,
+    out: &mut Vec<FileMeta>,
+    skipped: &mut Vec<String>,
+) {
+    let list = match crate::ads::streams(p, root) {
+        Ok(l) => l,
+        Err(e) => {
+            let name = if meta.path.is_empty() {
+                "/"
+            } else {
+                &meta.path
+            };
+            skipped.push(format!("{name}: alternate data streams not readable: {e}"));
+            return;
+        }
+    };
+    for s in list {
+        let name = stream_name(&s.name);
+        let raw_path = (meta.raw_path.is_some() || s.name.to_str().is_none())
+            .then(|| [raw, b":", s.name.as_encoded_bytes()].concat());
+        out.push(FileMeta {
+            path: format!("{}:{name}", meta.path),
+            size: s.size,
+            allocated: Some(s.allocated),
+            stream: Some(name),
+            raw_path,
+            ..meta.clone()
+        });
+    }
+}
+
+#[cfg(not(windows))]
+fn push_streams(
+    _: &Path,
+    _: &FileMeta,
+    _: &[u8],
+    _: bool,
+    _: &mut Vec<FileMeta>,
+    _: &mut Vec<String>,
+) {
 }
 
 #[cfg(test)]

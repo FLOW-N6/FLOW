@@ -597,7 +597,7 @@ async fn save_processing_settings(
     if remote.is_some() {
         return Err(ApiError(
             StatusCode::FORBIDDEN,
-            "Only on this computer".into(),
+            crate::net::only_at_the_node(&h),
         ));
     }
     let value = &v["parallelRuns"];
@@ -1107,17 +1107,27 @@ pub(crate) struct RunRequest {
     #[serde(default)]
     #[cfg_attr(not(feature = "ai"), allow(dead_code))]
     enrich: Option<bool>,
-    /// The person starting the run approves, for this case, sending its content to the cloud
-    /// services of the enrichment (ADR 0071 addendum 2026-11-26). Without it, enrichment with a
-    /// cloud service is refused for the new case.
+    /// Cloud services of the enrichment (hosts) the person starting the run was shown and
+    /// approved for this case (ADR 0071 addendum 2026-11-26). The computer that runs the job
+    /// grants the consent only if its own services are among them: a node may be set up with
+    /// another one. Without it, enrichment with a cloud service is refused for the new case.
     #[serde(default)]
     #[cfg_attr(not(feature = "ai"), allow(dead_code))]
-    enrich_cloud_consent: bool,
+    enrich_cloud_hosts: Vec<String>,
     /// Embeddings for search by meaning after the run (ADR 0080): `true`/`false`; missing =
     /// setting "after Processing" of the embeddings.
     #[serde(default)]
     #[cfg_attr(not(feature = "ai"), allow(dead_code))]
     embed: Option<bool>,
+    /// Like `enrichCloudHosts` for the embedding service (ADR 0080 addendum 2026-12-26).
+    #[serde(default)]
+    #[cfg_attr(not(feature = "ai"), allow(dead_code))]
+    embed_cloud_hosts: Vec<String>,
+    /// Set by the node, whatever the client sent: a paired orchestrator submitted the run. It cannot
+    /// give consent to a cloud service here ([`from_orchestrator`]).
+    #[serde(default)]
+    #[cfg_attr(not(feature = "ai"), allow(dead_code))]
+    by_orchestrator: bool,
     /// Workers of the run; set by the queue when the run starts ([`threads_per_run`]), whatever
     /// the client sent. 0 = automatic (the whole machine).
     #[serde(default)]
@@ -1529,11 +1539,28 @@ fn local_author(h: &HubRef) -> String {
         .unwrap_or_else(|| "Examiner".into())
 }
 
+/// A run request of a paired orchestrator without the approvals of cloud services it carries: only
+/// a person at this computer gives consent for what this computer sends (ADR 0034 addendum
+/// 2026-12-26). The run itself goes ahead; its log says where the consent can be given.
+fn from_orchestrator(mut raw: J) -> J {
+    if let Some(o) = raw.as_object_mut() {
+        o.remove("enrichCloudHosts");
+        o.remove("embedCloudHosts");
+        o.insert("byOrchestrator".into(), json!(true));
+    }
+    raw
+}
+
 pub(crate) async fn start_run(
     State(h): State<HubRef>,
     remote: Option<axum::Extension<crate::launcher::RemoteUser>>,
     Json(raw): Json<J>,
 ) -> ApiResult<Response> {
+    let raw = if remote.is_some() {
+        from_orchestrator(raw)
+    } else {
+        raw
+    };
     let prio = priority_of(raw["priority"].as_str())
         .ok_or_else(|| ApiError::bad("Unknown priority (low, normal, high, urgent)"))?;
     let by = submitter(&h, remote.map(|e| e.0));
@@ -2191,15 +2218,7 @@ fn run_job(
         {
             tracker.phase("enrich");
             job.phase("enrich");
-            summary["enrich"] = enrich_step(
-                job,
-                case,
-                image.as_ref(),
-                &s,
-                ctx,
-                author,
-                req.enrich_cloud_consent,
-            );
+            summary["enrich"] = enrich_step(job, case, image.as_ref(), &s, ctx, author, req);
         }
         // Embeddings (ADR 0080): a derived file next to the case, after everything that
         // adds text to it. A case with several exhibits gets its own after its index.
@@ -2209,7 +2228,7 @@ fn run_job(
         {
             tracker.phase("embed");
             job.phase("embed");
-            summary["embed"] = embed_step(job, case, &s, author);
+            summary["embed"] = embed_step(job, case, &s, author, req);
         }
         // As an exhibit into the case (ADR 0033): add it, update the case index.
         if let Some(t) = &req.fall {
@@ -2250,16 +2269,43 @@ fn run_job(
             ));
         }
     }
+    // State and message of a requested package that was not completed (`None` = done).
+    let mut unfinished: Option<(&'static str, String)> = None;
     let result = match (result, &req.portable) {
-        (Ok(summary), Some(p)) if !job.cancel.load(Ordering::Relaxed) => {
-            tracker.phase("portable");
-            job.phase("portable");
-            portable_step(job, req, p, root, case, kept.as_deref(), summary)
+        (Ok(mut summary), Some(p)) => {
+            if job.cancel.load(Ordering::Relaxed) {
+                // Cancelled in a step before: the package was asked for, so its absence is said.
+                let (state, msg) = portable_failure(p.mode, true, None);
+                job.log(&msg);
+                summary["portable"] = json!({ "error": msg });
+                unfinished = Some((state, msg));
+            } else {
+                tracker.phase("portable");
+                job.phase("portable");
+                unfinished = portable_step(job, req, p, root, case, kept.as_deref(), &mut summary);
+            }
+            Ok(summary)
         }
         (r, _) => r,
     };
     drop(kept);
     match result {
+        // "Portable case only" without the package: not `done`. The files stay in place, and with
+        // them the summary.
+        Ok(summary) if unfinished.as_ref().is_some_and(|u| u.0 == "cancelled") => {
+            job.finish("cancelled", Some(summary), None);
+            tracker.cancelled_by(job.with(|i| i.cancelled_by.clone()));
+            tracker.finish("cancelled", artifacts, None, None);
+        }
+        Ok(mut summary) if unfinished.as_ref().is_some_and(|u| u.0 == "failed") => {
+            let msg = unfinished.map(|u| u.1);
+            // Said once, as the error of the run.
+            if let Some(o) = summary.as_object_mut() {
+                o.remove("portable");
+            }
+            tracker.finish("failed", artifacts, None, msg.clone());
+            job.finish("failed", Some(summary), msg);
+        }
         Ok(summary) => {
             job.log("Done.");
             job.finish("done", Some(summary), None);
@@ -2381,6 +2427,14 @@ fn fall_step(
         .map_err(|e| e.to_string())?;
     if t.defer_index {
         job.log("The case index is built once after the last exhibit of the batch.");
+        // The embeddings of the case follow the index, outside this run: the consent given with the
+        // batch is recorded for the case now.
+        #[cfg(feature = "ai")]
+        if let Some(s) = embed_settings(req, ctx)
+            && let Err(e) = approve_embed(&f.notes_path(), &s, author, req, &mut |m| job.log(m))
+        {
+            job.log(&format!("Embeddings of the case: {e}"));
+        }
         summary["fall"] = json!({
             "dir": dir.display().to_string(),
             "name": f.manifest.name,
@@ -2424,6 +2478,7 @@ fn fall_step(
             &dir,
             &s,
             author,
+            Some(req),
             &job.cancel,
             &mut |m| job.progress(m),
             &mut |m| job.log(m),
@@ -2451,12 +2506,19 @@ fn embed_settings(req: &RunRequest, ctx: &RunContext) -> Option<flown6_ai::setti
 /// Embeddings of the new case. Errors do not fail the run: the case is complete without them
 /// and `flowN6 embed` continues where this stopped.
 #[cfg(feature = "ai")]
-fn embed_step(job: &Job, case: &FsPath, s: &flown6_ai::settings::AiSettings, author: &str) -> J {
+fn embed_step(
+    job: &Job,
+    case: &FsPath,
+    s: &flown6_ai::settings::AiSettings,
+    author: &str,
+    req: &RunRequest,
+) -> J {
     job.log("Embeddings for search by meaning …");
     embed_path(
         case,
         s,
         author,
+        Some(req),
         &job.cancel,
         &mut |m| job.progress(m),
         &mut |m| job.log(m),
@@ -2464,12 +2526,14 @@ fn embed_step(job: &Job, case: &FsPath, s: &flown6_ai::settings::AiSettings, aut
 }
 
 /// Embeddings of a case file or of a case folder with several exhibits (there: for its index,
-/// taking over what the exhibits already have).
+/// taking over what the exhibits already have). `req`: the run with the cloud services approved
+/// when it was started.
 #[cfg(feature = "ai")]
 fn embed_path(
     path: &FsPath,
     s: &flown6_ai::settings::AiSettings,
     author: &str,
+    req: Option<&RunRequest>,
     cancel: &std::sync::atomic::AtomicBool,
     step: &mut dyn FnMut(&str),
     log: &mut dyn FnMut(&str),
@@ -2484,6 +2548,11 @@ fn embed_path(
         Ok(t) => t,
         Err(e) => return failed(e.to_string(), log),
     };
+    if let Some(req) = req
+        && let Err(e) = approve_embed(&t.sidecar, s, author, req, log)
+    {
+        return failed(e, log);
+    }
     let opts = flown6_ai::embed::Options {
         case: &t.case,
         vectors: &t.vectors,
@@ -2522,6 +2591,61 @@ fn embed_path(
     }
 }
 
+/// Do the hosts approved when the run was started cover all that this computer would send to?
+/// `needed`: cloud services the case has not approved yet.
+#[cfg(feature = "ai")]
+fn check_approved_hosts(
+    needed: &[String],
+    approved: &[String],
+    by_orchestrator: bool,
+) -> Result<(), String> {
+    if needed
+        .iter()
+        .all(|h| approved.iter().any(|a| a.trim().eq_ignore_ascii_case(h)))
+    {
+        return Ok(());
+    }
+    let host = needed.join(", ");
+    Err(if by_orchestrator {
+        format!(
+            "Not started, nothing was sent: this case has not approved the service {host} of the computer “{}”. An orchestrator cannot approve it; a person at that computer can, in FLOW Explore with this case open.",
+            crate::runs::host_name()
+        )
+    } else if approved.is_empty() {
+        format!(
+            "Not started, nothing was sent: sending the content of this case to {host} has not been approved for this case. It can be approved in FLOW Explore."
+        )
+    } else {
+        format!(
+            "Not started, nothing was sent: this computer uses the service {host}, but sending to {} was approved. The case is complete; it can be started in FLOW Explore.",
+            approved.join(", ")
+        )
+    })
+}
+
+/// Records the consent for the embedding service given when the run was started, for the hosts the
+/// person saw (as [`enrich_step`]). An error: the case has no consent for this computer's service.
+#[cfg(feature = "ai")]
+fn approve_embed(
+    sidecar: &FsPath,
+    s: &flown6_ai::settings::AiSettings,
+    author: &str,
+    req: &RunRequest,
+    log: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let needed = flown6_ai::embed::case_missing_consent(sidecar, s).map_err(|e| e.to_string())?;
+    check_approved_hosts(&needed, &req.embed_cloud_hosts, req.by_orchestrator)?;
+    let granted = flown6_ai::embed::grant_case_consent(sidecar, s, author)
+        .map_err(|e| format!("Consent for this case not recorded: {e}"))?;
+    if !granted.is_empty() {
+        log(&format!(
+            "Consent for this case recorded: content may go to {}",
+            granted.join(", ")
+        ));
+    }
+    Ok(())
+}
+
 /// Enrichment of the new case: media from the store, otherwise from the open image. Errors do not
 /// fail the run (the case is complete without enrichment); they are logged and summarised.
 #[cfg(feature = "ai")]
@@ -2532,7 +2656,7 @@ fn enrich_step(
     s: &flown6_ai::settings::AiSettings,
     ctx: &RunContext,
     author: &str,
-    cloud_consent: bool,
+    req: &RunRequest,
 ) -> J {
     const MAX: u64 = 1 << 30;
     job.log("AI enrichment: transcription and translation …");
@@ -2546,8 +2670,18 @@ fn enrich_step(
         crate::hooks::media_from_image(Some(image), &loc, sha, MAX)
     };
     let sidecar = flown6_case::store::default_notes(case);
-    // Consent of this case for cloud services, given when the run was started.
-    if cloud_consent {
+    // Consent of this case for cloud services, given when the run was started – for the hosts the
+    // person saw, not for whatever this computer is set up with.
+    if let Err(e) = flown6_ai::enrich::case_missing_consent(&sidecar, s)
+        .map_err(|e| e.to_string())
+        .and_then(|needed| {
+            check_approved_hosts(&needed, &req.enrich_cloud_hosts, req.by_orchestrator)
+        })
+    {
+        job.log(&format!("AI enrichment: {e}"));
+        return json!({ "status": "failed", "error": e });
+    }
+    if !req.enrich_cloud_hosts.is_empty() {
         match flown6_ai::enrich::grant_case_consent(&sidecar, s, author) {
             Ok(h) if !h.is_empty() => job.log(&format!(
                 "Consent for this case recorded: content may go to {}",
@@ -2599,8 +2733,26 @@ fn enrich_step(
     }
 }
 
-/// Portable case after the run (ADR 0032). `also`: errors and cancellation only affect the package,
-/// the case stays; `only`: an error makes the run fail, the files stay in place.
+/// State of the run and message when the requested package was not completed. `e`: the error;
+/// `None` = cancelled before this step began.
+fn portable_failure(
+    mode: PortableMode,
+    cancelled: bool,
+    e: Option<&str>,
+) -> (&'static str, String) {
+    let e = e.unwrap_or("");
+    match (mode, cancelled) {
+        (PortableMode::Only, true) => ("cancelled", "Finishing the portable case was cancelled: the case is in the package folder, FLOW Explore and checksums are missing.".to_string()),
+        (PortableMode::Only, false) => ("failed", format!("Finishing the portable case failed: {e}. The case is in the package folder, FLOW Explore and checksums are missing.")),
+        (PortableMode::Also, true) if e.is_empty() => ("done", "Portable case not created: the run was cancelled before that. The case itself is complete.".to_string()),
+        (PortableMode::Also, true) => ("done", "Portable case cancelled; its folder has been emptied again. The case itself is complete.".to_string()),
+        (PortableMode::Also, false) => ("done", format!("Portable case not created: {e}. The case itself is complete.")),
+    }
+}
+
+/// Portable case after the run (ADR 0032), result in `summary["portable"]`. `also`: errors and
+/// cancellation only affect the package, the case stays; `only`: they decide the state of the run
+/// (returned with the message), the files stay in place.
 #[allow(clippy::too_many_arguments)]
 fn portable_step(
     job: &Job,
@@ -2609,8 +2761,8 @@ fn portable_step(
     root: &FsPath,
     case: &FsPath,
     image: Option<&dyn flown6_image::ImageSource>,
-    mut summary: J,
-) -> Result<J, String> {
+    summary: &mut J,
+) -> Option<(&'static str, String)> {
     let dir = crate::launcher::user_path(&p.dir);
     let opts = p.options(root);
     let fall_dir = req
@@ -2621,7 +2773,7 @@ fn portable_step(
         let msg = "No portable case: the exhibit is only pending so far; “Hand over …” works as soon as the case node has added it.";
         job.log(msg);
         summary["portable"] = json!({ "error": msg });
-        return Ok(summary);
+        return None;
     }
     let r = match p.mode {
         PortableMode::Only => {
@@ -2696,19 +2848,14 @@ fn portable_step(
                 dir.display()
             ));
             summary["portable"] = serde_json::to_value(&r).unwrap_or(J::Null);
-            Ok(summary)
+            None
         }
         Err(e) => {
             let cancelled = job.cancel.load(Ordering::Relaxed);
-            let msg = match (p.mode, cancelled) {
-                (PortableMode::Only, true) => "Finishing the portable case was cancelled: the case is in the package folder, FLOW Explore and checksums are missing.".to_string(),
-                (PortableMode::Only, false) => format!("Finishing the portable case failed: {e}. The case is in the package folder, FLOW Explore and checksums are missing."),
-                (PortableMode::Also, true) => "Portable case cancelled; its folder has been emptied again. The case itself is complete.".to_string(),
-                (PortableMode::Also, false) => format!("Portable case not created: {e}. The case itself is complete."),
-            };
+            let (state, msg) = portable_failure(p.mode, cancelled, Some(&e.to_string()));
             job.log(&msg);
             summary["portable"] = json!({ "error": msg });
-            Ok(summary)
+            Some((state, msg))
         }
     }
 }
@@ -3101,6 +3248,11 @@ async fn start_batch(
     remote: Option<axum::Extension<crate::launcher::RemoteUser>>,
     Json(raw): Json<J>,
 ) -> ApiResult<Response> {
+    let raw = if remote.is_some() {
+        from_orchestrator(raw)
+    } else {
+        raw
+    };
     let prio = priority_of(raw["priority"].as_str())
         .ok_or_else(|| ApiError::bad("Unknown priority (low, normal, high, urgent)"))?;
     let by = submitter(&h, remote.map(|e| e.0));
@@ -3119,6 +3271,29 @@ fn batch_id() -> String {
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     )
+}
+
+/// Removes the empty case a batch has just created when none of its runs could be queued: only the
+/// files [`flown6_case::fall::Fall::create`] writes, and only while no exhibit folder is left (a
+/// run that already started keeps the case). `new_dir`: the folder itself was created with it.
+fn discard_new_case(dir: &FsPath, new_dir: bool) {
+    use flown6_case::fall::{EXHIBITS, Fall, LOCK, MANIFEST, NOTES};
+    if !Fall::open(dir).is_ok_and(|f| f.manifest.exhibits.is_empty()) {
+        return;
+    }
+    let exhibits = dir.join(EXHIBITS);
+    if exhibits.exists() && std::fs::remove_dir(&exhibits).is_err() {
+        return;
+    }
+    for sfx in ["", "-wal", "-shm", "-journal"] {
+        let _ = std::fs::remove_file(dir.join(format!("{NOTES}{sfx}")));
+    }
+    for f in [MANIFEST, LOCK] {
+        let _ = std::fs::remove_file(dir.join(f));
+    }
+    if new_dir {
+        let _ = std::fs::remove_dir(dir);
+    }
 }
 
 /// Checks a batch, creates or opens the case, reserves the exhibits and queues one run per
@@ -3209,7 +3384,34 @@ fn submit_batch(h: &HubRef, raw: J, priority: u8, by: J) -> Result<J, (StatusCod
         }
     }
 
+    // Errors every run of the batch would have: found before the case is created.
+    for (n, e) in exhibits.iter().enumerate() {
+        let id = |x: &BatchExhibit| x.exhibit_id.as_deref().map(str::trim).map(str::to_string);
+        if let Some(own) = id(e).filter(|s| !s.is_empty())
+            && exhibits[..n]
+                .iter()
+                .any(|x| id(x).is_some_and(|o| o.eq_ignore_ascii_case(&own)))
+        {
+            return Err(bad(format!("The identifier “{own}” is given twice")));
+        }
+    }
+    match h.catalog_root(raw["catalog"].as_str()) {
+        None => {
+            return Err(bad(
+                "No catalog found – please choose the catalog directory.",
+            ));
+        }
+        Some(root) if !flown6_catalog::pack::is_catalog(&root) => {
+            return Err(bad(format!(
+                "Not a catalog (folder descriptions/ is missing): {}",
+                root.display()
+            )));
+        }
+        Some(_) => {}
+    }
+
     // The case: created now (the runs add to it), or the existing one.
+    let new_dir = !dir.exists();
     let mut fall = if target.create {
         if flown6_case::fall::is_fall(&dir) {
             return Err(bad(format!("There is already a case in {}", dir.display())));
@@ -3222,18 +3424,22 @@ fn submit_batch(h: &HubRef, raw: J, priority: u8, by: J) -> Result<J, (StatusCod
             .map_err(|e| bad(e.to_string()))?;
         if let Some(cn) = &target.case_node {
             f.set_case_node(Some(flown6_case::fall::CaseNode::new(&cn.id, &cn.name)))
-                .map_err(|e| bad(e.to_string()))?;
+                .map_err(|e| {
+                    discard_new_case(&dir, new_dir);
+                    bad(e.to_string())
+                })?;
         }
         f
     } else {
         flown6_case::fall::Fall::open(&dir).map_err(|e| bad(e.to_string()))?
     };
     let wanted: Vec<Option<String>> = exhibits.iter().map(|e| e.exhibit_id.clone()).collect();
-    let ids = fall
-        .reserve_exhibits(&wanted)
-        .map_err(|e| bad(e.to_string()))?;
-    #[cfg(feature = "flow")]
-    crate::net::casenode::register_if_mine(h, &dir);
+    let ids = fall.reserve_exhibits(&wanted).map_err(|e| {
+        if target.create {
+            discard_new_case(&dir, new_dir);
+        }
+        bad(e.to_string())
+    })?;
 
     let id = batch_id();
     {
@@ -3343,6 +3549,11 @@ fn submit_batch(h: &HubRef, raw: J, priority: u8, by: J) -> Result<J, (StatusCod
                 for later in &ids[n..] {
                     let _ = std::fs::remove_dir(fall.exhibit_dir(later));
                 }
+                // The case this call created goes too: otherwise the corrected batch is refused
+                // with "There is already a case".
+                if target.create {
+                    discard_new_case(&dir, new_dir);
+                }
                 let msg = v["error"].as_str().unwrap_or("?").to_string();
                 return Err((
                     status,
@@ -3356,6 +3567,8 @@ fn submit_batch(h: &HubRef, raw: J, priority: u8, by: J) -> Result<J, (StatusCod
     {
         x.sealed = true;
     }
+    #[cfg(feature = "flow")]
+    crate::net::casenode::register_if_mine(h, &dir);
     // All runs may already be over (e.g. images that cannot be read).
     {
         let h = h.clone();
@@ -3439,6 +3652,8 @@ fn finish_batch(h: &HubRef, id: &str) {
                     &dir,
                     &s,
                     &local_author(h),
+                    // Approved when the runs of the batch added their exhibits to the case.
+                    None,
                     &never,
                     &mut |m| set(&mut |x| x.step = m.to_string()),
                     &mut |_| {},
@@ -3577,6 +3792,71 @@ mod tests {
         assert_eq!(run_content_index(true, Some(true)), Some(true));
         assert_eq!(run_content_index(false, None), None);
         assert_eq!(run_content_index(false, Some(true)), Some(true));
+    }
+
+    /// Consent counts for the hosts the person was shown; a node with another service sends nothing.
+    #[cfg(feature = "ai")]
+    #[test]
+    fn enrichment_consent_covers_only_the_approved_hosts() {
+        let l = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(check_approved_hosts(&l(&["api.a.com"]), &l(&["API.a.com"]), false).is_ok());
+        assert!(check_approved_hosts(&[], &l(&["api.a.com"]), false).is_ok());
+        assert!(check_approved_hosts(&[], &[], true).is_ok());
+        let e = check_approved_hosts(&l(&["api.a.com", "api.b.com"]), &l(&["api.a.com"]), false)
+            .expect_err("b was not approved");
+        assert!(
+            e.contains("api.b.com") && e.contains("nothing was sent"),
+            "{e}"
+        );
+        // An orchestrator's approval does not get here; the message says where it can be given.
+        let raw = from_orchestrator(json!({
+            "image": "x", "enrichCloudHosts": ["api.a.com"], "embedCloudHosts": ["api.a.com"],
+            "byOrchestrator": false,
+        }));
+        assert_eq!(raw, json!({ "image": "x", "byOrchestrator": true }));
+        let e = check_approved_hosts(&l(&["api.a.com"]), &[], true).expect_err("not approved");
+        assert!(e.contains("person at that computer"), "{e}");
+    }
+
+    /// "Portable case only" without a package is never `done`; next to a case it is reported.
+    #[test]
+    fn a_missing_package_decides_the_state_of_the_run() {
+        use PortableMode::{Also, Only};
+        assert_eq!(portable_failure(Only, true, None).0, "cancelled");
+        assert_eq!(portable_failure(Only, true, Some("x")).0, "cancelled");
+        let (state, msg) = portable_failure(Only, false, Some("disk full"));
+        assert_eq!(state, "failed");
+        assert!(msg.contains("disk full"));
+        let (state, before) = portable_failure(Also, true, None);
+        assert_eq!(state, "done");
+        assert_ne!(before, portable_failure(Also, true, Some("x")).1);
+    }
+
+    /// A case a refused batch created is removed again – but nothing else.
+    #[test]
+    fn refused_batch_leaves_no_empty_case() {
+        use flown6_case::fall::{EXHIBITS, Fall, MANIFEST};
+        let d = tempfile::tempdir().expect("test");
+        let dir = d.path().join("Fall");
+        let mut f = Fall::create(&dir, "Fall", None).expect("test");
+        f.reserve_exhibits(&[None]).expect("test");
+        drop(f);
+        // A reserved folder (a run may be using it) keeps the case.
+        discard_new_case(&dir, true);
+        assert!(dir.join(MANIFEST).is_file());
+        std::fs::remove_dir(dir.join(EXHIBITS).join("A1")).expect("test");
+        discard_new_case(&dir, true);
+        assert!(!dir.exists());
+        // A folder that was there before stays, with its files.
+        std::fs::create_dir_all(&dir).expect("test");
+        std::fs::write(dir.join("mine.txt"), b"x").expect("test");
+        Fall::create(&dir, "Fall", None).expect("test");
+        discard_new_case(&dir, false);
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .expect("test")
+            .filter_map(|e| e.ok().map(|e| e.file_name()))
+            .collect();
+        assert_eq!(left, ["mine.txt"]);
     }
 
     /// A cancelled or failed run into a case leaves no orphan exhibit folder (it would block

@@ -18,6 +18,7 @@
 //! the archive file.
 
 use crate::container::util::{FileRange, SharedBytes, hash_files, pread};
+use crate::fs::util::{Run, RunReader};
 use crate::{Entry, ImageError, ImageSource, ReadSeek, Result, normalize_path, unsafe_path};
 use std::collections::HashMap;
 use std::fs::File;
@@ -45,23 +46,35 @@ impl Backing {
 /// exhibit itself (top-level `.gz`/`.tar.gz`, ADB backup): its size does not count against the
 /// run's temp budget, but the temp folder's free-space reserve applies (a decompression bomb
 /// stops there instead of filling the disk, [`flown6_guard::temp`]).
-pub(crate) fn decompress_to_temp(mut r: impl Read) -> Result<File> {
+///
+/// A truncated or damaged stream (interrupted copy) keeps what was unpacked up to that point,
+/// with a note as the second value (ADR 0065); an error only if nothing could be unpacked.
+pub(crate) fn decompress_to_temp(mut r: impl Read) -> Result<(File, Option<String>)> {
     let lease = flown6_guard::temp::container_lease();
     let mut tmp = tempfile::tempfile()?;
     let mut buf = vec![0u8; 1 << 20];
+    let mut done = 0u64;
+    let mut note = None;
     loop {
         let n = match r.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(ImageError::corrupt("gzip/zlib", e.to_string())),
+            Err(e) if done == 0 => return Err(ImageError::corrupt("gzip/zlib", e.to_string())),
+            Err(e) => {
+                note = Some(format!(
+                    "compressed data truncated or damaged ({e}): only the first {done} bytes unpacked, the rest is missing"
+                ));
+                break;
+            }
         };
         lease.take(n as u64).map_err(io::Error::from)?;
         tmp.write_all(&buf[..n])?;
+        done += n as u64;
     }
     tmp.flush()?;
     tmp.seek(SeekFrom::Start(0))?;
-    Ok(tmp)
+    Ok((tmp, note))
 }
 
 /// State name (ADR 0026/0064) of the `n`-th copy (1 = first in the container) of a path that
@@ -133,6 +146,130 @@ pub(crate) fn keep_duplicates<T>(
         note.push_str(&format!("; {lost} not listed (path collision)"));
     }
     Some(note)
+}
+
+/// Hash list in a zip container of FLOW's logical acquisition; its column `deleted` names the
+/// state of the files that lie under FLOW's `[deleted]/<state>/`.
+const FLOW_LIST: &str = "$FLOW/files.csv";
+/// Largest hash list that is read for that.
+const MAX_FLOW_LIST: u64 = 1 << 30;
+
+/// Tells real files and folders called `[deleted]` in a zip from FLOW's own `[deleted]/<state>/`
+/// ([`crate::versions::real_path`]). Only a container of FLOW has the latter, and its hash list
+/// (read with `read`) says for which files; in every other archive the name is a real one.
+///
+/// The list also says which files are alternate data streams (set here) and names the empty folders
+/// (returned; those the archive really holds, `has`).
+fn read_flow_list(
+    pairs: &mut [(Entry, usize)],
+    read: impl FnOnce(usize) -> Option<Vec<u8>>,
+    has: impl Fn(&str) -> bool,
+) -> Vec<Entry> {
+    let mut folders = Vec::new();
+    let list = pairs
+        .iter()
+        .find(|(e, _)| e.path == FLOW_LIST)
+        .map(|(_, i)| *i)
+        .and_then(read);
+    // path → (state, stored under an escaped name)
+    let mut known: HashMap<String, (String, bool)> = HashMap::new();
+    let mut streams: HashMap<String, String> = HashMap::new();
+    if let Some(csv) = &list {
+        let mut rows = csv_rows(csv);
+        let head = rows.next().unwrap_or_default();
+        let col = |n: &str| head.iter().position(|h| h == n);
+        let (Some(path), Some(deleted)) = (col("path"), col("deleted")) else {
+            return folders; // Not FLOW's list: change nothing on a guess.
+        };
+        let escaped = col("escaped_from_hex");
+        let (stream, modified) = (col("stream"), col("modified_utc"));
+        for r in rows {
+            let get = |i: usize| r.get(i).cloned().unwrap_or_default();
+            if stream.is_some() && get(path).ends_with('/') {
+                if has(&get(path)) {
+                    let mut e = Entry::new(get(path).trim_end_matches('/'), 0);
+                    e.mtime = modified.and_then(|i| super::aff4::xsd_datetime(&get(i)));
+                    folders.push(e);
+                }
+                continue;
+            }
+            if let Some(name) = stream.map(get).filter(|n| !n.is_empty()) {
+                streams.insert(get(path), name);
+            }
+            if get(path).contains(crate::DELETED_DIR) {
+                let esc = escaped.is_some_and(|i| !get(i).is_empty());
+                known.insert(get(path), (get(deleted), esc));
+            }
+        }
+    }
+    for (e, _) in pairs {
+        if let Some(name) = streams.remove(&e.path)
+            && e.path.ends_with(&format!(":{name}"))
+        {
+            e.stream = Some(name);
+        }
+        if !e.path.contains(crate::DELETED_DIR) {
+            continue;
+        }
+        let (state, esc) = known
+            .get(&e.path)
+            .map_or((None, false), |(s, x)| (Some(s.as_str()), *x));
+        if let Some(p) = stored_real_path(&e.path, state.filter(|s| !s.is_empty()), esc) {
+            e.path = p;
+        }
+    }
+    crate::finalize_entries(folders)
+}
+
+/// Note for [`ImageSource::warnings`] about empty folders in a logical container.
+pub(crate) fn empty_folders_note(folders: &[Entry], what: &str) -> Option<String> {
+    let first = folders.first()?;
+    Some(format!(
+        "{what}: {} empty folder(s) in the container; a case lists only files; first: {}",
+        folders.len(),
+        first.path
+    ))
+}
+
+/// [`crate::versions::real_path`] for a path from a container of FLOW: `escaped` says that the
+/// container stores the file under another name than the source. From 2026-12-26 on such a path
+/// has its real names already written unambiguously; earlier ones still have a bare `[deleted]`.
+pub(crate) fn stored_real_path(path: &str, state: Option<&str>, escaped: bool) -> Option<String> {
+    let new = crate::versions::real_path(path, state)?;
+    let bare = |p: &str| p.split('/').filter(|s| *s == crate::DELETED_DIR).count();
+    (!escaped || bare(&new) < bare(path)).then_some(new)
+}
+
+/// Rows of a CSV text (comma, `"` quoting, line breaks inside quotes).
+fn csv_rows(data: &[u8]) -> impl Iterator<Item = Vec<String>> + '_ {
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        if i >= data.len() {
+            return None;
+        }
+        let (mut row, mut cur, mut quoted) = (Vec::new(), Vec::new(), false);
+        while i < data.len() {
+            let c = data[i];
+            i += 1;
+            match c {
+                b'"' if quoted && data.get(i) == Some(&b'"') => {
+                    cur.push(b'"');
+                    i += 1;
+                }
+                b'"' => quoted = !quoted,
+                b',' if !quoted => row.push(std::mem::take(&mut cur)),
+                b'\r' if !quoted => {}
+                b'\n' if !quoted => break,
+                c => cur.push(c),
+            }
+        }
+        row.push(cur);
+        Some(
+            row.into_iter()
+                .map(|f| String::from_utf8_lossy(&f).into_owned())
+                .collect(),
+        )
+    })
 }
 
 /// Does the archive entry name contain a `..` segment (it would climb out of the folder the
@@ -253,6 +390,109 @@ impl UnsafeEntries {
 /// `off` of a tar location whose content is held in [`TarIndex::inline`] (links under
 /// `[unsafe]/`); `len` is then the key there.
 const INLINE: u64 = u64::MAX;
+/// As offset in [`TarIndex::locs`]: file with holes, the length is the key in
+/// [`TarIndex::sparse`].
+const SPARSE: u64 = u64::MAX - 1;
+/// Limit for the data ranges of a sparse file.
+const MAX_SPARSE_RANGES: usize = 1 << 20;
+
+/// File with holes from a tar (PAX formats 0.0, 0.1 and 1.0 of GNU tar): the archive only holds
+/// the data ranges one after another.
+#[derive(Clone)]
+pub(crate) struct SparseFile {
+    /// Position of the data in the archive.
+    runs: Vec<Run>,
+    size: u64,
+}
+
+/// `GNU.sparse.*` records of a PAX header.
+#[derive(Default)]
+struct PaxSparse {
+    present: bool,
+    name: Option<String>,
+    size: Option<u64>,
+    /// Format 1.0: the map is in front of the data.
+    in_data: bool,
+    /// Data ranges (offset, length) of the formats 0.0 and 0.1.
+    map: Vec<u64>,
+    bad: bool,
+}
+
+impl PaxSparse {
+    fn record(&mut self, key: &str, value: &[u8]) {
+        let Some(key) = key.strip_prefix("GNU.sparse.") else {
+            return;
+        };
+        self.present = true;
+        let text = String::from_utf8_lossy(value);
+        let num = || text.trim().parse::<u64>().ok();
+        match key {
+            "name" => self.name = Some(text.into_owned()),
+            "realsize" | "size" => self.size = num(),
+            "major" => self.in_data = num() == Some(1),
+            "offset" | "numbytes" if self.map.len() < MAX_SPARSE_RANGES * 2 => match num() {
+                Some(v) => self.map.push(v),
+                None => self.bad = true,
+            },
+            "map" => match text.split(',').map(|v| v.trim().parse().ok()).collect() {
+                Some(v) => self.map = v,
+                None => self.bad = true,
+            },
+            _ => {}
+        }
+    }
+
+    /// Layout of the file whose archive data lies at `off..off + len`. `None` if the map is
+    /// damaged or does not fit the data.
+    fn layout(&self, file: &File, mut off: u64, len: u64) -> Option<SparseFile> {
+        let size = self.size?;
+        let end = off.checked_add(len)?;
+        let mut map = self.map.clone();
+        if self.in_data {
+            // Decimal numbers, one per line: count, then offset and length of each range;
+            // padded to a full block.
+            let mut r = io::BufReader::new(FileRange::new(file.try_clone().ok()?, off, len));
+            let mut used = 0u64;
+            let mut next = || -> Option<u64> {
+                let mut line = Vec::new();
+                let n = io::BufRead::read_until(&mut (&mut r).take(32), b'\n', &mut line).ok()?;
+                used += n as u64;
+                std::str::from_utf8(line.strip_suffix(b"\n")?)
+                    .ok()?
+                    .parse()
+                    .ok()
+            };
+            let count = usize::try_from(next()?).ok()?;
+            if count > MAX_SPARSE_RANGES {
+                return None;
+            }
+            map = (0..count * 2).map(|_| next()).collect::<Option<_>>()?;
+            off = off.checked_add(used.div_ceil(512) * 512)?;
+        }
+        if self.bad || !map.len().is_multiple_of(2) {
+            return None;
+        }
+        let mut runs = Vec::new();
+        let mut pos = 0u64;
+        for r in map.as_chunks::<2>().0 {
+            let [at, n] = *r;
+            let stop = at.checked_add(n)?;
+            if at < pos || stop > size {
+                return None;
+            }
+            if n > 0 {
+                runs.push(Run {
+                    logical: at,
+                    len: n,
+                    phys: Some(off),
+                });
+            }
+            off = off.checked_add(n)?;
+            pos = stop;
+        }
+        (off <= end).then_some(SparseFile { runs, size })
+    }
+}
 
 /// Checks whether a block looks like a tar header (ustar magic or valid checksum).
 pub fn looks_like_tar(head: &[u8]) -> bool {
@@ -272,6 +512,8 @@ pub(crate) struct TarIndex {
     /// Content of links kept under `[unsafe]/` (their target), by the key in `locs`
     /// (`(INLINE, key)`).
     pub inline: HashMap<u64, Vec<u8>>,
+    /// Files with holes, by the key in `locs` (`(SPARSE, key)`).
+    pub sparse: HashMap<u64, SparseFile>,
 }
 
 impl TarIndex {
@@ -377,6 +619,7 @@ pub(crate) fn index_tar(
     let mut sparse_skipped = Vec::new();
     let mut damaged: Vec<String> = Vec::new();
     let mut inline: HashMap<u64, Vec<u8>> = HashMap::new();
+    let mut sparse: HashMap<u64, SparseFile> = HashMap::new();
     let mut unsafes = UnsafeEntries::default();
     let mut base = 0u64;
     let mut n = 0usize;
@@ -415,7 +658,20 @@ pub(crate) fn index_tar(
                         break;
                     }
                 };
-                let raw_path = String::from_utf8_lossy(&item.path_bytes()).into_owned();
+                let mut raw_path = String::from_utf8_lossy(&item.path_bytes()).into_owned();
+                // Files with holes in the PAX formats: an ordinary entry whose data is condensed
+                // and whose name may be a substitute (`GNUSparseFile.<n>/…`).
+                let mut holes = PaxSparse::default();
+                if let Ok(Some(pax)) = item.pax_extensions() {
+                    for x in pax.flatten() {
+                        if let Ok(k) = x.key() {
+                            holes.record(k, x.value_bytes());
+                        }
+                    }
+                }
+                if let Some(n) = holes.name.take() {
+                    raw_path = n;
+                }
                 let et = item.header().entry_type();
                 let mut size = item.size();
                 let off = base.saturating_add(item.raw_file_position());
@@ -446,7 +702,18 @@ pub(crate) fn index_tar(
                     ));
                         size = have;
                     }
-                    (off, size)
+                    if holes.present {
+                        let Some(s) = holes.layout(&file, off, size) else {
+                            if let Some(mapped) = map(&norm) {
+                                sparse_skipped.push(mapped);
+                            }
+                            continue;
+                        };
+                        sparse.insert(this as u64, s);
+                        (SPARSE, this as u64)
+                    } else {
+                        (off, size)
+                    }
                 } else if et.is_hard_link() {
                     let target = link_target.clone().unwrap_or_default();
                     match key_of(&target).and_then(|k| by_archive_path.get(&k)) {
@@ -490,6 +757,8 @@ pub(crate) fn index_tar(
                 }
                 let len = if loc.0 == INLINE {
                     inline.get(&loc.1).map_or(0, |v| v.len() as u64)
+                } else if loc.0 == SPARSE {
+                    sparse.get(&loc.1).map_or(0, |s| s.size)
                 } else {
                     loc.1
                 };
@@ -521,7 +790,8 @@ pub(crate) fn index_tar(
                     let Some(m) = map(&norm) else { continue };
                     m
                 };
-                e.path = mapped;
+                // A folder in the archive called `[deleted]` is a real one.
+                e.path = crate::versions::real_path(&mapped, None).unwrap_or(mapped);
                 pairs.push((e, loc));
             }
         }));
@@ -578,6 +848,7 @@ pub(crate) fn index_tar(
         damaged,
         notes,
         inline,
+        sparse,
     })
 }
 
@@ -659,10 +930,14 @@ impl TarSource {
     }
 
     pub fn open_gz(path: &Path) -> Result<TarSource> {
-        let tmp = decompress_to_temp(flate2::read::MultiGzDecoder::new(io::BufReader::new(
-            File::open(path)?,
-        )))?;
-        TarSource::from_temp(tmp, "tar.gz", path)
+        let (tmp, note) = decompress_to_temp(flate2::read::MultiGzDecoder::new(
+            io::BufReader::new(File::open(path)?),
+        ))?;
+        let mut tar = TarSource::from_temp(tmp, "tar.gz", path)?;
+        if let Some(n) = note {
+            tar.push_warning(n);
+        }
+        Ok(tar)
     }
 }
 
@@ -698,6 +973,14 @@ pub(crate) fn open_tar_entry(
         let data = index.inline.get(&len).cloned().unwrap_or_default();
         return Ok(Box::new(Cursor::new(data)));
     }
+    if off == SPARSE {
+        let s = index
+            .sparse
+            .get(&len)
+            .ok_or_else(|| ImageError::NoSuchFile(path.to_string()))?;
+        let dev = Arc::new(crate::container::raw::HandleDevice::new(backing.file()?)?);
+        return Ok(Box::new(RunReader::new(dev, s.runs.clone(), s.size)));
+    }
     Ok(Box::new(FileRange::new(backing.file()?, off, len)))
 }
 
@@ -719,6 +1002,8 @@ pub struct ZipSource {
     /// Entries recovered from local headers, indexed like the zip library's entries.
     scanned: Vec<std::result::Result<ZipMember, Unreadable>>,
     entries: Vec<Entry>,
+    /// Empty folders of a container of FLOW ([`ImageSource::empty_folders`]).
+    folders: Vec<Entry>,
     /// Parallel to `entries`: index in the zip (or in `scanned`).
     indices: Vec<usize>,
     /// Inner archive of an extraction: paths from `inner`, the rest from this one.
@@ -941,6 +1226,47 @@ fn central_entry_count(data: &File, base: u64, len: u64) -> Option<u64> {
         .then(|| u64::from_le_bytes(rec[32..40].try_into().unwrap_or([0; 8])))
 }
 
+/// Entries in the central directory if there are more than the 16-bit count of the end record can
+/// hold and there is no Zip64 record (written like this by macOS among others: the count is
+/// stored modulo 65,536). `None`: the count is right, or the directory cannot be read.
+fn central_overflow(data: &File, base: u64, len: u64) -> Option<u64> {
+    const RECORD: u64 = 46;
+    let tail_len = len.min(65_535 + 22);
+    let mut tail = vec![0u8; usize::try_from(tail_len).ok()?];
+    let start = len - tail_len;
+    if pread(data, base + start, &mut tail).ok()? < tail.len() {
+        return None;
+    }
+    let at = tail.windows(4).rposition(|w| w == b"PK\x05\x06")?;
+    let eocd = tail.get(at..at + 22)?;
+    if at >= 20 && tail[at - 20..at - 16] == *b"PK\x06\x07" {
+        return None;
+    }
+    let stated = u64::from(u16::from_le_bytes([eocd[10], eocd[11]]));
+    let size = u64::from(u32::from_le_bytes(eocd[12..16].try_into().ok()?));
+    // Too small for 65,536 entries more than stated (the usual case): nothing to count.
+    if size < (stated + 65_536) * (RECORD + 1) {
+        return None;
+    }
+    let end = start + at as u64;
+    let from = end.checked_sub(size)?;
+    let mut r = io::BufReader::with_capacity(
+        1 << 20,
+        FileRange::new(data.try_clone().ok()?, base + from, size),
+    );
+    let mut h = [0u8; RECORD as usize];
+    let mut n = 0u64;
+    while r.read_exact(&mut h).is_ok() && h[..4] == *b"PK\x01\x02" {
+        n += 1;
+        let var: i64 = [28, 30, 32]
+            .iter()
+            .map(|&o| i64::from(u16::from_le_bytes([h[o], h[o + 1]])))
+            .sum();
+        r.seek_relative(var).ok()?;
+    }
+    (n > stated).then_some(n)
+}
+
 impl ZipSource {
     /// Like [`open_zip`], but without an inner archive.
     pub fn open(path: &Path) -> Result<ZipSource> {
@@ -968,6 +1294,13 @@ impl ZipSource {
         // every copy is kept (ADR 0064 addendum).
         let central = zip::ZipArchive::new(FileRange::new(data.try_clone()?, base, len))
             .map_err(|e| e.to_string())
+            .and_then(|ar| match central_overflow(&data, base, len) {
+                Some(n) if n > ar.len() as u64 => Err(format!(
+                    "it holds {n} entries, but states {} (more than 65,535 without Zip64)",
+                    n % 65_536
+                )),
+                _ => Ok(ar),
+            })
             .and_then(|ar| match central_entry_count(&data, base, len) {
                 Some(n) if n > ar.len() as u64 => Err(format!(
                     "the central directory lists {n} entries under {} distinct names; reading the \
@@ -1050,6 +1383,28 @@ impl ZipSource {
                 hash_path.display()
             )));
         }
+        let has = |p: &str| {
+            archive
+                .as_ref()
+                .is_some_and(|a| a.index_for_name(p).is_some())
+        };
+        let read = |i: usize| {
+            let member = match &archive {
+                Some(ar) => zip_member(ar, &data, base, i).ok()?,
+                None => scanned.get(i)?.as_ref().ok()?.clone(),
+            };
+            if member.size > MAX_FLOW_LIST {
+                return None;
+            }
+            let mut out = Vec::new();
+            Unpacked::reader(unpack_member(&data, base, len, &member, false).ok()?)
+                .ok()?
+                .read_to_end(&mut out)
+                .ok()?;
+            Some(out)
+        };
+        let folders = read_flow_list(&mut pairs, read, has);
+        warnings.extend(empty_folders_note(&folders, "zip"));
         // With duplicate names the last one is effective (as when unpacking); the others are kept.
         if let Some(w) = keep_duplicates(&mut pairs, "zip", true) {
             warnings.push(w);
@@ -1065,6 +1420,7 @@ impl ZipSource {
             scanned,
             from_inner: vec![false; entries.len()],
             entries,
+            folders,
             indices,
             inner: None,
             warnings,
@@ -1262,6 +1618,9 @@ impl ImageSource for ZipSource {
     }
     fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+    fn empty_folders(&self) -> &[Entry] {
+        &self.folders
     }
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         let i = self
@@ -1491,11 +1850,20 @@ pub(crate) fn open_zip_member(
         ));
     }
     if stored {
-        return Ok(Box::new(FileRange::new(
-            data.try_clone()?,
-            base + m.start,
-            m.size,
-        )));
+        let range = FileRange::new(data.try_clone()?, base + m.start, m.size);
+        // Writers that do not know the checksum leave the field empty.
+        if m.crc == 0 {
+            return Ok(Box::new(range));
+        }
+        return Ok(Box::new(Checked {
+            inner: range,
+            pos: 0,
+            hashed: 0,
+            crc: crc32fast::Hasher::new(),
+            want: m.crc,
+            size: m.size,
+            at: base + m.start,
+        }));
     }
     Unpacked::reader(unpack_member(data, base, len, m, false)?)
 }
@@ -1596,6 +1964,51 @@ fn decode(m: &ZipMember, mut input: impl io::BufRead, out: &mut impl Write) -> R
         }
     }
     Ok(())
+}
+
+/// Stored zip entry: read once from start to end, its CRC-32 is compared. The content is returned
+/// as stored either way; a mismatch is reported as damage of the file ([`crate::damage`]).
+struct Checked {
+    inner: FileRange,
+    pos: u64,
+    /// So many bytes from the start are in `crc`.
+    hashed: u64,
+    crc: crc32fast::Hasher,
+    want: u32,
+    size: u64,
+    /// Position of the data in the archive file.
+    at: u64,
+}
+
+impl Read for Checked {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if self.pos == 0 {
+            self.crc.reset();
+            self.hashed = 0;
+        }
+        if n > 0 && self.pos == self.hashed {
+            self.crc.update(&buf[..n]);
+            self.hashed += n as u64;
+            if self.hashed == self.size && self.crc.clone().finalize() != self.want {
+                crate::damage::report(
+                    &Arc::from("zip"),
+                    crate::damage::DamageKind::Checksum,
+                    self.at,
+                    self.size,
+                );
+            }
+        }
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for Checked {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.pos = self.inner.seek(pos)?;
+        Ok(self.pos)
+    }
 }
 
 /// Writer that counts the bytes and computes the CRC-32 along the way.

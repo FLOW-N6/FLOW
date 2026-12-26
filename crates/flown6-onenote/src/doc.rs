@@ -56,9 +56,18 @@ pub struct Page {
     pub title: Option<String>,
     /// Subpage level (1: page, 2 and 3: subpages).
     pub level: Option<u64>,
-    /// Unix seconds.
+    /// Unix seconds. The page's own creation time; without one the earliest paragraph change, then
+    /// `created_source` names it.
     pub created: Option<i64>,
+    /// `None`: `created` is the value stored for the page (or missing).
+    pub created_source: Option<&'static str>,
+    /// Unix seconds. The page's own change time; without one, or if a paragraph changed later, the
+    /// latest paragraph change, then `modified_source` names it.
     pub modified: Option<i64>,
+    /// `None`: `modified` is the value stored for the page (or missing).
+    pub modified_source: Option<&'static str>,
+    /// The change time stored for the page, if `modified` is a later paragraph change.
+    pub modified_stored: Option<i64>,
     pub authors: Vec<String>,
     /// In the current page list of the section; `false`: the page's data is still in the file,
     /// but the section no longer lists it (deleted or moved, not yet cleaned up).
@@ -74,6 +83,11 @@ pub struct Page {
     pub history: Vec<Paragraph>,
     pub revisions: usize,
 }
+
+/// [`Page::created_source`]: no creation time stored, the page is at least this old.
+pub const SOURCE_EARLIEST_PARAGRAPH: &str = "earliest paragraph change";
+/// [`Page::modified_source`]: no or an earlier change time stored for the page.
+pub const SOURCE_LATEST_PARAGRAPH: &str = "latest paragraph change";
 
 impl Page {
     /// Title, otherwise the first line of the title area or of the text.
@@ -451,6 +465,8 @@ struct Walk<'w, 'a> {
     files: Vec<usize>,
     spaces: Vec<ExGuid>,
     toc: Vec<TocEntry>,
+    /// Referenced objects whose data is damaged.
+    unreadable: usize,
 }
 
 #[derive(Clone, Default)]
@@ -477,6 +493,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             files: Vec::new(),
             spaces: Vec::new(),
             toc: Vec::new(),
+            unreadable: 0,
         }
     }
 
@@ -515,7 +532,10 @@ impl<'w, 'a> Walk<'w, 'a> {
                 }
                 return;
             }
-            Body::Unreadable => return,
+            Body::Unreadable => {
+                self.unreadable += 1;
+                return;
+            }
         };
         let jcid = obj.jcid.or_else(|| self.sp.jcid(&oid));
         let mut ctx = ctx.clone();
@@ -547,7 +567,9 @@ impl<'w, 'a> Walk<'w, 'a> {
             } else {
                 self.body.push(Paragraph {
                     text: t,
-                    modified: p.int(pid::LAST_MODIFIED_TIME).map(|v| time32(v as u32)),
+                    modified: p
+                        .int(pid::LAST_MODIFIED_TIME)
+                        .and_then(|v| time32(v as u32)),
                     author: ctx.author.clone(),
                 });
             }
@@ -592,7 +614,9 @@ fn all_texts(sp: &Space<'_>) -> Vec<Paragraph> {
         {
             v.push(Paragraph {
                 text: t,
-                modified: p.int(pid::LAST_MODIFIED_TIME).map(|x| time32(x as u32)),
+                modified: p
+                    .int(pid::LAST_MODIFIED_TIME)
+                    .and_then(|x| time32(x as u32)),
                 author: None,
             });
         }
@@ -604,6 +628,7 @@ fn section(doc: &mut Document, spaces: &[Space<'_>], root: Option<ExGuid>, files
     let section_space = spaces.iter().find(|s| Some(s.gosid) == root);
     // Page order from the section's page series.
     let mut order: Vec<ExGuid> = Vec::new();
+    let mut damage = Damage::default();
     let mut current_titles = BTreeSet::new();
     if let Some(sp) = section_space
         && let Some(rev) = sp.current(1)
@@ -617,6 +642,7 @@ fn section(doc: &mut Document, spaces: &[Space<'_>], root: Option<ExGuid>, files
         if let Some(r) = sp.root(&w.chain.clone(), 1) {
             w.visit(r, &Ctx::default(), 0, &mut scratch, 0);
         }
+        damage.objects += w.unreadable;
         for s in w.spaces {
             if !order.contains(&s) {
                 order.push(s);
@@ -635,13 +661,17 @@ fn section(doc: &mut Document, spaces: &[Space<'_>], root: Option<ExGuid>, files
     ordered.extend(rest.drain(..).map(|s| (s, false)));
     for (i, (sp, linked)) in ordered.into_iter().enumerate() {
         let number = i + 1;
-        let Some(page) = page(sp, linked, number, files) else {
+        let Some(page) = page(sp, linked, number, files, &mut damage) else {
             continue;
         };
         if let Some(t) = &page.title {
             current_titles.insert(t.clone());
         }
         doc.pages.push(page);
+    }
+    // In an encrypted section nothing is readable; that has a warning of its own.
+    if !doc.encrypted {
+        damage.report(&mut doc.warnings);
     }
     // Titles in earlier revisions of the section (its page metadata).
     if let Some(sp) = section_space {
@@ -658,8 +688,43 @@ fn section(doc: &mut Document, spaces: &[Space<'_>], root: Option<ExGuid>, files
     }
 }
 
-fn page(sp: &Space<'_>, linked: bool, number: usize, files: &mut Files<'_>) -> Option<Page> {
-    let rev = sp.current(1)?;
+/// What damage in the object spaces cost, for one warning each.
+#[derive(Default)]
+struct Damage {
+    /// Objects of the current content that are not readable.
+    objects: usize,
+    /// Pages without a current revision.
+    pages: usize,
+}
+
+impl Damage {
+    fn report(&self, warnings: &mut Vec<String>) {
+        if self.objects > 0 {
+            warnings.push(format!(
+                "{} object(s) not readable: text or files of their pages may be missing",
+                self.objects
+            ));
+        }
+        if self.pages > 0 {
+            warnings.push(format!(
+                "{} page(s) without a readable current revision: only text found in the rest of \
+                 their data is listed, as earlier text",
+                self.pages
+            ));
+        }
+    }
+}
+
+fn page(
+    sp: &Space<'_>,
+    linked: bool,
+    number: usize,
+    files: &mut Files<'_>,
+    damage: &mut Damage,
+) -> Option<Page> {
+    let Some(rev) = sp.current(1) else {
+        return page_without_revision(sp, linked, number, damage);
+    };
     let mut w = Walk::new(sp, rev);
     let chain = w.chain.clone();
     let mut title = None;
@@ -676,11 +741,15 @@ fn page(sp: &Space<'_>, linked: bool, number: usize, files: &mut Files<'_>) -> O
         created = p
             .int(pid::TOPOLOGY_CREATION_TIMESTAMP)
             .and_then(filetime)
-            .or_else(|| p.int(pid::CREATION_TIMESTAMP).map(|v| time32(v as u32)));
+            .or_else(|| {
+                p.int(pid::CREATION_TIMESTAMP)
+                    .and_then(|v| time32(v as u32))
+            });
     }
     if let Some(r) = sp.root(&chain, 1) {
         w.visit(r, &Ctx::default(), 0, files, number);
     }
+    damage.objects += w.unreadable;
     // Revision metadata root (role 4): last change of the page.
     let mut modified = sp
         .root(&chain, 4)
@@ -690,11 +759,16 @@ fn page(sp: &Space<'_>, linked: bool, number: usize, files: &mut Files<'_>) -> O
             _ => None,
         });
     let newest = w.body.iter().filter_map(|p| p.modified).max();
-    if modified.is_none() || newest.is_some_and(|n| Some(n) > modified) {
-        modified = newest.or(modified);
+    let (mut modified_source, mut modified_stored) = (None, None);
+    if newest.is_some() && newest > modified {
+        modified_stored = modified;
+        modified = newest;
+        modified_source = Some(SOURCE_LATEST_PARAGRAPH);
     }
+    let mut created_source = None;
     if created.is_none() {
         created = w.body.iter().filter_map(|p| p.modified).min();
+        created_source = created.map(|_| SOURCE_EARLIEST_PARAGRAPH);
     }
     let current: HashSet<&str> = w
         .body
@@ -702,12 +776,11 @@ fn page(sp: &Space<'_>, linked: bool, number: usize, files: &mut Files<'_>) -> O
         .map(|p| p.text.as_str())
         .chain(w.title.iter().map(String::as_str))
         .collect();
-    let mut history: Vec<Paragraph> = Vec::new();
-    for p in all_texts(sp) {
-        if !current.contains(p.text.as_str()) && !history.iter().any(|h| h.text == p.text) {
-            history.push(p);
-        }
-    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let history: Vec<Paragraph> = all_texts(sp)
+        .into_iter()
+        .filter(|p| !current.contains(p.text.as_str()) && seen.insert(p.text.clone()))
+        .collect();
     if w.body.is_empty() && w.title.is_empty() && title.is_none() && history.is_empty() {
         return None;
     }
@@ -717,13 +790,55 @@ fn page(sp: &Space<'_>, linked: bool, number: usize, files: &mut Files<'_>) -> O
         title,
         level,
         created,
+        created_source,
         modified,
+        modified_source,
+        modified_stored,
         authors: w.authors.into_iter().collect(),
         linked,
         paragraphs: w.body,
         title_lines: w.title,
         links: w.links,
         files: w.files,
+        history,
+        revisions: sp.revisions.len(),
+    })
+}
+
+/// A page whose current revision is damaged: the texts its object space still holds.
+fn page_without_revision(
+    sp: &Space<'_>,
+    linked: bool,
+    number: usize,
+    damage: &mut Damage,
+) -> Option<Page> {
+    let mut seen = HashSet::new();
+    let history: Vec<Paragraph> = all_texts(sp)
+        .into_iter()
+        .filter(|p| seen.insert(p.text.clone()))
+        .collect();
+    if linked || !history.is_empty() {
+        damage.pages += 1;
+    }
+    if history.is_empty() {
+        return None;
+    }
+    Some(Page {
+        number,
+        id: sp.gosid.guid.to_string(),
+        title: None,
+        level: None,
+        created: None,
+        created_source: None,
+        modified: None,
+        modified_source: None,
+        modified_stored: None,
+        authors: Vec::new(),
+        linked,
+        paragraphs: Vec::new(),
+        title_lines: Vec::new(),
+        links: Vec::new(),
+        files: Vec::new(),
         history,
         revisions: sp.revisions.len(),
     })
@@ -742,6 +857,12 @@ fn toc(doc: &mut Document, spaces: &[Space<'_>], root: Option<ExGuid>) {
     };
     if let Some(r) = sp.root(&w.chain.clone(), 1) {
         w.visit(r, &Ctx::default(), 0, &mut scratch, 0);
+    }
+    if w.unreadable > 0 && !doc.encrypted {
+        doc.warnings.push(format!(
+            "{} entry object(s) of the table of contents not readable: sections may be missing",
+            w.unreadable
+        ));
     }
     let mut entries = w.toc;
     entries.sort_by_key(|e| e.order.unwrap_or(u64::MAX));

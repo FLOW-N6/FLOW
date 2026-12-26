@@ -2,8 +2,9 @@
 
 use super::*;
 
-/// Text of a table column for the CSV export (times as UTC ISO 8601).
-pub fn cell_text(cat: &CaseCatalog, row: &J, key: &str) -> String {
+/// Text of a table column for the CSV export (times as UTC ISO 8601; without `Z` when they are
+/// local wall-clock time with an unknown zone, `local`).
+pub(crate) fn cell_text(cat: &CaseCatalog, row: &J, local: &LocalTimes, key: &str) -> String {
     let s = |v: &J| match v {
         J::Null => String::new(),
         J::String(s) => s.clone(),
@@ -12,7 +13,7 @@ pub fn cell_text(cat: &CaseCatalog, row: &J, key: &str) -> String {
     match key {
         "ts" => row["ts"]
             .as_i64()
-            .map(time::iso_from_ms)
+            .map(|ms| local.iso(ms))
             .unwrap_or_default(),
         "description" => row["descriptionId"]
             .as_str()
@@ -44,6 +45,126 @@ pub fn cell_text(cat: &CaseCatalog, row: &J, key: &str) -> String {
         },
     }
 }
+
+/// What the composed columns need to know of a medium of the record.
+#[derive(Debug, Default, serde::Deserialize)]
+struct CsvMedium {
+    mime: Option<String>,
+    path: Option<String>,
+    size: Option<i64>,
+}
+
+/// Composed columns whose value comes from the media of the record.
+fn needs_media(key: &str) -> bool {
+    matches!(
+        key,
+        "p.audioName" | "p.audioFormat" | "p.audioSize" | "p.fileSize"
+    )
+}
+
+/// A number in plain decimal notation, shortest form that reads back as the same value.
+fn plain_number(v: f64) -> String {
+    // "-0" says nothing more than "0".
+    if v == 0.0 { "0".into() } else { v.to_string() }
+}
+
+/// Composed columns (`p.*`) of the picture, audio and file tables: put together from several
+/// fields, or from the record's media. Stored values, not the display form: coordinates are not
+/// rounded, sizes are in bytes. Same rules as `csvComposed` in web/src/adapter/sql.ts (HTML
+/// export); both are checked against `csv_composed.json`.
+fn composed_text(key: &str, data: &J, path: &str, media: &[CsvMedium]) -> String {
+    let num = |k: &str| data[k].as_f64();
+    let leaf = || path.rsplit('/').next().unwrap_or_default().to_string();
+    let audio = || {
+        media
+            .iter()
+            .find(|m| m.mime.as_deref().is_some_and(|m| m.starts_with("audio/")))
+            .or(media.first())
+    };
+    let audio_name = || {
+        audio()
+            .and_then(|m| m.path.as_deref()?.rsplit(['/', '\\']).next())
+            .filter(|n| !n.is_empty())
+            .map_or_else(leaf, str::to_string)
+    };
+    let size = |m: Option<&CsvMedium>| {
+        m.and_then(|m| m.size)
+            .map(|n| n.to_string())
+            .unwrap_or_default()
+    };
+    match key {
+        "p.place" => match (num("latitude"), num("longitude")) {
+            (Some(lat), Some(lon)) => format!("{}, {}", plain_number(lat), plain_number(lon)),
+            _ => String::new(),
+        },
+        "p.pixels" => match (num("width"), num("height")) {
+            (Some(w), Some(h)) if w != 0.0 && h != 0.0 => {
+                format!("{} × {}", plain_number(w), plain_number(h))
+            }
+            _ => String::new(),
+        },
+        "p.fileName" => match data["name"].as_str() {
+            Some(n) if !n.is_empty() => n.to_string(),
+            _ => leaf(),
+        },
+        "p.fileSize" => match num("size") {
+            Some(n) => plain_number(n),
+            None => size(media.first()),
+        },
+        "p.audioName" => audio_name(),
+        "p.audioFormat" => audio_name()
+            .rsplit_once('.')
+            .map(|(_, ext)| ext)
+            .filter(|e| (1..=5).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .map(str::to_ascii_uppercase)
+            .unwrap_or_default(),
+        "p.audioSize" => size(audio()),
+        _ => String::new(),
+    }
+}
+
+/// The media of a record in the order of the tables, with the path of the record's own copy
+/// ([`own_media_path`]). Only facts about the files: whether a list blocks the content does not
+/// matter here, no content leaves the case this way.
+fn csv_media(
+    c: &Connection,
+    st: &mut rusqlite::Statement<'_>,
+    row: &J,
+    record_path: &str,
+) -> ApiResult<Vec<CsvMedium>> {
+    let mut out = Vec::new();
+    let mut rows = st.query([row["id"].as_i64()])?;
+    while let Some(r) = rows.next()? {
+        let sha = text_lossy(r, 0).unwrap_or_default();
+        let field = text_lossy(r, 1).unwrap_or_default();
+        let stored = text_lossy(r, 4);
+        let carved = r.get::<_, i64>(5).unwrap_or(0) == 1;
+        let path = if carved {
+            stored
+        } else {
+            let value = (!row["data"][&field].is_null()).then(|| row["data"][&field].to_string());
+            own_media_path(
+                c,
+                &sha,
+                value.as_deref(),
+                Some(record_path),
+                stored.as_deref(),
+            )?
+            .or(stored)
+        };
+        out.push(CsvMedium {
+            mime: text_lossy(r, 2),
+            path,
+            size: opt_int_lossy(r, 3),
+        });
+    }
+    Ok(out)
+}
+
+const CSV_MEDIA_SQL: &str = "SELECT am.media_sha256, am.field, m.mime, m.size, sm.path, m.offset IS NOT NULL \
+     FROM artifact_media am LEFT JOIN media m ON m.sha256 = am.media_sha256 \
+     LEFT JOIN source_files sm ON sm.id = m.source_file_id \
+     WHERE am.artifact_id = ?1 ORDER BY am.rowid";
 
 /// CSV cell for Excel (`;`, BOM). Cells that Excel would read as a formula (`=`, `+`, `-`, `@`,
 /// tab, CR at the start) get a `'` prepended; plain numbers (e.g. `-12.5`) stay.
@@ -205,7 +326,7 @@ pub(crate) const CSV_CHUNK: usize = 64 * 1024;
 /// blocking thread and a query place ([`crate::pool::admission`]) while it streams.
 pub(crate) const CSV_STALL: std::time::Duration = std::time::Duration::from_secs(120);
 
-enum Sent {
+pub(crate) enum Sent {
     Yes,
     /// The client discarded the response.
     Gone,
@@ -218,8 +339,16 @@ fn send_or_give_up(
     tx: &tokio::sync::mpsc::Sender<std::io::Result<axum::body::Bytes>>,
     chunk: axum::body::Bytes,
 ) -> Sent {
+    send_within(tx, chunk, CSV_STALL)
+}
+
+pub(crate) fn send_within(
+    tx: &tokio::sync::mpsc::Sender<std::io::Result<axum::body::Bytes>>,
+    chunk: axum::body::Bytes,
+    stall: std::time::Duration,
+) -> Sent {
     use tokio::sync::mpsc::error::TrySendError;
-    let until = std::time::Instant::now() + CSV_STALL;
+    let until = std::time::Instant::now() + stall;
     let mut item = Ok(chunk);
     loop {
         match tx.try_send(item) {
@@ -309,20 +438,28 @@ pub fn write_csv_limited(
     max_rows: usize,
 ) -> ApiResult<()> {
     use sha2::{Digest, Sha256};
+    time_filter_ok(st, p)?;
     let w = query::artifact_where(p, &st.catalog, query::ALL);
     let (order, ov) = query::order_by(p, false, &st.catalog);
     let mut values = w.values.clone();
     values.extend(ov);
     // One row more than the limit: tells whether the result was cut off.
     let mut stmt = c.prepare(&format!(
-        "SELECT {ARTIFACT_COLS} FROM {FROM} WHERE {} ORDER BY {order} LIMIT {}",
+        "SELECT {ARTIFACT_COLS}, {} FROM {FROM} WHERE {} ORDER BY {order} LIMIT {}",
+        local_time_cols(c),
         w.sql(),
         max_rows.saturating_add(1)
     ))?;
+    let local_at = stmt.column_count() - 3;
     let mut rows = stmt.query(params_from_iter(values.iter()))?;
     // Column "duplicates" (ADR 0072): further records in the duplicate group.
     let mut dup = if st.catalog.dup_groups && columns.iter().any(|k| k == "duplicates") {
         Some(c.prepare("SELECT n - 1 FROM dup_groups WHERE artifact_id = ?1")?)
+    } else {
+        None
+    };
+    let mut media_st = if columns.iter().any(|k| needs_media(k)) {
+        Some(c.prepare(CSV_MEDIA_SQL)?)
     } else {
         None
     };
@@ -352,7 +489,15 @@ pub fn write_csv_limited(
             break;
         }
         written += 1;
-        let row = artifact_json(r, 0)?;
+        let mut row = artifact_json(r, 0)?;
+        let did = row["descriptionId"].as_str().unwrap_or_default();
+        let local = LocalTimes::read(&st.catalog, did, r, local_at);
+        local.strip(&mut row["data"]);
+        let path = row["path"].as_str().unwrap_or_default();
+        let media = match &mut media_st {
+            Some(q) => csv_media(c, q, &row, path)?,
+            None => Vec::new(),
+        };
         for (i, k) in columns.iter().enumerate() {
             if i > 0 {
                 out.push(';');
@@ -365,7 +510,12 @@ pub fn write_csv_limited(
                 out.push_str(&n.map(|n| n.to_string()).unwrap_or_default());
                 continue;
             }
-            out.push_str(&csv_escape(&cell_text(&st.catalog, &row, k)));
+            let text = if k.starts_with("p.") {
+                composed_text(k, &row["data"], path, &media)
+            } else {
+                cell_text(&st.catalog, &row, &local, k)
+            };
+            out.push_str(&csv_escape(&text));
         }
         out.push_str("\r\n");
         if out.len() >= CSV_CHUNK {
@@ -394,6 +544,7 @@ pub fn write_csv_limited(
     drop(rows);
     drop(stmt);
     drop(dup);
+    drop(media_st);
     // Rows, cut-off and the query behind the file: the log says what the exported file contains.
     let mut query: Vec<String> = p
         .iter()
@@ -439,17 +590,47 @@ mod tests {
     fn cell_text_reads_first_non_empty_field() {
         let conn = Connection::open_in_memory().expect("mem");
         let cat = CaseCatalog::load_lenient(&conn);
+        let none = LocalTimes::default();
         let row = json!({ "data": { "a": "", "b": null, "c": "x", "n": 5 } });
-        assert_eq!(cell_text(&cat, &row, "c.a|b|c"), "x");
-        assert_eq!(cell_text(&cat, &row, "c.a|n|c"), "5");
-        assert_eq!(cell_text(&cat, &row, "c.a|b"), "");
-        assert_eq!(cell_text(&cat, &row, "d.c"), "x");
+        assert_eq!(cell_text(&cat, &row, &none, "c.a|b|c"), "x");
+        assert_eq!(cell_text(&cat, &row, &none, "c.a|n|c"), "5");
+        assert_eq!(cell_text(&cat, &row, &none, "c.a|b"), "");
+        assert_eq!(cell_text(&cat, &row, &none, "d.c"), "x");
+    }
+
+    /// The same cases run against the HTML export (web/scripts/adapter-check.ts).
+    #[test]
+    fn composed_columns_match_the_shared_cases() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            about: String,
+            key: String,
+            data: J,
+            #[serde(default)]
+            path: String,
+            #[serde(default)]
+            media: Vec<CsvMedium>,
+            want: String,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("csv_composed.json")).expect("cases");
+        assert!(cases.len() > 10);
+        for c in cases {
+            assert_eq!(
+                composed_text(&c.key, &c.data, &c.path, &c.media),
+                c.want,
+                "{}",
+                c.about
+            );
+        }
     }
 
     #[test]
     fn csv_escape_guards_formulas() {
         assert_eq!(csv_escape("=1+1"), "'=1+1");
         assert_eq!(csv_escape("-12.5"), "-12.5");
+        // Southern latitude in the composed column: not a plain number.
+        assert_eq!(csv_escape("-33.9, 18.4"), "'-33.9, 18.4");
         assert_eq!(csv_escape("a;b"), "\"a;b\"");
     }
 }

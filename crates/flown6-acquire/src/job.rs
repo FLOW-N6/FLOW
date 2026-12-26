@@ -4,7 +4,7 @@
 use crate::aff4::{Aff4Options, Aff4State, Aff4Writer};
 use crate::ewf::{EwfOptions, EwfState, EwfWriter};
 use crate::hash::{Digests, HashSet, MultiHasher};
-use crate::map::{RescueMap, St};
+use crate::map::{RescueMap, St, source_comment, source_serial};
 use crate::raw::RawWriter;
 use crate::report::{Report, Target, Verification};
 use crate::rescue::{RescueParams, Rescuer, StreamErr, StreamReader, is_device_gone, level_name};
@@ -503,6 +503,46 @@ pub fn verify_image(
 ) -> Result<(Digests, u64)> {
     let c = flown6_image::open_container(first).map_err(|e| AcquireError::Verify(e.to_string()))?;
     verify_container(c, set, on, cancel)
+}
+
+/// [`verify_image`] for a raw image: read as raw whatever its content looks like. A raw image of
+/// a medium that starts with an archive or ends with a VHD footer would otherwise be opened as
+/// that format and fail the verification.
+pub fn verify_raw_image(
+    first: &Path,
+    set: HashSet,
+    on: &mut dyn FnMut(Event),
+    cancel: &AtomicBool,
+) -> Result<(Digests, u64)> {
+    let (dev, files) = flown6_image::container::raw::open(first)
+        .map_err(|e| AcquireError::Verify(e.to_string()))?;
+    let c = flown6_image::Container::Block {
+        device: Arc::new(dev),
+        kind: "raw".into(),
+        files,
+    };
+    verify_container(c, set, on, cancel)
+}
+
+/// Opens the image just written past the file cache; the error says why that is not possible.
+fn open_uncached(
+    first: &Path,
+    format: Format,
+) -> std::result::Result<flown6_image::Container, String> {
+    match flown6_image::open_container_uncached(first) {
+        Ok(flown6_image::Container::Block {
+            device,
+            kind,
+            files,
+        }) if format != Format::Raw || kind == "raw" => Ok(flown6_image::Container::Block {
+            device,
+            kind,
+            files,
+        }),
+        Ok(c) if format != Format::Raw => Ok(c),
+        Ok(_) => Err("the content of the raw image looks like another image or archive".into()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// [`verify_image`] of an already opened container.
@@ -1033,12 +1073,16 @@ impl ResumeState {
         use std::io::Write as _;
         let tmp = path.with_extension("json.tmp");
         let b = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        {
-            let mut f = File::create(&tmp)?;
-            f.write_all(&b)?;
-            f.sync_all()?;
+        let written = File::create(&tmp)
+            .and_then(|mut f| {
+                f.write_all(&b)?;
+                f.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&tmp, path));
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
         }
-        std::fs::rename(&tmp, path)?;
         crate::util::sync_dir(path.parent().unwrap_or(Path::new("")));
         Ok(())
     }
@@ -1167,7 +1211,7 @@ impl<'a> Checkpointer<'a> {
                     &path,
                     in_src,
                     0,
-                    &format!("Acquisition of {}", self.source.path),
+                    &source_comment("Acquisition of", self.source),
                 )?;
                 crate::util::sync_dir(path.parent().unwrap_or(Path::new("")));
                 Ok(())
@@ -1324,11 +1368,17 @@ impl Keep<'_> {
                         )
                         .path(rp.display().to_string()),
                     );
+                    // The last periodic checkpoint still fits: the partial image reaches at
+                    // least that far.
+                    if ResumeState::load(&rp).is_ok_and(|old| old.kept <= kept) {
+                        self.report.repair.resume_file = Some(rp.display().to_string());
+                        return with_note(e, OLDER_CHECKPOINT);
+                    }
                     return e;
                 }
             }
         }
-        let comment = format!("Acquisition of {}", self.source.path);
+        let comment = source_comment("Acquisition of", self.source);
         let map_ok = match m.save(&map_path, in_src, 0, &comment) {
             Ok(()) => {
                 self.report.repair.map_file = Some(map_path.display().to_string());
@@ -1343,6 +1393,11 @@ impl Keep<'_> {
                     )
                     .path(map_path.display().to_string()),
                 );
+                if resume_note.is_none() && RescueMap::load(&map_path, self.size).is_ok() {
+                    // Raw: the map of the last periodic checkpoint still fits.
+                    self.report.repair.map_file = Some(map_path.display().to_string());
+                    return with_note(e, OLDER_CHECKPOINT);
+                }
                 false
             }
         };
@@ -1367,6 +1422,9 @@ impl Keep<'_> {
         }
     }
 }
+
+/// Note when the state at the abort could not be saved, but an earlier one exists.
+const OLDER_CHECKPOINT: &str = "the state at the abort could not be saved, the last periodic checkpoint was kept; continue from there with \"resume\" (--resume)";
 
 /// Error with an addition (e.g. how to continue).
 fn with_note(e: AcquireError, note: &str) -> AcquireError {
@@ -1709,21 +1767,13 @@ pub fn acquire(o: &Options, on: &mut dyn FnMut(Event), cancel: &AtomicBool) -> R
         let dev = snap.device.display().to_string();
         drop(snap);
         r.map(|mut r| {
-            r.live = Some(crate::live::LiveInfo::collect(
-                crate::logical::on_system_disk(&o.source),
-                crate::live::mounts_of(&o.source),
-                Some(dev),
-            ));
+            r.live = Some(crate::live::LiveInfo::of_source(&o.source, Some(dev)));
             r
         })
     } else {
         acquire_guarded(o, on, cancel).map(|mut r| {
             if device {
-                r.live = Some(crate::live::LiveInfo::collect(
-                    crate::logical::on_system_disk(&o.source),
-                    crate::live::mounts_of(&o.source),
-                    None,
-                ));
+                r.live = Some(crate::live::LiveInfo::of_source(&o.source, None));
             }
             r
         })
@@ -1738,7 +1788,7 @@ pub fn acquire(o: &Options, on: &mut dyn FnMut(Event), cancel: &AtomicBool) -> R
 
 fn acquire_guarded(o: &Options, on: &mut dyn FnMut(Event), cancel: &AtomicBool) -> Result<Report> {
     if !o.write_block {
-        return acquire_unguarded(o, on, cancel);
+        return acquire_unguarded(o, None, on, cancel);
     }
     // Set the write block before opening; if it fails, the acquisition does not start.
     let guard = crate::writeblock::protect(&o.source)
@@ -1747,8 +1797,10 @@ fn acquire_guarded(o: &Options, on: &mut dyn FnMut(Event), cancel: &AtomicBool) 
         on,
         format!("Software write protection: {}", guard.info.summary()),
     );
-    let mut res = acquire_unguarded(o, on, cancel);
-    let info = guard.release();
+    // Shared with the source: after every reopening the protection is checked again.
+    let guard = Arc::new(std::sync::Mutex::new(guard));
+    let mut res = acquire_unguarded(o, Some(&guard), on, cancel);
+    let info = guard.lock().unwrap_or_else(|p| p.into_inner()).finish();
     if info.restored.is_some() {
         log(on, format!("Software write protection: {}", info.summary()));
     }
@@ -1776,10 +1828,14 @@ fn acquire_guarded(o: &Options, on: &mut dyn FnMut(Event), cancel: &AtomicBool) 
 
 fn acquire_unguarded(
     o: &Options,
+    guard: Option<&Arc<std::sync::Mutex<crate::writeblock::Guard>>>,
     on: &mut dyn FnMut(Event),
     cancel: &AtomicBool,
 ) -> Result<Report> {
-    let src = open_source(&o.source).map_err(|e| AcquireError::Input(e.to_string()))?;
+    let mut src = open_source(&o.source).map_err(|e| AcquireError::Input(e.to_string()))?;
+    if let Some(g) = guard {
+        src = Box::new(crate::writeblock::GuardedSource::new(src, g.clone()));
+    }
     // Detect encrypted volumes (and unlock them with keys); an error here
     // does not prevent the acquisition.
     let (dev, found, scan_err) = crate::crypt::scan_source_lenient(src, &o.keys);
@@ -1880,6 +1936,16 @@ fn acquire_unguarded(
             dec.encryption = enc.encryption.clone();
             dec.decrypted = true;
             dec.warnings.push(decrypted_note(&dec.encryption));
+            let lost = enc
+                .repair
+                .bad_bytes
+                .saturating_add(enc.repair.damaged_bytes);
+            if lost > 0 {
+                dec.warnings.push(format!(
+                    "{lost} bytes of the source could not be read (zeros in the encrypted image, listed in its report {}). Inside a decrypted volume these places hold meaningless data in this image, not zeros.",
+                    enc.report_file.as_deref().unwrap_or("-")
+                ));
+            }
             dec.related
                 .push(crate::report::Related::of("encrypted", &enc));
             enc.related
@@ -2006,7 +2072,14 @@ pub fn acquire_from(
     {
         // Images are never overwritten. With --resume but without resume state (e.g. after
         // the process was killed or the power failed) nothing can be continued.
-        return Err(AcquireError::Input(if o.resume {
+        return Err(AcquireError::Input(if o.resume && rescue_files_exist {
+            // A rescue that gave up a dead disk: image finished, map and intermediate image kept.
+            format!(
+                "{} is finished and is never overwritten; to continue the rescue (map {}), first move this image with all its segments to another folder – resuming then writes a new image",
+                p.first.display(),
+                suffixed(&p.base, ".rescue.map").display()
+            )
+        } else if o.resume {
             format!(
                 "{} already exists, but there is no resume state for it (map or {}); it cannot be continued – choose another target or remove the partial image",
                 p.first.display(),
@@ -2049,6 +2122,29 @@ pub fn acquire_from(
         let c = conflicts_of(o, Some(src.size()));
         if !c.is_empty() {
             return Err(conflict_error(&c));
+        }
+    }
+    // A rescue map says which ranges of which disk are already read: never continued with
+    // another disk of the same size.
+    let mut identity_unknown = false;
+    if o.resume && rescue_files_exist {
+        let map = suffixed(&p.base, if direct_raw { ".map" } else { ".rescue.map" });
+        let known = |s: Option<&str>| {
+            s.map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        let was = source_serial(&map)
+            .or_else(|| known(previous.as_ref().and_then(|r| r.source.serial.as_deref())));
+        match (was, known(src.info().serial.as_deref())) {
+            (Some(was), Some(now)) if was != now => {
+                return Err(AcquireError::Input(format!(
+                    "Rescue map {} belongs to the disk with serial number {was}, the source has {now}",
+                    map.display()
+                )));
+            }
+            (Some(_), Some(_)) => {}
+            _ => identity_unknown = true,
         }
     }
     // When resuming, compression and segment size of the partial image apply.
@@ -2134,15 +2230,16 @@ pub fn acquire_from(
             rs.reason
             ));
         }
-        if rs.source_serial.is_none() || src.info().serial.is_none() {
-            report.warnings.push(
-                "Resumed acquisition: the identity of the source could only be checked by its size (no serial number)."
-                    .into(),
-            );
-        }
+        identity_unknown = rs.source_serial.is_none() || src.info().serial.is_none();
     } else if o.resume && rescue_files_exist {
         report.warnings.push(
             "Resumed acquisition: ranges the map marks as read come from an earlier run; only the remaining ranges were read in this run.".into(),
+        );
+    }
+    if identity_unknown {
+        report.warnings.push(
+            "Resumed acquisition: the identity of the source could only be checked by its size (no serial number)."
+                .into(),
         );
     }
     phase(on, "open", "Source opened");
@@ -2166,6 +2263,11 @@ pub fn acquire_from(
             "The operating system reports no write protection for the source. FLOW only reads; a hardware write blocker is still recommended."
                 .into(),
         );
+    }
+    if report.source.is_physical_disk() {
+        report
+            .warnings
+            .push(crate::source::HIDDEN_AREAS_NOTE.into());
     }
     if size == 0 {
         report
@@ -2242,7 +2344,12 @@ pub fn acquire_from(
         probs.add(
             Problem::new("acquire", "source-damage", w.clone()).path(report.source.path.clone()),
         );
-        let msg = format!("Source damaged: {w} (zeros in the image)");
+        // What was decrypted from unreadable ranges is not zeros.
+        let msg = if w.contains(crate::crypt::DAMAGE_IN_VOLUME) {
+            format!("Source damaged: {w}")
+        } else {
+            format!("Source damaged: {w} (zeros in the image)")
+        };
         log(on, msg.clone());
         report.warnings.push(msg);
     }
@@ -2309,7 +2416,7 @@ pub fn acquire_from(
     // report, error log and map (ADR 0065).
     let damaged = clip_ranges(&src.damaged_ranges(), size);
     report.set_damaged(&damaged);
-    let source_path = report.source.path.clone();
+    let source = report.source.clone();
     final_map(
         &p,
         &mut report,
@@ -2317,7 +2424,7 @@ pub fn acquire_from(
         size,
         &acquired.bad,
         &damaged,
-        &source_path,
+        &source,
     );
     report.hashes = Some(acquired.digests.clone());
     report.source_hashes = acquired.source_digests.clone();
@@ -2368,7 +2475,7 @@ pub fn acquire_from(
         // Past the operating system's cache (the image was just written and is still cached),
         // with the readers of flown6-image (independent of the writers here); if the target's
         // file system does not allow uncached reads, with normal reads.
-        let result = match flown6_image::open_container_uncached(&first) {
+        let result = match open_uncached(&first, o.format) {
             Ok(c) => {
                 verification.uncached = Some(true);
                 log(on, "Image read past the operating system's file cache");
@@ -2381,7 +2488,11 @@ pub fn acquire_from(
                 );
                 log(on, note.clone());
                 verification.notes.push(note);
-                verify_image(&first, o.hashes, on, cancel)
+                if o.format == Format::Raw {
+                    verify_raw_image(&first, o.hashes, on, cancel)
+                } else {
+                    verify_image(&first, o.hashes, on, cancel)
+                }
             }
         };
         match result {
@@ -2402,7 +2513,10 @@ pub fn acquire_from(
                 // The hashes stored in the container itself (E01 `digest`/`hash`, AFF4
                 // `aff4:hash`) must be the acquisition hashes too: a reader of the image
                 // alone compares against those.
-                if let Some(st) = flown6_image::stored_hashes(&first) {
+                // (A raw image stores none: what looks like some is acquired content.)
+                if o.format != Format::Raw
+                    && let Some(st) = flown6_image::stored_hashes(&first)
+                {
                     let bad = stored_mismatches(&st, &acquired.digests);
                     if !bad.is_empty() {
                         verification.ok = Some(false);
@@ -2435,13 +2549,16 @@ pub fn acquire_from(
                 .push("Source not read again: it has unreadable sectors.".into());
         } else {
             phase(on, "verify-source", "Re-reading source");
-            let _ = src.reopen();
+            // Another disk under the same path must not be compared with the image.
+            let mut failed = match src.reopen() {
+                Err(e) if crate::source::is_other_medium(&e) => Some(e.to_string()),
+                _ => None,
+            };
             let mut h = MultiHasher::new(o.hashes);
             let mut buf = vec![0u8; 4 << 20];
             let mut pos = 0u64;
             let mut pace = Pace::new();
-            let mut failed = None;
-            while pos < size {
+            while pos < size && failed.is_none() {
                 if cancel.load(Ordering::Relaxed) {
                     failed = Some("cancelled".to_string());
                     break;
@@ -2618,10 +2735,11 @@ fn final_map(
     size: u64,
     bad: &[BadRange],
     damaged: &[BadRange],
-    source: &str,
+    source: &SourceInfo,
 ) {
     let comment = format!(
-        "Acquisition of {source}; '-' = unreadable or damaged in the source, zeros in the image"
+        "{}\n# '-' = unreadable or damaged in the source, zeros in the image",
+        source_comment("Acquisition of", source)
     );
     let path = match report.repair.map_file.clone() {
         Some(mf) => {
@@ -2825,6 +2943,203 @@ mod tests {
         st.sha256 = Some("dd".repeat(32));
         st.md5 = Some("ee".repeat(16));
         assert_eq!(stored_mismatches(&st, &d), vec!["MD5", "SHA-256"]);
+    }
+
+    /// A disk with a serial number; from `gone_at` on it has vanished, `bad` is unreadable.
+    struct Disk {
+        info: SourceInfo,
+        gone_at: u64,
+        bad: std::ops::Range<u64>,
+    }
+
+    fn disk(serial: Option<&str>) -> Disk {
+        Disk {
+            info: SourceInfo {
+                path: "disk".into(),
+                kind: "disk".into(),
+                size: 6 << 20,
+                sector_size: 4096,
+                serial: serial.map(Into::into),
+                ..SourceInfo::default()
+            },
+            gone_at: u64::MAX,
+            bad: 0..0,
+        }
+    }
+
+    impl Source for Disk {
+        fn info(&self) -> &SourceInfo {
+            &self.info
+        }
+        fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+            let end = offset + buf.len() as u64;
+            if end > self.gone_at {
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            if offset < self.bad.end && end > self.bad.start {
+                return Err(io::Error::other("bad sector"));
+            }
+            buf.fill(0x5a);
+            Ok(())
+        }
+        fn reopen(&mut self) -> io::Result<()> {
+            if self.gone_at == u64::MAX {
+                Ok(())
+            } else {
+                Err(io::Error::from(io::ErrorKind::NotFound))
+            }
+        }
+    }
+
+    /// A raw image is resumed through its map: only with the same disk; without a serial number
+    /// the report says that only the size was compared.
+    #[test]
+    fn map_resume_checks_the_disk() {
+        let d = tempfile::tempdir().expect("tmp");
+        let no = AtomicBool::new(false);
+        let run = |name: &str, mut src: Disk, resume: bool| {
+            let mut o = Options::new("disk".into(), d.path().join(name), Format::Raw);
+            o.device_wait_secs = Some(0);
+            o.resume = resume;
+            acquire_from(&o, &mut src, &mut |_| {}, &no)
+        };
+        let gone = |serial| Disk {
+            gone_at: 3 << 20,
+            ..disk(serial)
+        };
+        assert_eq!(
+            run("a", gone(Some("S1")), false).expect("r").state,
+            "failed"
+        );
+        // Also after a crash without a report: the map knows the disk.
+        std::fs::remove_file(d.path().join("a.acquire.json")).expect("rm");
+        let before = std::fs::metadata(d.path().join("a.raw"))
+            .expect("meta")
+            .len();
+        let e = run("a", disk(Some("S2")), true).expect_err("other disk");
+        assert!(e.to_string().contains("serial number S1"), "{e}");
+        let after = std::fs::metadata(d.path().join("a.raw"))
+            .expect("meta")
+            .len();
+        assert_eq!(before, after);
+        let r = run("a", disk(Some("S1")), true).expect("resumed");
+        assert_eq!(r.state, "done", "{:?}", r.error);
+        assert!(
+            !r.warnings
+                .iter()
+                .any(|w| w.contains("only be checked by its size"))
+        );
+        run("b", gone(None), false).expect("r");
+        let r = run("b", disk(Some("S1")), true).expect("resumed");
+        assert_eq!(r.state, "done");
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("only be checked by its size"))
+        );
+    }
+
+    /// The finished image of a rescue that gave up: resuming says what to do.
+    #[test]
+    fn resume_next_to_a_finished_image_explains_itself() {
+        let d = tempfile::tempdir().expect("tmp");
+        for f in ["a.E01", "a.rescue.map", "a.rescue.raw"] {
+            std::fs::write(d.path().join(f), b"x").expect("write");
+        }
+        let mut o = Options::new("disk".into(), d.path().join("a"), Format::E01);
+        o.resume = true;
+        let no = AtomicBool::new(false);
+        let e = acquire_from(&o, &mut disk(None), &mut |_| {}, &no).expect_err("refused");
+        assert!(e.to_string().contains("first move this image"), "{e}");
+        assert_eq!(std::fs::read(d.path().join("a.E01")).expect("read"), b"x");
+    }
+
+    /// Converting an E01 keeps its sector size and names the ranges that were unreadable when
+    /// it was made; the E01 itself is not called damaged.
+    #[test]
+    fn conversion_keeps_sector_size_and_recorded_errors() {
+        let d = tempfile::tempdir().expect("tmp");
+        let no = AtomicBool::new(false);
+        let mut o = Options::new("disk".into(), d.path().join("a"), Format::E01);
+        o.repair = Repair::Sector;
+        o.retries = Some(0);
+        let mut src = Disk {
+            bad: 8192..12288,
+            ..disk(None)
+        };
+        let r = acquire_from(&o, &mut src, &mut |_| {}, &no).expect("e01");
+        assert_eq!((r.state.as_str(), r.repair.bad_bytes), ("done", 4096));
+        assert_eq!(r.verification.ok, Some(true));
+        // Only the report of the disk says that hidden areas were not checked, not the one of
+        // the conversion.
+        let hidden = |r: &Report| r.text().contains(crate::source::HIDDEN_AREAS_NOTE);
+        assert!(hidden(&r), "{:?}", r.warnings);
+        let e01 = PathBuf::from(&r.target.files[0]);
+        let r = acquire(
+            &Options::new(e01, d.path().join("b"), Format::Aff4),
+            &mut |_| {},
+            &no,
+        )
+        .expect("convert");
+        assert_eq!(r.state, "done", "{:?}", r.error);
+        assert!(!hidden(&r), "{:?}", r.warnings);
+        assert_eq!(r.source.sector_size, 4096);
+        assert_eq!(r.repair.damaged_ranges, [(8192, 4096)]);
+        assert!(
+            r.warnings.iter().any(|w| w.contains("(error2)")),
+            "{:?}",
+            r.warnings
+        );
+    }
+
+    /// The state at the abort cannot be saved: the older checkpoint, still valid for the
+    /// partial image, stays and is named.
+    #[test]
+    fn failed_resume_state_keeps_the_older_checkpoint() {
+        let d = tempfile::tempdir().expect("tmp");
+        let o = Options::new("/dev/null".into(), d.path().join("a"), Format::E01);
+        let p = paths(&o);
+        let rp = resume_file(&p.base);
+        let info = SourceInfo::default();
+        Checkpointer::new(&o, &p, &info, 1 << 20, 1 << 20, 0)
+            .write_state(
+                Suspended {
+                    kept: 4096,
+                    state: Some(serde_json::json!({})),
+                },
+                &[],
+            )
+            .expect("checkpoint");
+        // The new state cannot be written: its temporary file is a folder.
+        std::fs::create_dir(rp.with_extension("json.tmp")).expect("mkdir");
+        let (mut report, mut probs) = (Report::default(), Collector::new());
+        let mut k = Keep {
+            o: &o,
+            p: &p,
+            source: &info,
+            size: 1 << 20,
+            media_size: 1 << 20,
+            sector: 512,
+            report: &mut report,
+            probs: &mut probs,
+        };
+        let full = AcquireError::Write {
+            path: p.first.clone(),
+            source: io::Error::other("disk full"),
+        };
+        let e = k.keep(
+            Suspended {
+                kept: 8192,
+                state: Some(serde_json::json!({})),
+            },
+            full,
+            8192,
+            &[],
+        );
+        let e = k.settle(e);
+        assert!(e.to_string().contains("last periodic checkpoint"), "{e}");
+        assert_eq!(ResumeState::load(&rp).expect("kept").kept, 4096);
+        assert!(report.repair.resume_file.is_some());
     }
 
     /// A raw image never gets the name of another container format (`x.E01` → `x.E01.raw`);

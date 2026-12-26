@@ -16,7 +16,8 @@ use crate::value::Value;
 use flown6_catalog::Source;
 use flown6_image::ReadSeek;
 use indexmap::IndexMap;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -91,6 +92,9 @@ struct Limit {
     until: Option<Instant>,
     limit: Duration,
     hit: RefCell<Option<String>>,
+    /// Blocks of the tables (file number, offset) that failed their checksum: the reader skips
+    /// them without a word.
+    bad_blocks: RefCell<HashSet<(PathBuf, usize)>>,
 }
 
 impl Limit {
@@ -146,12 +150,88 @@ impl std::io::Read for LimitedSeq {
 struct LimitedRandom {
     inner: Box<dyn rusty_leveldb::env::RandomAccess>,
     limit: Rc<Limit>,
+    path: PathBuf,
+    /// Reads so far: footer, index, list of further blocks, possibly the filter, then data.
+    reads: Cell<usize>,
+    /// The list names the Bloom filter, which the reader reads without its checksum.
+    filter: Cell<bool>,
+}
+
+const FILTER: &[u8] = b"BuiltinBloomFilter2";
+
+/// CRC-32C as LevelDB stores it (rotated and shifted).
+fn masked_crc(parts: &[&[u8]]) -> u32 {
+    const TABLE: [u32; 256] = {
+        let mut t = [0u32; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = i as u32;
+            let mut k = 0;
+            while k < 8 {
+                c = if c & 1 != 0 {
+                    0x82F6_3B78 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+                k += 1;
+            }
+            t[i] = c;
+            i += 1;
+        }
+        t
+    };
+    let c = !parts
+        .iter()
+        .flat_map(|p| p.iter())
+        .fold(!0u32, |c, &b| TABLE[usize::from(c as u8 ^ b)] ^ (c >> 8));
+    c.rotate_right(15).wrapping_add(0xA282_EAD8)
+}
+
+/// Offset of the first damaged entry of a write-ahead log (`*.log`): the reader stops there
+/// and says nothing. An entry cut off by the end of the file is normal (last write before a
+/// crash or the copy), as are zeros.
+fn log_damage(data: &[u8]) -> Option<usize> {
+    const BLOCK: usize = 32 << 10;
+    for (n, block) in data.chunks(BLOCK).enumerate() {
+        let mut p = 0;
+        while let Some(h) = block.get(p..p + 7) {
+            let len = usize::from(u16::from_le_bytes([h[4], h[5]]));
+            if h.iter().all(|&b| b == 0) {
+                return None;
+            }
+            let Some(body) = block.get(p + 7..p + 7 + len) else {
+                return (block.len() == BLOCK).then_some(n * BLOCK + p);
+            };
+            if masked_crc(&[&h[6..7], body]) != u32::from_le_bytes([h[0], h[1], h[2], h[3]]) {
+                return Some(n * BLOCK + p);
+            }
+            p += 7 + len;
+        }
+    }
+    None
 }
 
 impl rusty_leveldb::env::RandomAccess for LimitedRandom {
     fn read_at(&self, off: usize, dst: &mut [u8]) -> rusty_leveldb::Result<usize> {
         self.limit.status()?;
-        self.inner.read_at(off, dst)
+        let n = self.inner.read_at(off, dst)?;
+        let nth = self.reads.get();
+        self.reads.set(nth + 1);
+        if nth == 2 {
+            self.filter
+                .set(dst.windows(FILTER.len()).any(|w| w == FILTER));
+        }
+        if nth > 0
+            && !(nth == 3 && self.filter.get())
+            && let Some((block, crc)) = dst.split_last_chunk::<4>()
+            && (n < dst.len() || masked_crc(&[block]) != u32::from_le_bytes(*crc))
+        {
+            self.limit
+                .bad_blocks
+                .borrow_mut()
+                .insert((self.path.clone(), off));
+        }
+        Ok(n)
     }
 }
 
@@ -171,6 +251,9 @@ impl rusty_leveldb::env::Env for LimitedEnv {
         Ok(Box::new(LimitedRandom {
             inner: self.inner.open_random_access_file(p)?,
             limit: self.limit.clone(),
+            path: p.to_path_buf(),
+            reads: Cell::new(0),
+            filter: Cell::new(false),
         }))
     }
     fn open_writable_file(&self, p: &Path) -> rusty_leveldb::Result<Box<dyn std::io::Write>> {
@@ -251,6 +334,7 @@ impl LimitedDb {
             until: Instant::now().checked_add(limit),
             limit,
             hit: RefCell::new(None),
+            bad_blocks: RefCell::default(),
         });
         limit.check()?;
         let env: Box<dyn rusty_leveldb::env::Env> = Box::new(LimitedEnv {
@@ -268,6 +352,11 @@ impl LimitedDb {
             Err(e) => return Err(limit.hit().unwrap_or(e)),
         };
         Ok(LimitedDb { db, limit })
+    }
+
+    /// Damaged blocks met so far; their entries are missing.
+    fn bad_blocks(&self) -> usize {
+        self.limit.bad_blocks.borrow().len()
     }
 
     pub(crate) fn iter(&mut self) -> Result<LimitedIter, String> {
@@ -334,6 +423,18 @@ impl Extractor for LeveldbExtractor {
                 format!("not a LevelDB directory (CURRENT missing) in `{dir}`"),
             ));
         }
+        for e in std::fs::read_dir(tmp.path())?.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // Larger ones are not checked, only read by the reader.
+            if name.ends_with(".log")
+                && e.metadata().is_ok_and(|m| m.len() <= super::MAX_IN_MEMORY)
+                && let Some(at) = log_damage(&std::fs::read(e.path())?)
+            {
+                ctx.report.borrow_mut().note(format!(
+                    "LevelDB: {name} damaged from byte {at} on, entries written after that are missing"
+                ));
+            }
+        }
         let lerr = |e: String| ExtractError::format("leveldb", e);
         let mut db = LimitedDb::open(tmp.path(), bytes).map_err(lerr)?;
         let mut it = db.iter().map_err(lerr)?;
@@ -366,6 +467,12 @@ impl Extractor for LeveldbExtractor {
                 index: Some(n),
             })?;
             n += 1;
+        }
+        if db.bad_blocks() > 0 {
+            ctx.report.borrow_mut().note(format!(
+                "LevelDB: {} damaged block(s) skipped, their entries are missing",
+                db.bad_blocks()
+            ));
         }
         Ok(())
     }
@@ -485,6 +592,58 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 500);
+    }
+
+    /// The reader skips a damaged block silently; it is counted. A sound database, with its
+    /// filter block, counts none; neither does a torn end of the log.
+    #[test]
+    fn damaged_blocks_and_logs_are_noticed() {
+        assert_eq!(masked_crc(&[b"1234", b"56789"]), {
+            // CRC-32C check value.
+            0xE306_9283u32.rotate_right(15).wrapping_add(0xA282_EAD8)
+        });
+        let read = |dir: &Path| {
+            let mut db = LimitedDb::open(dir, 0).expect("open");
+            let mut it = db.iter().expect("iter");
+            let mut n = 0;
+            while it.next_entry().expect("readable").is_some() {
+                n += 1;
+            }
+            (n, db.bad_blocks())
+        };
+        let dir = tempfile::tempdir().expect("tmp");
+        sample_db(dir.path(), 2000);
+        assert_eq!(read(dir.path()), (2000, 0));
+        let table = std::fs::read_dir(dir.path())
+            .expect("dir")
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ldb"))
+            .max_by_key(|p| std::fs::metadata(p).map_or(0, |m| m.len()))
+            .expect("table");
+        let mut b = std::fs::read(&table).expect("read");
+        b[20] ^= 0xFF;
+        std::fs::write(&table, b).expect("write");
+        let (n, bad) = read(dir.path());
+        assert!(n < 2000);
+        assert_eq!(bad, 1);
+
+        let entry = |body: &[u8]| {
+            let mut e = masked_crc(&[&[1], body]).to_le_bytes().to_vec();
+            e.extend((body.len() as u16).to_le_bytes());
+            e.push(1);
+            e.extend(body);
+            e
+        };
+        let mut log = entry(b"first entry");
+        let second = log.len();
+        log.extend(entry(b"second entry"));
+        assert_eq!(log_damage(&log), None);
+        assert_eq!(log_damage(&log[..log.len() - 3]), None);
+        log.extend([0; 64]);
+        assert_eq!(log_damage(&log), None);
+        log[second + 9] ^= 1;
+        assert_eq!(log_damage(&log), Some(second));
     }
 
     /// If the activity's budget (job in the runner) is exhausted, the reader aborts as well.

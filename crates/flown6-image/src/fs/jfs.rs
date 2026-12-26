@@ -25,7 +25,7 @@
 
 use super::util::{
     Damage, Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, check_count, check_size,
-    join, le16, le32, le64, read_vec, sub, u8_at, utf16le, valid_name,
+    component, join, le16, le32, le64, read_vec, sub, u8_at, utf16le,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -325,16 +325,15 @@ impl Jfs {
         Ok(rl.finish(size))
     }
 
-    /// Reads the name (incl. continuation slots) of a dtree entry in slot `si`.
-    fn slot_name(&self, p: &[u8], maxslot: usize, si: usize, leaf: bool) -> Option<String> {
+    /// Reads the name (incl. continuation slots) of a dtree leaf entry in slot `si`. In a free
+    /// slot (`!live`) control characters and invalid UTF-16 mean garbage; an allocated entry with
+    /// such a name is a file like any other.
+    fn slot_name(&self, p: &[u8], maxslot: usize, si: usize, live: bool) -> Option<String> {
         let base = si * 32;
-        let (namlen, mut next, first_off, first_len) = if leaf {
-            let n = if self.dir_index { 11 } else { 13 };
-            (u8_at(p, base + 5), u8_at(p, base + 4) as i8, base + 6, n)
-        } else {
-            (u8_at(p, base + 9), u8_at(p, base + 8) as i8, base + 10, 11)
-        };
-        let namlen = usize::from(namlen);
+        let first_len = if self.dir_index { 11 } else { 13 };
+        let first_off = base + 6;
+        let mut next = u8_at(p, base + 4) as i8;
+        let namlen = usize::from(u8_at(p, base + 5));
         if namlen == 0 {
             return None;
         }
@@ -361,10 +360,10 @@ impl Jfs {
             return None;
         }
         let name = utf16le(&units);
-        if name.chars().any(|c| c < ' ' || c == '\u{fffd}') || !valid_name(&name) {
+        if !live && name.chars().any(|c| c < ' ' || c == '\u{fffd}') {
             return None;
         }
-        Some(name)
+        component(name)
     }
 
     /// Entries of a directory (name, inode) and names from free slots.
@@ -484,7 +483,7 @@ impl Jfs {
                 continue;
             }
             // The continuation chain in the original is intact except for the last slot.
-            if let Some(name) = self.slot_name(p, maxslot, si, true) {
+            if let Some(name) = self.slot_name(p, maxslot, si, false) {
                 out.push((u32::from(le16(p, b + 2)), name));
             }
         }
@@ -819,6 +818,25 @@ mod tests {
         // nextindex beyond maxentry
         root[18..20].copy_from_slice(&40u16.to_le_bytes());
         assert!(fs.xtree(&inode_with_root(&root), 1 << 20, false).is_err());
+    }
+
+    #[test]
+    fn unusual_names_only_count_when_live() {
+        let fs = fs_with(vec![0u8; 4096]);
+        let mut p = vec![0u8; 4096];
+        p[32 + 4] = 0xFF; // no continuation
+        p[32 + 5] = 4;
+        for (i, u) in [u16::from(b'a'), 1, 0xD800, u16::from(b'b')]
+            .iter()
+            .enumerate()
+        {
+            p[38 + 2 * i..40 + 2 * i].copy_from_slice(&u.to_le_bytes());
+        }
+        assert_eq!(
+            fs.slot_name(&p, 128, 1, true).as_deref(),
+            Some("a\u{1}\u{fffd}b")
+        );
+        assert_eq!(fs.slot_name(&p, 128, 1, false), None);
     }
 
     #[test]

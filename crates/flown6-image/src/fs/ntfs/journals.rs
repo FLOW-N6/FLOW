@@ -46,8 +46,8 @@ use super::{
     ORPHAN, REF_MASK, ROOT, dir_path, fixup_in_place,
 };
 use crate::fs::util::{
-    MAX_DEPTH, MAX_FILE_SIZE, check_count, filetime, join, le16, le32, le64, sub, u8_at,
-    utf16_units, valid_name,
+    MAX_DEPTH, MAX_FILE_SIZE, check_count, component, filetime, join, le16, le32, le64, sub, u8_at,
+    utf16_units,
 };
 use crate::{Entry, Result};
 use std::collections::{HashMap, HashSet};
@@ -284,7 +284,7 @@ pub(super) fn clean_name(units: &[u16]) -> Option<String> {
         return None;
     }
     let name = String::from_utf16(units).ok()?;
-    valid_name(&name).then_some(name)
+    component(name)
 }
 
 fn split_ref(v: u64) -> Ref {

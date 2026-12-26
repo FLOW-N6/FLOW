@@ -3108,6 +3108,12 @@ button.files__badge {
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 10px;
 }
+.iwork-pane__eye {
+  grid-column: 1 / -1;
+}
+.iwork-pane__eye .wb-unblur {
+  position: static;
+}
 .iwork-pane__figure {
   margin: 0;
   display: grid;

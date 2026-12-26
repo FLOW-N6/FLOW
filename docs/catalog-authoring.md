@@ -329,6 +329,10 @@ One JSON line per expected artifact:
 | Coordinates | latitude 0..1, longitude 0..1 |
 | Person names | fantasy names that are not in `catalog/schema/pii-names.txt` |
 
+Files are read by their content, at any nesting: gzip, ZIP and Office files, OLE, prefetch, SQLite (with
+WAL, schema and blobs), LevelDB, plist, JSON, SEGB and protobuf, UTF-16, EXIF positions, PDF streams. The
+location names the way in, e.g. `…/a.docx!word/document.xml`. The values the description reads count as well.
+
 `flowN6 synthesize` adheres to this. Anyone writing ground truth by hand must adhere to it themselves.
 
 ### 6.4 Checks of `flowN6 validate` and typical fixes

@@ -44,7 +44,7 @@ impl Extractor for ShimcacheExtractor {
             path.to_lowercase()
                 .ends_with("session manager\\appcompatcache")
         };
-        hive.walk_where(&mut want, &mut |k| {
+        let damage = hive.walk_where(&mut want, &mut |k| {
             for v in &k.values {
                 if v.name.eq_ignore_ascii_case("AppCompatCache") {
                     if let RegData::Bytes(_) = v.data {
@@ -55,9 +55,16 @@ impl Extractor for ShimcacheExtractor {
                 }
             }
         });
+        super::registry::note_damage(ctx, damage);
         let mut idx = 0usize;
         for (keypath, blob) in &blobs {
-            for e in shimcache::parse(blob) {
+            let (entries, note) = shimcache::parse_noted(blob);
+            if let Some(n) = note {
+                ctx.report
+                    .borrow_mut()
+                    .note(format!("ShimCache {keypath}: {n}"));
+            }
+            for e in entries {
                 let mut m = IndexMap::new();
                 m.insert("path".into(), Value::Text(e.path.clone()));
                 m.insert("last_modified".into(), Value::Int(e.last_modified as i64));

@@ -41,6 +41,24 @@ pub struct Session {
     pub app_version: Option<String>,
 }
 
+/// Drops the Windows `\\?\` prefix that `canonicalize` adds: `\\?\C:\x` → `C:\x`,
+/// `\\?\UNC\s\x` → `\\s\x`. `git`, `gh` and Node do not accept such paths. Other verbatim forms
+/// (`\\?\Volume{…}`) have no shorter spelling and stay.
+pub fn strip_verbatim(p: PathBuf) -> PathBuf {
+    let Some(s) = p.to_str() else {
+        return p;
+    };
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\")
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(rest);
+    }
+    p
+}
+
 #[derive(Debug, Clone)]
 pub struct Staging {
     pub root: PathBuf,
@@ -63,7 +81,7 @@ impl Staging {
                 root.display()
             ))
         })?;
-        let root = std::fs::canonicalize(root)?;
+        let root = strip_verbatim(std::fs::canonicalize(root)?);
         Ok(Staging { root })
     }
 
@@ -82,7 +100,7 @@ impl Staging {
                 root.display()
             )));
         }
-        let root = std::fs::canonicalize(root)?;
+        let root = strip_verbatim(std::fs::canonicalize(root)?);
         Ok(Staging { root })
     }
 
@@ -189,7 +207,7 @@ impl Staging {
         let target = self.safe_join(&rel)?;
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
-            let canon = std::fs::canonicalize(parent)?;
+            let canon = strip_verbatim(std::fs::canonicalize(parent)?);
             if !canon.starts_with(self.root.join("descriptions")) {
                 return Err(ContribError::Input(format!(
                     "Path `{rel}` leaves staging/descriptions"
@@ -298,6 +316,21 @@ mod tests {
     use super::*;
 
     const YAML: &str = "schema: 1\nid: android/com.x.y/msgs\nversion: 1\napp: { package: com.x.y, versions: [\"1\"] }\nplatform: android\ncategory: other\nsource: { kind: file, path_glob: \"a\" }\nfields:\n  n: { from: name, type: string }\nfixtures: [fixtures/com.x.y/1/a]\nground_truth: [truth/com.x.y/1/truth.jsonl]\n";
+
+    #[test]
+    fn staging_root_has_no_verbatim_prefix() {
+        let s = |p: &str| strip_verbatim(PathBuf::from(p)).display().to_string();
+        assert_eq!(s(r"\\?\C:\Faelle\x"), r"C:\Faelle\x");
+        assert_eq!(s(r"\\?\UNC\server\share\x"), r"\\server\share\x");
+        assert_eq!(s(r"\\?\Volume{0000}\x"), r"\\?\Volume{0000}\x");
+        assert_eq!(s("/home/x"), "/home/x");
+        let d = tempfile::tempdir().expect("tmp");
+        let p = d.path().join("staging");
+        for st in [Staging::open(&p), Staging::existing(&p)] {
+            let root = st.expect("staging").root;
+            assert!(!root.to_string_lossy().starts_with(r"\\?\"), "{root:?}");
+        }
+    }
 
     #[test]
     fn writes_only_into_staging_descriptions() {

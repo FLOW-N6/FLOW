@@ -88,12 +88,29 @@ async function fetchTable(l: Lang): Promise<Record<string, string>> {
     else {
       const r = await fetch(`${import.meta.env.BASE_URL}i18n/${l}.json`);
       if (r.ok) data = await r.json();
+      // No file for this language: English for good. Any other answer is a failure.
+      else if (r.status !== 404) throw new Error(`HTTP ${r.status}`);
     }
   } catch {
-    // unreadable file: English fallback for every text
+    // English fallback for every text, but not kept: tried again (`retryTable`).
+    return data;
   }
   tables.set(l, data);
   return data;
+}
+
+/** The language is set but its file did not load: ask again a few times, then the texts change. */
+function retryTable(l: Lang, left = 5) {
+  if (isBundled(l) || l === "en" || tables.has(l) || left <= 0) return;
+  window.setTimeout(() => {
+    if (lang !== l || pending) return;
+    void fetchTable(l).then((t) => {
+      if (lang !== l || pending) return;
+      if (!tables.has(l)) return retryTable(l, left - 1);
+      table = t;
+      apply(l);
+    });
+  }, 5000);
 }
 
 function apply(l: Lang) {
@@ -124,6 +141,7 @@ export function setLang(l: Lang): Promise<void> {
     pending = null;
     table = t;
     apply(l);
+    retryTable(l);
   });
 }
 
@@ -137,6 +155,7 @@ export function ready(): Promise<void> {
   return fetchTable(l).then((t) => {
     table = t;
     apply(l);
+    retryTable(l);
   });
 }
 document.documentElement.lang = lang;

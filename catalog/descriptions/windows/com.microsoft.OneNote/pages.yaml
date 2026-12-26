@@ -5,13 +5,15 @@
 # appear as files under [onenote]/<section>/<page>/ and `attachment` links them to the page.
 # `earlier_text` holds text that only earlier revisions or page versions of the page still keep
 # (overwritten or deleted text); `linked: false` marks pages the section no longer lists.
+# `created_source` and `modified_source` are only filled if a time is not the one stored for the
+# page but comes from its paragraphs (earliest or latest change).
 # Not read: password-protected sections (a note in the run report) and the packaging of sections
 # synchronised through SharePoint/OneDrive caches (MS-FSSHTTPB).
 # Format knowledge: MS-ONESTORE, MS-ONE (Microsoft Open Specifications).
 schema: 1
 requires: 6
 id: windows/com.microsoft.OneNote/pages
-version: 1
+version: 2
 title: "OneNote: pages"
 status: tested
 app:
@@ -27,6 +29,9 @@ source:
 fields:
   modified:     { from: modified, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Last change" }
   created:      { from: created, type: datetime, format: unix_s, tz: utc, nullable: true }
+  created_source: { from: created_source, type: string, nullable: true, label: "No creation time stored, time taken from" }
+  modified_source: { from: modified_source, type: string, nullable: true, label: "Last change not the stored one, taken from" }
+  modified_stored: { from: modified_stored, type: datetime, format: unix_s, tz: utc, nullable: true, label: "Last change stored for the page" }
   title:        { from: title, type: string, nullable: true }
   text:         { from: text, type: string, nullable: true }
   authors:      { from: authors, type: string, nullable: true }

@@ -488,10 +488,11 @@ pub async fn etag(State(st): State<AppRef>, req: Request, next: Next) -> Respons
         .map(|p| p.as_str().to_string())
         .unwrap_or_default();
     // Responses that read only the case file keep their ETag across tag and comment changes
-    // of other users ([`crate::state::AppState::rev_for`]).
+    // of other users ([`crate::state::AppState::rev_for`]). Decided from the parameters alone:
+    // building the query here could resolve a content filter (seconds) on an async worker.
     let data_only = DATA_ONLY.contains(&req.uri().path())
         && axum::extract::Query::<crate::query::Params>::try_from_uri(req.uri())
-            .is_ok_and(|axum::extract::Query(p)| !crate::api::reads_sidecar(&st, &p));
+            .is_ok_and(|axum::extract::Query(p)| !crate::query::may_read_sidecar(&p, &st.catalog));
     let revision = if data_only {
         format!("d{}", st.data_revision())
     } else {

@@ -159,7 +159,11 @@ afterwards in the viewer). `activity` is the activity log (time, examiner, actio
 [ADR 0022](decisions/0022-review-functions-and-aligned-ui.md)); `note.add` keeps the full comment text,
 the checks started in FLOW Explore log `verify.start`, `verify.result` and `verify.cancel`, and rewriting
 old row-number targets logs every duplicate it drops (`tag.migrate.drop`, `bookmark.migrate.drop`). Bookmarks are the tag
-"Lesezeichen"; older sidecars are migrated when opened.
+"Lesezeichen"; older sidecars are migrated when opened. `ai_state` notes work done once per sidecar for
+the AI texts (rebuild of their full text). In its `meta`, `key_moves_pending` holds the plan for moving
+annotations to the record keys of a new case file or case index until that file is in place (a program
+that ended in between makes up for it at the next opening), and `key_moved_from:<state>` marks a state
+whose annotations have moved on, so that a view still showing it writes none.
 
 Device verification ([ADR 0024](decisions/0024-verification-on-the-device.md)) lives in
 `verification_sessions` (source, status `open`/`done`/`not_possible`, device, time zone, seed, sample
@@ -175,8 +179,8 @@ lives in `relation_entities` (entity, custom label, focus `pin`/`exclude`, note)
 stays untouched.
 
 A case file combined with `flowN6 merge` has `meta.image_kind = merge` and `meta.sources`
-(JSON: name, path prefix, SHA-256 of the source case file, image type, stored image hashes, engine,
-catalog commit and content hash); all paths are under `<name>/…`. If the sources were processed with
+(JSON: name, path prefix, SHA-256 of the source case file, image type, stored image hashes, hash
+algorithms (`hashAlgos`), engine, catalog commit and content hash); all paths are under `<name>/…`. If the sources were processed with
 different versions of the same description file, the table `descriptions` holds the highest one; the
 source whose records came from another version keeps it in full under `descriptions` (ID, version,
 SHA-256, YAML) in its `meta.sources` entry, so every record stays traceable to the description that

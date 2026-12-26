@@ -8,12 +8,13 @@
 //! is no thumbnail for HEIC and videos (notice in the report).
 //!
 //! Hardening: only the `file` protocol, no stdin,
-//! one thread, hard time limit, bounded output. The work is bounded by the input
+//! one thread, one hard time limit for all calls of a file ([`Deadline`]), bounded output. The work is bounded by the input
 //! (one video stream, at most 50 decoded frames, one output frame), so the time limit only applies
 //! to damaged or pathological files or heavily overloaded machines. Because it depends on the
 //! machine load, [`thumbnail`] reports it as a separate error ([`ThumbError::Timeout`]);
 //! the run lists it in the run report (`error_samples` of the file) instead of silently writing
-//! no thumbnail.
+//! no thumbnail. The same goes for videos over 4 GiB inside a container image, which are not
+//! copied for ffmpeg ([`ThumbError::TooLarge`]).
 //!
 //! Large videos are decoded on the graphics card when there is a usable one ([`gpu`], ADR 0084);
 //! otherwise and as a fallback on the CPU.
@@ -31,12 +32,40 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Time limit for one ffmpeg call.
-pub const FFMPEG_TIMEOUT: Duration = Duration::from_secs(60);
+/// Time limit for all ffmpeg calls of one file together (size and duration, filmstrip, thumbnail,
+/// repeats on the CPU).
+pub const FFMPEG_TIMEOUT: Duration = Duration::from_secs(120);
+/// Largest HEIC file that is searched for its embedded images in memory.
+const MAX_HEIC: u64 = 256 << 20;
 /// Largest file that is copied to a temp file for ffmpeg (container images).
 const MAX_COPY: u64 = 4 << 30;
 /// Largest PNG output from ffmpeg.
 const MAX_FRAME: usize = 32 << 20;
+
+/// End of the time for the ffmpeg calls of one file.
+#[derive(Debug, Clone, Copy)]
+pub struct Deadline(Instant);
+
+impl Deadline {
+    /// The usual limit ([`FFMPEG_TIMEOUT`]), from now on.
+    pub fn start() -> Deadline {
+        Deadline::after(FFMPEG_TIMEOUT)
+    }
+
+    fn after(limit: Duration) -> Deadline {
+        Deadline(Instant::now() + limit)
+    }
+
+    /// Time for the next call. On the graphics card (`hw`) only half of what is left, so that a
+    /// hanging driver leaves time for the repeat on the CPU.
+    fn left(self, hw: Option<&str>) -> Result<Duration, ThumbError> {
+        let left = self.0.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ThumbError::Timeout);
+        }
+        Ok(if hw.is_some() { left / 2 } else { left })
+    }
+}
 
 /// Why no thumbnail was produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +75,9 @@ pub enum ThumbError {
     Timeout,
     /// PDF rendering exceeded the time limit ([`pdf::PDF_TIMEOUT`]) and was terminated.
     PdfTimeout,
+    /// The file lies inside a container image and is larger than [`MAX_COPY`]: ffmpeg needs a file on
+    /// disk and it is not copied. The file itself is intact.
+    TooLarge,
     /// File not readable, ffmpeg could not be started, etc.
     Failed(String),
 }
@@ -63,8 +95,21 @@ impl std::fmt::Display for ThumbError {
                 "thumbnail missing: pdfium time limit ({} s) exceeded",
                 pdf::PDF_TIMEOUT.as_secs()
             ),
+            ThumbError::TooLarge => write!(
+                f,
+                "thumbnail missing: file over {} GiB inside the image, not copied for ffmpeg",
+                MAX_COPY >> 30
+            ),
             ThumbError::Failed(e) => write!(f, "thumbnail missing: {e}"),
         }
+    }
+}
+
+impl ThumbError {
+    /// Belongs in the run report although the file is not damaged: a limit of FLOW prevented the
+    /// thumbnail. [`ThumbError::Failed`] is a property of the file (or a missing tool).
+    pub fn is_limit(&self) -> bool {
+        !matches!(self, ThumbError::Failed(_))
     }
 }
 
@@ -155,8 +200,8 @@ pub fn tools(doc_previews: bool) -> String {
 }
 
 /// Thumbnail of a file from the image, by its MIME type. `None` if there is none
-/// (not an image, no ffmpeg or pdfium, file too large); [`ThumbError::Timeout`] or
-/// [`ThumbError::PdfTimeout`] if the tool was aborted.
+/// (not an image, no ffmpeg or pdfium); [`ThumbError::Timeout`] or [`ThumbError::PdfTimeout`] if
+/// the tool was aborted, [`ThumbError::TooLarge`] if a video is too large to copy for ffmpeg.
 pub fn thumbnail(
     image: &dyn ImageSource,
     e: &Entry,
@@ -184,6 +229,7 @@ pub fn thumbnail(
         let video = mime.starts_with("video/");
         // One copy for thumbnail and filmstrip (videos).
         let got = with_host_file(image, e, |p| {
+            let end = Deadline::start();
             // HEIC/HEIF: the embedded thumbnail item (or a primary image that is not a tile
             // grid) is decoded first – a few hundred pixels instead of a 12-megapixel grid of
             // dozens of tiles, and ffmpeg before 7.x cannot open HEIC files at all (a wasted
@@ -194,24 +240,24 @@ pub fn thumbnail(
             // The thumbnail of a video is a still of its filmstrip (at about a third), not a
             // separate ffmpeg run of the `thumbnail` filter over 50 frames; only without a
             // filmstrip (duration unknown) does that run.
-            let info = if video { Some(ff.probe(p)?) } else { None };
+            let info = if video { Some(ff.probe(p, end)?) } else { None };
             let frames = match &info {
-                Some(info) => ff.filmstrip_of(p, info)?,
+                Some(info) => ff.filmstrip_of(p, info, end)?,
                 None => vec![],
             };
             let mut png = match frames.get(VIDEO_THUMB_STILL).or(frames.first()) {
                 Some(f) => Some(f.jpeg.clone()),
                 None if video => None,
-                None => ff.heic_frame(p, true)?,
+                None => ff.heic_frame(p, true, end)?,
             };
             if png.is_none() {
                 png = match &info {
-                    Some(info) => ff.video_frame(p, info)?,
-                    None => ff.frame(p, false)?,
+                    Some(info) => ff.video_frame(p, info, end)?,
+                    None => ff.frame(p, false, end)?,
                 };
             }
             if png.is_none() && !video {
-                png = ff.heic_frame(p, false)?;
+                png = ff.heic_frame(p, false, end)?;
             }
             Ok(Some((png, frames)))
         })?;
@@ -258,8 +304,17 @@ fn read_head(image: &dyn ImageSource, path: &str, n: u64) -> Result<Vec<u8>, Str
     Ok(buf)
 }
 
+/// Content of a file; `None` if it is larger than `max` bytes.
+fn read_capped(path: &Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    let mut data = Vec::new();
+    std::fs::File::open(path)?
+        .take(max.saturating_add(1))
+        .read_to_end(&mut data)?;
+    Ok((data.len() as u64 <= max).then_some(data))
+}
+
 /// Calls `f` with a host path of the file: directly for directory images, otherwise via a
-/// temp copy (up to [`MAX_COPY`]).
+/// temp copy (up to [`MAX_COPY`], beyond that [`ThumbError::TooLarge`]).
 fn with_host_file<T>(
     image: &dyn ImageSource,
     e: &Entry,
@@ -269,7 +324,7 @@ fn with_host_file<T>(
         return f(&p);
     }
     if e.size > MAX_COPY {
-        return Ok(None);
+        return Err(ThumbError::TooLarge);
     }
     let dir = tempfile::tempdir().map_err(|err| err.to_string())?;
     let tmp = dir.path().join("input");
@@ -382,9 +437,17 @@ fn showinfo_time(log: &str, i: usize) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
+/// The line with duration and start time of the `ffmpeg -i` message. Titles and other metadata of
+/// the file stand in lines of their own, behind their name.
+fn duration_line(stderr: &str) -> Option<&str> {
+    stderr
+        .lines()
+        .find_map(|l| l.trim_start().strip_prefix("Duration: "))
+}
+
 /// Start time from the `ffmpeg -i` message ("Duration: …, start: 0.023220, …").
 fn parse_start(stderr: &str) -> Option<f64> {
-    let rest = stderr.split(", start: ").nth(1)?;
+    let rest = duration_line(stderr)?.split(", start: ").nth(1)?;
     let v: f64 = rest.split([',', ' ', '\n']).next()?.trim().parse().ok()?;
     v.is_finite().then_some(v)
 }
@@ -403,8 +466,7 @@ const KEYFRAME_MAX_DRIFT: f64 = 2.0;
 
 /// Duration from the `ffmpeg -i` message ("Duration: 00:01:02.34"); `None` if not given.
 fn parse_duration(stderr: &str) -> Option<f64> {
-    let rest = stderr.split("Duration: ").nth(1)?;
-    let hms = rest.split([',', ' ']).next()?;
+    let hms = duration_line(stderr)?.split([',', ' ']).next()?;
     let mut parts = hms.split(':');
     let h: f64 = parts.next()?.parse().ok()?;
     let m: f64 = parts.next()?.parse().ok()?;
@@ -436,7 +498,7 @@ impl Ffmpeg {
     }
 
     /// Duration and size of a video.
-    pub fn probe(&self, input: &Path) -> Result<VideoInfo, ThumbError> {
+    pub fn probe(&self, input: &Path, end: Deadline) -> Result<VideoInfo, ThumbError> {
         let mut cmd = Command::new(&self.bin);
         cmd.args([
             "-nostdin",
@@ -448,7 +510,7 @@ impl Ffmpeg {
             "-i",
         ])
         .arg(input);
-        let Some((_, err)) = run_bounded_on(cmd, "ffmpeg", 1 << 16, FFMPEG_TIMEOUT, true)? else {
+        let Some((_, err)) = run_bounded_on(cmd, "ffmpeg", 1 << 16, end.left(None)?, true)? else {
             return Err(ThumbError::Timeout);
         };
         let err = String::from_utf8_lossy(&err);
@@ -460,9 +522,14 @@ impl Ffmpeg {
     }
 
     /// Representative frame of a video as PNG, on the graphics card if suitable.
-    fn video_frame(&self, input: &Path, info: &VideoInfo) -> Result<Option<Vec<u8>>, ThumbError> {
+    fn video_frame(
+        &self,
+        input: &Path,
+        info: &VideoInfo,
+        end: Deadline,
+    ) -> Result<Option<Vec<u8>>, ThumbError> {
         gpu::with_fallback(self.gpu_state(), info.pixels, |hw| {
-            self.frame_fmt(input, true, FFMPEG_TIMEOUT, None, hw)
+            self.frame_fmt(input, true, end, None, hw)
         })
     }
 
@@ -474,8 +541,9 @@ impl Ffmpeg {
         &self,
         input: &Path,
     ) -> Result<Vec<flown6_case::thumb::VideoFrame>, ThumbError> {
-        let info = self.probe(input)?;
-        self.filmstrip_of(input, &info)
+        let end = Deadline::start();
+        let info = self.probe(input, end)?;
+        self.filmstrip_of(input, &info, end)
     }
 
     /// [`Self::filmstrip`] with the already known [`VideoInfo`].
@@ -483,6 +551,7 @@ impl Ffmpeg {
         &self,
         input: &Path,
         info: &VideoInfo,
+        end: Deadline,
     ) -> Result<Vec<flown6_case::thumb::VideoFrame>, ThumbError> {
         let Some(duration) = info.duration else {
             return Ok(vec![]);
@@ -502,6 +571,7 @@ impl Ffmpeg {
                 input,
                 &times,
                 hw,
+                end,
                 keyframes.then_some(info.start.unwrap_or(0.0)),
             )
         })? {
@@ -511,7 +581,7 @@ impl Ffmpeg {
                     (at, jpeg)
                 } else {
                     match gpu::with_fallback(self.gpu_state(), info.pixels, |hw| {
-                        self.frame_at(input, t, hw)
+                        self.frame_at(input, t, hw, end)
                     })? {
                         Some(exact) => (t, exact),
                         None => (at, jpeg),
@@ -530,7 +600,7 @@ impl Ffmpeg {
             let mut got = None;
             for at in [t, (t - 1.0).max(0.0)] {
                 let jpeg = gpu::with_fallback(self.gpu_state(), info.pixels, |hw| {
-                    self.frame_at(input, at, hw)
+                    self.frame_at(input, at, hw, end)
                 })?;
                 if let Some(jpeg) = jpeg {
                     got = Some((at, jpeg));
@@ -558,6 +628,7 @@ impl Ffmpeg {
         input: &Path,
         times: &[f64],
         hw: Option<&str>,
+        end: Deadline,
         keyframes: Option<f64>,
     ) -> Result<Option<Vec<TimedStill>>, ThumbError> {
         if times.is_empty() {
@@ -611,8 +682,8 @@ impl Ffmpeg {
                 ])
                 .arg(out);
         }
-        let timeout = FFMPEG_TIMEOUT.saturating_mul(u32::try_from(times.len()).unwrap_or(1));
-        let Some((status, log)) = run_bounded_on(cmd, "ffmpeg", 1 << 20, timeout, true)? else {
+        let Some((status, log)) = run_bounded_on(cmd, "ffmpeg", 1 << 20, end.left(hw)?, true)?
+        else {
             return Err(ThumbError::Timeout);
         };
         if !status.success() {
@@ -648,6 +719,7 @@ impl Ffmpeg {
         input: &Path,
         t: f64,
         hw: Option<&str>,
+        end: Deadline,
     ) -> Result<Option<Vec<u8>>, ThumbError> {
         let mut cmd = Command::new(&self.bin);
         cmd.args([
@@ -682,7 +754,7 @@ impl Ffmpeg {
                 "mjpeg",
                 "pipe:1",
             ]);
-        let Some((status, jpeg)) = run_bounded(cmd, "ffmpeg", MAX_FRAME, FFMPEG_TIMEOUT)? else {
+        let Some((status, jpeg)) = run_bounded(cmd, "ffmpeg", MAX_FRAME, end.left(hw)?)? else {
             return Err(ThumbError::Timeout);
         };
         Ok((status.success() && jpeg.starts_with(b"\xFF\xD8")).then_some(jpeg))
@@ -690,15 +762,28 @@ impl Ffmpeg {
 
     /// A representative frame as PNG (≤ 640 px edge). Videos: ffmpeg's `thumbnail` filter
     /// over the first 50 frames (deterministic), stills: the first frame.
-    fn frame(&self, input: &Path, video: bool) -> Result<Option<Vec<u8>>, ThumbError> {
-        self.frame_within(input, video, FFMPEG_TIMEOUT)
+    fn frame(
+        &self,
+        input: &Path,
+        video: bool,
+        end: Deadline,
+    ) -> Result<Option<Vec<u8>>, ThumbError> {
+        self.frame_fmt(input, video, end, None, None)
     }
 
     /// A single image of a HEIC container as a raw HEVC stream (ADR 0059, [`crate::heif`]):
     /// with `whole` only an item that shows the whole picture (thumbnail item or a primary
-    /// image without tile grid), otherwise also the first tile of a grid.
-    fn heic_frame(&self, input: &Path, whole: bool) -> Result<Option<Vec<u8>>, ThumbError> {
-        let data = std::fs::read(input).map_err(|e| e.to_string())?;
+    /// image without tile grid), otherwise also the first tile of a grid. `None` for a file
+    /// larger than [`MAX_HEIC`].
+    fn heic_frame(
+        &self,
+        input: &Path,
+        whole: bool,
+        end: Deadline,
+    ) -> Result<Option<Vec<u8>>, ThumbError> {
+        let Some(data) = read_capped(input, MAX_HEIC).map_err(|e| e.to_string())? else {
+            return Ok(None);
+        };
         let Some((stream, is_whole)) = crate::heif::hevc_item_stream(&data) else {
             return Ok(None);
         };
@@ -708,23 +793,14 @@ impl Ffmpeg {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
         let raw = dir.path().join("item.hevc");
         std::fs::write(&raw, stream).map_err(|e| e.to_string())?;
-        self.frame_fmt(&raw, false, FFMPEG_TIMEOUT, Some("hevc"), None)
-    }
-
-    fn frame_within(
-        &self,
-        input: &Path,
-        video: bool,
-        timeout: Duration,
-    ) -> Result<Option<Vec<u8>>, ThumbError> {
-        self.frame_fmt(input, video, timeout, None, None)
+        self.frame_fmt(&raw, false, end, Some("hevc"), None)
     }
 
     fn frame_fmt(
         &self,
         input: &Path,
         video: bool,
-        timeout: Duration,
+        end: Deadline,
         format: Option<&str>,
         hw: Option<&str>,
     ) -> Result<Option<Vec<u8>>, ThumbError> {
@@ -763,7 +839,7 @@ impl Ffmpeg {
             "png",
             "pipe:1",
         ]);
-        let Some((status, png)) = run_bounded(cmd, "ffmpeg", MAX_FRAME, timeout)? else {
+        let Some((status, png)) = run_bounded(cmd, "ffmpeg", MAX_FRAME, end.left(hw)?)? else {
             return Err(ThumbError::Timeout);
         };
         Ok((status.success() && png.starts_with(b"\x89PNG")).then_some(png))
@@ -779,6 +855,38 @@ mod tests {
         let err = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'v.mp4':\n  Duration: 00:01:02.50, start: 0.000000, bitrate: 10 kb/s";
         assert_eq!(parse_duration(err), Some(62.5));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
+        // A title from the file is not the duration.
+        let err = "  Metadata:\n    title           : x Duration: 09:00:00.00, start: 7.0\n  Duration: 00:00:05.00, start: 0.500000, bitrate: 1 kb/s";
+        assert_eq!(parse_duration(err), Some(5.0));
+        assert_eq!(parse_start(err), Some(0.5));
+    }
+
+    #[test]
+    fn one_time_limit_for_all_calls_of_a_file() {
+        let end = Deadline::after(Duration::from_secs(100));
+        let cpu = end.left(None).expect("time left");
+        let gpu = end.left(Some("d3d11va")).expect("time left");
+        assert!(cpu > Duration::from_secs(90) && cpu <= Duration::from_secs(100));
+        assert!(gpu <= Duration::from_secs(50), "time for the CPU remains");
+        // Used up: the next call does not even start.
+        let over = Deadline::after(Duration::ZERO);
+        assert_eq!(over.left(None), Err(ThumbError::Timeout));
+        let ff = Ffmpeg {
+            bin: "no-such-program".into(),
+            version: String::new(),
+            gpu: OnceLock::new(),
+        };
+        let got = ff.probe(Path::new("v.mp4"), over);
+        assert_eq!(got, Err(ThumbError::Timeout));
+    }
+
+    #[test]
+    fn large_heic_files_are_not_read_into_memory() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join("a.heic");
+        std::fs::write(&p, [1u8; 100]).expect("write");
+        assert_eq!(read_capped(&p, 100).expect("read"), Some(vec![1; 100]));
+        assert_eq!(read_capped(&p, 99).expect("read"), None);
     }
 
     #[test]
@@ -835,8 +943,10 @@ mod tests {
         };
         // Keyframe every 2 s: every still lies on one, at most 2 s before its target.
         let dense = make("dense.mp4", "20");
-        let info = ff.probe(&dense).expect("probe");
-        let frames = ff.filmstrip_of(&dense, &info).expect("filmstrip");
+        let info = ff.probe(&dense, Deadline::start()).expect("probe");
+        let frames = ff
+            .filmstrip_of(&dense, &info, Deadline::start())
+            .expect("filmstrip");
         let targets = flown6_case::thumb::filmstrip_times(info.duration.expect("duration"));
         assert_eq!(frames.len(), targets.len());
         for (f, t) in frames.iter().zip(&targets) {
@@ -851,8 +961,10 @@ mod tests {
         }
         // Single keyframe: the exact stills at the target times.
         let sparse = make("sparse.mp4", "100000");
-        let info = ff.probe(&sparse).expect("probe");
-        let frames = ff.filmstrip_of(&sparse, &info).expect("filmstrip");
+        let info = ff.probe(&sparse, Deadline::start()).expect("probe");
+        let frames = ff
+            .filmstrip_of(&sparse, &info, Deadline::start())
+            .expect("filmstrip");
         let targets = flown6_case::thumb::filmstrip_times(info.duration.expect("duration"));
         let got: Vec<i64> = frames.iter().map(|f| f.t_ms).collect();
         let want: Vec<i64> = targets
@@ -901,7 +1013,9 @@ mod tests {
         let ts = make("other.ts", &["-c:v", "mpeg2video"]);
         for v in [make("v.mp4", &[]), make("v.mkv", &[]), ts.clone()] {
             assert!(
-                ff.frame(&v, true).expect("frame").is_some(),
+                ff.frame(&v, true, Deadline::start())
+                    .expect("frame")
+                    .is_some(),
                 "{}",
                 v.display()
             );
@@ -921,12 +1035,14 @@ mod tests {
         std::fs::write(&concat, "ffconcat version 1.0\nfile 'other.ts'\n").expect("concat");
         for p in [&hls, &m3u8, &concat] {
             assert!(
-                ff.frame(p, true).expect("frame").is_none(),
+                ff.frame(p, true, Deadline::start())
+                    .expect("frame")
+                    .is_none(),
                 "{}",
                 p.display()
             );
             assert_eq!(
-                ff.probe(p).expect("probe").duration,
+                ff.probe(p, Deadline::start()).expect("probe").duration,
                 None,
                 "{}",
                 p.display()
@@ -951,15 +1067,21 @@ mod tests {
             .expect("ffmpeg")
             .success();
         assert!(ok);
-        let a = ff.frame(&mp4, true).expect("frame").expect("png");
-        let b = ff.frame(&mp4, true).expect("frame").expect("png");
+        let a = ff
+            .frame(&mp4, true, Deadline::start())
+            .expect("frame")
+            .expect("png");
+        let b = ff
+            .frame(&mp4, true, Deadline::start())
+            .expect("frame")
+            .expect("png");
         assert_eq!(
             flown6_case::thumb::make_thumb(&a),
             flown6_case::thumb::make_thumb(&b),
             "deterministic"
         );
         assert!(
-            ff.frame(&dir.path().join("fehlt.mp4"), true)
+            ff.frame(&dir.path().join("fehlt.mp4"), true, Deadline::start())
                 .expect("ok")
                 .is_none()
         );
@@ -993,19 +1115,70 @@ mod tests {
             .expect("ffmpeg")
             .success();
         assert!(ok);
-        let info = ff.probe(&mp4).expect("probe");
+        let info = ff.probe(&mp4, Deadline::start()).expect("probe");
         assert_eq!(info.pixels, Some(1920 * 1080));
         assert!(info.duration.is_some_and(|d| (d - 3.0).abs() < 0.2));
-        let png = ff.video_frame(&mp4, &info).expect("frame").expect("png");
+        let png = ff
+            .video_frame(&mp4, &info, Deadline::start())
+            .expect("frame")
+            .expect("png");
         assert!(png.starts_with(b"\x89PNG"));
-        let cpu = ff.frame(&mp4, true).expect("frame").expect("png");
+        let cpu = ff
+            .frame(&mp4, true, Deadline::start())
+            .expect("frame")
+            .expect("png");
         assert_eq!(
             flown6_case::thumb::make_thumb(&png),
             flown6_case::thumb::make_thumb(&cpu),
             "same picture as on the CPU"
         );
-        let frames = ff.filmstrip_of(&mp4, &info).expect("filmstrip");
+        let frames = ff
+            .filmstrip_of(&mp4, &info, Deadline::start())
+            .expect("filmstrip");
         assert_eq!(frames.len(), flown6_case::thumb::FILMSTRIP_FRAMES);
+    }
+
+    /// An image without files on the host: `video` claims `size` bytes and is never opened.
+    struct Container(Vec<Entry>);
+
+    impl ImageSource for Container {
+        fn kind(&self) -> String {
+            "test".into()
+        }
+        fn entries(&self) -> &[Entry] {
+            &self.0
+        }
+        fn open(&self, path: &str) -> flown6_image::Result<Box<dyn flown6_image::ReadSeek + '_>> {
+            Err(flown6_image::ImageError::NoSuchFile(path.into()))
+        }
+        fn image_hash(&self) -> flown6_image::Result<String> {
+            Ok(String::new())
+        }
+    }
+
+    /// A video over the copy limit inside a container is reported with its reason, not silently
+    /// left without a thumbnail; exactly at the limit it is copied as before.
+    #[test]
+    fn too_large_for_a_copy_is_its_own_error() {
+        let img = Container(vec![
+            Entry::new("big.mp4".to_string(), MAX_COPY + 1),
+            Entry::new("limit.mp4".to_string(), MAX_COPY),
+        ]);
+        let got = with_host_file(&img, &img.0[0], |_| Ok(Some(())));
+        assert_eq!(got, Err(ThumbError::TooLarge));
+        let msg = ThumbError::TooLarge.to_string();
+        assert!(msg.contains("over 4 GiB"), "{msg}");
+        // At the limit the copy is tried (here the file cannot be opened).
+        let got = with_host_file(&img, &img.0[1], |_| Ok(Some(())));
+        assert!(matches!(got, Err(ThumbError::Failed(_))), "{got:?}");
+        // The run lists limits in the report, not properties of the file.
+        assert!(ThumbError::TooLarge.is_limit());
+        assert!(ThumbError::Timeout.is_limit() && ThumbError::PdfTimeout.is_limit());
+        assert!(!ThumbError::Failed("x".into()).is_limit());
+        if ffmpeg().is_some() {
+            let got = thumbnail(&img, &img.0[0], "video/mp4");
+            assert!(matches!(got, Err(ThumbError::TooLarge)));
+        }
     }
 
     #[cfg(unix)]
@@ -1022,7 +1195,11 @@ mod tests {
             gpu: OnceLock::new(),
         };
         let start = Instant::now();
-        let got = ff.frame_within(&dir.path().join("v.mp4"), true, Duration::from_millis(200));
+        let got = ff.frame(
+            &dir.path().join("v.mp4"),
+            true,
+            Deadline::after(Duration::from_millis(200)),
+        );
         assert_eq!(got, Err(ThumbError::Timeout));
         assert!(
             start.elapsed() < Duration::from_secs(10),

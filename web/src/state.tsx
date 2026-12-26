@@ -1,7 +1,8 @@
 import { currentTheme, setThemeMode, useTheme } from "./theme";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, CommentLossError, type CaseMeta, type ListInfo, type MediaRef, type Query, type Tag } from "./adapter";
-import { ALL_NAV, NO_MEDIA_FILTER, type MediaFilter, type Nav } from "./model";
+import { api, CommentLossError, type CaseMeta, type ListInfo, type MediaRef, type Query, type Tag, type TagChanged } from "./adapter";
+import { ALL_NAV, mediaFilterQuery, NO_MEDIA_FILTER, type MediaFilter, type Nav } from "./model";
+import { tagUndo, type TagUndo } from "./tagUndo";
 import { getZone, type Zone } from "./format";
 import { t, tn } from "./i18n";
 import { serverViewOnly } from "./launcher/Server";
@@ -158,7 +159,7 @@ type Ctx = {
    *  of the targets (merged rows, ADR 0072). */
   applyTag: (targets: string[], tagId: number, on: boolean, duplicates?: boolean) => Promise<boolean>;
   /** Undo the last tag change. */
-  undoTag: () => Promise<void>;
+  undoTag: (change?: TagUndo) => Promise<void>;
   /** The states `contextMenu` and `shortcutsOpen` are in [`useUi`]. */
   setContextMenu: (m: ContextMenuState) => void;
   setShortcutsOpen: (b: boolean) => void;
@@ -360,7 +361,7 @@ export function AppProvider({ meta, children }: { meta: CaseMeta; children: Reac
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const lastTag = useRef<{ targets: string[]; tagId: number; on: boolean; duplicates?: boolean } | null>(null);
+  const lastTag = useRef<TagUndo | null>(null);
   const [unblur, setUnblur] = useState<{ all: boolean; images: Set<string> }>({ all: true, images: new Set() });
 
   const toast = useCallback((msg: string, action?: { label: string; run: () => void }) => {
@@ -451,15 +452,20 @@ export function AppProvider({ meta, children }: { meta: CaseMeta; children: Reac
     void reloadTags();
   }, [reloadTags]);
 
-  const undoTag = useCallback(async () => {
-    const last = lastTag.current;
-    if (!last) return;
-    lastTag.current = null;
+  /** Reverts one tag change: the one of the message clicked, without `change` the latest (Ctrl+Z). */
+  const undoTag = useCallback(async (change?: TagUndo) => {
+    const last = change ?? lastTag.current;
+    if (!last || last.undone) return;
+    // Each change is undone once, however often the message is clicked.
+    last.undone = true;
+    if (lastTag.current === last) lastTag.current = null;
     try {
       await api.setTag(last.targets, last.tagId, !last.on, false, last.duplicates);
       bumpAnnotations();
       toast(t("Undone."));
     } catch (e) {
+      last.undone = false;
+      lastTag.current ??= last;
       toast(t("Could not set tag: {error}", { error: (e as Error).message }));
     }
   }, [bumpAnnotations, toast]);
@@ -468,12 +474,13 @@ export function AppProvider({ meta, children }: { meta: CaseMeta; children: Reac
     async (targets: string[], tagId: number, on: boolean, duplicates?: boolean) => {
       const name = tagsRef.current.find((x) => x.id === tagId)?.name ?? "";
       let lostComments = 0;
+      let changed: TagChanged;
       try {
-        await api.setTag(targets, tagId, on, false, duplicates);
+        changed = await api.setTag(targets, tagId, on, false, duplicates);
       } catch (e) {
         if (!(e instanceof CommentLossError)) throw e;
         if (!window.confirm(describeCommentLossQuestion(name, e.targets, e.comments))) return false;
-        await api.setTag(targets, tagId, on, true, duplicates);
+        changed = await api.setTag(targets, tagId, on, true, duplicates);
         lostComments = e.comments;
       }
       bumpAnnotations();
@@ -489,8 +496,11 @@ export function AppProvider({ meta, children }: { meta: CaseMeta; children: Reac
         lastTag.current = null;
         toast(`${msg} · ${tn(lostComments, "{n} comment deleted", "{n} comments deleted")}`);
       } else {
-        lastTag.current = { targets, tagId, on, duplicates };
-        toast(msg, { label: t("Undo"), run: () => void undoTag() });
+        const undo = tagUndo(targets, tagId, on, duplicates, changed);
+        lastTag.current = undo;
+        // Nothing changed (every record had the tag already): nothing to undo.
+        if (!undo) toast(msg);
+        else toast(msg, { label: t("Undo"), run: () => void undoTag(undo) });
       }
       return true;
     },
@@ -598,7 +608,9 @@ export function AppProvider({ meta, children }: { meta: CaseMeta; children: Reac
     (alertsOnly ? 1 : 0) +
     (knownMode !== "all" ? 1 : 0) +
     (sourceFilter.length ? 1 : 0) +
-    (folderFilter.paths.length ? 1 : 0);
+    (folderFilter.paths.length ? 1 : 0) +
+    // Origin and capture place act on pictures and videos in the data view only.
+    (view === "data" ? Object.keys(mediaFilterQuery(nav, mediaFilter)).length : 0);
 
   // The objects change identity only when a contained field changes: otherwise every
   // render of this provider (every message, every context menu) would redraw all `useApp()` users. The setters

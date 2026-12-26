@@ -71,3 +71,13 @@ Most such data are tables (CSV from Excel, `.xlsx`), JSON or XML, with dates in 
 - `.xls`, `.ods`; streaming for very large CSV files.
 - An editor in the app that writes an importer from an example file (columns → fields).
 - Executable importers (see decision 1).
+
+## Addendum 2026-12-26: 1904 date system of Excel
+
+Workbooks from older Excel for Mac count days from 1904-01-01 (`workbookPr/@date1904` in
+`xl/workbook.xml`). FLOW ignored the flag, so their dates were 1462 days (four years and a day) too
+early. The flag is now read, and `format: ole_date` counts such a workbook from 1904. The number in
+the source row stays as it is in the file; the row carries `$date1904: true`, and the run report has a
+note for the file. Only fields declared as `ole_date` are shifted, never amounts or other numbers.
+`.xlsx`/`.xlsm` are the only workbooks `kind: table` reads; `.xls` (DATEMODE) and `.xlsb`, which have
+the same flag, are still not supported.

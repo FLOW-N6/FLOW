@@ -122,7 +122,18 @@ pub fn artifact_detail_json(c: &Connection, st: &AppState, id: i64, raw: Raw) ->
     // separately (`/api/artifacts/{id}/raw`). In a fall the image starts opening in the
     // background now, so that it is usually ready by then.
     let deferred = matches!(raw, Raw::IfOpen) && st.image.is_some();
-    if deferred {
+    if flown6_case::is_unknown_source(
+        row["path"].as_str().unwrap_or_default(),
+        row["sourceSha256"].as_str().unwrap_or_default(),
+    ) {
+        // Nothing to read in the image: which file it was is lost (ADR 0065).
+        if !matches!(raw, Raw::No) {
+            row["raw"] = json!({
+                "available": false,
+                "reason": "The source file is unknown: its entry was lost through damage to the case file.",
+            });
+        }
+    } else if deferred {
         if let Some(p) = st.image.as_deref().and_then(|i| i.prefixed()) {
             let path = row["path"].as_str().unwrap_or_default();
             if !p.is_ready(path) {

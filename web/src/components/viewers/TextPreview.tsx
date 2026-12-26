@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { formatBytes } from "../../format";
 import { t } from "../../i18n";
 import { fetchByteRange, isAbortError } from "./fetch-bytes";
+import { decodeText, type DecodedText } from "./text-decode";
 import { ViewerEmpty, ViewerLoading } from "./ViewerStatus";
 
 /** Size limit of the text preview (bytes from the start of the file). */
 export const TEXT_PREVIEW_MAX_BYTES = 256 * 1024;
 
-type State = { phase: "loading" } | { phase: "ready"; text: string; shown: number; total: number | null } | { phase: "failed"; message: string };
+type State = { phase: "loading" } | { phase: "ready"; text: string; read: DecodedText; shown: number; total: number | null } | { phase: "failed"; message: string };
 
 export function TextPreview({ url, size }: { url: string; size: number | null }) {
   const [state, setState] = useState<State>({ phase: "loading" });
@@ -23,9 +24,8 @@ export function TextPreview({ url, size }: { url: string; size: number | null })
         if (controller.signal.aborted) return;
         const all = total ?? size;
         const cut = all !== null ? bytes.length < all : bytes.length >= TEXT_PREVIEW_MAX_BYTES;
-        // `stream: true` holds back a UTF-8 character cut in half at the boundary instead of appending "�".
-        const text = new TextDecoder("utf-8").decode(bytes, { stream: cut });
-        setState({ phase: "ready", text, shown: bytes.length, total: cut ? all : bytes.length });
+        const read = decodeText(bytes, cut);
+        setState({ phase: "ready", text: read.text, read, shown: bytes.length, total: cut ? all : bytes.length });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
@@ -51,6 +51,11 @@ export function TextPreview({ url, size }: { url: string; size: number | null })
           {state.total !== null
             ? t("Truncated: showing the first {shown} of {total}.", { shown: formatBytes(state.shown), total: formatBytes(state.total) })
             : t("Truncated: showing the first {shown}.", { shown: formatBytes(state.shown) })}
+        </p>
+      ) : null}
+      {state.read.encoding !== "UTF-8" ? (
+        <p className="office-pane__notice" role="note">
+          {state.read.guessed ? t("The file is not valid UTF-8 and names no encoding: read as Windows-1252, special characters may be wrong.") : t("Encoding: {name}", { name: state.read.encoding })}
         </p>
       ) : null}
       <pre className="document-preview-text">

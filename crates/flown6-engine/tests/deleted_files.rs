@@ -88,7 +88,9 @@ fn rows_from_deleted_files_are_deleted() {
         .iter()
         .map(|e| {
             let mut e = e.clone();
-            if e.path.starts_with("[deleted]/session-1/") {
+            // The folder on disk is a real one (`[[deleted]]`); here it plays FLOW's own.
+            if let Some(p) = flown6_image::versions::source_path(&e.path) {
+                e.path = p;
                 e.deleted = Some("session-1".into());
             }
             e

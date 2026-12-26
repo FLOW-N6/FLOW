@@ -348,3 +348,75 @@ async fn file_once_of_one_exhibit_matches_live() {
     }
     flown6_view::api::set_day_seek_min_offset(8192);
 }
+
+/// With further filters the total and the histogram count what the list shows, and a file whose
+/// better-ranked view is folded away by "Merge duplicates" within the filter shows once.
+#[tokio::test]
+async fn file_once_counts_with_filters_equal_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let img = dir.path().join("img");
+    build_image(&img);
+    // The file of the trash once more: a duplicate group across the folders.
+    std::fs::write(img.join("Users/u/Pictures/kite.png"), KITE).unwrap();
+    let out = dir.path().join("fall/case.db");
+    let image = flown6_image::open_image(&img).unwrap();
+    let opts = flown6_engine::RunOptions {
+        created_at: Some("2026-11-11T00:00:00Z".into()),
+        threads: 1,
+        ..Default::default()
+    };
+    flown6_engine::run(
+        &catalog(dir.path()),
+        image.as_ref(),
+        &out,
+        &opts,
+        &mut |_| {},
+    )
+    .unwrap();
+    let r = flown6_view::router(flown6_view::prepare(&ViewOptions::new(&out)).unwrap());
+    let mut hid = false;
+    for filter in [
+        "deleted=hide",
+        "deleted=only",
+        "sources=x",
+        "f.ts=%400..99999999999999",
+        "f.path=Users",
+        "f.path=png",
+        "q=png",
+        "q=kite",
+        "f.d.atime=%400..99999999999999",
+    ] {
+        let plain = get(&r, &format!("/api/artifacts?{filter}&limit=100")).await;
+        for once in ["fileOnce=1", "fileOnce=1&dedupe=1"] {
+            let uri = format!("/api/artifacts?{filter}&{once}&limit=100");
+            let v = get(&r, &uri).await;
+            let rows = v["rows"].as_array().unwrap();
+            assert_eq!(v["total"], rows.len(), "{uri}");
+            hid |= rows.len() < plain["rows"].as_array().unwrap().len();
+            let files: std::collections::BTreeSet<&str> = rows
+                .iter()
+                .filter(|r| r["descriptionId"] != "windows/com.example.notes/notes")
+                .map(|r| r["path"].as_str().unwrap())
+                .collect();
+            let shown = rows
+                .iter()
+                .filter(|r| r["descriptionId"] != "windows/com.example.notes/notes")
+                .count();
+            assert_eq!(shown, files.len(), "a file twice: {uri} {v}");
+            let timed = rows.iter().filter(|r| !r["ts"].is_null()).count() as i64;
+            let h = get(
+                &r,
+                &format!("/api/artifacts/histogram?{filter}&{once}&buckets=8"),
+            )
+            .await;
+            let sum: i64 = h["counts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n.as_i64().unwrap())
+                .sum();
+            assert_eq!(sum, timed, "{uri} {h}");
+        }
+    }
+    assert!(hid, "the filters hide views of the same file");
+}

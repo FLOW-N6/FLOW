@@ -4,9 +4,11 @@
 //! point to the same data. The main tree is UDF; files only ISO 9660 knows (different
 //! data area or different size) additionally appear under `[iso9660]/…` (ADR 0026, item 3).
 //! Deleted entries, boot images and secondary namespaces of the ISO reader (`[deleted]/…`,
-//! `[boot]/…`, `[joliet]/…`) stay at the top level.
+//! `[boot]/…`, `[joliet]/…`) stay at the top level. If only one of the two is readable, it is
+//! shown with a note.
 
-use super::{FileSystem, iso9660, udf};
+use super::util::sort_dedup_counted;
+use super::{FileSystem, Noted, iso9660, udf};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -18,18 +20,22 @@ pub(crate) fn probe(
     dev: &Arc<dyn BlockDevice>,
     head: &[u8],
 ) -> Result<Option<Box<dyn FileSystem>>> {
-    let udf = udf::probe(dev, head)?;
-    // A broken ISO next to a readable UDF does not prevent the UDF.
-    let iso = match iso9660::probe(dev, head) {
-        Ok(f) => f,
-        Err(e) if udf.is_none() => return Err(e),
-        Err(_) => None,
-    };
+    let udf = udf::probe(dev, head);
+    let iso = iso9660::probe(dev, head);
+    // One broken file system does not prevent the other, but files only it knows are missing.
+    let noted = |inner, note| Some(Box::new(Noted { inner, note }) as Box<dyn FileSystem>);
     Ok(match (udf, iso) {
-        (Some(u), Some(i)) => Some(Box::new(Bridge::new(u, i))),
-        (Some(u), None) => Some(u),
-        (None, Some(i)) => Some(i),
-        (None, None) => None,
+        (Ok(Some(u)), Ok(Some(i))) => Some(Box::new(Bridge::new(u, i))),
+        (Ok(Some(u)), Err(e)) => noted(
+            u,
+            format!("ISO 9660 of this disc is not readable, only UDF shown: {e}"),
+        ),
+        (Err(e), Ok(Some(i))) => noted(
+            i,
+            format!("UDF of this disc is not readable, only ISO 9660 shown: {e}"),
+        ),
+        (Ok(u), Ok(i)) => u.or(i),
+        (_, Err(e)) | (Err(e), _) => return Err(e),
     })
 }
 
@@ -75,8 +81,7 @@ impl Bridge {
             }
             pairs.push((out, (true, e.path.clone())));
         }
-        pairs.sort_by(|a, b| a.0.path.cmp(&b.0.path));
-        pairs.dedup_by(|a, b| a.0.path == b.0.path);
+        sort_dedup_counted(&mut pairs);
         let (entries, targets) = pairs.into_iter().unzip();
         Bridge {
             udf,

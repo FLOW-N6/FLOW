@@ -688,6 +688,7 @@ pub fn export_html(
         "index.html".into(),
         flown6_catalog::sha256_hex(index.as_bytes()),
     );
+    remove_earlier(out_dir, &sums)?;
     let mut text = String::new();
     for (path, sha) in &sums {
         text.push_str(&format!("{sha}  {path}\n"));
@@ -698,6 +699,47 @@ pub fn export_html(
 
 /// Checksum file of the HTML export (same format as in the portable case).
 pub const MANIFEST_FILE: &str = "SHA256SUMS.txt";
+
+/// Removes what an earlier export into the same folder wrote and this one did not (`sums`): media
+/// blocked or left out since, the annotations of an export with sidecar. Only files that are
+/// provably from the exporter: a medium whose content has the SHA-256 of its name, `notes.json`
+/// with the hash in the earlier [`MANIFEST_FILE`]. Everything else in the folder stays.
+fn remove_earlier(
+    out_dir: &Path,
+    sums: &std::collections::BTreeMap<String, String>,
+) -> Result<(), ViewError> {
+    let is = |p: &Path, sha: &str| {
+        std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+            && flown6_case::file_sha256(p).is_ok_and(|s| s.eq_ignore_ascii_case(sha))
+    };
+    let mut stale = vec![];
+    for f in std::fs::read_dir(out_dir.join("media"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if let Some(sha) = name.strip_suffix(".bin")
+            && crate::media::valid_sha(sha)
+            && !sums.contains_key(&format!("media/{name}"))
+            && is(&f.path(), sha)
+        {
+            stale.push(f.path());
+        }
+    }
+    let notes = out_dir.join("notes.json");
+    if !sums.contains_key("notes.json")
+        && let Ok(old) = std::fs::read_to_string(out_dir.join(MANIFEST_FILE))
+        && let Some(sha) = old.lines().find_map(|l| l.strip_suffix("  notes.json"))
+        && is(&notes, sha)
+    {
+        stale.push(notes);
+    }
+    for p in stale {
+        std::fs::remove_file(p)?;
+    }
+    Ok(())
+}
 
 /// Copies `src` to `dst` and returns size and SHA-256 of the bytes written.
 fn copy_hashed(src: &mut impl std::io::Read, dst: &Path) -> Result<(u64, String), ViewError> {

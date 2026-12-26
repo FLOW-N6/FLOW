@@ -303,6 +303,18 @@ pub fn load_file(path: &Path) -> Result<Loaded, CatalogError> {
     })
 }
 
+/// The `.ksy` files a source refers to, itself and in its variants.
+pub(crate) fn ksy_paths(s: &crate::model::Source) -> impl Iterator<Item = &String> {
+    s.ksy
+        .iter()
+        .chain(s.variants.iter().filter_map(|v| v.ksy.as_ref()))
+}
+
+/// SHA-256 of a `.ksy` below `root`; `-` if it is missing.
+pub(crate) fn ksy_sha256(root: &Path, ksy: &str) -> String {
+    crate::pack::read(&root.join(ksy)).map_or_else(|_| "-".to_string(), |b| sha256_hex(&b))
+}
+
 impl Catalog {
     /// Loads all `descriptions/**/*.yaml` under `root`. Invalid files abort loading,
     /// with all findings; a catalog is either entirely valid or not at all.
@@ -394,13 +406,14 @@ impl Catalog {
     }
 
     /// Content catalog version: SHA-256 over the sorted list `id sha256`, followed by
-    /// `ksy <path> <sha256>` per referenced `.ksy` (sorted, without duplicates; missing file:
+    /// `ksy <path> <sha256>` per referenced `.ksy` (sorted, without duplicates; the same path in
+    /// two roots with different content: both; missing file:
     /// `-` instead of hash). Without `.ksy` the hash is the same as before.
     pub fn content_hash(&self) -> String {
         let mut h = Sha256::new();
         // Path as in the description (hash unchanged for the official catalog), read
         // relative to the root of the description (local descriptions, ADR 0060).
-        let mut ksy = std::collections::BTreeMap::new();
+        let mut ksy = std::collections::BTreeSet::new();
         for d in &self.descriptions {
             h.update(d.desc.id.as_bytes());
             h.update(b" ");
@@ -408,17 +421,17 @@ impl Catalog {
             h.update(b"\n");
             let s = &d.desc.source;
             let root = d.root(&self.root);
-            for k in s
-                .ksy
-                .iter()
-                .chain(s.variants.iter().filter_map(|v| v.ksy.as_ref()))
-            {
-                ksy.entry(k.clone()).or_insert_with(|| root.join(k));
-            }
+            // By root and path: two local descriptions can have different files of one name.
+            ksy.extend(ksy_paths(s).map(|k| (k.clone(), root.to_path_buf())));
         }
-        for (k, path) in ksy {
-            let file =
-                crate::pack::read(&path).map_or_else(|_| "-".to_string(), |b| sha256_hex(&b));
+        let files: std::collections::BTreeSet<(String, String)> = ksy
+            .into_iter()
+            .map(|(k, root)| {
+                let file = ksy_sha256(&root, &k);
+                (k, file)
+            })
+            .collect();
+        for (k, file) in files {
             h.update(format!("ksy {k} {file}\n").as_bytes());
         }
         hex(&h.finalize())
@@ -1303,7 +1316,17 @@ fn check_catalog_file(
         return;
     }
     let full = root.join(p);
-    if !crate::pack::is_file(&full) {
+    // A fixture may be stored encoded (`fixture.rs`), but not in both forms.
+    let encoded = rel.starts_with("fixtures/") && crate::fixture::encoded_path(&full).is_file();
+    if encoded && full.is_file() {
+        out.push(Issue::new(
+            "schema",
+            at,
+            format!("{rel}: stored in plain and in encoded form, remove one"),
+        ));
+        return;
+    }
+    if !encoded && !crate::pack::is_file(&full) {
         out.push(Issue::new("schema", at, format!("file missing: {rel}")));
         return;
     }
@@ -1327,6 +1350,8 @@ mod tests {
     #[test]
     fn catalog_file_paths_stay_in_the_catalog() {
         let d = tempfile::tempdir().expect("tmp");
+        // On Windows, joining a drive-relative path escapes the temporary directory.
+        #[cfg(not(windows))]
         std::fs::write(d.path().join("C:x.ksy"), "# license: CC0").expect("w");
         std::fs::write(d.path().join("ok.ksy"), "# license: CC0").expect("w");
         for bad in [
@@ -1339,6 +1364,7 @@ mod tests {
             let mut out = Vec::new();
             check_catalog_file(d.path(), bad, "source.ksy", &mut out, false);
             assert_eq!(out.len(), 1, "{bad}");
+            assert!(out[0].message.contains("relative to the catalog"), "{bad}");
         }
         let mut out = Vec::new();
         check_catalog_file(d.path(), "./ok.ksy", "source.ksy", &mut out, true);

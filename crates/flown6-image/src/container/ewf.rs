@@ -109,6 +109,10 @@ struct Table {
     entries_off: u64,
     /// EWF1: base offset; EWF2: unused.
     base: u64,
+    /// EWF1: the entries are followed by their Adler-32.
+    summed: bool,
+    /// EWF1: file offset of the entries of the copy (`table2`).
+    copy: Option<u64>,
     /// Entries recovered from the chunk data (EWF1 format) when the table is missing.
     rebuilt: Option<Arc<Vec<u8>>>,
 }
@@ -128,6 +132,10 @@ pub struct EwfDevice {
     /// Hashes of the media data stored by the acquiring tool (`hash`/`digest` sections,
     /// EWF2 `MD5 hash`/`SHA1 hash`).
     stored: StoredHashes,
+    bytes_per_sector: u64,
+    /// Ranges the acquiring tool could not read on the original medium (EWF1 `error2`), as
+    /// (offset, length), ascending and merged. The image holds filler there, usually zeros.
+    recorded: Vec<(u64, u64)>,
 }
 
 /// Hashes of the media data that the acquiring tool stored in the image (lowercase hex):
@@ -153,6 +161,44 @@ impl StoredHashes {
             *slot = Some(crate::hash::hex(b));
         }
     }
+}
+
+/// Entries of an EWF1 `error2` section as (first sector, sector count): 520 bytes with the
+/// number of entries, the entries (8 bytes each), Adler-32. `None` if damaged.
+fn parse_error2(file: &HostFile, off: u64, len: u64) -> Option<Vec<(u64, u64)>> {
+    const HEAD: u64 = 520;
+    const MAX_ENTRIES: u64 = 1 << 20;
+    let mut h = [0u8; 4];
+    pread_exact(file, off, &mut h).ok()?;
+    let count = u64::from(u32::from_le_bytes(h));
+    if count > MAX_ENTRIES || HEAD + count * 8 + 4 > len {
+        return None;
+    }
+    let mut v = vec![0u8; count as usize * 8 + 4];
+    pread_exact(file, off + HEAD, &mut v).ok()?;
+    let sum = le32(&v, v.len() - 4)?;
+    v.truncate(v.len() - 4);
+    if sum != adler32(&v) {
+        return None;
+    }
+    (0..count as usize)
+        .map(|i| Some((u64::from(le32(&v, i * 8)?), u64::from(le32(&v, i * 8 + 4)?))))
+        .collect()
+}
+
+/// Sorts ranges and merges overlapping and adjacent ones.
+fn merge_ranges(mut v: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    v.sort_unstable();
+    let mut out: Vec<(u64, u64)> = Vec::with_capacity(v.len());
+    for (o, l) in v {
+        match out.last_mut() {
+            Some(last) if last.0.saturating_add(last.1) >= o => {
+                last.1 = last.1.max(o.saturating_add(l) - last.0);
+            }
+            _ => out.push((o, l)),
+        }
+    }
+    out
 }
 
 fn corrupt(d: impl Into<String>) -> ImageError {
@@ -204,6 +250,8 @@ impl EwfDevice {
         let mut numbering_lost = false;
         let mut used_files = Vec::new();
         let mut stored = StoredHashes::default();
+        // Unreadable sectors of the original medium (first sector, count).
+        let mut errors: Vec<(u64, u64)> = Vec::new();
         for (si, p) in files.iter().enumerate() {
             if done || numbering_lost {
                 break;
@@ -247,6 +295,10 @@ impl EwfDevice {
             let mut steps = 0u64;
             // Table of this section discarded: the following `table2` (copy) replaces it.
             let mut table_lost = false;
+            // Its data if only the checksum of the header is wrong: used if the copy is no better.
+            let mut suspect: Option<TableHead> = None;
+            // Length of the table just taken over (`table2` directly behind it is its copy).
+            let mut taken: Option<u64> = None;
             // `sectors` section without a table read (yet): (data start, data length).
             let mut sectors: Option<(u64, u64)> = None;
             loop {
@@ -279,6 +331,31 @@ impl EwfDevice {
                         }
                     }
                 }
+                if kind == "error2" {
+                    match parse_error2(&file, data_off, data_len) {
+                        Some(e) => errors.extend(e),
+                        None => damage.note(
+                            "list of the unreadable sectors (error2) damaged, not evaluated"
+                                .to_string(),
+                        ),
+                    }
+                }
+                if table_lost && kind != "table2" {
+                    // No copy behind the lost table.
+                    table_lost = false;
+                    let ok = recover(
+                        &file,
+                        flen,
+                        sectors.take(),
+                        suspect.take(),
+                        geo.chunk(),
+                        si,
+                        &mut tables,
+                        &mut next_chunk,
+                        &damage,
+                    );
+                    numbering_lost |= !ok;
+                }
                 match kind.as_str() {
                     "volume" | "disk" | "data" if geo.sectors_per_chunk == 0 => {
                         if let Ok(v) = pread_vec(&file, data_off, data_len.min(1052), 1052) {
@@ -291,36 +368,56 @@ impl EwfDevice {
                             };
                         }
                     }
-                    "sectors" => sectors = Some((data_off, data_len)),
+                    // Without the numbers of the lost chunks every further table would put its
+                    // chunks in the wrong place.
+                    _ if numbering_lost => {}
+                    "sectors" => {
+                        sectors = Some((data_off, data_len));
+                        taken = None;
+                    }
+                    "table2" if taken == Some(data_len) => {
+                        if let Some(t) = tables.last_mut() {
+                            t.copy = Some(data_off + 24);
+                        }
+                        taken = None;
+                    }
                     "table" | "table2" if kind == "table" || table_lost => {
                         let backup = kind == "table2";
                         table_lost = false;
-                        match parse_table(&file, flen, data_off, data_len) {
-                            Ok((count, base, complete)) => {
-                                if backup {
+                        let mut head = parse_table(&file, flen, data_off, data_len);
+                        match &head {
+                            Ok(h) if h.sum_ok => {}
+                            // The copy behind it decides.
+                            Ok(h) if !backup => {
+                                suspect = Some(*h);
+                                head = Err(invalid("checksum of the table header"));
+                            }
+                            _ => {
+                                if let Some(h) = suspect.take() {
+                                    head = Ok(h);
+                                }
+                            }
+                        }
+                        match head {
+                            Ok(h) => {
+                                suspect = None;
+                                if !h.sum_ok {
+                                    damage.note(unsummed(si));
+                                } else if backup {
                                     damage.note(format!(
                                         "Chunk table in segment {} damaged, using the copy (table2)",
                                         si + 1
                                     ));
                                 }
-                                if !complete {
+                                if !h.complete {
                                     damage.note(format!(
                                         "Chunk table in segment {} incomplete, following chunks missing",
                                         si + 1
                                     ));
                                     numbering_lost = true;
                                 }
-                                if count > 0 {
-                                    tables.push(Table {
-                                        first_chunk: next_chunk,
-                                        count,
-                                        seg: si,
-                                        entries_off: data_off + 24,
-                                        base,
-                                        rebuilt: None,
-                                    });
-                                    next_chunk = next_chunk.saturating_add(count);
-                                }
+                                h.push(si, &mut tables, &mut next_chunk);
+                                taken = (!backup && h.count > 0).then_some(data_len);
                                 sectors = None;
                             }
                             Err(_) if !backup => table_lost = true,
@@ -329,6 +426,7 @@ impl EwfDevice {
                                     &file,
                                     flen,
                                     sectors.take(),
+                                    None,
                                     geo.chunk(),
                                     si,
                                     &mut tables,
@@ -339,22 +437,7 @@ impl EwfDevice {
                             }
                         }
                     }
-                    _ => {
-                        if table_lost {
-                            let ok = recover(
-                                &file,
-                                flen,
-                                sectors.take(),
-                                geo.chunk(),
-                                si,
-                                &mut tables,
-                                &mut next_chunk,
-                                &damage,
-                            );
-                            numbering_lost |= !ok;
-                            table_lost = false;
-                        }
-                    }
+                    _ => {}
                 }
                 last_kind = kind.clone();
                 if kind == "done" || kind == "next" || next == off {
@@ -369,13 +452,14 @@ impl EwfDevice {
                 }
                 off = next;
             }
-            if table_lost || sectors.is_some() {
+            if !numbering_lost && (table_lost || sectors.is_some()) {
                 // Table missing (falsified or beyond the truncated end): recover it from the
                 // chunk data.
                 let ok = recover(
                     &file,
                     flen,
                     sectors.take(),
+                    suspect.take(),
                     geo.chunk(),
                     si,
                     &mut tables,
@@ -406,7 +490,17 @@ impl EwfDevice {
         if segs.is_empty() {
             return Err(corrupt("no readable segment"));
         }
-        EwfDevice::finish(false, segs, tables, geo, files, damage, stored)
+        let mut dev = EwfDevice::finish(false, segs, tables, geo, files, damage, stored)?;
+        let bps = dev.bytes_per_sector;
+        dev.recorded = merge_ranges(
+            errors
+                .into_iter()
+                .map(|(s, n)| (s.saturating_mul(bps), n.saturating_mul(bps)))
+                .filter(|(o, l)| *o < dev.size && *l > 0)
+                .map(|(o, l)| (o, l.min(dev.size - o)))
+                .collect(),
+        );
+        Ok(dev)
     }
 
     fn finish(
@@ -462,6 +556,8 @@ impl EwfDevice {
             files,
             damage,
             stored,
+            bytes_per_sector: geo.bytes_per_sector,
+            recorded: Vec::new(),
         })
     }
 
@@ -475,6 +571,36 @@ impl EwfDevice {
         self.files.clone()
     }
 
+    /// Entries of an EWF1 table with checksum. If it does not match (or the table is unreadable),
+    /// the copy counts; if that is no better, the entries are used as they are, with a note:
+    /// the chunks themselves are checked again when they are read.
+    fn summed_entries(&self, t: &Table) -> io::Result<Vec<u8>> {
+        let len = t.count.saturating_mul(4);
+        let load = |off: u64| -> io::Result<(Vec<u8>, bool)> {
+            let mut v = pread_avail(&self.segs[t.seg].file, off, len + 4, 64 << 20)?;
+            let at = usize::try_from(len).unwrap_or(usize::MAX);
+            let stored = le32(&v, at);
+            v.truncate(at);
+            // 0: the writer did not compute it.
+            let ok = stored.is_some_and(|s| s == 0 || s == adler32(&v));
+            Ok((v, ok))
+        };
+        let first = load(t.entries_off);
+        if let Ok((v, true)) = first {
+            return Ok(v);
+        }
+        if let Some(Ok((v, true))) = t.copy.map(load) {
+            self.damage.note(format!(
+                "Chunk table in segment {} damaged, using the copy (table2)",
+                t.seg + 1
+            ));
+            return Ok(v);
+        }
+        let (v, _) = first?;
+        self.damage.note(unsummed(t.seg));
+        Ok(v)
+    }
+
     fn table_entries(&self, ti: usize) -> io::Result<Arc<Vec<u8>>> {
         let t = &self.tables[ti];
         if let Some(r) = &t.rebuilt {
@@ -484,6 +610,9 @@ impl EwfDevice {
         // Truncated table: use the entries present, missing chunks read as
         // zeros.
         self.table_cache.get_or(ti as u64, || {
+            if t.summed {
+                return self.summed_entries(t);
+            }
             pread_avail(
                 &self.segs[t.seg].file,
                 t.entries_off,
@@ -685,6 +814,8 @@ impl EwfDevice {
                                     count,
                                     seg: si,
                                     entries_off: data_off + 32,
+                                    summed: false,
+                                    copy: None,
                                     base: 0,
                                     rebuilt: None,
                                 });
@@ -892,12 +1023,19 @@ fn recover(
     file: &HostFile,
     flen: u64,
     sectors: Option<(u64, u64)>,
+    suspect: Option<TableHead>,
     chunk: u64,
     si: usize,
     tables: &mut Vec<Table>,
     next_chunk: &mut u64,
     damage: &Damage,
 ) -> bool {
+    if let Some(h) = suspect {
+        // Only the checksum is wrong and there is no copy: better this table than none.
+        damage.note(unsummed(si));
+        h.push(si, tables, next_chunk);
+        return h.complete;
+    }
     let Some((start, len)) = sectors.filter(|_| chunk > 0 && chunk <= MAX_CHUNK) else {
         damage.note(format!(
             "Chunk table in segment {} unreadable, following chunks missing",
@@ -927,6 +1065,8 @@ fn recover(
             count,
             seg: si,
             entries_off: 0,
+            summed: false,
+            copy: None,
             base: start,
             rebuilt: Some(Arc::new(entries)),
         });
@@ -985,13 +1125,49 @@ fn rebuild_table(file: &HostFile, start: u64, end: u64, chunk: u64) -> (Vec<u8>,
     (out, true)
 }
 
-/// Checks the header of an EWF1 table: (entries, base offset, completely in the file).
-fn parse_table(
-    file: &HostFile,
-    flen: u64,
-    data_off: u64,
-    data_len: u64,
-) -> io::Result<(u64, u64, bool)> {
+/// Note for a table that fails its checksum and has no intact copy.
+fn unsummed(seg: usize) -> String {
+    format!(
+        "Chunk table in segment {} fails its checksum, no intact copy: chunks may be missing or in the wrong place",
+        seg + 1
+    )
+}
+
+/// Header of an EWF1 table.
+#[derive(Clone, Copy)]
+struct TableHead {
+    count: u64,
+    base: u64,
+    entries_off: u64,
+    /// The section has room for the checksum behind the entries, and for nothing else.
+    summed: bool,
+    /// Completely in the file.
+    complete: bool,
+    /// The checksum of the header matches (or the writer left it empty).
+    sum_ok: bool,
+}
+
+impl TableHead {
+    fn push(&self, seg: usize, tables: &mut Vec<Table>, next_chunk: &mut u64) {
+        if self.count == 0 {
+            return;
+        }
+        tables.push(Table {
+            first_chunk: *next_chunk,
+            count: self.count,
+            seg,
+            entries_off: self.entries_off,
+            base: self.base,
+            summed: self.summed && self.complete,
+            copy: None,
+            rebuilt: None,
+        });
+        *next_chunk = next_chunk.saturating_add(self.count);
+    }
+}
+
+/// Reads the header of an EWF1 table.
+fn parse_table(file: &HostFile, flen: u64, data_off: u64, data_len: u64) -> io::Result<TableHead> {
     let mut th = [0u8; 24];
     pread_exact(file, data_off, &mut th)?;
     let count = le32(&th, 0).unwrap_or(0) as u64;
@@ -999,8 +1175,16 @@ fn parse_table(
     if count.saturating_mul(4) > data_len.saturating_sub(24) {
         return Err(invalid("table section too short for its entries"));
     }
-    let complete = data_off.saturating_add(24).saturating_add(count * 4) <= flen;
-    Ok((count, base, complete))
+    let entries_off = data_off.saturating_add(24);
+    let sum = le32(&th, 20).unwrap_or(0);
+    Ok(TableHead {
+        count,
+        base,
+        entries_off,
+        summed: data_len == 24 + count * 4 + 4,
+        complete: entries_off.saturating_add(count * 4) <= flen,
+        sum_ok: sum == 0 || sum == adler32(&th[..20]),
+    })
 }
 
 /// Reads `bytes per sector` and `number of sectors` from the device information
@@ -1053,6 +1237,14 @@ impl BlockDevice for EwfDevice {
             Some(&self.damage),
             |i| self.chunk_cache.get_or(i, || self.load_chunk(i)),
         )
+    }
+
+    fn sector_size(&self) -> Option<u32> {
+        u32::try_from(self.bytes_per_sector).ok()
+    }
+
+    fn recorded_errors(&self) -> Vec<(u64, u64)> {
+        self.recorded.clone()
     }
 
     fn warnings(&self) -> Vec<String> {
@@ -1137,6 +1329,155 @@ mod tests {
         section(&mut out, "table", &table, false);
         section(&mut out, "done", &[], true);
         out
+    }
+
+    /// E01 from sections (kind, data), chained one after another.
+    fn e01_sections(parts: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let mut out = SIG_EWF1.to_vec();
+        out.extend_from_slice(&[1, 1, 0, 0, 0]);
+        for (i, (kind, data)) in parts.iter().enumerate() {
+            let size = 76 + data.len() as u64;
+            let next = out.len() as u64 + if i + 1 == parts.len() { 0 } else { size };
+            let mut d = [0u8; 76];
+            d[..kind.len()].copy_from_slice(kind.as_bytes());
+            d[16..24].copy_from_slice(&next.to_le_bytes());
+            d[24..32].copy_from_slice(&size.to_le_bytes());
+            let sum = adler32(&d[..72]);
+            d[72..].copy_from_slice(&sum.to_le_bytes());
+            out.extend_from_slice(&d);
+            out.extend_from_slice(data);
+        }
+        out
+    }
+
+    /// Table with checksums for uncompressed chunks of `size` bytes from file offset `base`.
+    fn table(base: u64, count: usize, size: usize) -> Vec<u8> {
+        let mut t = vec![0u8; 24];
+        t[..4].copy_from_slice(&(count as u32).to_le_bytes());
+        t[8..16].copy_from_slice(&base.to_le_bytes());
+        let sum = adler32(&t[..20]);
+        t[20..].copy_from_slice(&sum.to_le_bytes());
+        for i in 0..count {
+            t.extend_from_slice(&((i * (size + 4)) as u32).to_le_bytes());
+        }
+        let sum = adler32(&t[24..]);
+        t.extend_from_slice(&sum.to_le_bytes());
+        t
+    }
+
+    /// Two groups of `sectors`/`table`/`table2` with two chunks each: damage in a table costs
+    /// nothing while its copy is intact, and never puts later chunks in the wrong place.
+    #[test]
+    fn damaged_tables_use_the_copy() {
+        const C: usize = 4096;
+        let media: Vec<u8> = (0..4 * C).map(|i| (i / C + 1) as u8).collect();
+        let chunks = |r: std::ops::Range<usize>| -> Vec<u8> {
+            media[r.start * C..r.end * C]
+                .chunks(C)
+                .flat_map(|c| [c, &adler32(c).to_le_bytes()].concat())
+                .collect()
+        };
+        let mut vol = vec![0u8; 1052];
+        vol[8..12].copy_from_slice(&((C / 512) as u32).to_le_bytes());
+        vol[12..16].copy_from_slice(&512u32.to_le_bytes());
+        vol[16..24].copy_from_slice(&((media.len() / 512) as u64).to_le_bytes());
+        // File offsets of the chunk data of both groups.
+        let first = (13 + 76 + 1052 + 76) as u64;
+        let len = chunks(0..2).len() as u64;
+        let second = first + len + 2 * (76 + 36) + 76;
+        let good = vec![
+            ("volume", vol),
+            ("sectors", chunks(0..2)),
+            ("table", table(first, 2, C)),
+            ("table2", table(first, 2, C)),
+            ("sectors", chunks(2..4)),
+            ("table", table(second, 2, C)),
+            ("table2", table(second, 2, C)),
+            ("done", Vec::new()),
+        ];
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join("t.E01");
+        let read = |parts: &[(&str, Vec<u8>)]| -> (Vec<u8>, Vec<String>) {
+            std::fs::write(&p, e01_sections(parts)).expect("w");
+            let dev = EwfDevice::open(&p).expect("open");
+            let mut b = vec![0u8; media.len()];
+            dev.read_exact_at(0, &mut b).expect("read");
+            (b, dev.warnings())
+        };
+        let (b, w) = read(&good);
+        assert!(b == media && w.is_empty(), "{w:?}");
+
+        // Entry, count or base of the first table wrong: the copy is used.
+        for at in [28, 0, 9] {
+            let mut x = good.clone();
+            x[2].1[at] ^= 1;
+            let (b, w) = read(&x);
+            assert!(b == media, "byte {at}");
+            assert!(w.len() == 1 && w[0].contains("using the copy"), "{w:?}");
+        }
+        // Both copies with a wrong checksum but right entries (odd writer): readable, with a note.
+        for at in [20, 32] {
+            let mut x = good.clone();
+            x[2].1[at] ^= 1;
+            x[3].1[at] ^= 1;
+            let (b, w) = read(&x);
+            assert!(b == media, "byte {at}");
+            assert!(w.len() == 1 && w[0].contains("no intact copy"), "{w:?}");
+        }
+        // Both tables and a chunk of the first group destroyed: the number of its chunks is
+        // unknown, so the second group must not move up into the gap.
+        let mut x = good.clone();
+        x[1].1[C + 100] ^= 0xFF;
+        x[2].1[..4].fill(0xFF);
+        x[3].1[..4].fill(0xFF);
+        let (b, w) = read(&x);
+        assert!(b[..C] == media[..C]);
+        assert!(b[C..].iter().all(|b| *b == 0));
+        assert!(
+            w.iter().any(|w| w.contains("following chunks missing")),
+            "{w:?}"
+        );
+    }
+
+    /// The `error2` list of the acquiring tool is available, without calling the
+    /// (intact) image itself damaged.
+    #[test]
+    fn error2_ranges_are_read() {
+        let media = vec![0u8; 4096 * 3];
+        let mut img = e01_uncompressed(&media, 4096);
+        // Replace the closing `done` section by `error2` + `done`.
+        let at = img.len() - 76;
+        img.truncate(at);
+        let mut data = vec![0u8; 520];
+        data[..4].copy_from_slice(&3u32.to_le_bytes());
+        let mut list = Vec::new();
+        for (s, n) in [(9u32, 1u32), (1, 2), (3, 1)] {
+            list.extend_from_slice(&s.to_le_bytes());
+            list.extend_from_slice(&n.to_le_bytes());
+        }
+        data.extend_from_slice(&list);
+        data.extend_from_slice(&adler32(&list).to_le_bytes());
+        for (kind, data, next) in [
+            ("error2", &data[..], (at + 76 + data.len()) as u64),
+            ("done", &[][..], (at + 76 + data.len()) as u64),
+        ] {
+            let mut d = [0u8; 76];
+            d[..kind.len()].copy_from_slice(kind.as_bytes());
+            d[16..24].copy_from_slice(&next.to_le_bytes());
+            d[24..32].copy_from_slice(&(76 + data.len() as u64).to_le_bytes());
+            let sum = adler32(&d[..72]);
+            d[72..].copy_from_slice(&sum.to_le_bytes());
+            img.extend_from_slice(&d);
+            img.extend_from_slice(data);
+        }
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join("e.E01");
+        std::fs::write(&p, &img).expect("w");
+        let dev = EwfDevice::open(&p).expect("open");
+        assert_eq!(dev.sector_size(), Some(512));
+        assert_eq!(dev.recorded_errors(), vec![(512, 1536), (9 * 512, 512)]);
+        assert!(dev.warnings().is_empty(), "{:?}", dev.warnings());
+        assert!(dev.damaged_ranges().is_empty());
     }
 
     /// Uncompressed EWF1 chunks are checked against their Adler-32: intact chunks read

@@ -45,3 +45,17 @@ case, start runs or open images with the examiner's rights.
   would close this but is not resolved by every browser and platform; left open.
 - `GET /api/launcher/detect?image=` is gone: detection opens the whole image and therefore is
   `POST` only (JSON body `{ image, unlock }`).
+
+## Addendum 2026-12-25: the token stays out of the browser's command line
+
+The browser was started with `/?t=<token>`. Command lines of running processes are readable by
+other users on many systems (`ps`, `/proc/<pid>/cmdline`), which is exactly the audience this
+token keeps out.
+
+- A browser that FLOW opens itself gets `/?once=<code>`: a random code that is valid for one
+  request. It is answered like `t` (cookie, `303` to the address without it) and is used up
+  afterwards; a second request with the same code gets `401`.
+- A program that starts another one (FLOW → FLOW Explore) fetches such a code from it with
+  `POST /api/launcher/one-time-code`, authorised by the token it read from stdout.
+- The printed address and `--json` still carry the token: they go to the terminal or the pipe of
+  the person who started the program, not into an argument list.

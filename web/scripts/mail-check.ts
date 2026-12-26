@@ -61,6 +61,14 @@ eq(new TextDecoder().decode(messageBytes(enc.encode("5\nabcdeXYZ"))), "abcde", "
 const htmlOnly = parseMail(enc.encode("Subject: x\nContent-Type: text/html\n\n<div>Hallo&nbsp;Welt</div><script>alert(1)</script><p>Zwei</p>"))!;
 eq(htmlOnly.text, "Hallo Welt\nZwei", "html only");
 eq(htmlToText("a<br/>b &lt;c&gt; &#x41;"), "a\nb <c> A", "htmlToText");
+eq(htmlToText("a<!-- x --><style>p{}</style >b<SCRIPT>1</script>c<title>t</title>d"), "abcd", "htmlToText: comments and blocks");
+eq(htmlToText("a <style> b <b>c</b> < d"), "a b c < d", "htmlToText: openings without an end keep the text");
+// Openings without an end: in time with the length, not with its square.
+for (const [what, piece] of [["comment", "<!--"], ["style", "<style>"], ["tag", "<"]] as const) {
+  const started = Date.now();
+  htmlToText(piece.repeat(200_000));
+  eq(Date.now() - started < 2000, true, `htmlToText: many open ${what}`);
+}
 // No header lines: not a message.
 eq(parseMail(new Uint8Array([0, 1, 2, 3, 10, 10, 5])), null, "binary");
 eq(parseMail(enc.encode("just some text\nwithout headers")), null, "plain text");

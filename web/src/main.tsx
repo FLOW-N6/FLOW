@@ -88,10 +88,13 @@ try {
 
 /** Hardening: if a view throws while rendering (unexpected data from a corrupt case file),
  *  the UI stays usable; the view shows the message and can be reloaded. */
-class ViewBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+class ViewBoundary extends Component<{ children: ReactNode; /** Another selection in the same view: an error of the previous one is dropped, without building the view anew. */ selection: string }, { error: string | null }> {
   state = { error: null as string | null };
   static getDerivedStateFromError(e: unknown) {
     return { error: e instanceof Error ? e.message : String(e) };
+  }
+  componentDidUpdate(before: { selection: string }) {
+    if (this.state.error !== null && before.selection !== this.props.selection) this.setState({ error: null });
   }
   componentDidCatch(e: unknown) {
     console.error(e);
@@ -115,7 +118,7 @@ function SafeContent() {
   const { view, nav } = useApp();
   // New key per view and selection: an error does not stick to the next view.
   return (
-    <ViewBoundary key={`${view}|${nav.category ?? ""}|${nav.app ?? ""}|${nav.description ?? ""}`}>
+    <ViewBoundary key={`${view}|${nav.category ?? ""}|${nav.app ?? ""}|${nav.description ?? ""}`} selection={nav.group}>
       <Content />
     </ViewBoundary>
   );

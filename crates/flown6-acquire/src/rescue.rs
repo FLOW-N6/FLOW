@@ -14,7 +14,7 @@
 //! retries (`--repair intensive` or automatically if much is still missing after the rescue).
 
 use crate::map::{RescueMap, St};
-use crate::source::Source;
+use crate::source::{Source, is_other_medium};
 use crate::util::{BadRange, now_ms};
 use crate::{AcquireError, Repair};
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,7 @@ pub fn retries_for(mode: Repair, explicit: Option<u32>) -> u32 {
 
 fn is_gone(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::NotFound)
+        || is_other_medium(e)
         || matches!(e.raw_os_error(), Some(6 | 19)) // ENXIO, ENODEV
         || (cfg!(target_os = "linux") && e.raw_os_error() == Some(123)) // ENOMEDIUM
         || (cfg!(windows) && matches!(e.raw_os_error(), Some(21 | 55 | 1167))) // not ready, removed
@@ -97,6 +98,11 @@ fn gone_error(msg: String) -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, msg)
 }
 
+/// Error text of an aborted rescue with the note on how to continue.
+fn resume_hint(e: &io::Error) -> String {
+    format!("{e} – the rescue can be picked up again with \"resume\" (--resume)")
+}
+
 /// Is this an abort because the disk is no longer reachable?
 pub fn is_device_gone(e: &AcquireError) -> bool {
     matches!(e, AcquireError::Read { source, .. } if source.kind() == io::ErrorKind::NotConnected)
@@ -111,7 +117,7 @@ fn sleep_cancellable(d: Duration, cancel: &AtomicBool) {
 }
 
 /// Reopen the device after it vanished, for up to `total` (at least one attempt). Cancellation by
-/// the user: error of kind `Interrupted`.
+/// the user: error of kind `Interrupted`. Another medium under the same path ends the waiting.
 fn wait_reopen(
     src: &mut dyn Source,
     stats: &mut Stats,
@@ -130,6 +136,7 @@ fn wait_reopen(
         stats.reopens += 1;
         match src.reopen() {
             Ok(()) => return Ok(()),
+            Err(e) if is_other_medium(&e) => return Err(gone_error(e.to_string())),
             Err(e) if waited >= total => break e,
             Err(_) => {}
         }
@@ -686,6 +693,20 @@ impl<'a> Rescuer<'a> {
         let (out, map) = if resume && work.is_file() && map_path.is_file() {
             let out = File::options().read(true).write(true).open(work)?;
             let map = RescueMap::load(map_path, size)?;
+            // A truncated working file (copied incompletely, target full) would otherwise be
+            // extended with zeros that the map calls read.
+            let have = out.metadata()?.len();
+            let need = map.ranges(St::Finished).last().map_or(0, |r| r.0 + r.1);
+            if have < need {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "Resuming not possible: {} holds {have} bytes, but the map {} marks data up to byte {need} as read – the partial image is incomplete",
+                        work.display(),
+                        map_path.display()
+                    ),
+                ));
+            }
             (out, map)
         } else {
             let out = File::options()
@@ -744,7 +765,7 @@ impl<'a> Rescuer<'a> {
             &self.map_path,
             pos,
             self.pass,
-            &format!("Rescue of {}", self.src.info().path),
+            &crate::map::source_comment("Rescue of", self.src.info()),
         ) && self.map_error.is_none()
         {
             let msg = format!(
@@ -869,12 +890,7 @@ impl<'a> Rescuer<'a> {
                         }
                         break Err(AcquireError::Read {
                             offset: off,
-                            source: io::Error::new(
-                                e.kind(),
-                                format!(
-                                    "{e} – the rescue can be picked up again with \"resume\" (--resume)"
-                                ),
-                            ),
+                            source: io::Error::new(e.kind(), resume_hint(&e)),
                         });
                     }
                     reopened = true;
@@ -1068,7 +1084,14 @@ impl<'a> Rescuer<'a> {
         if !forward {
             areas.reverse();
         }
-        let _ = self.src.reopen();
+        if let Err(e) = self.src.reopen()
+            && is_other_medium(&e)
+        {
+            return Err(AcquireError::Read {
+                offset: areas.first().map_or(0, |a| a.0),
+                source: gone_error(resume_hint(&e)),
+            });
+        }
         'areas: for (start, len) in areas {
             // No list of all sectors: a large unreadable range would be billions of entries.
             let count = len.div_ceil(ss);
@@ -1213,6 +1236,79 @@ mod tests {
         assert_eq!(src.reads, 4);
         assert_eq!(src.reopens, 3);
         assert_eq!(reopens, 3);
+    }
+
+    /// Reopening finds another disk under the same path: stream and rescue stop at once
+    /// (resumable), instead of waiting or mixing two disks.
+    struct Swapped(SourceInfo);
+
+    impl Source for Swapped {
+        fn info(&self) -> &SourceInfo {
+            &self.0
+        }
+        fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+            if offset + buf.len() as u64 <= 4096 {
+                buf.fill(7);
+                return Ok(());
+            }
+            Err(io::Error::other("I/O error (simulated)"))
+        }
+        fn reopen(&mut self) -> io::Result<()> {
+            Err(crate::source::other_medium("another medium".into()))
+        }
+    }
+
+    #[test]
+    fn another_disk_after_reopening_ends_the_reading() {
+        let mut src = Swapped(SourceInfo {
+            size: 1 << 20,
+            sector_size: 512,
+            ..SourceInfo::default()
+        });
+        let cancel = AtomicBool::new(false);
+        let t0 = Instant::now();
+        {
+            let mut buf = vec![0u8; 64 << 10];
+            let mut r = StreamReader::new(&mut src, Repair::Auto, None, &cancel);
+            match r.read_block(4096, &mut buf) {
+                Err(StreamErr::Fatal(e)) => {
+                    assert!(is_device_gone(&e), "{e}");
+                    assert!(e.to_string().contains("another medium"), "{e}");
+                }
+                _ => panic!("not stopped"),
+            }
+        }
+        let dir = tempfile::tempdir().expect("tmp");
+        let (work, map) = (dir.path().join("w.raw"), dir.path().join("w.map"));
+        let params = RescueParams::for_mode(Repair::Rescue, None, 1 << 20, 512);
+        let mut r = Rescuer::new(&mut src, &work, &map, params, false, &cancel).expect("new");
+        let e = r.run(&mut |_| {}).expect_err("stopped");
+        assert!(is_device_gone(&e), "{e}");
+        drop(r);
+        assert!(map.is_file());
+        assert!(t0.elapsed() < Duration::from_secs(30));
+    }
+
+    /// The working file is shorter than the map says: no resume with zeros as "read".
+    #[test]
+    fn resume_refuses_a_truncated_working_file() {
+        let mut src = Swapped(SourceInfo {
+            size: 1 << 20,
+            sector_size: 512,
+            ..SourceInfo::default()
+        });
+        let cancel = AtomicBool::new(false);
+        let dir = tempfile::tempdir().expect("tmp");
+        let (work, map) = (dir.path().join("w.raw"), dir.path().join("w.map"));
+        let mut m = RescueMap::new(1 << 20);
+        m.set(0, 8192, St::Finished);
+        m.save(&map, 0, 1, "test").expect("map");
+        let params = || RescueParams::for_mode(Repair::Rescue, None, 1 << 20, 512);
+        std::fs::write(&work, vec![1u8; 4096]).expect("write");
+        assert!(Rescuer::new(&mut src, &work, &map, params(), true, &cancel).is_err());
+        assert_eq!(std::fs::metadata(&work).expect("meta").len(), 4096);
+        std::fs::write(&work, vec![1u8; 8192]).expect("write");
+        assert!(Rescuer::new(&mut src, &work, &map, params(), true, &cancel).is_ok());
     }
 
     /// `auto` does not scrape a damaged zone to the block end first (2048 sectors times

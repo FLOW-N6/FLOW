@@ -4,7 +4,9 @@
 //!
 //! Page rows (`item_kind: page`): `title`, `page_number` (position in the section; pages the
 //! section no longer lists follow), `page_id`, `level` (1 page, 2/3 subpage), `created`,
-//! `modified` (Unix seconds), `authors` (text) and `author_list`, `text` (body, one paragraph per
+//! `modified` (Unix seconds; `created_source`, `modified_source` name where the value comes from if
+//! it is not the one stored for the page, else empty; `modified_stored`: the stored one if a
+//! paragraph changed later), `authors` (text) and `author_list`, `text` (body, one paragraph per
 //! line), `title_area` (title, date and time as on the page), `paragraphs` (list of `text`,
 //! `modified`, `author`; with `records: "$.paragraphs[*]"` one row per paragraph), `links`,
 //! `attachment` (the embedded files as files under `[onenote]/…`, a `media_ref` list),
@@ -51,6 +53,9 @@ impl Extractor for OneNoteExtractor {
             let mut rep = ctx.report.borrow_mut();
             for w in doc.warnings.iter().take(5) {
                 rep.note(format!("OneNote: {w}"));
+            }
+            if doc.warnings.len() > 5 {
+                rep.note(format!("OneNote: {} more warnings", doc.warnings.len() - 5));
             }
         }
         match doc.kind {
@@ -131,8 +136,12 @@ fn page_node(doc: &Document, p: &Page, paths: &[Option<String>], container: &str
         "level".into(),
         p.level.map_or(Value::Null, |l| Value::Int(l as i64)),
     );
+    let source = |s: Option<&str>| text(s.map(str::to_string));
     m.insert("created".into(), time(p.created));
+    m.insert("created_source".into(), source(p.created_source));
     m.insert("modified".into(), time(p.modified));
+    m.insert("modified_source".into(), source(p.modified_source));
+    m.insert("modified_stored".into(), time(p.modified_stored));
     m.insert(
         "authors".into(),
         if p.authors.is_empty() {

@@ -1662,6 +1662,10 @@ fn build_fall(
     // Blocked: hash sets of the case and of the exhibits, lists with effect "Block" in the sidecar of the
     // case (and in still existing sidecars of the exhibits).
     let notes_path = opts.notes.clone().unwrap_or_else(|| f.notes_path());
+    // A new index may wait beside the open one: annotations made since then move along in the copy.
+    if let Err(e) = f.refresh_key_moves() {
+        flown6_log::report_any!(e);
+    }
     let (mut hashset, _) = load_hashsets(&f.dir.join("fall.db"), opts.hashset.as_deref())?;
     let mut by_list = list_blocked(&notes_path)?;
     for e in &f.manifest.exhibits {

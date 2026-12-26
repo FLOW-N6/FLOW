@@ -11,7 +11,7 @@ mod btrfs;
 mod decmpfs;
 mod erofs;
 mod exfat;
-mod ext4;
+pub(crate) mod ext4;
 mod f2fs;
 mod fat;
 mod fat_rebuild;
@@ -209,6 +209,25 @@ pub fn is_optical(head: &[u8]) -> bool {
     )
 }
 
+/// Does `dev` start with the signature of a file system, an encrypted volume or an LVM physical
+/// volume? Only looks at the head, nothing is opened.
+pub(crate) fn has_signature(dev: &dyn BlockDevice) -> bool {
+    let len = HEAD_LEN.min(usize::try_from(dev.size()).unwrap_or(HEAD_LEN));
+    let mut head = vec![0u8; len];
+    // A signature behind an unreadable spot is not needed for this decision.
+    if dev.read_exact_at(0, &mut head).is_err() {
+        head.truncate(4096);
+        if dev.read_exact_at(0, &mut head).is_err() {
+            return false;
+        }
+    }
+    let first = head.first_chunk::<4096>();
+    first.is_some_and(crate::container::volume::looks_like_volume)
+        || is_optical(&head)
+        || fat::detect(&head)
+        || btrfs::detect(&head)
+}
+
 /// Recognises and opens a file system on `dev`; `Ok(None)` if none is recognised.
 pub fn probe(dev: Arc<dyn BlockDevice>) -> Result<Option<Box<dyn FileSystem>>> {
     probe_opts(dev, true, true)
@@ -237,15 +256,32 @@ fn probe_opts(
 ) -> Result<Option<Box<dyn FileSystem>>> {
     // Entries with a path that occurs more than once are dropped by the shared index
     // (`util::Index`); report them per file system instead of losing them silently.
+    // The same applies to names that cannot be part of a path.
     let _ = util::take_dropped_duplicates();
+    let _ = util::take_rejected_names();
     let found = if recover {
         probe_recover(dev, snapshots)
     } else {
         probe_head(dev, snapshots)
     };
     let dropped = util::take_dropped_duplicates();
-    match (found, dropped) {
-        (Ok(Some(fs)), Some((n, first))) => Ok(Some(Box::new(Noted {
+    let rejected = util::take_rejected_names();
+    let Some(mut fs) = found? else {
+        return Ok(None);
+    };
+    if let Some((n, first)) = rejected {
+        fs = Box::new(Noted {
+            note: format!(
+                "{}: {n} directory entr{} not listed: the name contains '/' or NUL (damaged or \
+                 crafted directory); first: {first}",
+                fs.kind(),
+                if n == 1 { "y" } else { "ies" }
+            ),
+            inner: fs,
+        });
+    }
+    if let Some((n, first)) = dropped {
+        fs = Box::new(Noted {
             note: format!(
                 "{}: {n} entr{} with a path that occurs more than once in the file system not \
                  listed (damaged or crafted directory; the first one is listed); first: {first}",
@@ -253,9 +289,9 @@ fn probe_opts(
                 if n == 1 { "y" } else { "ies" }
             ),
             inner: fs,
-        }))),
-        (found, _) => found,
+        });
     }
+    Ok(Some(fs))
 }
 
 fn probe_recover(

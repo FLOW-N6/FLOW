@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { GeoPoint } from "../adapter";
 import { formatCount, formatTime, getZone } from "../format";
-import { findMeetings, findStops, journal, MEETING_PAIRS_MAX, nearPlace, validTime, type Meeting, type Stop, type Visit } from "../geo";
+import { findMeetings, findStops, journal, MEETING_PAIRS_MAX, nearPlace, otherNearPlace, validTime, type Meeting, type PlaceHit, type Stop, type Visit } from "../geo";
 import { useApp } from "../state";
 import { t, tn } from "../i18n";
 
@@ -16,7 +16,8 @@ const minutes = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.ro
 export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setStops, place, setPlace, picking, setPicking }: {
   points: GeoPoint[];
   /** Positions of the device (`views.map.subject: device`, G2): stops, daily routes and
-   *  meetings are built only from these; proximity to a place uses all points. */
+   *  meetings and stays near a place are built only from these; other points near a place are
+   *  listed separately. */
   trackPoints: GeoPoint[];
   /** Truncated selection (G1): the points are every `every`-th of `total`. */
   sample: { total: number; every: number } | null;
@@ -40,6 +41,11 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
   useEffect(() => {
     if (place) setDraft({ lat: place.lat, lon: place.lon, radius: place.radius });
   }, [place]);
+  /** The coordinates entered last are no place on earth. */
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    if (place) setInvalid(false);
+  }, [place]);
   const titleOf = (id: string) => meta.descriptions.find((d) => d.id === id)?.title ?? id;
   const title = (id: string, source?: string) => (source ? `${source} · ${titleOf(id)}` : titleOf(id));
   const sources = useMemo(() => new Set(trackPoints.map((p) => p.source).filter(Boolean)), [trackPoints]);
@@ -49,7 +55,9 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
   // Different selection (filter): do not keep hits of the old points (the map resets stops).
   useEffect(() => setMeetings(null), [trackPoints]);
   const timedCount = trackPoints.filter((p) => validTime(p.time)).length;
-  const visits: Visit[] = useMemo(() => (place ? nearPlace(points, place) : []), [points, place]);
+  const [gapMin, setGapMin] = useState(60);
+  const near = useMemo(() => (place ? nearPlace(trackPoints, place, gapMin) : { stays: [], singles: [] }), [trackPoints, place, gapMin]);
+  const beside = useMemo(() => (place ? otherNearPlace(points, trackPoints, place) : { other: [], untimed: [] }), [points, trackPoints, place]);
   const days = useMemo(() => (tab === "days" ? journal(trackPoints, getZone()) : []), [trackPoints, tab]);
 
   return (
@@ -69,12 +77,12 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
             </button>
           ))}
         </div>
-        <span className="list-match__muted" title={t("Computed from the locations in the selection, not from the source. Stops, daily routes and meetings use positions of the device only, not locations shared by others, searches or saved places.")}>
+        <span className="list-match__muted" title={t("Computed from the locations in the selection, not from the source. Stops, stays near a place, daily routes and meetings use positions of the device only, not locations shared by others, searches or saved places.")}>
           {t("derived · {n} device positions with time", { n: formatCount(timedCount) })}
           {sample ? ` · ${t("sample: every {k}th of {total} points", { k: sample.every, total: formatCount(sample.total) })}` : ""}
         </span>
       </div>
-      {!trackPoints.length && points.length ? <p className="list-match__hint">{t("No positions of the device in the selection: stops, daily routes and meetings need locations the catalog marks as positions of the device.")}</p> : null}
+      {!trackPoints.length && points.length ? <p className="list-match__hint">{t("No positions of the device in the selection: stops, stays near a place, daily routes and meetings need locations the catalog marks as positions of the device.")}</p> : null}
       {tab === "stops" ? (
         <div className="geo-analysis__body">
           <form
@@ -142,23 +150,30 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
               const num = (v: number | string) => (String(v).trim() === "" ? NaN : Number(String(v).trim().replace(",", ".")));
               const lat = num(draft.lat);
               const lon = num(draft.lon);
-              if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) setPlace({ lat, lon, radius: Number(draft.radius) || 200, label: t("Place") });
+              const ok = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+              setInvalid(!ok);
+              // The visits of the previous place must not stand below other coordinates.
+              setPlace(ok ? { lat, lon, radius: Number(draft.radius) || 200, label: t("Place") } : null);
             }}
           >
             <label>
               {t("Latitude")}
-              <input type="text" inputMode="decimal" value={String(draft.lat)} onChange={(e) => setDraft({ ...draft, lat: (e.target as HTMLInputElement).value })} />
+              <input type="text" inputMode="decimal" aria-invalid={invalid} value={String(draft.lat)} onChange={(e) => setDraft({ ...draft, lat: (e.target as HTMLInputElement).value })} />
             </label>
             <label>
               {t("Longitude")}
-              <input type="text" inputMode="decimal" value={String(draft.lon)} onChange={(e) => setDraft({ ...draft, lon: (e.target as HTMLInputElement).value })} />
+              <input type="text" inputMode="decimal" aria-invalid={invalid} value={String(draft.lon)} onChange={(e) => setDraft({ ...draft, lon: (e.target as HTMLInputElement).value })} />
             </label>
             <label>
               {t("Radius (m)")}
               <input type="number" min={5} value={draft.radius} onChange={(e) => setDraft({ ...draft, radius: Number((e.target as HTMLInputElement).value) || 5 })} />
             </label>
+            <label title={t("A period without recording longer than this ends a stay.")}>
+              {t("Longest gap (min)")}
+              <input type="number" min={1} value={gapMin} onChange={(e) => setGapMin(Math.max(1, Number((e.target as HTMLInputElement).value) || 1))} />
+            </label>
             <button type="submit" className="ui-button ui-button--tonal ui-button--sm">
-              {t("Find visits")}
+              {t("Find stays")}
             </button>
             <button type="button" className={picking ? "ui-button ui-button--primary ui-button--sm" : "ui-button ui-button--ghost ui-button--sm"} aria-pressed={picking} onClick={() => setPicking(!picking)}>
               {picking ? t("Click on the map …") : t("Pick place on map")}
@@ -169,26 +184,29 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
               </button>
             ) : null}
           </form>
-          {place ? (
-            visits.length ? (
-              <ul className="geo-analysis__list">
-                {visits.map((v, i) => (
-                  <li key={i}>
-                    <button type="button" className="list-match__link" onClick={() => onPick(v.ids, place.lat, place.lon)}>
-                      {formatTime(v.from)} – {formatTime(v.to)}
-                    </button>
-                    <span className="list-match__muted">
-                      {" "}
-                      · {minutes((v.to - v.from) / 1000)} · {tn(v.count, "{n} point", "{n} points")} · {t("up to {m} m", { m: Math.round(v.maxDistance) })} · {title(v.descriptionId, v.source)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="list-match__hint">{t("No points within the radius.")}</p>
-            )
+          {invalid ? (
+            <div className="wb-error" role="alert">
+              {t("Enter a latitude from −90 to 90 and a longitude from −180 to 180 (decimal degrees).")}
+            </div>
+          ) : place ? (
+            <>
+              <strong>{tn(near.stays.length, "{n} stay", "{n} stays")}</strong>
+              {near.stays.length ? <VisitList visits={near.stays} place={place} title={title} onPick={onPick} /> : null}
+              {near.singles.length ? (
+                <>
+                  <strong>{tn(near.singles.length, "{n} single position (no duration, not a stay)", "{n} single positions (no duration, not stays)")}</strong>
+                  <VisitList visits={near.singles} place={place} title={title} onPick={onPick} />
+                </>
+              ) : null}
+              <HitList head={t("Positions of the device without time")} hits={beside.untimed} place={place} title={title} onPick={onPick} />
+              <HitList head={t("Other locations within the radius (searches, saved places, other people): no proof of presence")} hits={beside.other} place={place} title={title} onPick={onPick} />
+              <p className="list-match__hint">
+                {t("A stay is a series of device positions of one source within the radius. A period of more than {n} min without recording ends it, because presence is not proven during the gap. With sparse recording, a long or overnight stay therefore appears as several stays or single positions; a larger value joins them.", { n: gapMin })}
+                {sample ? ` ${t("Only a sample of the points is loaded: gaps can be larger than in the data and points outside can be missing. Narrow the time range for exact stays.")}` : ""}
+              </p>
+            </>
           ) : (
-            <p className="list-match__hint">{t("Enter coordinates or pick a place on the map; continuous visits within the radius are shown.")}</p>
+            <p className="list-match__hint">{t("Enter coordinates or pick a place on the map; stays of the device within the radius are shown.")}</p>
           )}
         </div>
       ) : tab === "meetings" ? (
@@ -273,5 +291,43 @@ export function GeoAnalysis({ points, trackPoints, sample, onPick, stops, setSto
         </div>
       )}
     </section>
+  );
+}
+
+type ListProps = { place: Place; title: (id: string, source?: string) => string; onPick: (ids: number[], lat: number, lon: number) => void };
+
+function VisitList({ visits, place, title, onPick }: ListProps & { visits: Visit[] }) {
+  return (
+    <ul className="geo-analysis__list">
+      {visits.map((v, i) => (
+        <li key={i}>
+          <button type="button" className="list-match__link" onClick={() => onPick(v.ids, place.lat, place.lon)}>
+            {v.to > v.from ? `${formatTime(v.from)} – ${formatTime(v.to)}` : formatTime(v.from)}
+          </button>
+          <span className="list-match__muted">
+            {v.to > v.from ? ` · ${minutes((v.to - v.from) / 1000)}` : ""} · {tn(v.count, "{n} point", "{n} points")} · {t("up to {m} m", { m: Math.round(v.maxDistance) })} · {title(v.descriptionId, v.source)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function HitList({ head, hits, place, title, onPick }: ListProps & { head: string; hits: PlaceHit[] }) {
+  if (!hits.length) return null;
+  return (
+    <>
+      <strong>{head}</strong>
+      <ul className="geo-analysis__list">
+        {hits.map((h, i) => (
+          <li key={i}>
+            <button type="button" className="list-match__link" onClick={() => onPick(h.ids, place.lat, place.lon)}>
+              {title(h.descriptionId, h.source)}
+            </button>
+            <span className="list-match__muted"> · {tn(h.count, "{n} point", "{n} points")}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

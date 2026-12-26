@@ -220,8 +220,17 @@ async fn orchestrator_and_node_over_tls() {
     }
 
     // ---- Overview: node online and compatible (same engine, same catalog).
-    let (s, v) = get(&orch, "/api/net/overview").await;
-    assert_eq!(s, StatusCode::OK);
+    // A slow machine may miss the wait of the page: then the check goes on in the background and
+    // the next poll has its answer.
+    let t0 = std::time::Instant::now();
+    let v = loop {
+        let (s, v) = get(&orch, "/api/net/overview").await;
+        assert_eq!(s, StatusCode::OK);
+        if v["nodes"][0]["checking"] != true || t0.elapsed() > Duration::from_secs(60) {
+            break v;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
     let n = &v["nodes"][0];
     assert_eq!(n["online"], true, "{n}");
     assert_eq!(n["compatible"], true, "{n}");
@@ -313,6 +322,16 @@ async fn orchestrator_and_node_over_tls() {
     let (s, _) = get(&orch, "/api/net/n/unbekannt/api/launcher/status").await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
+    // ---- The node has a cloud service for embeddings, approved in its own settings.
+    let mut ai = flown6_ai::settings::AiSettings::default();
+    ai.merge_from_ui(&json!({
+        "enabled": true,
+        "embeddings": { "provider": "endpoint", "endpoint": { "baseUrl": "https://a.invalid/v1", "model": "m" } },
+    }))
+    .unwrap();
+    ai.set_consent("a.invalid", true, "node-user");
+    ai.write(&tmp.path().join("node")).unwrap();
+
     // ---- Processing on the node: new case with the node as case node.
     let (s, v) = post(
         &orch,
@@ -323,6 +342,8 @@ async fn orchestrator_and_node_over_tls() {
             "extractMedia": false,
             "docPreviews": false,
             "priority": "high",
+            "embed": true,
+            "embedCloudHosts": ["a.invalid"],
             "fall": { "dir": "share:faelle/Fall 1", "create": true, "name": "Fall 1", "caseNode": { "id": node_id, "name": "Node A" } },
         }),
     )
@@ -334,6 +355,11 @@ async fn orchestrator_and_node_over_tls() {
     assert_eq!(job["priority"], "high");
     assert_eq!(job["submittedBy"]["orchestrator"], "Orchestrator 1");
     assert_eq!(job["submittedBy"]["user"], "ermittlerin");
+    // An orchestrator cannot approve what the node sends; the log says who can.
+    for r in [&job["summary"]["embed"], &job["summary"]["fall"]["embed"]] {
+        let e = r["error"].as_str().unwrap_or_default();
+        assert!(e.contains("person at that computer"), "{job}");
+    }
     let fall_dir = share.join("Fall 1");
     let manifest = read_json(&fall_dir.join("fall.json"));
     assert_eq!(manifest["caseNode"]["id"], node_id.as_str(), "{manifest}");
@@ -425,6 +451,51 @@ async fn orchestrator_and_node_over_tls() {
         act.to_string().contains("ermittlerin@Orchestrator 1"),
         "{act}"
     );
+
+    // Settings of the node and approvals of cloud services: not through the case either …
+    for path in [
+        "/api/agent/config",
+        "/api/agent/reset",
+        "/api/agent/consent",
+        "/api/enrich/consent",
+        "/api/embed/consent",
+        "/api/map/config",
+        "/api/verification/reviewer",
+    ] {
+        let (s, v) = post(&viewer, path, json!({ "on": true })).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{path}: {v}");
+        let e = v["error"].as_str().unwrap_or_default();
+        assert!(
+            e.contains("Node A") && e.contains("at that computer"),
+            "{e}"
+        );
+    }
+    let (s, v) = post(&orch, &format!("{pre}/api/ai/consent"), json!({})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("Node A"), "{v}");
+    let (_, st) = get(&viewer, "/api/embed/status").await;
+    assert_eq!(st["caseMissingConsent"], json!(["a.invalid"]), "{st}");
+    // … but the person at the node can, in FLOW Explore there.
+    let at_node = flown6_view::hub_router(hub(&tmp.path().join("node"), App::Viewer, "node-user"));
+    let (s, v) = post(
+        &at_node,
+        "/api/launcher/open",
+        json!({ "case": fall_dir.display().to_string() }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_ne!(v["remote"], true, "{v}");
+    let (s, v) = post(&at_node, "/api/embed/consent", json!({ "on": true })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v) = post(
+        &at_node,
+        "/api/agent/config",
+        json!({ "provider": "local", "baseUrl": "http://127.0.0.1:9/v1", "model": "m" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (_, st) = get(&viewer, "/api/embed/status").await;
+    assert_eq!(st["caseMissingConsent"], json!([]), "{st}");
 
     // ---- The orchestrator itself becomes case node and wants to take over the case: the case belongs to
     // node A, so only with `force` (after a human check of an outage).

@@ -38,7 +38,7 @@
 
 use super::util::{
     Index, MAX_DEPTH, MAX_FILE_SIZE, RunList, RunReader, allocated_bytes, check_count, check_size,
-    join, le16, le32, le64, read_vec, sub, u8_at, utf16le, valid_name,
+    component, join, le16, le32, le64, path_name, read_vec, sub, u8_at, utf16le, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -224,6 +224,9 @@ struct Cx {
     /// Deleted files only: a data block is allocated today or belongs to another node
     /// according to the SSA, or a node block is missing.
     lost: bool,
+    /// Ranges of the file whose block address is lost (node block unreadable, address outside
+    /// the file system); holes are not among them.
+    gone: RunList,
     /// Last SSA block read (segment, content).
     ssa: Option<(u64, Vec<u8>)>,
     /// Inode with direct node blocks from the roll-forward chain (`F2fs::rf_dnodes`).
@@ -238,6 +241,7 @@ impl Cx {
             src,
             budget,
             lost: false,
+            gone: RunList::new(),
             ssa: None,
             rf: None,
             base: 0,
@@ -591,12 +595,7 @@ impl F2fs {
         sub(&ino.raw, I_ADDR + (extra + 1) * 4, slots * 4)
     }
 
-    /// Data blocks of a file as runs.
-    fn runs(&self, ino: &Inode) -> Result<RunList> {
-        self.runs_cx(ino, &mut Cx::new(Src::Live, self.blocks))
-    }
-
-    /// Like [`F2fs::runs`]; `cx` determines the source of the node blocks and, for deleted
+    /// Data blocks of a file as runs. `cx` determines the source of the node blocks and, for deleted
     /// files, records whether something is lost. The `owner` of the blocks in the inode is the inode itself.
     fn runs_cx(&self, ino: &Inode, cx: &mut Cx) -> Result<RunList> {
         check_size(ino.size, FMT)?;
@@ -654,6 +653,7 @@ impl F2fs {
             rl.push(lblk * BLOCK, BLOCK, Some(addr as u64 * BLOCK));
         } else if addr != 0 && addr < 0xFFFF_FFFE {
             cx.lost = true;
+            cx.gone.push(lblk * BLOCK, BLOCK, None);
         }
         Ok(())
     }
@@ -673,6 +673,7 @@ impl F2fs {
         let rf = cx.rf.and_then(|i| self.rf_dnodes.get(&i).map(|m| (i, m)));
         let first = (*lblk).saturating_sub(cx.base) / ADDRS_PER_BLOCK as u64;
         let mut b = None;
+        let mut missing = false;
         if let (0, Some((ino, m))) = (level, rf) {
             let addr = u32::try_from(first).ok().and_then(|k| m.get(&k));
             if let Some(&addr) = addr {
@@ -690,9 +691,8 @@ impl F2fs {
                 .node_of(cx.src, nid)
                 .ok()
                 .filter(|b| rf.is_none_or(|(ino, _)| le32(b, FOOTER + 4) == ino));
-            if b.is_none() {
-                cx.lost = true;
-            }
+            missing = b.is_none();
+            cx.lost |= missing;
         }
         let Some(b) = b else {
             let below = first..first.saturating_add(span / ADDRS_PER_BLOCK as u64);
@@ -705,6 +705,9 @@ impl F2fs {
                     self.node_tree(rl, 0, level - 1, lblk, nblocks, cx)?;
                 }
                 return Ok(());
+            }
+            if missing {
+                cx.gone.push(*lblk * BLOCK, span * BLOCK, None);
             }
             *lblk += span;
             return Ok(());
@@ -758,12 +761,13 @@ impl F2fs {
             {
                 continue;
             }
-            let name = String::from_utf8_lossy(sub(&ino.raw, 92, len)).into_owned();
+            let name = path_name(String::from_utf8_lossy(sub(&ino.raw, 92, len)).into_owned());
+            let Some(name) = name else { continue };
             let Some(parent) = dirs.get(&le32(&ino.raw, 84)) else {
                 continue;
             };
             let path = join(parent, &name);
-            if !valid_name(&name) || !paths.insert(path.clone()) {
+            if !paths.insert(path.clone()) {
                 continue;
             }
             let mut e = Entry::new(path, ino.size);
@@ -981,10 +985,12 @@ impl F2fs {
             }
             return Ok(Box::new(Cursor::new(area[..ino.size as usize].to_vec())));
         }
-        let runs = self
-            .runs_cx(ino, &mut Cx::new(src, self.blocks))?
-            .finish(ino.size);
-        Ok(Box::new(RunReader::new(self.dev.clone(), runs, ino.size)))
+        let mut cx = Cx::new(src, self.blocks);
+        let runs = self.runs_cx(ino, &mut cx)?.finish(ino.size);
+        let lost = cx.gone.finish(ino.size);
+        let lost = lost.iter().map(|r| (r.logical, r.len)).collect();
+        let r = RunReader::new(self.dev.clone(), runs, ino.size);
+        Ok(with_lost(Box::new(r), "f2fs", lost))
     }
 
     /// Files, the paths of all directories (inode number → path, root = `""`) and the number of
@@ -1019,7 +1025,8 @@ impl F2fs {
                     continue;
                 }
                 // A broken subdirectory only costs its content.
-                let runs = match self.runs(&dir) {
+                let mut cx = Cx::new(Src::Live, self.blocks);
+                let runs = match self.runs_cx(&dir, &mut cx) {
                     Ok(r) => r.finish(dir.size),
                     Err(e) if dir_ino == root => return Err(e),
                     Err(_) => {
@@ -1029,7 +1036,7 @@ impl F2fs {
                 };
                 let mut dentries = Vec::new();
                 let mut blk = vec![0u8; BLOCK as usize];
-                let mut unreadable = false;
+                let mut unreadable = cx.lost;
                 for r in runs {
                     let Some(p) = r.phys else { continue };
                     // A partial last block (size not block-aligned) still holds dentries.
@@ -1115,10 +1122,7 @@ fn candidate(b: &[u8], blk: u64) -> Option<Cand> {
     if len == 0 || len > 255 {
         return None;
     }
-    let name = String::from_utf8_lossy(sub(b, 92, len)).into_owned();
-    if !valid_name(&name) {
-        return None;
-    }
+    let name = component(String::from_utf8_lossy(sub(b, 92, len)).into_owned())?;
     Some(Cand {
         addr: u32::try_from(blk).ok()?,
         // With CP_CRC_RECOVERY the upper half carries the checkpoint's checksum.
@@ -1426,7 +1430,9 @@ fn dentries(bitmap: &[u8], dents: &[u8], names: &[u8], n: usize) -> Vec<(String,
         let name = sub(names, i * 8, len);
         if name.len() == len && len > 0 {
             let name = String::from_utf8_lossy(name).into_owned();
-            if valid_name(&name) && ino != 0 {
+            if ino != 0
+                && let Some(name) = path_name(name)
+            {
                 out.push((name, ino));
             }
         }

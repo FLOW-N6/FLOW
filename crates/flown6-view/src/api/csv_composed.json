@@ -1,0 +1,22 @@
+[
+  { "about": "position: stored values, not rounded; western longitude", "key": "p.place", "data": { "latitude": 47.376549812, "longitude": -9.32 }, "want": "47.376549812, -9.32" },
+  { "about": "whole and very small numbers without exponent", "key": "p.place", "data": { "latitude": 47.0, "longitude": 1.5e-7 }, "want": "47, 0.00000015" },
+  { "about": "negative zero", "key": "p.place", "data": { "latitude": -0.0, "longitude": 0 }, "want": "0, 0" },
+  { "about": "half a position is none", "key": "p.place", "data": { "latitude": 47.5, "longitude": null }, "want": "" },
+  { "about": "text is no coordinate", "key": "p.place", "data": { "latitude": "47.5", "longitude": 9.5 }, "want": "" },
+  { "about": "dimensions", "key": "p.pixels", "data": { "width": 4000, "height": 3000 }, "want": "4000 × 3000" },
+  { "about": "dimension not known", "key": "p.pixels", "data": { "width": 0, "height": 3000 }, "want": "" },
+  { "about": "file: name of the record", "key": "p.fileName", "data": { "name": "a.txt" }, "path": "x/b.txt", "want": "a.txt" },
+  { "about": "file: name from the path", "key": "p.fileName", "data": { "name": "" }, "path": "x/b.txt", "want": "b.txt" },
+  { "about": "file: size of the record", "key": "p.fileSize", "data": { "size": 12 }, "media": [{ "mime": "text/plain", "path": "x/b.txt", "size": 99 }], "want": "12" },
+  { "about": "file: size of the medium", "key": "p.fileSize", "data": {}, "media": [{ "mime": "text/plain", "path": "x/b.txt", "size": 99 }], "want": "99" },
+  { "about": "file: size not known", "key": "p.fileSize", "data": {}, "media": [{ "mime": null, "path": null, "size": null }], "want": "" },
+  { "about": "audio: the audio medium, not the first one", "key": "p.audioName", "data": {}, "path": "msg.db", "media": [{ "mime": "image/png", "path": "m/a.png", "size": 1 }, { "mime": "audio/ogg", "path": "m/v.opus", "size": 2 }], "want": "v.opus" },
+  { "about": "audio: Windows path", "key": "p.audioName", "data": {}, "path": "msg.db", "media": [{ "mime": "audio/ogg", "path": "m\\v.opus", "size": 2 }], "want": "v.opus" },
+  { "about": "audio: no path of the medium", "key": "p.audioName", "data": {}, "path": "x/msg.db", "media": [{ "mime": "audio/ogg", "path": null, "size": 2 }], "want": "msg.db" },
+  { "about": "audio: format from the name", "key": "p.audioFormat", "data": {}, "path": "x/song.v2.mp3", "want": "MP3" },
+  { "about": "audio: no format", "key": "p.audioFormat", "data": {}, "path": "x/song.longext", "want": "" },
+  { "about": "audio: size", "key": "p.audioSize", "data": {}, "media": [{ "mime": "image/png", "path": null, "size": 1 }, { "mime": "audio/mpeg", "path": null, "size": 2048 }], "want": "2048" },
+  { "about": "audio: no medium", "key": "p.audioSize", "data": { "size": 5 }, "want": "" },
+  { "about": "unknown composed column", "key": "p.play", "data": {}, "want": "" }
+]

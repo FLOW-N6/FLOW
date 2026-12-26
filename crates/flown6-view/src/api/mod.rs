@@ -319,8 +319,9 @@ pub(crate) fn unchanged(st: &AppState) -> ApiResult<()> {
 /// `GET /api/case-changed`: `{ "changed": reason }` once another program has changed the open
 /// case folder ([`AppState::case_changed`]), `null` otherwise. Polled by the viewer, which then
 /// asks to reload.
-async fn case_changed(State(st): State<AppRef>) -> Json<J> {
-    let path = st.opened_path().display().to_string();
+async fn case_changed(State(st): State<AppRef>, LocalPaths(local): LocalPaths) -> Json<J> {
+    // The path stays on this machine (ADR 0079).
+    let path = local.then(|| st.opened_path().display().to_string());
     let why = tokio::task::spawn_blocking(move || st.case_changed())
         .await
         .unwrap_or(None);
@@ -349,7 +350,7 @@ async fn with_notes_mut<T: Send + 'static>(
     f: impl FnOnce(&Notes, &AppState) -> ApiResult<T> + Send + 'static,
 ) -> ApiResult<T> {
     let r = with_notes_write(st, f).await;
-    st.bump();
+    st.bump_annotations();
     r
 }
 
@@ -734,6 +735,22 @@ pub(crate) fn params_revision(st: &AppState, p: &Params) -> u64 {
         st.revision()
     } else {
         st.data_revision()
+    }
+}
+
+/// Runs the work of a job thread; a panic becomes an error, so that the job ends as failed
+/// instead of staying "running" (and refusing every later run) until FLOW is restarted.
+pub(crate) fn caught<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .map_err(|_| "The run ended unexpectedly".to_string())
+}
+
+/// 400 for a malformed time filter or range ([`query::invalid_time_filter`]): ignored, it would
+/// pass off everything as the filtered result.
+pub(crate) fn time_filter_ok(st: &AppState, p: &Params) -> ApiResult<()> {
+    match query::invalid_time_filter(p, &st.catalog) {
+        Some(msg) => Err(ApiError::bad(&msg)),
+        None => Ok(()),
     }
 }
 

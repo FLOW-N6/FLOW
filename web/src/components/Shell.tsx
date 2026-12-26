@@ -582,12 +582,21 @@ export function Shell({ children }: { children: ReactNode }) {
   const showFilter = filterPanel && view !== "reports";
   return (
     <div className={showFilter || view === "files" ? "reader-shell reader-shell--with-filter" : "reader-shell"}>
-      <a className="skip-link" href="#workspace-main">
+      {/* The address holds the state of the page (`urlState.ts`): following the link would reset
+          view, selection and search, so only the focus moves. */}
+      <a
+        className="skip-link"
+        href="#workspace-main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("workspace-main")?.focus();
+        }}
+      >
         {t("Skip to content")}
       </a>
       <Rail />
       {view === "files" ? <DirTreePanel /> : showFilter ? <FilterPanel /> : null}
-      <main className="workspace" id="workspace-main" aria-label={t("Workspace")}>
+      <main className="workspace" id="workspace-main" tabIndex={-1} aria-label={t("Workspace")}>
         <Topbar />
         <Banner />
         <div className="workspace__content">{children}</div>

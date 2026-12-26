@@ -41,8 +41,9 @@
 
 use super::decmpfs;
 use super::util::{
-    Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, check_count, join, le16, le32,
-    le64, read_vec, sub, valid_name,
+    Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, check_count, component, gaps, join,
+    le16, le32, le64, mapping_losses, mapping_lost, path_name, read_vec, sub, valid_name,
+    with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -677,7 +678,7 @@ impl Apfs {
             let mut prefix = String::new();
             if multi {
                 prefix = if valid_name(&name) {
-                    name
+                    crate::versions::real_name(&name).unwrap_or(name)
                 } else {
                     format!("volume{i}")
                 };
@@ -710,6 +711,7 @@ impl Apfs {
 
     /// Records a skipped subtree (at most 100 messages).
     fn note_damage(&self, oid: u64, why: &str) {
+        mapping_lost();
         if let Ok(mut d) = self.damaged.lock()
             && d.len() < 100
         {
@@ -843,7 +845,7 @@ impl Apfs {
                     inodes.insert(id, info);
                 }
                 TYPE_DIR_REC if val.len() >= 18 => {
-                    let name = drec_name(k, vol.hashed_names);
+                    let name = drec_name(k, vol.hashed_names).and_then(path_name);
                     if let Some(name) = name {
                         dirs.entry(id).or_default().push((name, le64(val, 0)));
                     }
@@ -974,8 +976,12 @@ impl Apfs {
         let mut push = |logical: u64, len_flags: u64, phys: u64| {
             let len = len_flags & 0x00FF_FFFF_FFFF_FFFF;
             if logical < size && len > 0 {
-                let ok = phys != 0 && phys.saturating_add(len.div_ceil(bs)) <= blocks;
-                rl.push(logical, len, if ok { Some(phys * bs) } else { None });
+                let ok = phys.saturating_add(len.div_ceil(bs)) <= blocks;
+                match phys {
+                    0 => rl.push(logical, len, None), // hole
+                    _ if ok => rl.push(logical, len, Some(phys * bs)),
+                    _ => mapping_lost(),
+                }
             }
         };
         if let Some(fext) = vol.fext_tree {
@@ -1220,8 +1226,7 @@ impl Apfs {
                     let x = &val[92..];
                     let name = xfield(x, INO_EXT_TYPE_NAME).and_then(|raw| {
                         let raw = raw.split(|&c| c == 0).next().unwrap_or(raw);
-                        let n = String::from_utf8_lossy(raw).into_owned();
-                        valid_name(&n).then_some(n)
+                        component(String::from_utf8_lossy(raw).into_owned())
                     });
                     let ino = OldInode {
                         state,
@@ -1249,7 +1254,7 @@ impl Apfs {
                     }
                 }
                 TYPE_DIR_REC if val.len() >= 18 => {
-                    if let Some(name) = drec_name(k, hashed_names) {
+                    if let Some(name) = drec_name(k, hashed_names).and_then(component) {
                         h.drecs.entry((vol, le64(val, 0))).or_insert((id, name));
                     }
                 }
@@ -1894,7 +1899,7 @@ fn xfield(blob: &[u8], ty: u8) -> Option<&[u8]> {
     None
 }
 
-/// Name from a directory key (hashed or plain, depending on key length).
+/// Name from a directory key (hashed or plain, depending on key length), as stored.
 fn drec_name(k: &[u8], hashed_default: bool) -> Option<String> {
     let hashed_len = (le32(k, 8) & 0x3FF) as usize;
     let plain_len = le16(k, 8) as usize;
@@ -1906,8 +1911,7 @@ fn drec_name(k: &[u8], hashed_default: bool) -> Option<String> {
         return None;
     };
     let raw = raw.strip_suffix(&[0]).unwrap_or(raw);
-    let name = String::from_utf8_lossy(raw).into_owned();
-    valid_name(&name).then_some(name)
+    Some(String::from_utf8_lossy(raw).into_owned())
 }
 
 impl FileSystem for Apfs {
@@ -1956,10 +1960,17 @@ impl FileSystem for Apfs {
             };
         }
         // The attributes are looked up once for the decmpfs header and the resource fork.
-        if loc.compressed
-            && let Ok(xattrs) = self.xattrs(loc.vol, loc.inode)
-            && let Ok(d) = self.decmpfs_from(loc.vol, &xattrs)
-        {
+        // Without them the content is not known: the data stream of a compressed file is empty.
+        let mut lost_attr = None;
+        let attr = if loc.compressed {
+            self.xattrs(loc.vol, loc.inode)
+                .and_then(|x| self.decmpfs_from(loc.vol, &x).map(|d| (x, d)))
+                .map_err(|e| lost_attr = Some(e))
+                .ok()
+        } else {
+            None
+        };
+        if let Some((xattrs, d)) = attr {
             let rsrc = if decmpfs::needs_rsrc(&d) {
                 let x = xattrs.into_iter().find(|(n, _)| n == decmpfs::RSRC_NAME);
                 match x {
@@ -1971,10 +1982,21 @@ impl FileSystem for Apfs {
             };
             return decmpfs::open(&d, rsrc, FMT);
         }
+        if let Some(e) = lost_attr.filter(|_| loc.size == 0) {
+            return Err(e);
+        }
+        let before = mapping_losses();
         let runs = self
             .extents(loc.vol, loc.private_id, loc.size)?
             .finish(loc.size);
-        Ok(Box::new(RunReader::new(self.dev.clone(), runs, loc.size)))
+        // Holes may be missing in the extent list too; only after a loss are gaps suspicious.
+        let lost = if mapping_losses() == before {
+            Vec::new()
+        } else {
+            gaps(&runs, loc.size)
+        };
+        let r = RunReader::new(self.dev.clone(), runs, loc.size);
+        Ok(with_lost(Box::new(r), "apfs", lost))
     }
 
     fn allocated(&self, path: &str) -> Option<u64> {

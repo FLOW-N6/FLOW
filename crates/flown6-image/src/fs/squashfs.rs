@@ -21,7 +21,7 @@ pub(crate) mod decomp;
 use super::FileSystem;
 use super::util::{
     Damage, Index, MAX_DEPTH, MAX_META_READ, be16, check_count, check_size, join, le16, le32, le64,
-    read_vec, seek_pos, valid_name,
+    path_name, read_vec, seek_pos,
 };
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use decomp::Codec;
@@ -70,8 +70,9 @@ struct FileLoc {
     size: u64,
     /// Device offset of the first data block.
     start: u64,
-    /// Size words of the data blocks (bit 24 = uncompressed, 0 = sparse).
-    blocks: Vec<u32>,
+    /// Size words of the data blocks (bit 24 = uncompressed, 0 = sparse); shared by all hard
+    /// links of an inode.
+    blocks: Arc<[u32]>,
     /// Fragment index and offset in the unpacked fragment block.
     frag: Option<(u32, u32)>,
 }
@@ -105,6 +106,8 @@ const FRAG_MISSING: u64 = u64::MAX;
 struct Table {
     data: Vec<u8>,
     starts: HashMap<u64, usize>,
+    /// Block lists already read (position in `data`).
+    lists: std::cell::RefCell<HashMap<usize, Arc<[u32]>>>,
 }
 
 impl Table {
@@ -257,6 +260,7 @@ impl SquashFs {
         let mut t = Table {
             data: Vec::new(),
             starts: HashMap::new(),
+            lists: Default::default(),
         };
         let mut p = 0usize;
         while p + 2 <= raw.len() {
@@ -357,12 +361,15 @@ impl SquashFs {
                 n.checked_mul(4)
                     .ok_or_else(|| ImageError::corrupt(FMT, "block list"))?,
             )?;
-            let blocks = raw
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| u32::from_le_bytes(*c))
-                .collect();
+            let blocks = t
+                .lists
+                .borrow_mut()
+                .entry(list)
+                .or_insert_with(|| {
+                    let words = raw.as_chunks::<4>().0;
+                    words.iter().map(|c| u32::from_le_bytes(*c)).collect()
+                })
+                .clone();
             let frag = (frag != NO_FRAGMENT).then_some((frag, foff));
             Ok(Inode::File {
                 loc: FileLoc {
@@ -459,10 +466,9 @@ impl SquashFs {
                     return skip(format!("name at {p} truncated"));
                 };
                 p += 8 + nlen;
-                let name = String::from_utf8_lossy(name);
-                if !valid_name(&name) {
+                let Some(name) = path_name(String::from_utf8_lossy(name).into_owned()) else {
                     continue;
-                }
+                };
                 let child = join(path, &name);
                 let iref = iblock << 16 | ioff;
                 let ino = match self.inode(inodes, iref) {
@@ -562,7 +568,7 @@ impl FileSystem for SquashFs {
         let loc = self.locate(path)?;
         let mut offs = Vec::with_capacity(loc.blocks.len());
         let mut o = loc.start;
-        for &w in &loc.blocks {
+        for &w in loc.blocks.iter() {
             offs.push(o);
             o = o
                 .checked_add(u64::from(w & (BLOCK_UNCOMPRESSED - 1)))

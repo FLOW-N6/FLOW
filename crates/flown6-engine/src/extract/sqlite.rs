@@ -95,8 +95,16 @@ type SharedCopy = (
     tempfile::TempDir,
     flown6_guard::temp::Lease,
     PathBuf,
-    Option<String>,
+    Option<CopyNote>,
 );
+
+/// What [`make_copy_noted`] could not do as usual.
+#[derive(Debug, Clone)]
+struct CopyNote {
+    text: String,
+    /// The copy holds the state of the main file; the WAL/journal next to it is not applied.
+    main_only: bool,
+}
 
 struct CopySlot {
     /// Temp folder, its share of the temp budget, the copy and its note.
@@ -152,7 +160,7 @@ impl SqliteCopies {
         image: &dyn ImageSource,
         path: &str,
         file: &mut dyn ReadSeek,
-    ) -> Option<Result<(Connection, Option<String>), ExtractError>> {
+    ) -> Option<Result<(Connection, Option<CopyNote>), ExtractError>> {
         let slot = self.slot(path)?;
         let copy = slot.copy.get_or_init(|| {
             let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -188,8 +196,8 @@ fn make_copy(
     make_copy_noted(image, path, file, dir, cipher, lease).map(|(db, _)| db)
 }
 
-/// Like [`make_copy`]; also returns a note if the WAL or journal lying next to the database
-/// could not be applied and the state of the main file alone is read. Rows committed only in
+/// Like [`make_copy`]; also returns a note if the database is damaged or the WAL or journal lying
+/// next to it could not be applied and the state of the main file alone is read. Rows committed only in
 /// the WAL are then missing from the current state: the caller reports it as an error of the
 /// file (after the rows that were read), never silently.
 fn make_copy_noted(
@@ -199,12 +207,14 @@ fn make_copy_noted(
     dir: &Path,
     cipher: CipherKey<'_>,
     lease: &flown6_guard::temp::Lease,
-) -> Result<(PathBuf, Option<String>), ExtractError> {
+) -> Result<(PathBuf, Option<CopyNote>), ExtractError> {
     let db = dir.join("db.sqlite");
     let mut note = None;
     copy_to(file, &db, lease)?;
     gunzip_in_place(&db, lease)?;
     let mut needs_recovery = false;
+    // Pages of an encrypted database that do not decrypt.
+    let mut unreadable = 0usize;
     for suffix in ["-wal", "-journal"] {
         let side = format!("{path}{suffix}");
         if image.entry(&side).is_some_and(|e| e.size > 0) {
@@ -219,8 +229,9 @@ fn make_copy_noted(
             .file
             .as_deref()
             .and_then(|name| key_file(image, path, name));
-        crate::sqlcipher::decrypt_copy(&db, c, keychain, file_key.as_deref())
-            .map_err(|e| ExtractError::format("sqlcipher", e))?;
+        unreadable = crate::sqlcipher::decrypt_copy(&db, c, keychain, file_key.as_deref())
+            .map_err(|e| ExtractError::format("sqlcipher", e))?
+            .unreadable_pages();
     }
     if needs_recovery {
         // Only the copy is modified: checkpoint the WAL or roll back the hot journal.
@@ -241,65 +252,146 @@ fn make_copy_noted(
         // Missing extensions (custom FTS tokenizer, virtual module of the app, e.g. Apple's
         // `ab_cf_tokenizer` in the address book) are not damage: the checkpointed copy applies.
         let ok = quick_check_ok(&c);
+        // Can the state with the WAL be read at all?
+        let readable = c
+            .query_row("SELECT count(*) FROM sqlite_master", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .is_ok();
         drop(c);
         if let Err(e) = &applied
             && ok
         {
-            note = Some(format!(
-                "WAL/journal next to the database could not be applied ({}); the state of the main file was read, rows only in the WAL may be missing",
-                sql_message(e)
-            ));
+            note = Some(CopyNote {
+                text: format!(
+                    "WAL/journal next to the database could not be applied ({}); the state of the main file was read, rows only in the WAL may be missing",
+                    sql_message(e)
+                ),
+                main_only: true,
+            });
         }
         if !ok {
-            note = Some(
-                "the database with its WAL/journal fails the integrity check; the state of the main file was read without them, rows only in the WAL may be missing"
-                    .to_string(),
-            );
-            for suffix in ["", "-wal", "-journal"] {
-                let p = dir.join(format!("db.sqlite{suffix}"));
-                if let Ok(m) = std::fs::metadata(&p)
-                    && std::fs::remove_file(&p).is_ok()
-                {
-                    lease.give_back(m.len());
-                }
-            }
+            // Is it the WAL/journal? Only now, for a damaged copy, the main file is checked alone.
+            let alone = dir.join("main.sqlite");
             let mut again = image.open(path)?;
-            copy_to(&mut again, &db, lease)?;
-            gunzip_in_place(&db, lease)?;
+            copy_to(&mut again, &alone, lease)?;
+            gunzip_in_place(&alone, lease)?;
             if let Some((c, keychain)) = cipher {
                 let file_key = c
                     .key
                     .file
                     .as_deref()
                     .and_then(|name| key_file(image, path, name));
-                crate::sqlcipher::decrypt_copy(&db, c, keychain, file_key.as_deref())
+                crate::sqlcipher::decrypt_copy(&alone, c, keychain, file_key.as_deref())
                     .map_err(|e| ExtractError::format("sqlcipher", e))?;
             }
+            let has_wal = image
+                .entry(&format!("{path}-wal"))
+                .is_some_and(|e| e.size > 0);
+            // Damaged either way: the state with the WAL holds the newest rows. A rollback journal
+            // holds nothing newer; there the main file applies.
+            let keep = has_wal
+                && readable
+                && applied.is_ok()
+                && !open_immutable(&alone).is_ok_and(|c| quick_check_ok(&c));
+            let drop_file = |p: &Path| {
+                if let Ok(m) = std::fs::metadata(p)
+                    && std::fs::remove_file(p).is_ok()
+                {
+                    lease.give_back(m.len());
+                }
+            };
+            if keep {
+                drop_file(&alone);
+                note = Some(CopyNote {
+                    text: "the database fails the integrity check with and without its WAL; it was read with the WAL, rows in damaged pages may be missing"
+                        .to_string(),
+                    main_only: false,
+                });
+            } else {
+                for suffix in ["", "-wal", "-journal"] {
+                    drop_file(&dir.join(format!("db.sqlite{suffix}")));
+                }
+                std::fs::rename(&alone, &db)?;
+                note = Some(CopyNote {
+                    text: "the database with its WAL/journal fails the integrity check; the state of the main file was read without them, rows only in the WAL may be missing"
+                        .to_string(),
+                    main_only: true,
+                });
+            }
         }
+    }
+    if unreadable > 0 {
+        let text = format!(
+            "encrypted database: {unreadable} damaged page(s) could not be decrypted, their rows are missing"
+        );
+        note = Some(match note {
+            Some(n) => CopyNote {
+                text: format!("{text}; {}", n.text),
+                ..n
+            },
+            None => CopyNote {
+                text,
+                main_only: false,
+            },
+        });
     }
     Ok((db, note))
 }
 
-/// Is the checkpointed copy sound? Every message of `quick_check` is looked at, not only the
-/// first: messages about an app's full-text index ("malformed inverted index for FTS4 table …")
-/// say that a derived search index disagrees with its table – the pages and the data are intact,
-/// and dropping the WAL for that would lose the newest rows. Missing extensions (custom FTS
-/// tokenizer, virtual module of the app, e.g. Apple's `ab_cf_tokenizer`) are not damage either.
+/// Is the checkpointed copy sound? Only messages about the structure of the file (pages, cells,
+/// free list) count as damage, and every message of `quick_check` is looked at, not only the
+/// first ([`is_logical_message`]): dropping the WAL for anything else would lose the newest rows.
+///
+/// What only the app knows (a collation such as Android's `PHONEBOOK`, an SQL function in an
+/// index or CHECK, a full-text tokenizer, a virtual module) makes `quick_check` as a whole fail
+/// with an error that is not damage either; then every table is checked on its own.
 fn quick_check_ok(c: &Connection) -> bool {
-    let rows: Result<Vec<String>, _> = c
-        .prepare("PRAGMA quick_check")
-        .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0))?.collect());
-    match rows {
-        Ok(v) => v.iter().all(|m| m == "ok" || is_fts_index_message(m)),
-        Err(e) => {
-            let m = e.to_string();
-            m.contains("unknown tokenizer") || m.contains("no such module")
+    let check = |sql: &str| -> rusqlite::Result<Vec<String>> {
+        c.prepare(sql)?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect()
+    };
+    let sound = |r: rusqlite::Result<Vec<String>>| match r {
+        Ok(v) => Some(v.iter().all(|m| m == "ok" || is_logical_message(m))),
+        Err(e) if is_damage(&e) => Some(false),
+        // The time limit: nothing is known about the rest, and another check would not end sooner.
+        Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::OperationInterrupted) => {
+            Some(true)
         }
+        Err(_) => None,
+    };
+    if let Some(ok) = sound(check("PRAGMA quick_check")) {
+        return ok;
+    }
+    match check("SELECT name FROM sqlite_master WHERE type = 'table'") {
+        Ok(tables) => tables.iter().all(|t| {
+            let t = t.replace('\'', "''");
+            sound(check(&format!("PRAGMA quick_check('{t}')"))).unwrap_or(true)
+        }),
+        Err(e) => !is_damage(&e),
     }
 }
 
-fn is_fts_index_message(m: &str) -> bool {
+/// SQLite itself says that the file is damaged or no database.
+fn is_damage(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+    )
+}
+
+/// Messages of `quick_check` about content that breaks a rule of the schema (NOT NULL, CHECK,
+/// column types) or about an app's full-text index that disagrees with its table: the pages and
+/// the rows are intact.
+fn is_logical_message(m: &str) -> bool {
     m.starts_with("malformed inverted index for FTS")
+        || m.starts_with("unable to validate the inverted index for FTS")
+        || m.starts_with("CHECK constraint failed in ")
+        || (m.contains(" value in ")
+            && ["NULL ", "TEXT ", "NUMERIC ", "non-"]
+                .iter()
+                .any(|p| m.starts_with(p)))
 }
 
 /// Maximum size of a key file (`cipher.key.file`).
@@ -540,7 +632,7 @@ impl Extractor for SqliteExtractor {
             let conn = open_immutable(&db)?;
             attach_siblings(&conn, spec, ctx, dir.path(), &lease)?;
             read(&conn, spec, ctx, &Provenance::keyed(ctx.key_column), emit)?;
-            return note.map_or(Ok(()), |n| Err(ExtractError::format("sqlite", n)));
+            return note.map_or(Ok(()), |n| Err(ExtractError::format("sqlite", n.text)));
         }
         let attach_dir = tempfile::tempdir()?;
         let lease = flown6_guard::temp::lease();
@@ -571,10 +663,11 @@ impl Extractor for SqliteExtractor {
             (read(&conn, spec, ctx, &prov, &mut track)?, note)
         };
         if history {
-            recover_deleted(ctx, spec, &query, &prov, &current, emit)?;
+            let main_only = note.as_ref().is_some_and(|n| n.main_only);
+            recover_deleted(ctx, spec, &query, &prov, &current, main_only, emit)?;
         }
         // Rows stay; that the WAL was not applied is reported as an error of the file.
-        note.map_or(Ok(()), |n| Err(ExtractError::format("sqlite", n)))
+        note.map_or(Ok(()), |n| Err(ExtractError::format("sqlite", n.text)))
     }
 }
 
@@ -610,25 +703,32 @@ fn attach_siblings(
         let sub = dir.join(format!("attach-{i}"));
         std::fs::create_dir_all(&sub)?;
         let mut f = ctx.image.open(&path)?;
-        let db = make_copy(ctx.image, &path, &mut *f, &sub, None, lease)?;
+        let (db, note) = make_copy_noted(ctx.image, &path, &mut *f, &sub, None, lease)?;
+        let report = |t: String| ctx.report.borrow_mut().note(format!("{name}: {t}"));
+        if let Some(n) = note {
+            report(n.text);
+        }
         let uri = flown6_case::fall::sqlite_uri(&db, true);
         let alias_q = alias.replace('"', "");
-        if conn
-            .execute(&format!("ATTACH DATABASE ?1 AS \"{alias_q}\""), [uri])
-            .is_err()
-        {
+        if let Err(e) = conn.execute(&format!("ATTACH DATABASE ?1 AS \"{alias_q}\""), [uri]) {
+            report(format!(
+                "attached database not readable ({}); its values are missing",
+                sql_message(&e)
+            ));
             continue;
         }
         // Unreadable neighbouring file (e.g. placeholder of a non-decrypted file of
         // protection class A): detach again and treat it like a missing one.
-        let readable = conn
-            .query_row(
-                &format!("SELECT count(*) FROM \"{alias_q}\".sqlite_master"),
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .is_ok();
-        if !readable {
+        let read = conn.query_row(
+            &format!("SELECT count(*) FROM \"{alias_q}\".sqlite_master"),
+            [],
+            |r| r.get::<_, i64>(0),
+        );
+        if let Err(e) = read {
+            report(format!(
+                "attached database not readable ({}); its values are missing",
+                sql_message(&e)
+            ));
             conn.execute(&format!("DETACH DATABASE \"{alias_q}\""), [])?;
         }
     }
@@ -640,12 +740,17 @@ const HISTORY_MAX_FILE: u64 = 512 << 20;
 
 /// Deleted rows: from earlier states in the WAL ([`super::sqlite_history`]) and from intact cells
 /// in the unallocated space of the file ([`super::sqlite_carve`]), in each case only what is missing in the current state.
+///
+/// `main_only`: the rows were read from the main file because its WAL could not be applied. The
+/// commits in the WAL are then newer than the current state, not older: nothing in them is
+/// deleted, so they are not searched.
 fn recover_deleted(
     ctx: &ExtractCtx<'_>,
     spec: &Source,
     query: &str,
     prov: &Provenance,
     current: &super::sqlite_history::Current,
+    main_only: bool,
     emit: &mut Emit<'_>,
 ) -> Result<(), ExtractError> {
     let path = &ctx.entry.path;
@@ -663,13 +768,17 @@ fn recover_deleted(
     if !history_wanted(ctx) {
         return Ok(());
     }
-    if wal_size.is_some_and(|s| s > HISTORY_MAX_FILE) {
+    if main_only && wal_size.is_some_and(|s| s > 0) {
+        ctx.report.borrow_mut().note(
+            "WAL history not read: the WAL was not applied, so its rows are newer than the state read and not deleted",
+        );
+    } else if wal_size.is_some_and(|s| s > HISTORY_MAX_FILE) {
         ctx.report.borrow_mut().note(format!(
             "WAL history not read: the WAL is larger than {} MiB; deleted rows only from free space",
             HISTORY_MAX_FILE >> 20
         ));
     }
-    let has_wal = wal_size.is_some_and(|s| s > 32 && s <= HISTORY_MAX_FILE);
+    let has_wal = !main_only && wal_size.is_some_and(|s| s > 32 && s <= HISTORY_MAX_FILE);
     let slot = ctx.sqlite_copies.and_then(|c| c.slot(path));
     // An earlier description has already searched the file and found nothing, and there is
     // no WAL: the file does not need to be read again.
@@ -733,10 +842,21 @@ fn recover_deleted(
             .clone(),
         None => Arc::new(super::sqlite_carve::carve(&img)),
     };
-    super::sqlite_history::recover_carved_cells(
+    if cells.len() >= super::sqlite_carve::MAX_CELLS {
+        ctx.report.borrow_mut().note(format!(
+            "deleted rows from free space: only the first {} were read, further ones are missing",
+            super::sqlite_carve::MAX_CELLS
+        ));
+    }
+    let (_, failed) = super::sqlite_history::recover_carved_cells(
         &img, &cells, query, prov, current, &delivered, &setup, emit,
-    )
-    .map(|_| ())
+    )?;
+    if let Some(e) = failed {
+        ctx.report.borrow_mut().note(format!(
+            "deleted rows from free space not read completely: {e}"
+        ));
+    }
+    Ok(())
 }
 
 /// Are deleted rows searched for in this file ([`recover_deleted`])?
@@ -1036,7 +1156,7 @@ fn schema_of(conn: &Connection) -> BTreeMap<String, Vec<String>> {
 }
 
 /// Does the query not fit the schema (as opposed to, for example, a damaged file)?
-fn schema_mismatch(e: &rusqlite::Error) -> bool {
+pub(super) fn schema_mismatch(e: &rusqlite::Error) -> bool {
     let m = sql_message(e);
     m.starts_with("no such column") || m.starts_with("no such table")
 }
@@ -1963,7 +2083,7 @@ mod tests {
             .expect("count");
         assert_eq!(n, 3);
         // The fallback is reported, not silent.
-        assert!(note.is_some_and(|n| n.contains("main file")));
+        assert!(note.is_some_and(|n| n.main_only && n.text.contains("main file")));
     }
 
     #[test]
@@ -1992,6 +2112,145 @@ mod tests {
         assert_eq!(std::fs::read(&victim).expect("read"), b"wichtig");
         let got = run(&conn, "SELECT a FROM t").expect("q");
         assert_eq!(got.len(), 1);
+    }
+
+    /// Image folder with `a.db` and its WAL: row 1 in the main file, rows 2, 3 and 4 each in a
+    /// commit of their own only in the WAL. `init` runs before (in the main file).
+    fn wal_image(init: &str) -> tempfile::TempDir {
+        let work = tempfile::tempdir().expect("dir");
+        let img = tempfile::tempdir().expect("dir");
+        let c = Connection::open(work.path().join("a.db")).expect("open");
+        c.create_scalar_function(
+            "appf",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |x| x.get::<String>(0),
+        )
+        .expect("function");
+        c.execute_batch(&format!(
+            "PRAGMA page_size = 4096; PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE t (id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE u (x TEXT);
+             {init}
+             INSERT INTO t VALUES (1, 'eins'); INSERT INTO u VALUES ('u');
+             PRAGMA wal_checkpoint(TRUNCATE);
+             INSERT INTO t VALUES (2, 'zwei'); INSERT INTO t VALUES (3, 'drei');
+             INSERT INTO t VALUES (4, 'vier');"
+        ))
+        .expect("init");
+        for f in ["a.db", "a.db-wal"] {
+            std::fs::copy(work.path().join(f), img.path().join(f)).expect("copy");
+        }
+        img
+    }
+
+    /// References of all rows of `SELECT id, body FROM t`, the error text and the notes.
+    fn read_wal_image(dir: &Path) -> (Vec<String>, Option<String>, Vec<String>) {
+        let img = flown6_image::open_image(dir).expect("img");
+        let entry = img.entry("a.db").expect("entry").clone();
+        let spec: Source = serde_yaml::from_str(
+            "kind: sqlite\npath_glob: a.db\nquery: \"SELECT id, body FROM t\"",
+        )
+        .expect("spec");
+        let ctx = ExtractCtx {
+            image: img.as_ref(),
+            entry: &entry,
+            catalog_root: dir,
+            sqlite_copies: None,
+            shared: None,
+            row_reads: None,
+            variant: Default::default(),
+            keychain: None,
+            only_ref: None,
+            key_column: None,
+            report: Default::default(),
+        };
+        let mut f = img.open("a.db").expect("open");
+        let mut refs = Vec::new();
+        let r = SqliteExtractor.rows(&mut *f, &spec, &ctx, &mut |r| {
+            refs.push(r.source_ref);
+            Ok(())
+        });
+        let notes = ctx.report.into_inner().notes;
+        (refs, r.err().map(|e| e.to_string()), notes)
+    }
+
+    /// Breaks the page of table `t` in the last commit of the WAL, with valid checksums.
+    fn break_last_commit(wal: &mut [u8]) {
+        let be = wal[3] & 1 == 1;
+        let ps = 4096;
+        let mut sum = crate::wal::checksum(be, &wal[..24], (0, 0));
+        let frames = (wal.len() - 32) / (24 + ps);
+        for i in 0..frames {
+            let (h, page) = wal[32 + i * (24 + ps)..32 + (i + 1) * (24 + ps)].split_at_mut(24);
+            if i == frames - 1 {
+                assert_eq!(page[0], 0x0D, "leaf of `t`");
+                // Cell pointers far outside the cell content.
+                page[8..16].fill(0x00);
+            }
+            sum = crate::wal::checksum(be, page, crate::wal::checksum(be, &h[..8], sum));
+            h[16..20].copy_from_slice(&sum.0.to_be_bytes());
+            h[20..24].copy_from_slice(&sum.1.to_be_bytes());
+        }
+    }
+
+    /// An index over an SQL function of the app: `quick_check` cannot run, but nothing is
+    /// damaged – the rows in the WAL are current rows.
+    #[test]
+    fn wal_applies_despite_functions_only_the_app_knows() {
+        let dir = wal_image("CREATE INDEX ix ON t (appf(body));");
+        let (refs, err, notes) = read_wal_image(dir.path());
+        assert_eq!(refs, ["rowid:1", "rowid:2", "rowid:3", "rowid:4"]);
+        assert_eq!((err, notes), (None, vec![]));
+    }
+
+    /// The WAL breaks the database: the main file applies, and the newer commits of the WAL are
+    /// not delivered as deleted rows.
+    #[test]
+    fn rows_of_an_unapplied_wal_are_not_deleted() {
+        let dir = wal_image("");
+        let p = dir.path().join("a.db-wal");
+        let mut wal = std::fs::read(&p).expect("wal");
+        break_last_commit(&mut wal);
+        std::fs::write(&p, wal).expect("write");
+        let (refs, err, notes) = read_wal_image(dir.path());
+        assert_eq!(refs, ["rowid:1"]);
+        assert!(err.is_some_and(|e| e.contains("state of the main file")));
+        assert!(notes.iter().any(|n| n.starts_with("WAL history not read")));
+    }
+
+    /// Damage in the main file itself is no reason to give up the WAL.
+    #[test]
+    fn wal_applies_when_the_main_file_is_damaged_too() {
+        let dir = wal_image("");
+        let p = dir.path().join("a.db");
+        let mut db = std::fs::read(&p).expect("db");
+        // Page 3: the only page of table `u`.
+        db[2 * 4096..2 * 4096 + 16].fill(0xEE);
+        std::fs::write(&p, db).expect("write");
+        let (refs, err, _) = read_wal_image(dir.path());
+        assert_eq!(refs, ["rowid:1", "rowid:2", "rowid:3", "rowid:4"]);
+        assert!(err.is_some_and(|e| e.contains("with and without its WAL")));
+    }
+
+    #[test]
+    fn only_structural_messages_are_damage() {
+        for m in [
+            "NULL value in r.b",
+            "TEXT value in t.n",
+            "non-INT value in t.n",
+            "CHECK constraint failed in t",
+            "malformed inverted index for FTS5 table main.f",
+        ] {
+            assert!(is_logical_message(m), "{m}");
+        }
+        for m in [
+            "*** in database main ***\nTree 3 page 3: btreeInitPage() returns error code 11",
+            "wrong # of entries in index ix",
+            "Page 7 is never used",
+        ] {
+            assert!(!is_logical_message(m), "{m}");
+        }
     }
 
     /// Several descriptions of the same database: the search for deleted cells runs once

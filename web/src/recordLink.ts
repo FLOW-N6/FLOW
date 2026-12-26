@@ -39,6 +39,14 @@ export function clearLinkedRecord(key: string) {
   }
 }
 
+/** Click on a link `#r=<key>`: the address alone would name no view, selection or search and reset
+ *  them. A click with Ctrl, Shift or the middle button keeps the link (new tab). */
+export function openRecordLink(e: MouseEvent, key: string) {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  openLinkedRecord(key);
+}
+
 /** Opens a record over the current view (panel of `LinkedRecord`), keeping view, selection and
  *  search in the address: a new history entry, so Back closes it again. */
 export function openLinkedRecord(key: string) {

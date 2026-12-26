@@ -15,9 +15,11 @@
 //! recommended solution: the software protection only works if it is active before connecting or before the
 //! first write access.
 
+use crate::source::{Source, SourceInfo, is_other_medium};
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 /// What the software write block of an acquisition did (for the report).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -101,11 +103,112 @@ pub struct PolicyStatus {
 /// Holds the write block during an acquisition; [`Guard::release`] (or `Drop`) lifts it.
 pub struct Guard {
     pub info: WriteBlockInfo,
-    undo: Vec<platform::Undo>,
+    source: PathBuf,
+    /// Devices this run has write-protected (lifted again at the end).
+    undo: Vec<String>,
     released: bool,
 }
 
+/// Notes about lost protection are limited: a flapping USB connection would fill the report.
+const MAX_LOST_NOTES: usize = 20;
+
+/// Protects the devices again that no longer report write protection (`state`: `None` =
+/// unknown) and records the gap; what cannot be confirmed counts as not verified.
+fn protect_again(
+    info: &mut WriteBlockInfo,
+    undo: &mut Vec<String>,
+    state: &dyn Fn(&str) -> Option<bool>,
+    set: &dyn Fn(&str) -> io::Result<()>,
+) {
+    for dev in info.devices.clone() {
+        if state(&dev) == Some(true) {
+            continue;
+        }
+        let done = set(&dev).and_then(|()| match state(&dev) {
+            Some(true) => Ok(()),
+            _ => Err(io::Error::other("not confirmed by the operating system")),
+        });
+        let note = match done {
+            Ok(()) => {
+                if !undo.contains(&dev) {
+                    undo.push(dev.clone());
+                }
+                format!(
+                    "{dev} was no longer write-protected after it was reopened; protection set again at {} – not protected in between",
+                    crate::util::iso(crate::util::now_secs())
+                )
+            }
+            Err(e) => {
+                info.verified = false;
+                format!("{dev}: write protection not confirmed after it was reopened: {e}")
+            }
+        };
+        if info.notes.len() < MAX_LOST_NOTES && !info.notes.contains(&note) {
+            info.notes.push(note);
+        }
+    }
+}
+
 impl Guard {
+    /// After the source was reopened: a disk that was reconnected is a new device for the
+    /// operating system and has lost the protection.
+    fn recheck(&mut self) {
+        if !self.info.applied || self.released {
+            return;
+        }
+        match platform::devices(&self.source) {
+            Ok(now) => {
+                if now != self.info.devices {
+                    // The disk has a new name; the old one may belong to another disk by now.
+                    self.undo.retain(|d| now.contains(d));
+                    self.info.devices = now;
+                }
+            }
+            Err(e) => {
+                self.info.verified = false;
+                let note = format!("write protection not checked after reopening the source: {e}");
+                if !self.info.notes.contains(&note) {
+                    self.info.notes.push(note);
+                }
+                return;
+            }
+        }
+        protect_again(
+            &mut self.info,
+            &mut self.undo,
+            &platform::state,
+            &platform::set,
+        );
+    }
+
+    /// The path of the source now leads to another disk: do not touch that one.
+    fn disk_replaced(&mut self) {
+        if self.info.applied && !self.released {
+            self.undo.clear();
+            self.info.verified = false;
+            let note = "the source path leads to another disk now; the protection was not lifted";
+            if !self.info.notes.iter().any(|n| n == note) {
+                self.info.notes.push(note.into());
+            }
+        }
+    }
+
+    /// Checks at the end whether the protection lasted, lifts it and returns the report.
+    pub(crate) fn finish(&mut self) -> WriteBlockInfo {
+        if self.info.applied && !self.released && self.info.verified {
+            for dev in &self.info.devices {
+                if platform::state(dev) != Some(true) {
+                    self.info.verified = false;
+                    self.info.notes.push(format!(
+                        "{dev}: write protection not confirmed at the end of the acquisition"
+                    ));
+                }
+            }
+        }
+        self.release_inner();
+        self.info.clone()
+    }
+
     /// Restore the previous state; returns the report.
     pub fn release(mut self) -> WriteBlockInfo {
         self.release_inner();
@@ -137,6 +240,46 @@ impl Drop for Guard {
     }
 }
 
+/// A source whose disk is write-protected: every reopening checks the protection.
+pub(crate) struct GuardedSource {
+    inner: Box<dyn Source>,
+    guard: Arc<Mutex<Guard>>,
+}
+
+impl GuardedSource {
+    pub(crate) fn new(inner: Box<dyn Source>, guard: Arc<Mutex<Guard>>) -> GuardedSource {
+        GuardedSource { inner, guard }
+    }
+}
+
+impl Source for GuardedSource {
+    fn info(&self) -> &SourceInfo {
+        self.inner.info()
+    }
+    fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+        self.inner.read_at(offset, buf)
+    }
+    fn reopen(&mut self) -> io::Result<()> {
+        let r = self.inner.reopen();
+        let mut g = self.guard.lock().unwrap_or_else(|p| p.into_inner());
+        match &r {
+            Ok(()) => g.recheck(),
+            Err(e) if is_other_medium(e) => g.disk_replaced(),
+            Err(_) => {}
+        }
+        r
+    }
+    fn set_direct(&mut self, direct: bool) {
+        self.inner.set_direct(direct);
+    }
+    fn warnings(&self) -> Vec<String> {
+        self.inner.warnings()
+    }
+    fn damaged_ranges(&self) -> Vec<crate::util::BadRange> {
+        self.inner.damaged_ranges()
+    }
+}
+
 /// Sets the software write block for the disk of `source`. A file or an
 /// existing image is only read; there is nothing to set for it (no error). If the
 /// protection fails for a disk, that is an error: the acquisition should then not start.
@@ -147,6 +290,7 @@ pub fn protect(source: &Path) -> io::Result<Guard> {
             policy_new_devices: policy.supported.then_some(policy.active),
             ..WriteBlockInfo::default()
         },
+        source: source.to_path_buf(),
         undo: Vec::new(),
         released: false,
     };
@@ -206,10 +350,6 @@ mod platform {
     const BLKROGET: libc::c_ulong = 0x125e;
     const RULE: &str = "/run/udev/rules.d/00-flown6-writeblock.rules";
 
-    pub struct Undo {
-        dev: PathBuf,
-    }
-
     fn get_ro(f: &File) -> io::Result<bool> {
         let mut v: libc::c_int = 0;
         // SAFETY: valid descriptor, pointer to an int.
@@ -265,6 +405,65 @@ mod platform {
         v
     }
 
+    /// Names in a folder of a block device (`slaves`: devices below it, `holders`: on it).
+    fn linked(name: &str, dir: &str) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(Path::new("/sys/class/block").join(name).join(dir))
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        v.sort();
+        v
+    }
+
+    /// All block devices to protect for a source: the physical disks below it (LUKS, LVM and
+    /// RAID volumes lie on them), their partitions and the volumes on them. Protecting only the
+    /// mapped device would leave the disk itself writable.
+    fn stack(source: &Path) -> io::Result<Vec<String>> {
+        let real = fs::canonicalize(source)?;
+        let name = real
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| io::Error::other("device name missing"))?;
+        let mut names: Vec<String> = Vec::new();
+        // Downwards to the physical disks.
+        let mut todo = vec![name];
+        while let Some(n) = todo.pop() {
+            let disk = whole_disk(&n);
+            if !names.contains(&disk) {
+                todo.extend(linked(&disk, "slaves"));
+                names.push(disk);
+            }
+        }
+        // Upwards: partitions and the volumes on them.
+        let mut i = 0;
+        while i < names.len() {
+            let mut up = partitions(&names[i]);
+            up.extend(linked(&names[i], "holders"));
+            for n in up {
+                if !names.contains(&n) {
+                    names.push(n);
+                }
+            }
+            i += 1;
+        }
+        Ok(names)
+    }
+
+    pub fn devices(source: &Path) -> io::Result<Vec<String>> {
+        Ok(stack(source)?.iter().map(|n| format!("/dev/{n}")).collect())
+    }
+
+    pub fn state(dev: &str) -> Option<bool> {
+        File::open(dev).and_then(|f| get_ro(&f)).ok()
+    }
+
+    pub fn set(dev: &str) -> io::Result<()> {
+        set_ro(Path::new(dev), true)
+    }
+
     /// Is one of the devices mounted writable? (Returns the mount points.)
     fn mounted_rw(names: &[String]) -> Vec<String> {
         let Ok(m) = fs::read_to_string("/proc/self/mounts") else {
@@ -277,8 +476,13 @@ mod platform {
                 let mp = it.next()?;
                 let _fs = it.next()?;
                 let opts = it.next()?;
-                let name = dev.strip_prefix("/dev/")?;
-                (names.iter().any(|n| n == name) && opts.split(',').any(|o| o == "rw"))
+                if !dev.starts_with("/dev/") {
+                    return None;
+                }
+                // `/dev/mapper/…` is a link to `/dev/dm-N`.
+                let real = fs::canonicalize(dev).unwrap_or_else(|_| PathBuf::from(dev));
+                let name = real.file_name()?.to_string_lossy().into_owned();
+                (names.contains(&name) && opts.split(',').any(|o| o == "rw"))
                     .then(|| mp.to_string())
             })
             .collect()
@@ -287,25 +491,23 @@ mod platform {
     pub fn protect(
         source: &Path,
         info: &mut WriteBlockInfo,
-        undo: &mut Vec<Undo>,
+        undo: &mut Vec<String>,
     ) -> io::Result<()> {
-        let real = fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
-        let name = real
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .ok_or_else(|| io::Error::other("device name missing"))?;
-        let disk = whole_disk(&name);
-        let (devices, _) = crate::source::list_devices();
-        if devices
-            .iter()
-            .any(|d| d.system && d.info.path == format!("/dev/{disk}"))
+        let names = stack(source)?;
+        let ours = |p: &str| names.iter().any(|n| p == format!("/dev/{n}"));
+        let st = crate::source::list_storage();
+        // A system on a RAID or an LVM volume across several disks is a group; its members are
+        // the partitions or disks below it.
+        if st.devices.iter().any(|d| d.system && ours(&d.info.path))
+            || st
+                .groups
+                .iter()
+                .any(|g| g.system && (ours(&g.info.path) || g.info.members.iter().any(|m| ours(m))))
         {
             return Err(io::Error::other(
                 "the system disk cannot be write-protected",
             ));
         }
-        let mut names = vec![disk.clone()];
-        names.extend(partitions(&disk));
         let busy = mounted_rw(&names);
         if !busy.is_empty() {
             info.notes.push(format!(
@@ -328,15 +530,11 @@ mod platform {
                     }
                     return Err(e);
                 }
-                undo.push(Undo { dev });
+                undo.push(dev.display().to_string());
             }
         }
         info.already_read_only = all_before;
-        info.verified = names.iter().all(|n| {
-            File::open(format!("/dev/{n}"))
-                .and_then(|f| get_ro(&f))
-                .unwrap_or(false)
-        });
+        info.verified = info.devices.iter().all(|d| state(d) == Some(true));
         if !info.verified {
             return Err(io::Error::other(
                 "Write protection set, but not confirmed by the kernel",
@@ -345,8 +543,8 @@ mod platform {
         Ok(())
     }
 
-    pub fn undo(u: &Undo) -> io::Result<()> {
-        set_ro(&u.dev, false)
+    pub fn undo(dev: &str) -> io::Result<()> {
+        set_ro(Path::new(dev), false)
     }
 
     fn blockdev() -> Option<PathBuf> {
@@ -455,10 +653,6 @@ mod platform {
     /// No value present (for restoring).
     const ABSENT: u32 = u32::MAX;
 
-    pub struct Undo {
-        disk: String,
-    }
-
     fn wide(s: &str) -> Vec<u16> {
         std::ffi::OsStr::new(s)
             .encode_wide()
@@ -517,24 +711,72 @@ mod platform {
         }
     }
 
-    /// `\\.\PhysicalDriveN` for a source (disk or drive `\\.\E:`).
-    fn disk_of(source: &Path) -> io::Result<(String, u32)> {
+    /// Numbers of the disks `\\.\PhysicalDriveN` below a source (disk or drive `\\.\E:`;
+    /// several for a spanned volume).
+    fn disks_of(source: &Path) -> io::Result<Vec<u32>> {
         let s = source.to_string_lossy().to_string();
         let lower = s.to_ascii_lowercase();
         if let Some(i) = lower.find("physicaldrive") {
             let n: u32 = s[i + "physicaldrive".len()..]
                 .parse()
                 .map_err(|_| io::Error::other("disk number unreadable"))?;
-            return Ok((format!(r"\\.\PhysicalDrive{n}"), n));
+            return Ok(vec![n]);
         }
         let f = File::open(&s)?;
-        let mut out = vec![0u8; 1024];
+        let mut out = vec![0u8; 4096];
         let got = ioctl(&f, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, &[], &mut out)?;
-        if got < 32 || u32::from_le_bytes(out[0..4].try_into().unwrap_or_default()) == 0 {
+        // Number of extents, then 24 bytes each from offset 8 with the disk number first.
+        let count = u32::from_le_bytes(out[0..4].try_into().unwrap_or_default()) as usize;
+        let mut v: Vec<u32> = out[..got as usize]
+            .get(8..)
+            .unwrap_or_default()
+            .as_chunks::<24>()
+            .0
+            .iter()
+            .take(count)
+            .map(|e| u32::from_le_bytes([e[0], e[1], e[2], e[3]]))
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        if v.is_empty() {
             return Err(io::Error::other("disk of the drive cannot be determined"));
         }
-        let n = u32::from_le_bytes(out[8..12].try_into().unwrap_or_default());
-        Ok((format!(r"\\.\PhysicalDrive{n}"), n))
+        Ok(v)
+    }
+
+    fn name(n: u32) -> String {
+        format!(r"\\.\PhysicalDrive{n}")
+    }
+
+    pub fn devices(source: &Path) -> io::Result<Vec<String>> {
+        Ok(disks_of(source)?.into_iter().map(name).collect())
+    }
+
+    pub fn state(dev: &str) -> Option<bool> {
+        writable(dev).map(|w| !w)
+    }
+
+    pub fn set(dev: &str) -> io::Result<()> {
+        set_read_only(dev, true)
+    }
+
+    /// The disk Windows runs on is never write-protected. If it is not known which one that is,
+    /// disk 0 (the usual one) is refused.
+    pub fn refuse_system(n: u32, devices: &[crate::source::Device]) -> io::Result<()> {
+        if devices
+            .iter()
+            .any(|d| d.system && d.info.path.eq_ignore_ascii_case(&name(n)))
+        {
+            return Err(io::Error::other(
+                "the system disk cannot be write-protected",
+            ));
+        }
+        if n == 0 && !devices.iter().any(|d| d.system) {
+            return Err(io::Error::other(
+                "the system disk could not be determined; PhysicalDrive0 is therefore not write-protected",
+            ));
+        }
+        Ok(())
     }
 
     fn get_attrs(f: &File) -> io::Result<u64> {
@@ -576,44 +818,45 @@ mod platform {
     pub fn protect(
         source: &Path,
         info: &mut WriteBlockInfo,
-        undo: &mut Vec<Undo>,
+        undo: &mut Vec<String>,
     ) -> io::Result<()> {
-        let (disk, n) = disk_of(source)?;
+        let disks = disks_of(source)?;
         let (devices, _) = crate::source::list_devices();
-        if n == 0
-            || devices
-                .iter()
-                .any(|d| d.system && d.info.path.eq_ignore_ascii_case(&disk))
-        {
-            return Err(io::Error::other(
-                "the system disk cannot be write-protected",
-            ));
+        for n in &disks {
+            refuse_system(*n, &devices)?;
         }
         info.method = "IOCTL_DISK_SET_DISK_ATTRIBUTES (not persistent)".into();
-        info.devices.push(disk.clone());
-        let before = File::open(&disk)
-            .and_then(|f| get_attrs(&f))
-            .map(|a| a & DISK_ATTRIBUTE_READ_ONLY != 0)
-            .unwrap_or(false);
-        info.already_read_only = before || writable(&disk) == Some(false);
-        if !before {
-            set_read_only(&disk, true)?;
-            undo.push(Undo { disk: disk.clone() });
-        }
-        info.verified = writable(&disk) == Some(false);
-        if !info.verified {
-            for u in undo.drain(..) {
-                let _ = super::platform::undo(&u);
+        info.already_read_only = true;
+        let r = disks.into_iter().map(name).try_for_each(|disk| {
+            info.devices.push(disk.clone());
+            let before = File::open(&disk)
+                .and_then(|f| get_attrs(&f))
+                .map(|a| a & DISK_ATTRIBUTE_READ_ONLY != 0)
+                .unwrap_or(false);
+            info.already_read_only &= before || writable(&disk) == Some(false);
+            if !before {
+                set_read_only(&disk, true)?;
+                undo.push(disk.clone());
             }
-            return Err(io::Error::other(
-                "Write protection set, but not confirmed by Windows",
-            ));
+            if writable(&disk) != Some(false) {
+                return Err(io::Error::other(
+                    "Write protection set, but not confirmed by Windows",
+                ));
+            }
+            Ok(())
+        });
+        if r.is_err() {
+            for d in undo.drain(..) {
+                let _ = super::platform::undo(&d);
+            }
+            return r;
         }
+        info.verified = true;
         Ok(())
     }
 
-    pub fn undo(u: &Undo) -> io::Result<()> {
-        set_read_only(&u.disk, false)
+    pub fn undo(dev: &str) -> io::Result<()> {
+        set_read_only(dev, false)
     }
 
     // --- Registry
@@ -775,15 +1018,27 @@ mod platform {
 mod platform {
     use super::*;
 
-    pub struct Undo;
-
-    pub fn protect(_: &Path, _: &mut WriteBlockInfo, _: &mut Vec<Undo>) -> io::Result<()> {
+    pub fn protect(_: &Path, _: &mut WriteBlockInfo, _: &mut Vec<String>) -> io::Result<()> {
         Err(io::Error::other(
             "Software write block is not implemented on this operating system",
         ))
     }
 
-    pub fn undo(_: &Undo) -> io::Result<()> {
+    pub fn devices(_: &Path) -> io::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    pub fn state(_: &str) -> Option<bool> {
+        None
+    }
+
+    pub fn set(_: &str) -> io::Result<()> {
+        Err(io::Error::other(
+            "Software write block is not implemented on this operating system",
+        ))
+    }
+
+    pub fn undo(_: &str) -> io::Result<()> {
         Ok(())
     }
 
@@ -795,6 +1050,79 @@ mod platform {
         Err(io::Error::other(
             "Software write block is not implemented on this operating system",
         ))
+    }
+}
+
+#[cfg(test)]
+mod recheck_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    fn info() -> WriteBlockInfo {
+        WriteBlockInfo {
+            applied: true,
+            verified: true,
+            devices: vec!["d1".into(), "d2".into()],
+            ..WriteBlockInfo::default()
+        }
+    }
+
+    /// A reconnected disk is protected again and the gap is in the report.
+    #[test]
+    fn lost_protection_is_set_again_and_reported() {
+        let protected = RefCell::new(vec!["d1".to_string()]);
+        let state = |d: &str| Some(protected.borrow().iter().any(|p| p == d));
+        let set = |d: &str| {
+            protected.borrow_mut().push(d.into());
+            Ok(())
+        };
+        let (mut i, mut undo) = (info(), Vec::new());
+        protect_again(&mut i, &mut undo, &state, &set);
+        assert!(i.verified);
+        assert_eq!(undo, ["d2"]);
+        assert_eq!(i.notes.len(), 1, "{:?}", i.notes);
+        assert!(i.summary().contains("d2 was no longer write-protected"));
+        // Still protected: nothing more to say.
+        protect_again(&mut i, &mut undo, &state, &set);
+        assert_eq!((i.notes.len(), undo.len()), (1, 1));
+    }
+
+    /// What the operating system does not confirm is not reported as protected.
+    #[test]
+    fn unconfirmed_protection_is_not_claimed() {
+        for (state, set) in [
+            (None, Ok(())),
+            (Some(false), Ok(())),
+            (Some(false), Err("denied")),
+        ] {
+            let (mut i, mut undo) = (info(), Vec::new());
+            protect_again(&mut i, &mut undo, &|_| state, &|_| {
+                set.map_err(io::Error::other)
+            });
+            assert!(!i.verified && undo.is_empty(), "{i:?}");
+            assert!(i.summary().contains("not confirmed"), "{}", i.summary());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_the_system_disk_is_refused() {
+        let dev = |n: u32, system: bool| crate::source::Device {
+            info: SourceInfo {
+                path: format!(r"\\.\PhysicalDrive{n}"),
+                ..SourceInfo::default()
+            },
+            partitions: Vec::new(),
+            readable: true,
+            note: None,
+            system,
+        };
+        let known = [dev(0, false), dev(1, true)];
+        assert!(platform::refuse_system(0, &known).is_ok());
+        assert!(platform::refuse_system(1, &known).is_err());
+        let unknown = [dev(0, false), dev(1, false)];
+        assert!(platform::refuse_system(0, &unknown).is_err());
+        assert!(platform::refuse_system(1, &unknown).is_ok());
     }
 }
 

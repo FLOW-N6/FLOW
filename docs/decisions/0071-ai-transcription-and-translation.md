@@ -274,3 +274,20 @@ The default translation target is English (the product's default language) inste
 While no AI settings were saved on this machine (`ai.json` missing, `firstSetup` in
 `/api/ai/config`), the settings dialog proposes the UI language as target (its ISO 639-1 code,
 e.g. `zh-Hans` → `zh`), falling back to `en`. Saved settings are never changed.
+
+## Addendum 2026-12-25: a run's consent names the host
+
+A run can be carried out by another computer (FLOW node) whose AI settings name a different
+service than the one shown when the run was started. The run request therefore carries the hosts
+the person approved (`enrichCloudHosts`, in place of the yes/no `enrichCloudConsent`). The
+executing computer records the consent only if its own service is one of them; otherwise it sends
+nothing, says so in the run's log and completes the case without enrichment. The form shows the
+host of the chosen node, taken from the node status; older nodes do not report it.
+
+## Addendum 2026-12-26: embeddings, and no consent from an orchestrator
+
+- Embeddings now need the consent of the case too (ADR 0080, addendum 2026-12-26).
+- A run that an orchestrator submits to a node no longer carries approvals: the node drops
+  `enrichCloudHosts` and `embedCloudHosts` (ADR 0034, addendum 2026-12-26). This replaces the part of
+  the addendum of 2026-12-25 in which the form showed the host of the chosen node for approval. The
+  form now says who can approve; the run completes without the enrichment and its log says the same.

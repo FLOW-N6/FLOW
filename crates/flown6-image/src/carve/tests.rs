@@ -608,7 +608,7 @@ fn onenote_bytes() -> Vec<u8> {
         paragraphs: vec!["Text auf der Seite".into()],
         time: 1_796_652_522,
         attachment: Some(("bild.png".into(), png_bytes(), ".png".into())),
-        earlier: None,
+        ..Default::default()
     }])
 }
 

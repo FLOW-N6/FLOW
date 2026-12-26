@@ -1,9 +1,9 @@
 import { Busy, LoadError } from "../components/Busy";
 import { setUrlRecord } from "../urlState";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ArtifactRow, type CaseMeta, type MediaRef, type Query } from "../adapter";
 import { formatBytes, formatCount, formatTime } from "../format";
-import { appLabel, categoryLabel, columnsFor, genericColumns, descriptionsFor, deletedRowMark, galleryFirst, groupLabel, hasGallery, hasMap, mediaKind, navKind, navQuery, isPictures, mediaFilterQuery, pictureColumns, PATH_COLUMN, rowTime, type Column } from "../model";
+import { appLabel, categoryLabel, columnsFor, genericColumns, descriptionsFor, deletedRowMark, galleryFirst, groupLabel, hasGallery, hasMap, mediaKind, navKind, navQuery, isPictures, mediaFilterQuery, NO_MEDIA_FILTER, pictureColumns, PATH_COLUMN, rowTime, type Column } from "../model";
 import { scopeLabel, useApp, useIsUnblurred } from "../state";
 import { columnFilterQuery, prefetchDetails, useColumnValues, useHistogram } from "../hooks";
 import { DataTable, filterText, type RowSource, type Sort, type TableColumn } from "../components/DataTable";
@@ -16,7 +16,9 @@ import { ListHitChips, useListColumn } from "../components/ListHits";
 import { Sparkline, type Range } from "../components/Sparkline";
 import { Breadcrumb, ColumnMenu, ExportMenu, FilterToggle, MoreMenu, TableStatus, WorkspaceToolbar, type MenuEntry } from "../components/Toolbar";
 import { ViewerLayout } from "../components/ViewerLayout";
-import { TagFilterControl, CommentFilterControl } from "../components/FilterPanel";
+import { TagFilterControl, CommentFilterControl, mediaFilterTexts } from "../components/FilterPanel";
+import { NoHits } from "../components/NoHits";
+import { listPosition } from "../listPosition";
 import { Popover, recordTarget, tagLabel } from "../components/Annotations";
 import { QueryTagDialog, canTagQuery } from "../components/QueryTag";
 import { CommentIcon, Icon, TableCollapseIcon, TagIcon } from "../icons";
@@ -39,9 +41,9 @@ function audioColumns(meta: CaseMeta): Column[] {
   };
   return [
     { key: "p.play", label: "▶", width: 46, display: true, value: () => "", render: (r) => <PlayButton m={audio(r)} /> },
-    { key: "p.name", label: t("Name"), width: 340, kind: "primary", display: true, value: name },
-    { key: "p.format", label: t("Format"), width: 90, display: true, value: (r) => (/\.([a-z0-9]{1,5})$/i.exec(name(r))?.[1] ?? "").toUpperCase() },
-    { key: "p.size", label: t("Size"), width: 100, className: "table-cell--num", display: true, value: (r) => formatBytes(audio(r)?.size ?? null) },
+    { key: "p.name", csv: "p.audioName", label: t("Name"), width: 340, kind: "primary", display: true, value: name },
+    { key: "p.format", csv: "p.audioFormat", label: t("Format"), width: 90, display: true, value: (r) => (/\.([a-z0-9]{1,5})$/i.exec(name(r))?.[1] ?? "").toUpperCase() },
+    { key: "p.size", csv: "p.audioSize", label: t("Size"), width: 100, className: "table-cell--num", display: true, value: (r) => formatBytes(audio(r)?.size ?? null) },
     { key: "ts", label: t("Time"), width: 172, kind: "timestamp", date: true, value: (r) => rowTime(r, r.ts, primary(r)) },
     PATH_COLUMN
   ];
@@ -57,8 +59,8 @@ function fileColumns(meta: CaseMeta): Column[] {
   const size = (r: ArtifactRow) => (typeof r.data.size === "number" ? r.data.size : (r.media[0]?.size ?? null));
   return [
     { key: "ts", label: t("Changed"), width: 172, kind: "timestamp", date: true, value: (r) => rowTime(r, r.ts, primary(r)) },
-    { key: "p.name", label: t("Name"), width: 360, kind: "primary", display: true, value: name, render: (r) => (SYSTEM_PATH.test(r.path) ? <span className="cell-dim">{name(r)}</span> : name(r)) },
-    { key: "p.size", label: t("Size"), width: 100, className: "table-cell--num", display: true, value: (r) => formatBytes(size(r)) },
+    { key: "p.name", csv: "p.fileName", label: t("Name"), width: 360, kind: "primary", display: true, value: name, render: (r) => (SYSTEM_PATH.test(r.path) ? <span className="cell-dim">{name(r)}</span> : name(r)) },
+    { key: "p.size", csv: "p.fileSize", label: t("Size"), width: 100, className: "table-cell--num", display: true, value: (r) => formatBytes(size(r)) },
     PATH_COLUMN
   ];
 }
@@ -193,12 +195,14 @@ function galleryLayout(source: VirtualRows<ArtifactRow>, cols: number, stack: St
   };
 }
 
-function Gallery({ source, loading, selected, selectedIndex, onSelect, checked, onCheck, onCheckRange, field, size, stack, onContext, query, filmstrip: filmstripOn, jump }: {
+function Gallery({ source, loading, selected, selectedIndex, onSelect, checked, onCheck, onCheckRange, field, size, stack, onContext, query, filmstrip: filmstripOn, jump, empty }: {
   /** Show videos as filmstrips when the selection contains only videos. */
   filmstrip: boolean;
   /** Query running: no "no media" text (the overlay shows the spinner). */
   loading: boolean;
   source: VirtualRows<ArtifactRow>;
+  /** Shown in place of the tiles when the query has no hit. */
+  empty: ReactNode;
   query: Query;
   onContext: (r: ArtifactRow, e: MouseEvent) => void;
   size: number;
@@ -446,7 +450,7 @@ function Gallery({ source, loading, selected, selectedIndex, onSelect, checked, 
           </div>
         ))}
       </div>
-      {source.count === 0 && !loading && !source.error ? <div className="media-gallery__empty">{t("No media for the current selection.")}</div> : null}
+      {source.count === 0 && !loading && !source.error ? empty : null}
     </div>
   );
 }
@@ -481,7 +485,20 @@ function galleryRows(rv: VirtualRows<ArtifactRow>): ListSource {
  * `toList`: list position of a display position (of the row itself, or of the group's row).
  */
 function tableSource(rv: VirtualRows<ArtifactRow>, open: Map<number, { at: number; rows: ArtifactRow[] | null }>): ListSource & { toList(display: number): number; toDisplay(list: number): number } {
-  const groups = [...open.values()].flatMap((g) => (g.rows?.length ? [{ at: g.at, rows: g.rows }] : [])).sort((a, b) => a.at - b.at);
+  const groups = [...open]
+    .flatMap(([id, g]) => {
+      if (!g.rows?.length) return [];
+      if (rv.at(g.at)?.id !== id) {
+        // The list changed (e.g. a row above was tagged and filtered away): the group moves with
+        // its row. Remembered in place, for when the row is dropped from memory again.
+        const i = rv.find((r) => r.id === id);
+        if (i >= 0) g.at = i;
+        // Another record stands there: the row left the list, and its group with it.
+        else if (rv.at(g.at) !== undefined) return [];
+      }
+      return [{ at: g.at, rows: g.rows }];
+    })
+    .sort((a, b) => a.at - b.at);
   const extra = groups.reduce((n, g) => n + g.rows.length, 0);
   const resolve = (d: number): { list: number; child?: ArtifactRow } => {
     let shift = 0;
@@ -552,7 +569,7 @@ function useNavState<T>(key: string, init: () => T): [T, (v: T | ((prev: T) => T
 }
 
 export function RecordsView() {
-  const { nav, setNav, meta, baseQuery, annotationVersion, countVersion, setAnnotating, errorsOnly, setErrorsOnly, deletedMode, setDeletedMode, dedupe, setDedupe, pendingFilter, setPendingFilter, mediaFilter, toast, tags, applyTag, setContextMenu, readOnly, noteRecordOpened } = useApp();
+  const { nav, setNav, meta, baseQuery, annotationVersion, countVersion, setAnnotating, errorsOnly, setErrorsOnly, deletedMode, setDeletedMode, dedupe, setDedupe, pendingFilter, setPendingFilter, mediaFilter, setMediaFilter, toast, tags, applyTag, setContextMenu, readOnly, noteRecordOpened } = useApp();
   const blurEntry = useBlurMenuEntry();
   const navKey = `${nav.group}/${nav.category}/${nav.app ?? ""}/${nav.description}`;
   // Sorting, column filters, period and gallery mode belong to the selection: back to their start
@@ -681,7 +698,16 @@ export function RecordsView() {
           return g ? new Map(m).set(id, { ...g, rows: d.rows }) : m;
         })
       )
-      .catch((e: Error) => toast(e.message));
+      .catch((e: Error) => {
+        toast(e.message);
+        // Not shown as opened without its rows; a click tries again.
+        setOpen((m) => {
+          if (!m.has(id) || m.get(id)!.rows) return m;
+          const n = new Map(m);
+          n.delete(id);
+          return n;
+        });
+      });
   // Tags or comments changed: reload the opened groups (their rows carry them).
   useEffect(() => {
     for (const id of open.keys()) void loadGroup(id);
@@ -720,13 +746,14 @@ export function RecordsView() {
   const listKey = `${rv.queryKey}\n${isGallery ? "g" : "t"}`;
   const list: ListSource = isGallery ? galleryRows(rv) : shown;
   const found = selected === null ? -1 : list.indexOfKey(String(selected));
-  const index = found >= 0 ? found : selectedAt?.list === listKey ? selectedAt.index : -1;
+  const at = listPosition(found, selectedAt?.list === listKey ? selectedAt.index : -1, list.count, (i) => list.at(i) !== undefined);
+  const index = at.index;
   // The neighbours of the selection are loaded ahead: a step with the arrow keys or ‹ › then shows
   // the next record at once. After the selected record's own request, so that one goes first.
   // Chat messages open in their conversation instead (no record detail).
   const detailId = (r: ArtifactRow | undefined) => (r && !chatThreadKey(r, meta) ? r.id : undefined);
-  const prevId = index > 0 ? detailId(list.at(index - 1)) : undefined;
-  const nextId = index >= 0 && index < list.count - 1 ? detailId(list.at(index + 1)) : undefined;
+  const prevId = at.prev >= 0 ? detailId(list.at(at.prev)) : undefined;
+  const nextId = at.next >= 0 ? detailId(list.at(at.next)) : undefined;
   useEffect(() => {
     if (selected === null || isMap) return;
     const timer = window.setTimeout(() => prefetchDetails([nextId, prevId], annotationVersion), 30);
@@ -763,7 +790,16 @@ export function RecordsView() {
     if (r) return select(r, at);
     void list.load(at).then((row) => row && select(row, at));
   };
-  const updateChecked = (keys: string[], on: boolean, rows: ArtifactRow[]) =>
+  const updateChecked = (keys: string[], on: boolean, rows: ArtifactRow[]) => {
+    // "All hits" is one selection on the server, it cannot leave out single rows: unticking one
+    // ends it, and says why nothing is ticked any more.
+    if (allHits) {
+      if (on) return;
+      setAllHits(false);
+      setAllHitsDialog(null);
+      toast(t("“All hits” cannot leave out single rows, so the selection was cleared. Narrow the hits with filters or tick the rows you need."));
+      return;
+    }
     setChecked((prev) => {
       const next = new Map(prev);
       keys.forEach((k, i) => {
@@ -773,15 +809,19 @@ export function RecordsView() {
       });
       return next;
     });
+  };
   /** Check or uncheck list positions from..to, loading rows not in memory (requests of up to 5000 rows). */
   const checkRange = (from: number, to: number, on: boolean) => {
     if (to < from) return;
     // "Select all" beyond the limit: all hits of the query instead of a list of rows.
-    if (from === 0 && to === list.count - 1 && to - from + 1 > MAX_CHECK_RANGE && canTagQuery(readOnly)) {
+    // The same while the total is not counted yet: the rows known so far are not all of them.
+    if (from === 0 && to === list.count - 1 && (to - from + 1 > MAX_CHECK_RANGE || rv.total < 0) && canTagQuery(readOnly)) {
       setAllHits(on);
       if (on) setChecked(new Map());
       return;
     }
+    // A Shift range while all hits are chosen: as for a single row.
+    if (allHits) return updateChecked([], on, []);
     if (to - from + 1 > MAX_CHECK_RANGE) {
       toast(t("At most {n} rows can be selected at once; narrow the list with filters.", { n: formatCount(MAX_CHECK_RANGE) }));
       return;
@@ -898,15 +938,32 @@ export function RecordsView() {
   // Column filters and the period keep filtering while the filter row is hidden: named in the
   // status line (with a way to clear them) and counted on the filter button.
   const activeColumnFilters = Object.entries(filters).filter(([, v]) => v.trim());
+  const mediaTexts = isPictures(nav) ? mediaFilterTexts(mediaFilter) : { origin: "", place: "" };
   const filteredParts = [
     ...activeColumnFilters.map(([k, v]) => `${allColumns.find((c) => c.key === k)?.label ?? k} “${filterText(v)}”`),
-    ...(range ? [t("Period {from} – {to}", { from: formatTime(range.from), to: formatTime(range.to) })] : [])
+    ...(range ? [t("Period {from} – {to}", { from: formatTime(range.from), to: formatTime(range.to) })] : []),
+    ...(mediaTexts.origin ? [`${t("Origin")} “${mediaTexts.origin}”`] : []),
+    ...(mediaTexts.place ? [mediaTexts.place] : [])
   ];
   const filteredText = filteredParts.length ? t("Filtered by: {filters}", { filters: filteredParts.join(", ") }) : undefined;
   const clearFiltered = () => {
     setFilters({});
     setRange(null);
+    if (isPictures(nav)) setMediaFilter(NO_MEDIA_FILTER);
   };
+  const noHits = rv.error ? null : (
+    <NoHits
+      title={isGallery ? t("No media for the current selection.") : undefined}
+      own={[
+        ...activeColumnFilters.map(([k, v]) => `${allColumns.find((c) => c.key === k)?.label ?? k} “${filterText(v)}”`),
+        ...(range ? [t("Period {from} – {to}", { from: formatTime(range.from), to: formatTime(range.to) })] : [])
+      ]}
+      onClearOwn={() => {
+        setFilters({});
+        setRange(null);
+      }}
+    />
+  );
   const status = <TableStatus filtered={filteredText} onClearFiltered={clearFiltered} shown={rv.count} total={rv.count} text={shownOf + foldedText} title={foldedTitle} selected={selecting ? t("Selecting {n} rows …", { n: formatCount(selecting) }) : checked.size ? t("{n} selected", { n: formatCount(checked.size) }) : undefined} source={[scopeLabel(meta), kindNote(nav, meta)].filter(Boolean).join(" · ")} sort={isGallery ? undefined : sortText} />;
   /** Duplicates hidden behind the selected rows (ADR 0072). */
   const checkedDuplicates = () => [...checked.values()].reduce((n, c) => n + c.duplicates, 0);
@@ -942,8 +999,10 @@ export function RecordsView() {
     const { targets, tags: current, duplicates } = targetsFor(r);
     setContextMenu({ x: e.clientX, y: e.clientY, targets, tags: current, path: r.path, sha256: r.sourceSha256, recordKey: r.recordKey, duplicates });
   };
-  // Keyboard shortcuts on the selected record: 1–9 toggle tag, T tags, C comment.
-  useEffect(() => {
+  // Keyboard shortcuts on the selected record: 1–9 toggle tag, T tags, C comment. Layout effect: a
+  // passive one runs only after the next frame, and a key pressed until then would tag the previous
+  // selection.
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (readOnly || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -955,6 +1014,12 @@ export function RecordsView() {
       if (!/^[1-9tTcC]$/.test(e.key)) return;
       const r = index >= 0 ? list.at(index) : undefined;
       if (!r || r.id !== selected) return;
+      // Every row is ticked: a tag key means all of them, which asks first.
+      if (allHits && !/^[cC]$/.test(e.key)) {
+        e.preventDefault();
+        setAllHitsDialog({ on: true, anchor: new DOMRect(window.innerWidth / 2, 120, 0, 0) });
+        return;
+      }
       const { targets, tags: current, duplicates } = targetsFor(r);
       const anchor = document.querySelector(`[data-row-id="${r.id}"]`)?.getBoundingClientRect() ?? new DOMRect(window.innerWidth / 2, 120, 0, 0);
       if (/^[1-9]$/.test(e.key)) {
@@ -975,7 +1040,9 @@ export function RecordsView() {
     return () => window.removeEventListener("keydown", key);
   });
   // The columns of a kind are put together in the viewer; the export delivers the general ones (time, type, content, path).
-  const csvColumns = () => [...(hasDuplicates ? [{ key: "duplicates", label: t("Duplicates") }] : []), ...(kinded ? genericColumns(meta) : columns).map((c) => ({ key: c.key, label: c.label }))];
+  // The composed columns `p.*` of pictures, audio and files have a key of their own there (`csv`); one
+  // without (the play button) is left out: an empty column would read like "nothing recorded".
+  const csvColumns = () => [...(hasDuplicates ? [{ key: "duplicates", label: t("Duplicates") }] : []), ...(kinded ? genericColumns(meta) : columns).filter((c) => c.csv || !c.key.startsWith("p.")).map((c) => ({ key: c.csv ?? c.key, label: c.label }))];
   // The server's CSV export stops after `CSV_MAX_ROWS` rows (crates/flown6-view/src/api/csv.rs):
   // say so instead of handing over a silently shortened file.
   const noteLimit = () => {
@@ -1186,6 +1253,7 @@ export function RecordsView() {
               query={query}
               onContext={openMenu}
               onCheck={updateChecked}
+              empty={noHits}
             />
           ) : (
             <DataTable
@@ -1194,9 +1262,11 @@ export function RecordsView() {
               source={shown}
               scrollKey={rv.queryKey}
               selectedIndex={index >= 0 ? index : null}
+              selectedGap={at.gap}
               jump={jump}
               onCheckRange={checkRange}
               allSelected={allHits}
+              noHits={noHits}
               loading={loading}
               columns={tableColumns}
               rowKey={(r) => String(r.id)}
@@ -1258,8 +1328,8 @@ export function RecordsView() {
       <ListRecordViewer
         id={selected}
         row={index >= 0 ? list.at(index) : undefined}
-        onPrev={index > 0 ? () => selectAt(index - 1) : undefined}
-        onNext={index >= 0 && index < list.count - 1 ? () => selectAt(index + 1) : undefined}
+        onPrev={at.prev >= 0 ? () => selectAt(at.prev) : undefined}
+        onNext={at.next >= 0 ? () => selectAt(at.next) : undefined}
         onCollapse={() => (setCollapsed(true), setUrlRecord(null))}
         position={index >= 0 ? { index: index + 1, total: list.count } : undefined}
       />

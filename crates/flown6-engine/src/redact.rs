@@ -5,23 +5,81 @@
 //! - Phone number → same length, test prefix `+999`, separators at the same position
 //! - Free text → placeholder of the same length and the same script (Latin → Latin, Cyrillic →
 //!   Cyrillic, CJK → CJK …); spaces and punctuation stay in place
-//! - Coordinates → shifted into the test rectangle (latitude 0..1, longitude 0..1)
+//! - Coordinates → a point of the test rectangle (latitude 0..1, longitude 0..1) that says nothing
+//!   about the real one: neither neighbourhood nor order nor precision remain, only equality
 //! - Numbers and timestamps → only as a value range (minimum, maximum, one example), see [`RangeStat`]
 //! - Blobs → never the content, only length and the first 8 bytes as hex
 //!
-//! Deterministic: all replacements depend only on the input value and a fixed salt
-//! ([`REDACTOR_VERSION`] is part of the salt; if the algorithm changes, the version goes up).
+//! Not reversible: every replacement depends on the input value and on a random [`Secret`] of the
+//! run, which exists only in memory. Without it nobody can try all phone numbers or a grid of
+//! coordinates and compare. Within a run equal values get equal replacements, so joins stay
+//! intact; two runs give different replacements. If the algorithm changes, [`REDACTOR_VERSION`]
+//! goes up.
 
 use crate::proto::{Proto, printable};
 use crate::value::Value;
 use flown6_catalog::pii::{TEST_PHONE_PREFIX, scan_text};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 
 /// Redactor version; recorded in every verification package (`manifest.json`) and in every sample.
-pub const REDACTOR_VERSION: &str = "1";
+pub const REDACTOR_VERSION: &str = "2";
 
-/// Deterministic random stream from SHA-256 (not for cryptography, only for reproducibility).
+/// Secret of a redaction run: random, only in memory, never stored, logged or output (no
+/// `Serialize`, `Debug` hides it). Clones belong to the same run and share the numbering of the
+/// email addresses, so `user3@example.org` is the same address in every file of the run.
+#[derive(Clone)]
+pub struct Secret {
+    key: [u8; 32],
+    emails: Arc<Mutex<HashMap<String, usize>>>,
+}
+
+impl Secret {
+    /// A new run. Without random numbers from the operating system there is no redaction: a
+    /// predictable replacement would look safe and not be.
+    pub fn random() -> Secret {
+        match flown6_case::os_random() {
+            Ok(key) => Secret::with_key(key),
+            Err(e) => panic!("redaction needs random numbers from the operating system: {e}"),
+        }
+    }
+
+    /// Fixed secret, for tests of this crate only.
+    #[cfg(test)]
+    pub(crate) fn fixed(b: u8) -> Secret {
+        Secret::with_key([b; 32])
+    }
+
+    fn with_key(key: [u8; 32]) -> Secret {
+        Secret {
+            key,
+            emails: Arc::default(),
+        }
+    }
+
+    /// Number of an email address in this run, in the order of first occurrence.
+    fn email_number(&self, address: &str) -> usize {
+        let mut m = self.emails.lock().unwrap_or_else(|p| p.into_inner());
+        let next = m.len() + 1;
+        *m.entry(address.to_string()).or_insert(next)
+    }
+}
+
+impl Default for Secret {
+    fn default() -> Secret {
+        Secret::random()
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(…)")
+    }
+}
+
+/// Random stream from SHA-256 over the secret of the run and `parts`: the same for the same parts
+/// within a run, unpredictable without the secret.
 pub struct Rng {
     seed: [u8; 32],
     block: [u8; 32],
@@ -30,10 +88,11 @@ pub struct Rng {
 }
 
 impl Rng {
-    pub fn new(parts: &[&[u8]]) -> Rng {
+    pub fn new(secret: &Secret, parts: &[&[u8]]) -> Rng {
         let mut h = Sha256::new();
         h.update(b"flown6-redactor-");
         h.update(REDACTOR_VERSION.as_bytes());
+        h.update(secret.key);
         for p in parts {
             h.update((p.len() as u64).to_le_bytes());
             h.update(p);
@@ -305,10 +364,10 @@ pub fn fake_phone(s: &str, rng: &mut Rng) -> String {
     out
 }
 
-/// Redactor state: email numbering and memo (same value → same replacement).
+/// Redactor state: secret of the run and memo (same value → same replacement).
 #[derive(Default)]
 pub struct Redactor {
-    emails: HashMap<String, String>,
+    secret: Secret,
     memo: HashMap<String, String>,
 }
 
@@ -317,13 +376,22 @@ impl Redactor {
         Redactor::default()
     }
 
+    /// Redactor of a run that has several (one per file).
+    pub fn with_secret(secret: &Secret) -> Redactor {
+        Redactor {
+            secret: secret.clone(),
+            memo: HashMap::new(),
+        }
+    }
+
+    /// Empty value ranges of the same run.
+    pub fn ranges(&self) -> Ranges {
+        Ranges(BTreeMap::new(), self.secret.clone())
+    }
+
     pub fn email(&mut self, original: &str) -> String {
         let key = original.trim().to_lowercase();
-        let n = self.emails.len() + 1;
-        self.emails
-            .entry(key)
-            .or_insert_with(|| format!("user{n}@example.org"))
-            .clone()
+        format!("user{}@example.org", self.secret.email_number(&key))
     }
 
     /// Type-preserving replacement of a text value (same length except for emails).
@@ -340,13 +408,16 @@ impl Redactor {
         match classify(s) {
             TextClass::Empty => String::new(),
             TextClass::Email => self.email(s),
-            TextClass::Phone => fake_phone(s, &mut Rng::new(&[b"phone", s.as_bytes()])),
+            TextClass::Phone => {
+                fake_phone(s, &mut Rng::new(&self.secret, &[b"phone", s.as_bytes()]))
+            }
             _ => {
                 // Free text: email and phone tokens individually, the rest character by character.
                 let mut out = String::with_capacity(s.len());
                 for (attempt, _) in (0..8u8).enumerate() {
                     out.clear();
-                    let mut rng = Rng::new(&[b"text", s.as_bytes(), &[attempt as u8]]);
+                    let mut rng =
+                        Rng::new(&self.secret, &[b"text", s.as_bytes(), &[attempt as u8]]);
                     for (i, tok) in s.split(' ').enumerate() {
                         if i > 0 {
                             out.push(' ');
@@ -486,14 +557,14 @@ pub struct RangeStat {
     pub min: serde_json::Value,
     pub max: serde_json::Value,
     pub example: serde_json::Value,
-    /// Set when the values are coordinates and were shifted into the test rectangle.
+    /// Set when the values are coordinates: they are replaced by points of the test rectangle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to_test_rect: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
 #[serde(transparent)]
-pub struct Ranges(pub BTreeMap<String, RangeStat>);
+pub struct Ranges(pub BTreeMap<String, RangeStat>, #[serde(skip)] Secret);
 
 fn num_json(v: f64, int: bool) -> serde_json::Value {
     if int && v.fract() == 0.0 && v.abs() < 9.0e15 {
@@ -525,21 +596,23 @@ pub fn coordinate_axis(name: &str) -> Option<&'static str> {
     }
 }
 
-/// Shifts a coordinate into the test rectangle (monotonic, order is preserved).
-pub fn to_test_rect(axis: &str, v: f64) -> f64 {
-    let x = if axis == "lat" {
-        (v + 90.0) / 180.0
-    } else {
-        (v + 180.0) / 360.0
-    };
-    x.clamp(0.0, 1.0)
+/// Point of the test rectangle for a coordinate: random per value and run, six decimals whatever
+/// the original had, away from the edges. Equal coordinates give equal points, nothing else of the
+/// original is left.
+pub fn to_test_rect(secret: &Secret, axis: &str, v: f64) -> f64 {
+    let bits = if v == 0.0 { 0 } else { v.to_bits() };
+    let mut rng = Rng::new(
+        secret,
+        &[b"coordinate", axis.as_bytes(), &bits.to_le_bytes()],
+    );
+    (50_000 + rng.below(900_000)) as f64 / 1e6
 }
 
 impl Ranges {
     pub fn add(&mut self, path: &str, v: f64, int: bool) {
         let axis = coordinate_axis(path);
         let (v, int) = match axis {
-            Some(a) => (to_test_rect(a, v), false),
+            Some(a) => (to_test_rect(&self.1, a, v), false),
             None => (v, int),
         };
         let e = self.0.entry(path.to_string()).or_insert_with(|| RangeStat {
@@ -559,13 +632,13 @@ impl Ranges {
     }
 
     /// Unnamed float: if it looks like a coordinate (fractional, magnitude up to 180), it is
-    /// shifted like one instead of showing the real value.
+    /// replaced like one instead of showing the real value.
     pub fn add_unnamed_float(&mut self, path: &str, v: f64) {
         if v.fract() == 0.0 || v.abs() > 180.0 {
             self.add(path, v, false);
             return;
         }
-        let moved = to_test_rect("lon", v);
+        let moved = to_test_rect(&self.1, "lon", v);
         let e = self.0.entry(path.to_string()).or_insert_with(|| RangeStat {
             count: 0,
             min: num_json(moved, false),
@@ -585,10 +658,16 @@ impl Ranges {
     /// Value range from already aggregated values (SQLite: min/max/count over the whole table).
     pub fn set(&mut self, path: &str, count: u64, min: f64, max: f64, example: f64, int: bool) {
         let axis = coordinate_axis(path);
-        let f = |v: f64| match axis {
-            Some(a) => num_json(to_test_rect(a, v), false),
-            None => num_json(v, int),
+        // The points of a coordinate column have no order of the originals: sorted anew.
+        let (min, max, example) = match axis {
+            Some(a) => {
+                let [x, y, z] = [min, max, example].map(|v| to_test_rect(&self.1, a, v));
+                (x.min(y).min(z), x.max(y).max(z), z)
+            }
+            None => (min, max, example),
         };
+        let int = int && axis.is_none();
+        let f = |v: f64| num_json(v, int);
         self.0.insert(
             path.to_string(),
             RangeStat {
@@ -724,7 +803,7 @@ mod tests {
     }
 
     #[test]
-    fn redacts_type_preserving_and_deterministic() {
+    fn redacts_type_preserving_and_consistent() {
         let mut r = Redactor::new();
         assert_eq!(r.text("hans@mailbox.zz"), "user1@example.org");
         assert_eq!(r.text("eva@mailbox.zz"), "user2@example.org");
@@ -742,8 +821,8 @@ mod tests {
         assert_eq!(&t[5..6], " ");
         assert_eq!(&t[9..10], ",");
         assert!(t.chars().next().is_some_and(char::is_uppercase));
-        // Same input in a new redactor → same output.
-        assert_eq!(Redactor::new().text("Hallo Max, treffen um 14:03?"), t);
+        // Same input in the same run → same output, also in a second redactor of the run.
+        assert_eq!(r.text("Hallo Max, treffen um 14:03?"), t);
         let cyr = r.text("Привет мир");
         assert!(
             cyr.chars()
@@ -764,6 +843,72 @@ mod tests {
         assert!(t.contains("user1@example.org"), "{t}");
         assert!(scan_text(&t, "").is_empty(), "{t}: {:?}", scan_text(&t, ""));
         assert!(!t.contains("hans") && !t.contains("47.3769"));
+    }
+
+    /// Same run: same replacement, in every redactor. Another run: another one, so nobody can
+    /// compute replacements of guessed values and compare them.
+    #[test]
+    fn replacements_depend_on_the_secret_of_the_run() {
+        let (a, b) = (Secret::fixed(1), Secret::fixed(2));
+        for s in [
+            "+41 79 123 45 67",
+            "Treffen am Hafen um 14:03",
+            "tel:0791234567",
+        ] {
+            let x = Redactor::with_secret(&a).text(s);
+            assert_eq!(x, Redactor::with_secret(&a).text(s));
+            assert_ne!(x, Redactor::with_secret(&b).text(s));
+            assert_ne!(Redactor::new().text(s), Redactor::new().text(s));
+        }
+        assert_eq!(format!("{a:?}"), "Secret(…)");
+        // Email addresses are numbered over all files of the run.
+        let mail = |s: &str| Redactor::with_secret(&a).text(s);
+        assert_eq!(mail("eva@quorvin.ch"), "user1@example.org");
+        assert_eq!(mail("zeno@quorvin.ch"), "user2@example.org");
+        assert_eq!(mail("Eva@quorvin.ch"), "user1@example.org");
+        // The secret is not part of any output.
+        let ranges = Redactor::with_secret(&a).ranges();
+        assert_eq!(serde_json::to_string(&ranges).expect("json"), "{}");
+    }
+
+    /// A replaced coordinate keeps neither neighbourhood nor order nor precision, only equality.
+    #[test]
+    fn coordinates_cannot_be_recalculated() {
+        let s = Secret::fixed(1);
+        let p = |v: f64| to_test_rect(&s, "lat", v);
+        assert_eq!(p(47.3769), p(47.3769));
+        assert_eq!(p(0.0), p(-0.0));
+        // One step north of each other: the points are spread over the whole rectangle and as
+        // often in the wrong order as in the right one.
+        let pts: Vec<f64> = (0..400).map(|i| p(47.0 + f64::from(i) * 0.0001)).collect();
+        let up = pts.windows(2).filter(|w| w[1] > w[0]).count();
+        assert!((140..260).contains(&up), "{up}");
+        let far = pts.windows(2).filter(|w| (w[1] - w[0]).abs() > 0.1).count();
+        assert!(far > 200, "{far}");
+        assert!(pts.iter().all(|x| (0.05..0.95).contains(x)));
+        // Six decimals for every original.
+        for v in [47.0, 47.4, 47.376_912_345_678] {
+            let x = p(v) * 1e6;
+            assert!((x - x.round()).abs() < 1e-6, "{x}");
+        }
+        assert_ne!(p(47.3769), to_test_rect(&Secret::fixed(2), "lat", 47.3769));
+        // Column ranges stay a valid range.
+        let mut r = Redactor::with_secret(&s).ranges();
+        r.set("lat", 3, 46.1, 47.9, 47.3769, false);
+        let e = &r.0["lat"];
+        let f = |v: &serde_json::Value| v.as_f64().expect("number");
+        assert!(f(&e.min) <= f(&e.example) && f(&e.example) <= f(&e.max));
+        assert_eq!(f(&e.example), p(47.3769));
+        // E7 integers are coordinates as well, not integers in the output.
+        r.set(
+            "latitude",
+            1,
+            473_769_000.0,
+            473_769_000.0,
+            473_769_000.0,
+            true,
+        );
+        assert!(r.0["latitude"].min.is_f64());
     }
 
     #[test]

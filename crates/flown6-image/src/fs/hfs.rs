@@ -23,6 +23,10 @@
 //! that are still allocated (old copies after node splits) are skipped. The path follows
 //! the parent ID as long as that folder still exists, otherwise `cnid-<parent-id>/<name>`. The
 //! data blocks may have been reallocated in the meantime; whatever is there is read.
+//!
+//! Damage (ADR 0065): HFS has no sparse files, so a part of a fork without a valid extent is
+//! lost data and reported as damage of the file. Allocated files whose folder record is lost
+//! appear under `[orphan]/inode-<folder id>/…`, as on HFS+.
 
 pub(super) mod common;
 mod macroman;
@@ -30,7 +34,7 @@ mod macroman;
 use super::FileSystem;
 use super::util::{
     Index, MAX_DEPTH, MAX_META_READ, Run, RunList, RunReader, be16, be32, check_count, check_size,
-    join, sub, valid_name,
+    component, gaps, join, path_name, sub, with_lost,
 };
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use common::{Child, add_map_bits, hfs_time};
@@ -57,6 +61,8 @@ const NODE_MAP: i8 = 2;
 const MAX_DELETED: usize = 100_000;
 /// Upper limit of overflow records per fork.
 const MAX_OVERFLOW_PER_FORK: usize = 1 << 16;
+/// Allocated files whose folder record is lost (`[orphan]/inode-<folder id>/…`).
+const ORPHAN_DIR: &str = "[orphan]";
 /// State for deleted files (`[deleted]/catalog/…`).
 const DELETED_STATE: &str = "catalog";
 
@@ -295,7 +301,13 @@ impl Hfs {
             fork(be32(mdb, 0x82), be32(mdb, 0x82), sub(mdb, 0x86, 12)),
             EXTENTS_FILE_ID,
         ) {
-            Ok(xt) => fs.overflow = read_overflow(&xt),
+            Ok(xt) => {
+                let (overflow, damage) = read_overflow(&xt);
+                fs.overflow = overflow;
+                for d in damage {
+                    fs.warn(format!("extents overflow tree: {d}"));
+                }
+            }
             Err(e) => fs.warn(format!("extents overflow tree: {e}")),
         }
         let ct = fs.load_tree(
@@ -318,7 +330,8 @@ impl Hfs {
         self.total_blocks as u64 * self.block_size
     }
 
-    /// Runs of a fork including overflow extents.
+    /// Runs of a fork including overflow extents. Extents outside the volume and missing
+    /// overflow extents leave gaps ([`gaps`]).
     fn runs(&self, f: &Fork, id: u32, fork_type: u8) -> Result<Vec<Run>> {
         if f.size > self.volume_bytes() {
             return Err(ImageError::corrupt(
@@ -368,10 +381,11 @@ impl Hfs {
             ));
         }
         let runs = self.runs(&f, id, DATA_FORK)?;
+        let lost = !gaps(&runs, f.size).is_empty();
         let r = RunReader::new(self.dev.clone(), runs, f.size);
         let mut data = vec![0u8; f.size as usize];
         // Unreadable nodes stay zeros (fail as nodes), the rest of the tree counts.
-        if r.read_lossy(0, &mut data) > 0 {
+        if r.read_lossy(0, &mut data) > 0 || lost {
             self.warn(format!("B-tree file {id}: parts unreadable"));
         }
         if data[8] != 1 {
@@ -399,8 +413,14 @@ impl Hfs {
         if let Some(why) = damage {
             self.warn(format!("Catalog: {why}"));
         }
+        // Leaves of which records could not be read.
+        let mut bad: Vec<u32> = Vec::new();
         for &n in &leaves {
             let Some(node) = cat.node(n) else { continue };
+            if BTree::offsets(node).is_none() {
+                bad.push(n);
+                continue;
+            }
             for r in BTree::records(node) {
                 let Some((parent, name, off)) = cat_key(r) else {
                     continue;
@@ -416,7 +436,10 @@ impl Hfs {
                             }
                             Child::File(id)
                         }
-                        None => continue,
+                        None => {
+                            bad.push(n);
+                            continue;
+                        }
                     },
                     _ => continue,
                 };
@@ -429,11 +452,35 @@ impl Hfs {
             }
         }
 
+        bad.dedup();
+        if !bad.is_empty() {
+            self.warn(format!(
+                "Catalog: records of {} leaf node(s) not readable, files or folders may be missing (e.g. node {})",
+                bad.len(),
+                join_first(&bad)
+            ));
+        }
+
         let mut out = Vec::new();
         let mut folders: HashMap<u32, String> = HashMap::new();
         let mut seen = HashSet::new();
         let mut stack = vec![(ROOT_DIR_ID, String::new(), 0usize)];
-        while let Some((dir, path, depth)) = stack.pop() {
+        // 0: from the root; then allocated files without a path to the root ([`lost_folders`]).
+        let mut round = 0;
+        let mut orphans: (usize, String) = (0, String::new());
+        loop {
+            let Some((dir, path, depth)) = stack.pop() else {
+                if round == 2 {
+                    break;
+                }
+                round += 1;
+                stack.extend(
+                    lost_folders(&children, &seen, round == 1)
+                        .into_iter()
+                        .map(|id| (id, format!("{ORPHAN_DIR}/inode-{id}"), 1)),
+                );
+                continue;
+            };
             if depth > MAX_DEPTH || !seen.insert(dir) {
                 continue;
             }
@@ -442,19 +489,31 @@ impl Hfs {
                 continue;
             };
             for (name, child) in list {
-                if !valid_name(name) {
+                let Some(name) = path_name(name.clone()) else {
                     continue;
-                }
-                let p = join(&path, name);
+                };
+                let p = join(&path, &name);
                 match child {
                     Child::Folder(fid) => stack.push((*fid, p, depth + 1)),
                     Child::File(id) => {
                         if let Some(f) = files.get(id) {
                             self.push_file(&mut out, f, &p, None)?;
+                            if round > 0 {
+                                orphans.0 += 1;
+                                if orphans.0 == 1 {
+                                    orphans.1 = p;
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+        if orphans.0 > 0 {
+            self.warn(format!(
+                "Catalog: {} allocated file(s) whose folder is lost, listed under {ORPHAN_DIR}/ (e.g. {})",
+                orphans.0, orphans.1
+            ));
         }
         self.deleted(cat, &leaves, &files, &folders, &mut out)?;
         Ok(out)
@@ -597,10 +656,7 @@ impl Hfs {
         if f.id < FIRST_USER_ID || !self.plausible(&f.data) || !self.plausible(&f.rsrc) {
             return None;
         }
-        let name = posix_name(raw);
-        if !valid_name(&name) {
-            return None;
-        }
+        let name = component(posix_name(raw))?;
         Some((off + FILE_RECORD_LEN, parent, name, f))
     }
 
@@ -634,11 +690,55 @@ impl Hfs {
     }
 }
 
-/// Extents overflow tree: (file ID, fork type) → extent records.
-fn read_overflow(xt: &BTree) -> Overflow {
+/// The first three node numbers for a note.
+fn join_first(nodes: &[u32]) -> String {
+    let first: Vec<String> = nodes.iter().take(3).map(u32::to_string).collect();
+    first.join(", ")
+}
+
+/// Folder IDs with children that were not reached from the root: `roots` only those no
+/// folder record leads to, otherwise all the rest (cycles, too deep).
+fn lost_folders(
+    children: &HashMap<u32, Vec<(String, Child)>>,
+    seen: &HashSet<u32>,
+    roots: bool,
+) -> Vec<u32> {
+    /// Parent of the root folder, holds only the volume name.
+    const ROOT_PARENT_ID: u32 = 1;
+    let mut lost: Vec<u32> = children
+        .keys()
+        .copied()
+        .filter(|id| *id != ROOT_PARENT_ID && !seen.contains(id))
+        .collect();
+    if roots && !lost.is_empty() {
+        let known: HashSet<u32> = children
+            .values()
+            .flatten()
+            .filter_map(|(_, c)| match c {
+                Child::Folder(id) => Some(*id),
+                Child::File(_) => None,
+            })
+            .collect();
+        lost.retain(|id| !known.contains(id));
+    }
+    // The stack is worked off from the end: smallest ID first.
+    lost.sort_unstable_by_key(|id| std::cmp::Reverse(*id));
+    lost
+}
+
+/// Extents overflow tree: (file ID, fork type) → extent records; plus notes on parts that
+/// could not be read (files with more than three extents then lack data).
+fn read_overflow(xt: &BTree) -> (Overflow, Vec<String>) {
     let mut map: Overflow = HashMap::new();
-    for n in xt.leaves().0 {
+    let (leaves, broken) = xt.leaves();
+    let mut damage: Vec<String> = broken.into_iter().collect();
+    let mut bad: Vec<u32> = Vec::new();
+    for n in leaves {
         let Some(node) = xt.node(n) else { continue };
+        if BTree::offsets(node).is_none() {
+            bad.push(n);
+            continue;
+        }
         for r in BTree::records(node) {
             // Key: xkrKeyLen(1)=7, xkrFkType(1), xkrFNum(4), xkrFABN(2); data from 8.
             if r.len() < 8 + 12 || r[0] < 7 {
@@ -655,7 +755,14 @@ fn read_overflow(xt: &BTree) -> Overflow {
             }
         }
     }
-    map
+    if !bad.is_empty() {
+        damage.push(format!(
+            "records of {} leaf node(s) not readable (e.g. node {})",
+            bad.len(),
+            join_first(&bad)
+        ));
+    }
+    (map, damage)
 }
 
 impl FileSystem for Hfs {
@@ -674,11 +781,10 @@ impl FileSystem for Hfs {
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         let loc = self.index.get(path)?;
         let runs = self.runs(&loc.fork, loc.id, loc.fork_type)?;
-        Ok(Box::new(RunReader::new(
-            self.dev.clone(),
-            runs,
-            loc.fork.size,
-        )))
+        let size = loc.fork.size;
+        let lost = gaps(&runs, size);
+        let r = RunReader::new(self.dev.clone(), runs, size);
+        Ok(with_lost(Box::new(r), FMT, lost))
     }
 
     fn allocated(&self, path: &str) -> Option<u64> {

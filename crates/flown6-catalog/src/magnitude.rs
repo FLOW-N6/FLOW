@@ -112,7 +112,8 @@ fn is_ident(c: u8) -> bool {
 
 fn is_word_at(s: &str, i: usize, w: &str) -> bool {
     let b = s.as_bytes();
-    s[i..].starts_with(w)
+    // Bytes: `i` can lie inside a character (`'gelöscht'`).
+    b[i..].starts_with(w.as_bytes())
         && (i == 0 || !is_ident(b[i - 1]))
         && b.get(i + w.len()).is_none_or(|c| !is_ident(*c))
 }
@@ -242,6 +243,13 @@ mod tests {
             magnitude_aliases(q),
             vec!["msg_date", "date_read", "visit_time", "lat"]
         );
+    }
+
+    #[test]
+    fn text_beyond_ascii_does_not_panic() {
+        let q = "SELECT CASE WHEN t.größe = 'gelöscht 削除' THEN 'é' ELSE 'ü' END AS zustand,
+          CASE WHEN x > 1e11 THEN x / 1000 ELSE x END /* ä */ AS d FROM t";
+        assert_eq!(magnitude_aliases(q), vec!["d"]);
     }
 
     #[test]

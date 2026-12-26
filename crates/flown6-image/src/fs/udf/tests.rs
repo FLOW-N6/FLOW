@@ -243,7 +243,61 @@ fn detection() {
     assert!(open(img.clone()).is_err());
     // with ISO 9660 next to it, its reader takes over
     img[32_768..32_774].copy_from_slice(b"\x01CD001");
-    assert!(open(img).unwrap().is_none());
+    assert!(open(img).is_err());
+}
+
+#[test]
+fn lost_parts_are_reported() {
+    use crate::damage::track;
+    // Undamaged: nothing noted, the hole in aed.bin is no damage.
+    let fs = open(build()).unwrap().unwrap();
+    assert_eq!(fs.warnings(), Vec::<String>::new());
+    assert!(track(|| read(fs.as_ref(), "aed.bin")).1.is_empty());
+
+    let mut b = B(build());
+    // Extents end after 2048 of 6000 bytes.
+    b.fe(10, FT_FILE, 4, 0, &short_ad(SS as u32, 0, 20), 6000, 0);
+    b.dir(
+        8,
+        &[
+            fid(8, FID_PARENT | 2, "", 1, 0),
+            fid(8, 0, "x.txt", 2, 0),
+            fid(8, 0, "", 9, 0),
+            fid(8, 0, "inner.txt", 9, 0),
+        ],
+    );
+    b.dir(1, &[fid(1, 0, "aed.bin", 10, 0), fid(1, 2, "dir", 8, 0)]);
+    // Tag of "x.txt" broken.
+    let at = b.blk(8).windows(5).position(|w| w == b"x.txt").unwrap() - 39;
+    b.blk(8)[at] ^= 0xFF;
+    let fs = open(b.0).unwrap().unwrap();
+    let (data, damage) = track(|| read(fs.as_ref(), "aed.bin"));
+    assert_eq!(data.len(), 6000);
+    assert_eq!(damage.zeroed_bytes, 6000 - SS as u64);
+    assert!(fs.entries().iter().any(|e| e.path == "dir/inner.txt"));
+    assert_eq!(
+        fs.warnings(),
+        [
+            "1× directory area not readable, files or directories may be missing (e.g. /dir (byte 40))",
+            "1× directory entry without a readable name, not listed (e.g. /dir (file entry at block 9))"
+        ]
+    );
+}
+
+/// Times without a time zone are local times (ADR 0088).
+#[test]
+fn times_without_a_zone_are_local() {
+    let mut img = build();
+    let at = (PSTART + 2) * SS;
+    put16(&mut img, at + 84, 0x1000 | (-2047i16 as u16 & 0x0FFF));
+    let fs = open(img).unwrap().unwrap();
+    let get = |p: &str| fs.entries().iter().find(|e| e.path == p).unwrap();
+    let e = get("file.txt");
+    assert_eq!(
+        (e.mtime, e.local_times),
+        (Some(1_614_834_366), crate::LOCAL_MTIME)
+    );
+    assert_eq!(get("chain.txt").local_times, 0);
 }
 
 struct Rng(u64);

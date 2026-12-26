@@ -114,3 +114,9 @@ New acquisitions from the live panel write the volatile data to `<name>-volatile
 existing case folders keep their names and stay readable. The live panel has a **Cancel** button
 for a running acquisition (`POST /api/launcher/live/{id}/cancel`); the job then ends as
 `cancelled`.
+
+## Addendum 2026-12-25: running acquisitions are listed
+
+`GET /api/launcher/live` lists the live acquisitions of this program. The live panel uses it to
+show a running acquisition again after a reload or a change of area, and FLOW's dashboard lists it
+under FLOW Acquire with **Cancel**.

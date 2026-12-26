@@ -223,18 +223,8 @@ async fn remove(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     notes(&st, move |n, _| {
-        // Name, kind and source of the list stay in the log once the list is gone.
-        let detail = n.list(id)?.map(|l| {
-            let source = l.source_sha256.or(l.source).unwrap_or_default();
-            format!("{} · {} · {}", l.name, l.kind, source)
-        });
-        n.delete_list(id)?;
-        n.log(
-            &actor,
-            "list.delete",
-            Some(&format!("list:{id}")),
-            detail.as_deref(),
-        )?;
+        // Logs name, kind and source of the list in the same transaction.
+        n.delete_list_as(id, &actor)?;
         Ok(())
     })
     .await?;
@@ -295,7 +285,7 @@ async fn replace_entries(
     })
     .await?;
     st.bump();
-    spawn_match(&st, id);
+    match_replaced(&st, id);
     Ok(Json(json!({ "rejected": out.0, "rejectedSamples": out.1 })))
 }
 
@@ -304,14 +294,39 @@ async fn start_match(State(st): State<AppRef>, Path(id): Path<i64>) -> ApiResult
     Ok(StatusCode::ACCEPTED)
 }
 
+/// Lists (sidecar, ID) whose entries were replaced while a match was running: it is followed by
+/// another one. Changed only under the lock of [`AppState::list_jobs`].
+static AGAIN: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<(std::path::PathBuf, i64)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+fn again() -> std::sync::MutexGuard<'static, std::collections::HashSet<(std::path::PathBuf, i64)>> {
+    AGAIN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Matches a list whose entries were just replaced; a match already running may have read the
+/// old ones, so a new one follows it.
+fn match_replaced(st: &AppRef, id: i64) {
+    start_job(st, id, true);
+}
+
 /// Starts matching a list in the background (one per list at a time).
 pub fn spawn_match(st: &AppRef, id: i64) {
+    start_job(st, id, false);
+}
+
+fn start_job(st: &AppRef, id: i64, replaced: bool) {
+    let key = (st.notes_state.path.clone(), id);
     {
         let mut jobs = st.list_jobs.lock().unwrap_or_else(|e| e.into_inner());
         if jobs.contains_key(&id) {
+            if replaced {
+                again().insert(key);
+            }
             return;
         }
         jobs.insert(id, 0);
+        again().remove(&key);
     }
     let jobs = st.clone();
     let st = st.clone();
@@ -338,18 +353,23 @@ pub fn spawn_match(st: &AppRef, id: i64) {
                 lists::run_match(&case, &with_notes, id, sha.as_deref(), &progress)?;
                 Ok(())
             };
-            if let Err(e) = run() {
+            let result = crate::api::caught(run).and_then(|r| r.map_err(|e| e.to_string()));
+            if let Err(e) = result {
                 {
                     let _ = &e;
                     flown6_log::warn!(crate::diag::codes::LIST_MATCH_FAILED);
                 }
             }
-            st.list_jobs
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&id);
+            let rerun = {
+                let mut jobs = st.list_jobs.lock().unwrap_or_else(|e| e.into_inner());
+                jobs.remove(&id);
+                again().remove(&key)
+            };
             st.refresh_list_blocked();
             st.bump();
+            if rerun && !st.stopped() {
+                spawn_match(&st, id);
+            }
         });
     if let Err(e) = spawned {
         // Not started: otherwise the list would show "matching" for good and never match again.

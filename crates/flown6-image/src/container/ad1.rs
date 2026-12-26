@@ -313,9 +313,11 @@ fn volume_label(name: &str) -> String {
     clean(name)
 }
 
-/// Name as a path segment: no `/`, no control characters.
+/// Name as a path segment: no `/`, no control characters, a real `[deleted]` told apart from
+/// FLOW's own folder ([`crate::versions::real_name`]).
 fn clean(name: &str) -> String {
-    name.chars()
+    let name: String = name
+        .chars()
         .map(|c| {
             if c == '/' || c == '\\' || c.is_control() {
                 '_'
@@ -323,7 +325,8 @@ fn clean(name: &str) -> String {
                 c
             }
         })
-        .collect()
+        .collect();
+    crate::versions::real_name(&name).unwrap_or(name)
 }
 
 fn join(parent: &str, name: &str) -> String {

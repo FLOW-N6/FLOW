@@ -23,7 +23,7 @@
 
 use super::shared::Parsed;
 use super::{Emit, ExtractCtx, ExtractError, Extractor, Row, read_all};
-use crate::registry::{Hive, RegData, RegKey, RegValue, type_name};
+use crate::registry::{Damage, Hive, RegData, RegKey, RegValue, type_name};
 use crate::value::Value;
 use flown6_catalog::Source;
 use flown6_catalog::glob::Glob;
@@ -223,6 +223,11 @@ pub(crate) fn with_logs(primary: &[u8], ctx: &ExtractCtx<'_>) -> Option<Vec<u8>>
     let rec = crate::registry::recover_checked(primary, &refs);
     // A sequence gap stops the replay: the hive is read in the state before it, and the run
     // report says so (`run.json` › notes of the file).
+    if rec.result.is_none() && rec.warnings.is_empty() {
+        ctx.report.borrow_mut().note(format!(
+            "{path}: hive not written cleanly and no usable transaction log (.LOG1, .LOG2); its last changes may be missing"
+        ));
+    }
     for w in rec.warnings {
         ctx.report.borrow_mut().note(format!("{path}: {w}"));
     }
@@ -312,6 +317,16 @@ pub(crate) fn load(
     Ok(Arc::new(read(file)?))
 }
 
+/// Notes what a walk through the hive could not read.
+pub(crate) fn note_damage(ctx: &ExtractCtx<'_>, d: Damage) {
+    if d != Damage::default() {
+        ctx.report.borrow_mut().note(format!(
+            "registry: {} key(s) and {} value(s) not readable (hive damaged), they are missing",
+            d.keys, d.values
+        ));
+    }
+}
+
 /// Expand `{a,b}` groups (not nested), also across `/`; at most 256.
 fn expand(p: &str) -> Vec<String> {
     let Some(open) = p.find('{') else {
@@ -388,7 +403,7 @@ impl Extractor for RegistryExtractor {
             let gp = glob_path(path);
             !failed.get() && globs.iter().any(|g| g.matches_exact(&gp))
         };
-        hive.walk_where(&mut want, &mut |k| {
+        let damage = hive.walk_where(&mut want, &mut |k| {
             if result.is_err() {
                 failed.set(true);
                 return;
@@ -451,6 +466,7 @@ impl Extractor for RegistryExtractor {
                 i += 1;
             }
         });
+        note_damage(ctx, damage);
         result
     }
 }

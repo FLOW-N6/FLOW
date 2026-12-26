@@ -329,6 +329,20 @@ pub(crate) fn assemble(dev: &Arc<dyn BlockDevice>, head: &[u8]) -> Result<Option
         }
     }
 
+    if ctx.beyond > 0 {
+        warnings.push(format!(
+            "LVM2 {}: {} bytes of the logical volumes lie beyond the end of the image (truncated) and read as zeros",
+            meta.vgname, ctx.beyond
+        ));
+    }
+
+    for (pool, bytes) in &ctx.thin_lost {
+        warnings.push(format!(
+            "LVM2 {}: thin metadata of pool \"{pool}\" damaged, {bytes} bytes of a thin LV are not readable",
+            meta.vgname
+        ));
+    }
+
     // Deleted LVs from older versions in the ring buffer.
     let current_ids: HashSet<String> = lv_ids(vg);
     let used = ctx.used_extents();
@@ -432,6 +446,10 @@ struct Ctx<'a> {
     pe_start: u64,
     cache: HashMap<String, std::result::Result<Built, String>>,
     stack: Vec<String>,
+    /// Bytes of the LVs built so far past the end of this PV (truncated image).
+    beyond: u64,
+    /// Bytes of the thin LVs built so far whose mapping is lost, per pool.
+    thin_lost: Vec<(String, u64)>,
 }
 
 type R<T> = std::result::Result<T, String>;
@@ -477,6 +495,8 @@ impl<'a> Ctx<'a> {
             pe_start,
             cache: HashMap::new(),
             stack: Vec::new(),
+            beyond: 0,
+            thin_lost: Vec::new(),
         })
     }
 
@@ -557,6 +577,7 @@ impl<'a> Ctx<'a> {
             segs.append(&mut more);
         }
         let m = MapDevice::new(segs, size);
+        self.beyond = self.beyond.saturating_add(m.beyond_end());
         let start = m.contiguous_on(&self.pv);
         Ok(Built {
             dev: Arc::new(m),
@@ -812,6 +833,22 @@ impl<'a> Ctx<'a> {
         }
         if let Some(r) = run {
             flush(r, &mut out)?;
+        }
+        let mut lost = 0u64;
+        for (from, to) in m.lost {
+            let from = from.saturating_mul(bs).min(len);
+            let part = to.saturating_mul(bs).min(len) - from;
+            if part > 0 {
+                lost = lost.saturating_add(part);
+                out.push(Segment {
+                    start: start.checked_add(from).ok_or("offset overflow")?,
+                    len: part,
+                    target: Target::Lost,
+                });
+            }
+        }
+        if lost > 0 {
+            self.thin_lost.push((pool.to_string(), lost));
         }
         Ok(out)
     }

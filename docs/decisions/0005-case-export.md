@@ -96,3 +96,25 @@ The only timestamp is `meta.created_at` of the case file.
   comments were included. A read-only sidecar only prints a warning; the export stays valid.
 
 Tests: CLI `export::{case_annotations_only_on_request, exports_are_logged_in_the_sidecar}`.
+
+## Addendum 2026-12-26: which identifiers are the same account
+
+Until now, equal identifier text was one account in the whole export: the user ID `4711` in two
+apps, or on two devices, became one identity. That claims a link the evidence does not show.
+
+- **Only a phone number in international form and an e-mail address** identify the same account across
+  apps, exhibits and devices. They are one node, whichever kind of record names them (a phone number
+  always a `uco-observable:PhoneAccount`, an address always a `uco-observable:ApplicationAccount`).
+- **Every other identifier** (user name, numeric ID, national phone number, messenger address such as
+  `…@s.whatsapp.net`) is one node per app (`<platform>/<package>`) and exhibit. Its
+  `uco-core:description` names both.
+- Normalisation is conservative (`case/identity.rs`): the domain of an address in lower case, the local
+  part unchanged; of `Name <address>` the address; of a phone number the `+` and the digits. A number
+  without `+` is not international: `00` is a dialling prefix that depends on the country, and no country
+  is ever guessed. `+49 (0)…` is not normalised either. A recipient list in one text is split only if
+  every part is an address or an international number. The original text stays in `data`.
+- IRIs stay deterministic. The exhibit is its image hash if there is one (the same exhibit gives the
+  same accounts alone and in a case), otherwise its name in the case and the time of its run. The IRIs
+  of accounts differ from those of earlier exports, except for values already in normal form.
+
+Tests: `flown6-export` `case_accounts_are_identical_only_by_phone_number_or_address`, `case::identity`.

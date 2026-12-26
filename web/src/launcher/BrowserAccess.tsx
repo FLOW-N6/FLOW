@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { ts } from "../i18n/server";
-import { formatTime } from "../format";
+import { formatCount, formatTime } from "../format";
 import { browserAccess, type AuditEvent, type BrowserAccess, type BrowserAccessPatch, type LdapSettings, type SignInTest } from "./api";
 
 type Directory = "none" | "ad" | "ldap";
@@ -76,6 +76,10 @@ function auditEvent(e: string): string {
       return t("Case opened");
     case "change refused (view only)":
       return t("Change refused (view only)");
+    case "session ended (account removed or disabled)":
+      return t("Session ended (account removed or disabled)");
+    case "session ended (group removed)":
+      return t("Session ended (group removed)");
     default:
       return e;
   }
@@ -314,7 +318,10 @@ export function BrowserAccessSection({ serving, onDirty }: { serving: boolean; /
                     {audit.map((e, i) => (
                       <tr key={i}>
                         <td>{formatTime(Date.parse(e.at))}</td>
-                        <td>{auditEvent(e.event)}</td>
+                        <td title={e.request}>
+                          {auditEvent(e.event)}
+                          {e.repeats && e.first && e.last ? ` · ${t("{n} more times, {from} – {to}", { n: formatCount(e.repeats), from: formatTime(Date.parse(e.first)), to: formatTime(Date.parse(e.last)) })}` : ""}
+                        </td>
                         <td>{e.user}</td>
                         <td>{e.address ?? ""}</td>
                         <td title={e.case ?? undefined}>{e.case ? e.case.replace(/[\\/]case\.db$/, "").split(/[\\/]/).pop() : ""}</td>

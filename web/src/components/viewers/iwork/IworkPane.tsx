@@ -2,7 +2,7 @@
 // Reads the original bytes via `api.mediaUrl` or the file endpoint and unpacks in the browser.
 // Values from the file are inserted only as text nodes or as blob URLs.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { formatBytes, formatCount } from "../../../format";
 import { t } from "../../../i18n";
 import { fetchBytesLimited, isAbortError } from "../fetch-bytes";
@@ -91,7 +91,7 @@ async function load(url: string, signal: AbortSignal): Promise<Loaded | "too_lar
 
 type Tab = "text" | "media" | "package";
 
-export function IworkPane({ url, blurred }: { url: string; blurred?: boolean }) {
+export function IworkPane({ url, blurred, eye }: { url: string; blurred?: boolean; eye?: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [tab, setTab] = useState<Tab>("text");
   useEffect(() => {
@@ -170,6 +170,7 @@ export function IworkPane({ url, blurred }: { url: string; blurred?: boolean }) 
       ) : tab === "media" ? (
         d.images.length ? (
           <div className="iwork-pane__media">
+            {eye ? <div className="iwork-pane__eye">{eye}</div> : null}
             {d.images.map((img, i) => (
               // Index as key: a crafted archive can contain the same name several times.
               <figure key={i} className={blurred ? "wb-blurbox wb-blurbox--blurred iwork-pane__figure" : "iwork-pane__figure"}>

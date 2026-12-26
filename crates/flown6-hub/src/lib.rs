@@ -211,7 +211,9 @@ pub fn submit_limited(
         Submission::parse_verified(bytes).map_err(|e| SubmitError::Validation(e.to_string()))?;
     let key = s.reviewer.public_key.clone();
     let signature = s.signature.clone().unwrap_or_default();
-    let tx = conn.transaction()?;
+    // Write lock first: a read that later turns into a write fails at once (`SQLITE_BUSY`, without
+    // waiting) if the operator's `reviewers confirm` commits in between.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let known = reviewer_status(&tx, &key)?;
     if matches!(known, Some((_, Status::Revoked))) {
         return Err(SubmitError::Revoked);

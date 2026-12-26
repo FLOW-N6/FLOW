@@ -471,6 +471,55 @@ fn gpt_falls_back_to_backup() {
     assert!(w.iter().any(|x| x.contains("truncated")), "{w:?}");
 }
 
+/// A GPT left over from an earlier use of the medium must not hide the current layout: a new MBR
+/// or a file system on the whole device wins, the GPT is only named. Without either (MBR
+/// destroyed) and with a hybrid MBR the GPT still applies.
+#[test]
+fn stale_gpt_is_ignored_with_a_note() {
+    let table = |img: Vec<u8>| {
+        let mut w = Vec::new();
+        let t = read_table_warn(&MemDevice(img), &mut w);
+        (t.map(|(s, p)| (s, p.len())), w)
+    };
+    let ignored = |w: &[String]| w.len() == 1 && w[0].starts_with("GPT ignored:");
+
+    // New MBR image over the start; the backup GPT in the last sector survives.
+    let mut img = gpt(200);
+    img[..100 * 512].fill(0);
+    sig(&mut img, 0);
+    mbr_entry(&mut img, 0, 0x0C, 10, 50);
+    let (t, w) = table(img.clone());
+    assert_eq!(t, Some((Scheme::Mbr, 1)));
+    assert!(ignored(&w) && w[0].contains("2 partition(s)"), "{w:?}");
+    // Repartitioned with an MBR, the primary GPT is still there too.
+    let mut img = gpt(200);
+    img[446..510].fill(0);
+    mbr_entry(&mut img, 0, 0x83, 50, 50);
+    let (t, w) = table(img);
+    assert_eq!(t, Some((Scheme::Mbr, 1)));
+    assert!(ignored(&w), "{w:?}");
+    // File system on the whole device.
+    let mut img = gpt(200);
+    img[..100 * 512].fill(0);
+    img[..4].copy_from_slice(b"XFSB");
+    let (t, w) = table(img);
+    assert_eq!(t, None);
+    assert!(ignored(&w) && w[0].contains("file system"), "{w:?}");
+
+    // Start of the disk destroyed: the backup copy applies (and says so).
+    let mut img = gpt(200);
+    img[..34 * 512].fill(0);
+    let (t, w) = table(img);
+    assert_eq!(t, Some((Scheme::Gpt, 2)));
+    assert!(w.len() == 1 && w[0].contains("backup copy"), "{w:?}");
+    // Hybrid MBR: 0xEE next to another entry.
+    let mut img = gpt(200);
+    mbr_entry(&mut img, 1, 0x83, 40, 10);
+    let (t, w) = table(img);
+    assert_eq!(t, Some((Scheme::Gpt, 2)));
+    assert!(w.is_empty(), "{w:?}");
+}
+
 /// Random bit flips and truncations in GPT/MBR: no panic.
 #[test]
 fn partition_tables_garbage_never_panics() {
@@ -556,4 +605,236 @@ fn manipulated_real_images() {
             Err(e) => println!("{}: ERROR {e} in {:?}", p.display(), start.elapsed()),
         }
     }
+}
+
+/// Every byte that differs from the intact image must lie in a reported range (device offsets,
+/// not offsets of the stream or extent), and only such ranges may be reported.
+fn differences_are_reported(dev: &dyn BlockDevice, good: &[u8]) {
+    let got = read_all(dev);
+    assert_eq!(got.len(), good.len());
+    let ranges = dev.damaged_ranges();
+    assert!(!ranges.is_empty());
+    let inside = |i: u64| ranges.iter().any(|(s, l)| (*s..s + l).contains(&i));
+    for (i, (a, b)) in got.iter().zip(good).enumerate() {
+        assert!(a == b || inside(i as u64), "byte {i} differs unreported");
+    }
+    for (s, l) in ranges {
+        assert!(s + l <= good.len() as u64);
+        assert!(got[s as usize..(s + l) as usize].iter().all(|b| *b == 0));
+    }
+}
+
+/// AFF4 with a map: a damaged chunk is reported where the device shows it.
+#[test]
+fn aff4_damage_has_device_offsets() {
+    let src = bytes("aff4/aff4_lz4_map.aff4");
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("m.aff4");
+    std::fs::write(&p, &src).unwrap();
+    let good = read_all(&*device(&p).unwrap());
+    // Invalidate the start of the first bevy (LZ4 data).
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(&src)).unwrap();
+    let at = (0..ar.len())
+        .find_map(|i| {
+            let f = ar.by_index(i).unwrap();
+            f.name()
+                .unwrap()
+                .ends_with("/00000000")
+                .then(|| f.data_start().unwrap())
+        })
+        .unwrap() as usize;
+    let mut bad = src.clone();
+    bad[at..at + 64].fill(0xFF);
+    std::fs::write(&p, &bad).unwrap();
+    differences_are_reported(&*device(&p).unwrap(), &good);
+}
+
+/// A damaged local header of one member costs that member, not the whole volume.
+#[test]
+fn aff4_damaged_local_header_keeps_the_rest() {
+    let src = bytes("aff4/aff4_lz4_map.aff4");
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(&src)).unwrap();
+    let at = (0..ar.len())
+        .find_map(|i| {
+            let f = ar.by_index(i).unwrap();
+            f.name()
+                .unwrap()
+                .ends_with("/00000000.index")
+                .then(|| f.header_start())
+        })
+        .unwrap() as usize;
+    let mut bad = src.clone();
+    bad[at] = 0;
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("h.aff4");
+    std::fs::write(&p, &bad).unwrap();
+    let dev = device(&p).unwrap();
+    read_all(&*dev);
+    assert!(!dev.damaged_ranges().is_empty());
+    let w = dev.warnings();
+    assert!(w.iter().any(|w| w.contains("damaged header")), "{w:?}");
+}
+
+/// Damage in the second extent of a split VMDK is reported at its place in the disk.
+#[test]
+fn vmdk_extent_damage_has_device_offsets() {
+    let sparse = bytes("vm/vmdk_sparse.vmdk.gz");
+    let sectors = u64::from_le_bytes(sparse[12..20].try_into().unwrap());
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.vmdk"), &sparse).unwrap();
+    std::fs::write(d.path().join("b.vmdk"), &sparse).unwrap();
+    let p = d.path().join("x.vmdk");
+    std::fs::write(
+        &p,
+        format!("# Disk DescriptorFile\nversion=1\nparentCID=ffffffff\nRW {sectors} SPARSE \"a.vmdk\"\nRW {sectors} SPARSE \"b.vmdk\"\n"),
+    )
+    .unwrap();
+    let good = read_all(&*device(&p).unwrap());
+    std::fs::write(d.path().join("b.vmdk"), &sparse[..sparse.len() / 2]).unwrap();
+    let dev = device(&p).unwrap();
+    differences_are_reported(&*dev, &good);
+    let start = sectors * 512;
+    assert!(dev.damaged_ranges().iter().all(|(s, _)| *s >= start));
+    // The whole file missing: its range is damage, not an intact empty disk.
+    std::fs::remove_file(d.path().join("b.vmdk")).unwrap();
+    let dev = device(&p).unwrap();
+    read_all(&*dev);
+    assert_eq!(dev.damaged_ranges(), [(start, start)]);
+}
+
+/// VHDX with a pending log (not closed cleanly) is reported; a clean one is not.
+#[test]
+fn vhdx_pending_log_is_reported() {
+    let crc32c = |data: &[u8]| -> u32 {
+        !data.iter().fold(!0u32, |mut c, b| {
+            c ^= u32::from(*b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    c >> 1 ^ 0x82F6_3B78
+                } else {
+                    c >> 1
+                };
+            }
+            c
+        })
+    };
+    let mut img = bytes("vm/vhdx_dynamic.vhdx.gz");
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("l.vhdx");
+    let pending = |img: &[u8]| {
+        std::fs::write(&p, img).unwrap();
+        let w = device(&p).unwrap().warnings();
+        w.iter().any(|w| w.contains("not closed cleanly"))
+    };
+    assert!(!pending(&img));
+    // The older of the two headers does not count, the current one does.
+    let seq = |img: &[u8], at: usize| u64::from_le_bytes(img[at + 8..at + 16].try_into().unwrap());
+    let (a, b) = (64 * 1024, 128 * 1024);
+    let (old, new) = if seq(&img, a) < seq(&img, b) {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    for (at, want) in [(old, false), (new, true)] {
+        img[at + 48] = 1;
+        img[at + 4..at + 8].fill(0);
+        let c = crc32c(&img[at..at + 4096]);
+        img[at + 4..at + 8].copy_from_slice(&c.to_le_bytes());
+        assert_eq!(pending(&img), want);
+    }
+}
+
+/// A VHDX whose allocation table is only complete in the log: with the log applied the disk reads
+/// as before, the note says so, and the file is not written. With a damaged log nothing is
+/// applied and the warning stays.
+#[test]
+fn vhdx_log_is_applied_for_reading() {
+    const S: usize = 4096;
+    let crc32c = |data: &[u8]| -> u32 {
+        !data.iter().fold(!0u32, |c, b| {
+            (0..8).fold(c ^ u32::from(*b), |c, _| {
+                if c & 1 != 0 {
+                    c >> 1 ^ 0x82F6_3B78
+                } else {
+                    c >> 1
+                }
+            })
+        })
+    };
+    let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    let u64_at = |b: &[u8], at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+    let mut img = bytes("vm/vhdx_dynamic.vhdx.gz");
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("l.vhdx");
+    std::fs::write(&p, &img).unwrap();
+    let good = read_all(&*device(&p).unwrap());
+
+    let bat_guid = [
+        0x66, 0x77, 0xC2, 0x2D, 0x23, 0xF6, 0x00, 0x42, 0x9D, 0x64, 0x11, 0x5E, 0x9B, 0xFD, 0x4A,
+        0x08,
+    ];
+    let regions = 192 * 1024;
+    let entry = (0..4)
+        .map(|i| regions + 16 + i * 32)
+        .find(|e| img[*e..*e + 16] == bat_guid)
+        .unwrap();
+    let bat = u64_at(&img, entry + 16) as usize;
+    // The first sector of the BAT goes to the log, the file keeps an empty one.
+    let sector = img[bat..bat + S].to_vec();
+    img[bat..bat + S].fill(0);
+
+    let guid = [9u8; 16];
+    let (mut log_at, size) = (0, img.len() as u64);
+    for at in [64 * 1024, 128 * 1024] {
+        log_at = u64_at(&img, at + 72) as usize;
+        assert_eq!(u32_at(&img, at + 68), 1 << 20);
+        img[at + 48..at + 64].copy_from_slice(&guid);
+        img[at + 4..at + 8].fill(0);
+        let c = crc32c(&img[at..at + S]);
+        img[at + 4..at + 8].copy_from_slice(&c.to_le_bytes());
+    }
+    let mut e = vec![0u8; 2 * S];
+    e[..4].copy_from_slice(b"loge");
+    e[8..12].copy_from_slice(&(2 * S as u32).to_le_bytes());
+    e[16] = 1;
+    e[24] = 1;
+    e[32..48].copy_from_slice(&guid);
+    e[48..56].copy_from_slice(&size.to_le_bytes());
+    e[56..64].copy_from_slice(&size.to_le_bytes());
+    e[64..68].copy_from_slice(b"desc");
+    e[68..72].copy_from_slice(&sector[S - 4..]);
+    e[72..80].copy_from_slice(&sector[..8]);
+    e[80..88].copy_from_slice(&(bat as u64).to_le_bytes());
+    e[88] = 1;
+    e[S..].copy_from_slice(&sector);
+    e[S..S + 4].copy_from_slice(b"data");
+    e[S + 4..S + 8].fill(0);
+    e[2 * S - 4..].copy_from_slice(&1u32.to_le_bytes());
+    let c = crc32c(&e);
+    e[4..8].copy_from_slice(&c.to_le_bytes());
+    img[log_at..log_at + e.len()].copy_from_slice(&e);
+
+    std::fs::write(&p, &img).unwrap();
+    let dev = device(&p).unwrap();
+    assert!(read_all(&*dev) == good);
+    let w = dev.warnings();
+    assert!(
+        w.iter()
+            .any(|w| w.contains("log (1 entries) was applied for reading")),
+        "{w:?}"
+    );
+    assert!(!w.iter().any(|w| w.contains("not applied")), "{w:?}");
+    drop(dev);
+    assert!(std::fs::read(&p).unwrap() == img, "the image was written");
+
+    img[log_at + S + 100] ^= 1;
+    std::fs::write(&p, &img).unwrap();
+    let dev = device(&p).unwrap();
+    assert!(read_all(&*dev) != good);
+    let w = dev.warnings();
+    assert!(
+        w.iter().any(|w| w.contains("changes that are not applied")),
+        "{w:?}"
+    );
+    assert!(w.iter().any(|w| w.contains("log is not usable")), "{w:?}");
 }

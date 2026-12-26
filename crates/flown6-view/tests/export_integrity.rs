@@ -333,3 +333,83 @@ async fn verify_package_from_explore() {
         "{job}"
     );
 }
+
+/// Exporting again into the same folder leaves nothing of the earlier export behind that this one
+/// left out, and does not touch foreign files.
+#[test]
+fn html_export_into_the_same_folder_removes_what_it_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = demo::build(&dir.path().join("case.db"));
+    let side = dir.path().join("side.notes.db");
+    drop(flown6_case::notes::Notes::open_unbound(&side).unwrap());
+    let out = dir.path().join("html");
+    let first = flown6_view::HtmlExportOptions {
+        notes: Some(side),
+        ..Default::default()
+    };
+    flown6_view::export_html(&d.case, &out, first).unwrap();
+    assert!(out.join("notes.json").is_file());
+    assert!(out.join("media").read_dir().unwrap().count() > 0);
+    let named = out.join("media").join(format!("{}.bin", "a".repeat(64)));
+    std::fs::write(out.join("media/foreign.txt"), b"mine").unwrap();
+    std::fs::write(&named, b"not the bytes of its name").unwrap();
+
+    let second = flown6_view::HtmlExportOptions {
+        notes: Some(dir.path().join("none.notes.db")),
+        max_media_bytes: 0,
+        ..Default::default()
+    };
+    flown6_view::export_html(&d.case, &out, second).unwrap();
+    assert!(!out.join("notes.json").exists());
+    let mut left: Vec<String> = out
+        .join("media")
+        .read_dir()
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(
+        left,
+        [format!("{}.bin", "a".repeat(64)), "foreign.txt".into()]
+    );
+
+    // A `notes.json` changed since is no longer the exporter's file.
+    std::fs::write(out.join("notes.json"), b"{}").unwrap();
+    let third = flown6_view::HtmlExportOptions {
+        notes: Some(dir.path().join("none.notes.db")),
+        ..Default::default()
+    };
+    flown6_view::export_html(&d.case, &out, third).unwrap();
+    assert!(out.join("notes.json").is_file());
+}
+
+/// A folder of the media store that cannot be read is no "No differences".
+#[tokio::test(flavor = "multi_thread")]
+async fn verify_media_names_unreadable_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = demo::build(&dir.path().join("case.db"));
+    // A link into nothing: reading the folder fails on every system.
+    let gone = dir.path().join("gone");
+    std::fs::create_dir(&gone).unwrap();
+    let link = d.store.join("zz");
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&link, &gone])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&gone, &link).unwrap();
+    std::fs::remove_dir(&gone).unwrap();
+    let router = flown6_view::router(flown6_view::prepare(&ViewOptions::new(&d.case)).unwrap());
+    let job = run_check(&router, "media").await;
+    assert_eq!(job["state"], "done", "{job}");
+    let r = &job["result"];
+    assert_eq!(r["damagedCount"], 0, "{job}");
+    assert_eq!(r["unreadableCount"], 1, "{job}");
+    assert_eq!(r["ok"], false, "{job}");
+}

@@ -2,13 +2,15 @@
 // to one record, from the embeddings of the case (`case.vectors`). A hit opens the record
 // through its link (`#r=<record_key>`), whatever view is active.
 import { useEffect, useRef, useState } from "react";
-import { api, type EmbedHit, type EmbedStatus } from "../adapter";
+import { api, type EmbedHit, type EmbedStatus, type MediaRef } from "../adapter";
 import { url as caseUrl } from "../base";
-import { formatCount, formatTime } from "../format";
+import { formatCount, recordTime } from "../format";
 import { t } from "../i18n";
 import { ts } from "../i18n/server";
-import { useApp } from "../state";
+import { openRecordLink } from "../recordLink";
+import { useApp, useIsUnblurred } from "../state";
 import { Spinner } from "./Busy";
+import { serverUser } from "../launcher/Server";
 import { pageVisible } from "../poll";
 import { onAiSettingsClosed, openAiSettings, useAiSettingsReachable } from "../ai/open";
 
@@ -62,6 +64,7 @@ export function useEmbeddings(): EmbedStatus | null {
 
 export function SemanticSearch() {
   const { meta, readOnly } = useApp();
+  const isUnblurred = useIsUnblurred();
   const status = useEmbedStatus();
   // The AI settings live in FLOW: a link only where this server offers them (G14).
   const job = status?.job ?? null;
@@ -166,9 +169,42 @@ export function SemanticSearch() {
       .catch((e: Error) => setError(e.message));
   };
 
+  const consent = (on: boolean) => {
+    setError(null);
+    void api
+      .embedConsent?.(on)
+      .then(() => refresh())
+      .catch((e: Error) => setError(ts(e.message)));
+  };
+
   if (!open || !status) return null;
+  // The server refuses as well; "similar content" works without the service and stays available.
+  const refused = status.missingConsent?.length ? status.missingConsent : (status.caseMissingConsent ?? []);
+  const blocked = status.configured && refused.length > 0;
+  const mayApprove = !readOnly && !!api.embedConsent && (!serverUser() || !!serverUser()?.admin);
+  const approval = !blocked ? (
+    status.configured && status.cloudHosts?.length ? (
+      <p className="reports-hint">
+        {t("approved for this case: {hosts}", { hosts: status.cloudHosts.join(", ") })}{" "}
+        {mayApprove ? (
+          <button type="button" className="list-match__link" disabled={creating} onClick={() => consent(false)}>
+            {t("revoke")}
+          </button>
+        ) : null}
+      </p>
+    ) : null
+  ) : status.missingConsent?.length ? (
+    <p className="agent-settings__note agent-settings__note--cloud">{t("Not approved yet: {hosts}. Runs with these services are refused.", { hosts: refused.join(", ") })}</p>
+  ) : (
+    <div className="agent-settings__note agent-settings__note--cloud">
+      <p>{t("Search by meaning sends the texts and preview images of this case and every search text to {hosts}. This has not yet been approved for this case. The approval is recorded with your name in the activity log.", { hosts: refused.join(", ") })}</p>
+      <button type="button" className="ui-button ui-button--tonal ui-button--sm" disabled={!mayApprove} onClick={() => consent(true)}>
+        {t("Approve for this case")}
+      </button>
+    </div>
+  );
   const label = (id: string) => meta.descriptions.find((x) => x.id === id)?.title ?? id;
-  const canCreate = status.configured && !readOnly && !!api.embedRun;
+  const canCreate = status.configured && !blocked && !readOnly && !!api.embedRun;
   const maintenance = (
     <div className="wb-semantic__create">
       {creating ? (
@@ -242,6 +278,7 @@ export function SemanticSearch() {
       {!status.available ? (
         <>
           {maintenance}
+          {approval}
           {error ? <div className="wb-error">{error}</div> : null}
         </>
       ) : null}
@@ -270,7 +307,7 @@ export function SemanticSearch() {
           <option value="text">{t("Texts")}</option>
           <option value="image">{t("Images")}</option>
         </select>
-        <button type="submit" className="ui-button ui-button--primary ui-button--sm" disabled={busy || !q.trim()}>
+        <button type="submit" className="ui-button ui-button--primary ui-button--sm" disabled={busy || blocked || !q.trim()}>
           {t("Search")}
         </button>
       </form>
@@ -279,6 +316,7 @@ export function SemanticSearch() {
           ? t("Records whose content is closest to the chosen record, computed from the embeddings of this case.")
           : t("Finds records by what they mean, not by their words: the text is sent to the embedding service ({model}). Results are a suggestion of a model; check them against the record.", { model: status.model?.model ?? "" })}
       </p>
+      {approval}
       {error ? <div className="wb-error">{error}</div> : null}
       {busy ? <Spinner /> : null}
       {hits && !busy ? (
@@ -286,13 +324,13 @@ export function SemanticSearch() {
           <ul className="wb-semantic__list">
             {hits.map((h) => (
               <li key={`${h.recordKey}:${h.kind}`}>
-                <a className="wb-semantic__hit" href={`#r=${encodeURIComponent(h.recordKey)}`} title={t("Open this record")}>
-                  {h.mediaSha256 ? <img className="wb-semantic__thumb" src={caseUrl(`/media/${h.mediaSha256}/thumb`)} alt="" loading="lazy" /> : null}
+                <a className="wb-semantic__hit" href={`#r=${encodeURIComponent(h.recordKey)}`} title={t("Open this record")} onClick={(e) => openRecordLink(e, h.recordKey)}>
+                  {h.mediaSha256 ? <img className={isUnblurred({ sha256: h.mediaSha256 } as MediaRef) ? "wb-semantic__thumb" : "wb-semantic__thumb wb-semantic__thumb--blurred"} src={caseUrl(`/media/${h.mediaSha256}/thumb`)} alt="" loading="lazy" /> : null}
                   <span className="wb-semantic__text">
                     <span className="wb-semantic__summary">{h.summary || label(h.descriptionId)}</span>
                     <span className="wb-semantic__meta">
                       {label(h.descriptionId)}
-                      {h.ts !== null ? ` · ${formatTime(h.ts)}` : ""}
+                      {h.ts !== null ? ` · ${recordTime(h, meta.descriptions.find((x) => x.id === h.descriptionId)?.primaryTime)}` : ""}
                     </span>
                   </span>
                   <span className="wb-semantic__score" title={t("Similarity (1 = same meaning)")}>

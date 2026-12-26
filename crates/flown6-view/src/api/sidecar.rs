@@ -10,6 +10,8 @@ pub(crate) async fn tags(State(st): State<StoreRef>) -> ApiResult<Json<J>> {
 /// `POST /api/tags`: `{name, color}` creates a tag; `{targets, tagId, on}` sets/removes it.
 /// If comments hang on the assignments to be removed (ADR 0046), `deleteComments: true` is
 /// required; otherwise `409` with `code: "comments"` and the counters `targets`/`comments` for the prompt.
+/// With `changed: true` the answer names what actually changed (for undo): `{all: true, changed:
+/// null}` when every target did, otherwise `{all: false, changed: [targets]}`; without it `204`.
 pub(crate) async fn post_tags(
     State(st): State<StoreRef>,
     Actor(actor): Actor,
@@ -32,8 +34,14 @@ pub(crate) async fn post_tags(
             // `duplicates: true`: also the duplicates of the targets (ADR 0072).
             duplicates: body.get("duplicates").and_then(J::as_bool) == Some(true),
         };
+        let name_changed = body.get("changed").and_then(J::as_bool) == Some(true);
         return with_store(&st, move |s| {
-            Ok(tag_change_response(s.set_tag(&actor, change)?))
+            Ok(match s.set_tag(&actor, change)? {
+                TagChange::Set { changed } if name_changed => {
+                    Json(json!({ "all": changed.is_none(), "changed": changed })).into_response()
+                }
+                other => tag_change_response(other),
+            })
         })
         .await;
     }
@@ -62,7 +70,7 @@ pub(crate) async fn post_tags(
 /// and the counters `targets`/`comments` for the prompt.
 fn tag_change_response(change: TagChange) -> Response {
     match change {
-        TagChange::Done => StatusCode::NO_CONTENT.into_response(),
+        TagChange::Done | TagChange::Set { .. } => StatusCode::NO_CONTENT.into_response(),
         TagChange::CommentsAttached { targets, comments } => (
             StatusCode::CONFLICT,
             Json(json!({
@@ -461,7 +469,9 @@ pub(crate) async fn activity_csv(State(st): State<AppRef>) -> ApiResult<Response
                 let line: Vec<String> = cells.iter().map(|c| csv_escape(c)).collect();
                 buf.push_str(&line.join(";"));
                 buf.push_str("\r\n");
-                if buf.len() >= CSV_CHUNK && !send(&tx, std::mem::take(&mut buf)) {
+                if buf.len() >= CSV_CHUNK
+                    && !send(&tx, std::mem::take(&mut buf), &aborted, CSV_STALL)
+                {
                     return;
                 }
             }
@@ -470,8 +480,8 @@ pub(crate) async fn activity_csv(State(st): State<AppRef>) -> ApiResult<Response
             }
             before = page.last().map(|a| a.id);
         }
-        if !buf.is_empty() {
-            send(&tx, buf);
+        if !buf.is_empty() && !send(&tx, buf, &aborted, CSV_STALL) {
+            return;
         }
         // Recorded once the log is read: the export is never part of its own file.
         crate::audit::exported(&st.notes, &actor, crate::audit::ACTIVITY_CSV, None, None);
@@ -492,24 +502,19 @@ pub(crate) async fn activity_csv(State(st): State<AppRef>) -> ApiResult<Response
 type Chunk = std::io::Result<axum::body::Bytes>;
 
 /// Sends a chunk of the log export; `false` if the client discarded the response or has not
-/// read for [`CSV_STALL`] (as the record export, which holds a thread while it streams).
-fn send(tx: &tokio::sync::mpsc::Sender<Chunk>, chunk: String) -> bool {
-    use tokio::sync::mpsc::error::TrySendError;
-    let until = std::time::Instant::now() + CSV_STALL;
-    let mut item = Ok(axum::body::Bytes::from(chunk));
-    loop {
-        match tx.try_send(item) {
-            Ok(()) => return true,
-            Err(TrySendError::Closed(_)) => return false,
-            Err(TrySendError::Full(back)) => {
-                if std::time::Instant::now() >= until {
-                    return false;
-                }
-                item = back;
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-        }
+/// read for [`CSV_STALL`] (as the record export, which holds a thread while it streams). In the
+/// second case the connection may still be open: `aborted` ends the response with an error.
+fn send(
+    tx: &tokio::sync::mpsc::Sender<Chunk>,
+    chunk: String,
+    aborted: &std::sync::atomic::AtomicBool,
+    stall: std::time::Duration,
+) -> bool {
+    let sent = send_within(tx, axum::body::Bytes::from(chunk), stall);
+    if matches!(sent, Sent::Stalled) {
+        aborted.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    matches!(sent, Sent::Yes)
 }
 
 /// Chunks of the log export as response body; ends with an error if reading failed midway, so
@@ -539,6 +544,30 @@ impl futures_core::Stream for LogStream {
 
 #[cfg(test)]
 mod activity_tests {
+    /// A client that stops reading gets an error at the end, never a log that looks complete.
+    #[test]
+    fn a_stalled_log_export_ends_with_an_error() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let aborted = std::sync::Arc::new(AtomicBool::new(false));
+        let zero = std::time::Duration::ZERO;
+        assert!(super::send(&tx, "first".into(), &aborted, zero));
+        assert!(!super::send(&tx, "second".into(), &aborted, zero));
+        assert!(aborted.load(Ordering::SeqCst));
+        drop(tx);
+        let mut s = super::LogStream(rx, aborted.clone());
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut next = || futures_core::Stream::poll_next(std::pin::Pin::new(&mut s), &mut cx);
+        assert!(matches!(next(), std::task::Poll::Ready(Some(Ok(_)))));
+        assert!(matches!(next(), std::task::Poll::Ready(Some(Err(_)))));
+        // A client that left is no error of the export.
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        drop(rx);
+        aborted.store(false, Ordering::SeqCst);
+        assert!(!super::send(&tx, "x".into(), &aborted, zero));
+        assert!(!aborted.load(Ordering::SeqCst));
+    }
+
     #[test]
     fn iso_ms_matches_the_browser() {
         assert_eq!(super::iso_ms(0), "1970-01-01T00:00:00.000Z");

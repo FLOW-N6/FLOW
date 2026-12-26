@@ -15,14 +15,15 @@ import { spawn, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { exe, findChrome } from "./browser.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
-const BIN = resolve(opt("--bin", join(ROOT, "target/release/flowN6")));
+const BIN = exe(resolve(opt("--bin", join(ROOT, "target/release/flowN6"))));
 const OUT = resolve(opt("--out", join(ROOT, "web/e2e-out")));
 const ONLY = opt("--only", null) ? new RegExp(opt("--only")) : null;
 const KEEP = args.includes("--keep");
@@ -30,9 +31,7 @@ if (!existsSync(BIN)) {
   console.error(`Program not found: ${BIN} (cargo build --release -p flown6-cli, or --bin)`);
   process.exit(2);
 }
-const CHROME = [process.env.CHROME, join(homedir(), ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome"), "/usr/bin/google-chrome", "/usr/bin/chromium"]
-  .filter(Boolean)
-  .find((p) => existsSync(p));
+const CHROME = findChrome();
 if (!CHROME) {
   console.error("No Chromium found (set CHROME=…)");
   process.exit(2);
@@ -96,7 +95,13 @@ let viewerLog = "";
 viewer.stderr.on("data", (d) => (viewerLog += d));
 const cleanup = () => {
   viewer.kill();
-  if (!KEEP) rmSync(WORK, { recursive: true, force: true });
+  if (KEEP) return;
+  try {
+    // Windows releases the files of a killed process only a moment later.
+    rmSync(WORK, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  } catch (e) {
+    console.error(`temporary folder ${WORK} not removed: ${e.message}`);
+  }
 };
 process.on("exit", cleanup);
 await waitFor(BASE, "/api/meta").catch((e) => {
@@ -213,6 +218,26 @@ await test("detail: record opens with fields and origin", async () => {
   await noBadText("detail");
 });
 
+await test("detail: a click on a row still loading opens it", async () => {
+  let hold = true;
+  const slow = async (route) => {
+    while (hold) await new Promise((ok) => setTimeout(ok, 50));
+    await route.continue().catch(() => {});
+  };
+  await page.route("**/api/artifacts?*", slow);
+  try {
+    await page.goto(`${BASE}/?t=${TOKEN}`);
+    await page.locator(".data-table__row--placeholder").nth(3).click();
+    hold = false;
+    await page.locator(".viewer-frame .st-rows__row").first().waitFor({ timeout: 15000 });
+    const open = await page.locator(".data-table__viewport tbody tr[aria-selected=true]").getAttribute("data-index");
+    check(open === "3", `row ${open} is open instead of 3`);
+  } finally {
+    hold = false;
+    await page.unroute("**/api/artifacts?*", slow);
+  }
+});
+
 await test("search: hit and no hit", async () => {
   const sms = await api("/api/artifacts?description=ios/com.apple.MobileSMS/messages&limit=50");
   const body = sms.rows.map((r) => r.data?.body).find((b) => typeof b === "string" && /[A-Za-z]{6,}/.test(b));
@@ -257,6 +282,98 @@ await test("tags: create, saved in the notes, survive reload", async () => {
   await home();
   await page.locator(".annotation-trigger__icon--filled").first().waitFor({ timeout: 5000 });
   check(existsSync(join(dirname(CASE), "case.notes.db")), "notes not written to case.notes.db");
+});
+
+/** Tag by name with its position (the keys 1-9 set the first nine); created on the row if missing. */
+async function tagOn(row, name) {
+  const find = async () => {
+    const r = await api("/api/tags");
+    const list = r.tags ?? r.rows ?? r;
+    const i = list.findIndex((x) => x.name === name);
+    return i < 0 ? null : { id: list[i].id, key: String(i + 1) };
+  };
+  await row.locator(".annotation-trigger").click();
+  await page.getByPlaceholder("New tag …").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Escape");
+  const tag = await find();
+  check(tag && Number(tag.key) <= 9, `tag ${name}: ${JSON.stringify(tag)}`);
+  return tag;
+}
+const tagged = async (id) => (await api(`/api/artifacts?limit=1&tagMode=with&tags=${id}`)).total;
+
+await test("tags: undo takes back only what the change altered", async () => {
+  await home();
+  const tag = await tagOn(rows().nth(0), "E2E-undo");
+  const before = await tagged(tag.id);
+  check(before > 0, "first record not tagged");
+  // The tagged record and another one together: both ticked, the tag set by key, then undone.
+  await rows().nth(0).click();
+  await rows().nth(0).click({ modifiers: ["Control"] });
+  await rows().nth(6).click({ modifiers: ["Control"] });
+  // At once after the click: the key must already act on the new selection.
+  await page.keyboard.press(tag.key);
+  await page.waitForTimeout(500);
+  check((await tagged(tag.id)) > before, "second record not tagged");
+  await page.locator(".ui-toast__action").last().click();
+  await page.waitForTimeout(500);
+  check((await tagged(tag.id)) === before, `after undo ${await tagged(tag.id)} records, before ${before}`);
+});
+
+await test("triage: tagging under “Has no tag” goes on with the next record", async () => {
+  await home();
+  const tag = await tagOn(rows().nth(0), "E2E-triage");
+  const section = page.locator('.filter-section[data-filter-id="tags"]');
+  if ((await section.locator(".filter-section-header").getAttribute("aria-expanded")) !== "true") await section.locator(".filter-section-header").click();
+  await section.getByRole("radio", { name: "Has no tag", exact: true }).check();
+  await section.getByRole("button", { name: "Apply", exact: true }).first().click();
+  await page.waitForTimeout(800);
+  await rows().nth(3).click();
+  const next = await rows().nth(4).getAttribute("data-row-id");
+  await page.keyboard.press(tag.key);
+  await page.waitForFunction((id) => document.querySelectorAll(".data-table__viewport tbody tr")[3]?.dataset.rowId === id, next, { timeout: 5000 });
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(300);
+  const now = await page.locator(".data-table__viewport tbody tr.is-selected").first().getAttribute("data-row-id");
+  check(now === next, `arrow down selected ${now}, expected ${next}`);
+  await page.locator('.filter-section[data-filter-id="active"] .filter-section-header').click();
+  await page.getByRole("button", { name: "Remove all filters", exact: true }).click();
+  await page.getByText(new RegExp(`^${meta.totals.artifacts} objects$`)).first().waitFor({ timeout: 5000 });
+});
+
+await test("filters: an empty result names them and removes all at once", async () => {
+  await home();
+  // Two folders and a search: every one of them must be gone afterwards.
+  const folders = page.locator('.filter-section[data-filter-id="folders"]');
+  await folders.locator(".filter-section-header").click();
+  const box = folders.locator(".folder-filter__check").first();
+  await box.waitFor();
+  await box.check();
+  await folders.locator(".dir-tree__caret").first().click();
+  await folders.locator(".folder-filter__check").nth(1).check();
+  await search("zzqqxxnothing");
+  const none = page.locator(".no-hits");
+  await none.waitFor({ timeout: 10000 });
+  const text = await none.innerText();
+  check(text.includes("No records match.") && text.includes("zzqqxxnothing") && text.includes("Folder"), text);
+  await none.getByRole("button", { name: "Remove search and filters" }).click();
+  await page.getByText(new RegExp(`^${meta.totals.artifacts} objects$`)).first().waitFor({ timeout: 5000 });
+  check((await page.locator(".topbar__search").inputValue()) === "", "search text left");
+  check((await folders.locator(".folder-filter__check:checked").count()) === 0, "folder filter left");
+});
+
+await test("skip link: focus goes to the content, the search stays", async () => {
+  await home();
+  await search("zzqqxxnothing");
+  await page.locator(".no-hits").waitFor({ timeout: 10000 });
+  await page.locator(".skip-link").focus();
+  await page.keyboard.press("Enter");
+  check((await page.evaluate(() => document.activeElement?.id)) === "workspace-main", "focus not in the content");
+  await page.waitForTimeout(300);
+  check((await page.locator(".topbar__search").inputValue()) === "zzqqxxnothing", "search lost");
+  await search("");
+  await rows().first().waitFor();
 });
 
 await test("timeline: events and tracks", async () => {
@@ -529,4 +646,11 @@ await browser.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} passed${failed.length ? `; failed: ${failed.map((f) => f.name).join(", ")}` : ""}`);
 if (KEEP) console.log(`Case kept: ${WORK}`);
+// Windows deletes the folder only once the viewer is really gone, and in the `exit` handler
+// nothing can be waited for any more.
+if (viewer.exitCode === null && viewer.signalCode === null) {
+  const gone = new Promise((ok) => viewer.once("exit", ok));
+  viewer.kill();
+  await Promise.race([gone, new Promise((ok) => setTimeout(ok, 5000))]);
+}
 process.exit(failed.length ? 1 : 0);

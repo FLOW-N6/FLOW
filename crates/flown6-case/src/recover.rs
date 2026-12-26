@@ -497,11 +497,14 @@ pub struct SalvageReport {
     /// Added empty tables/columns.
     pub added: Vec<String>,
     pub schema: Option<u32>,
+    /// A table, a column or part of the schema is lost as a whole: its rows appear in no entry of
+    /// `tables`.
+    pub incomplete: bool,
 }
 
 impl SalvageReport {
     pub fn lossless(&self) -> bool {
-        self.tables.iter().all(TableSalvage::lossless)
+        !self.incomplete && self.tables.iter().all(TableSalvage::lossless)
     }
 
     /// One line for the UI.
@@ -625,6 +628,7 @@ fn salvage_with(
                 }
                 Ok(None) => break,
                 Err(e) => {
+                    rep.incomplete = true;
                     rep.problems
                         .push(format!("Schema only partly readable ({e})"));
                     break;
@@ -654,7 +658,10 @@ fn salvage_with(
         }
         match c.execute_batch(&o.sql) {
             Ok(()) => copy.push((o.name.clone(), is_without_rowid(&o.sql))),
-            Err(e) => rep.problems.push(format!("Table {}: {e}", o.name)),
+            Err(e) => {
+                rep.incomplete = true;
+                rep.problems.push(format!("Table {}: {e}", o.name));
+            }
         }
     }
     // Virtual tables (FTS5) create their shadow tables themselves; their rows are
@@ -769,6 +776,7 @@ fn salvage_with(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?1)",
                 [v.to_string()],
             )?;
+            rep.incomplete = true;
             rep.added
                 .push(format!("meta.schema_version (estimated {v})"));
             v
@@ -808,6 +816,9 @@ fn salvage_with(
                 Some(col) => format!("{t}.{col}"),
                 None => t.clone(),
             };
+            // What the schema version has and the source lacks was lost. (The full-text tables with
+            // their shadow tables are only an index.)
+            rep.incomplete |= !is_shadow(&t) && !t.starts_with("artifacts_fts");
             match res {
                 Ok(()) => {
                     // Shadow tables are created with their virtual table.

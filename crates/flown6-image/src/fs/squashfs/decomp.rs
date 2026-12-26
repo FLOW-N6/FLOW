@@ -145,11 +145,11 @@ fn lzma_alone(input: &[u8], limit: usize) -> io::Result<Vec<u8>> {
     if size != u64::MAX && size > limit as u64 {
         return Err(io::Error::other(format!("LZMA size {size} too large")));
     }
-    run_lzma(input, limit)
+    run_lzma(input, limit).map_err(|(e, _)| e)
 }
 
-/// Decodes an LZMA-alone stream with bounded memory.
-fn run_lzma(stream: &[u8], limit: usize) -> io::Result<Vec<u8>> {
+/// Decodes an LZMA-alone stream with bounded memory; on an error also what was already written.
+fn run_lzma(stream: &[u8], limit: usize) -> std::result::Result<Vec<u8>, (io::Error, Vec<u8>)> {
     let opts = lzma_rs::decompress::Options {
         unpacked_size: lzma_rs::decompress::UnpackedSize::ReadFromHeader,
         // Window at most as large as the allowed output (+ longest match).
@@ -161,13 +161,19 @@ fn run_lzma(stream: &[u8], limit: usize) -> io::Result<Vec<u8>> {
         limit: limit.saturating_add(512),
     };
     let mut rd = stream;
-    lzma_rs::lzma_decompress_with_options(&mut rd, &mut w, &opts).map_err(lzma_err)?;
-    Ok(w.out)
+    match lzma_rs::lzma_decompress_with_options(&mut rd, &mut w, &opts) {
+        Ok(()) => Ok(w.out),
+        Err(e) => Err((lzma_err(e), w.out)),
+    }
 }
 
 /// MicroLZMA (EROFS): the first byte is `!properties`, followed by the range coder stream
 /// without its first (always 0) byte. From it we build an LZMA-alone stream with a known
 /// output length `limit`.
+///
+/// If the stream is longer (partial unpacking) and a match crosses `limit`, `lzma-rs` reports an
+/// error. The window size makes it write the first `limit` bytes before that; below the
+/// smallest window (4 KiB) the end of that match is searched for instead.
 fn microlzma(input: &[u8], limit: usize) -> io::Result<Vec<u8>> {
     let (&first, rest) = input
         .split_first()
@@ -176,13 +182,35 @@ fn microlzma(input: &[u8], limit: usize) -> io::Result<Vec<u8>> {
     if props >= 225 {
         return Err(io::Error::other("MicroLZMA properties invalid"));
     }
+    /// Smallest window of `lzma-rs`.
+    const MIN_WINDOW: usize = 4096;
+    /// Longest match.
+    const MAX_MATCH: usize = 273;
+    let window = u32::try_from(limit.max(MIN_WINDOW)).unwrap_or(MICROLZMA_DICT);
     let mut s = Vec::with_capacity(input.len() + 13);
     s.push(props);
-    s.extend_from_slice(&MICROLZMA_DICT.to_le_bytes());
+    s.extend_from_slice(&window.to_le_bytes());
     s.extend_from_slice(&(limit as u64).to_le_bytes());
     s.push(0);
     s.extend_from_slice(rest);
-    run_lzma(&s, limit)
+    let err = match run_lzma(&s, limit) {
+        Ok(out) => return Ok(out),
+        Err((_, mut out)) if limit > 0 && out.len() >= limit => {
+            out.truncate(limit);
+            return Ok(out);
+        }
+        Err((e, _)) => e,
+    };
+    if limit < MIN_WINDOW {
+        for size in limit + 1..limit + MAX_MATCH {
+            s[5..13].copy_from_slice(&(size as u64).to_le_bytes());
+            if let Ok(mut out) = run_lzma(&s, size) {
+                out.truncate(limit);
+                return Ok(out);
+            }
+        }
+    }
+    Err(err)
 }
 
 /// xz stream with one block and only the LZMA2 filter. Before decoding, the sum of the
@@ -460,6 +488,20 @@ mod tests {
         assert_eq!(out, data);
         let out = decompress(Codec::MicroLzma, &micro, 777, true, "t").unwrap();
         assert_eq!(out, &data[..777]);
+    }
+
+    /// Partial unpacking that ends inside a match (5000 × `a`, encoded by liblzma).
+    #[test]
+    fn microlzma_partial_inside_a_match() {
+        let micro = [
+            !93u8, 48, 239, 251, 191, 254, 163, 177, 94, 229, 248, 63, 178, 170, 38, 85, 248, 104,
+            112, 65, 112, 21, 15, 141, 253, 30, 53, 208, 144, 128, 223, 255, 253, 132, 16, 0,
+        ];
+        for n in [1usize, 2, 100, 777, 4095, 4096, 4097, 4999, 5000] {
+            let out = decompress(Codec::MicroLzma, &micro, n, true, "t").unwrap();
+            assert!(out == vec![b'a'; n], "{n}");
+        }
+        assert!(decompress(Codec::MicroLzma, &micro[..12], 4999, true, "t").is_err());
     }
 
     #[test]

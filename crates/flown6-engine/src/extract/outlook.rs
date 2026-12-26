@@ -12,7 +12,9 @@
 //! `attachments` per entry also `path`, `method`, `embedded`, `content_id`.
 //!
 //! `date` is the submit time (`PidTagClientSubmitTime`), `received` the delivery time; both
-//! ISO 8601 UTC. `headers` come from the internet headers stored with received mail.
+//! ISO 8601 UTC. An item without a submit time (e.g. a draft) gets a substitute in `date`, and only
+//! then `date_source` names it: the `Date` line of the internet headers, else the delivery time,
+//! else the creation time. `headers` come from the internet headers stored with received mail.
 
 use super::{Emit, ExtractCtx, ExtractError, Row};
 use crate::value::Value;
@@ -88,6 +90,12 @@ pub fn rows_if_outlook(
     if let Some(e) = failed {
         return Err(e);
     }
+    if summary.unread_nested > 0 {
+        ctx.report.borrow_mut().note(format!(
+            "Outlook: {} message(s) attached to an attached message are listed as attachments, but not read",
+            summary.unread_nested
+        ));
+    }
     if summary.error_count > 0 || summary.partial_count > 0 {
         // The readable items are delivered; the rest is a file error with the reasons.
         let reasons = summary
@@ -125,6 +133,11 @@ fn iso(secs: Option<i64>) -> Value {
         Value::Text(mail_parser::DateTime::from_timestamp(s).to_rfc3339())
     })
 }
+
+/// `date_source`: where `date` comes from when the item has no submit time.
+const DATE_FROM_HEADER: &str = "mail header (Date)";
+const DATE_FROM_DELIVERY: &str = "delivery time";
+const DATE_FROM_CREATION: &str = "creation time";
 
 /// The row of an item.
 fn item_node(item: &Item, container: &str) -> Value {
@@ -175,11 +188,26 @@ fn item_node(item: &Item, container: &str) -> Value {
     m.insert("bcc".into(), by_kind(3, mapi::DISPLAY_BCC));
     m.insert("reply_to".into(), hget("reply_to").unwrap_or(Value::Null));
     m.insert("subject".into(), text(p.text(mapi::SUBJECT)));
-    let sent = p
-        .unix_time(mapi::CLIENT_SUBMIT_TIME)
-        .or_else(|| p.unix_time(mapi::MESSAGE_DELIVERY_TIME))
-        .or_else(|| p.unix_time(mapi::CREATION_TIME));
-    m.insert("date".into(), iso(sent));
+    let header_date = || match hget("date") {
+        Some(Value::Text(t)) => crate::time::parse_iso(&t).ok().and_then(|(local, off)| {
+            let ns = local - i128::from(off.unwrap_or(0)) * 1_000_000_000;
+            i64::try_from(ns.div_euclid(1_000_000_000)).ok()
+        }),
+        _ => None,
+    };
+    let (date, source) = match p.unix_time(mapi::CLIENT_SUBMIT_TIME) {
+        Some(t) => (Some(t), None),
+        None => [
+            (header_date(), DATE_FROM_HEADER),
+            (p.unix_time(mapi::MESSAGE_DELIVERY_TIME), DATE_FROM_DELIVERY),
+            (p.unix_time(mapi::CREATION_TIME), DATE_FROM_CREATION),
+        ]
+        .into_iter()
+        .find(|(t, _)| t.is_some())
+        .map_or((None, None), |(t, s)| (t, Some(s))),
+    };
+    m.insert("date".into(), iso(date));
+    m.insert("date_source".into(), text(source.map(str::to_string)));
     m.insert(
         "message_id".into(),
         p.text(mapi::INTERNET_MESSAGE_ID)
@@ -296,20 +324,22 @@ fn item_node(item: &Item, container: &str) -> Value {
         "modified".into(),
         iso(p.unix_time(mapi::LAST_MODIFICATION_TIME)),
     );
-    let rep_name = p.text(mapi::SENT_REPRESENTING_NAME);
-    let rep_addr = p.text(mapi::SENT_REPRESENTING_SMTP).or_else(|| {
+    m.insert("sent_representing".into(), representing(p));
+    kind_fields(item, &mut m);
+    Value::Map(m)
+}
+
+/// The mailbox an item was sent for: `Name <address>`, the name or the address.
+fn representing(p: &mapi::Props) -> Value {
+    let name = p.text(mapi::SENT_REPRESENTING_NAME);
+    let addr = p.text(mapi::SENT_REPRESENTING_SMTP).or_else(|| {
         p.text(mapi::SENT_REPRESENTING_EMAIL)
             .filter(|a| a.contains('@'))
     });
-    m.insert(
-        "sent_representing".into(),
-        text(match (rep_name, rep_addr) {
-            (Some(n), Some(a)) if n != a => Some(format!("{n} <{a}>")),
-            (n, a) => n.or(a),
-        }),
-    );
-    kind_fields(item, &mut m);
-    Value::Map(m)
+    text(match (name, addr) {
+        (Some(n), Some(a)) if n != a => Some(format!("{n} <{a}>")),
+        (n, a) => n.or(a),
+    })
 }
 
 /// Fields of contacts, appointments and tasks (MS-OXOCNTC, MS-OXOCAL, MS-OXOTASK); `item_kind`
@@ -378,7 +408,8 @@ fn kind_fields(item: &Item, m: &mut IndexMap<String, Value>) {
             put("start", iso(start));
             put("end", iso(end));
             put("location", text(p.named_text(mapi::LID_LOCATION)));
-            put("organizer", text(p.named_text(mapi::LID_ORGANIZER)));
+            // The organizer is the mailbox the item is sent for (MS-OXOCAL); no named property.
+            put("organizer", representing(p));
             put("all_day", flag(p.named_int(mapi::LID_ALL_DAY)));
             put("recurring", flag(p.named_int(mapi::LID_RECURRING)));
             put("busy_status", int(p.named_int(mapi::LID_BUSY_STATUS)));
@@ -417,6 +448,96 @@ fn kind_fields(item: &Item, m: &mut IndexMap<String, Value>) {
 mod tests {
     use super::*;
 
+    /// Organizer of an appointment: the mailbox it is sent for.
+    #[test]
+    fn appointment_organizer() {
+        let mut props = mapi::Props::default();
+        let mut put = |k, v: &str| props.insert(k, mapi::Prop::Text(v.into()));
+        put(mapi::MESSAGE_CLASS, "IPM.Appointment");
+        put(mapi::SENT_REPRESENTING_NAME, "Quorvin Testperson");
+        put(mapi::SENT_REPRESENTING_SMTP, "quorvin@example.invalid");
+        let item = Item {
+            folder: "Calendar".into(),
+            id: "nid:0x00200024".into(),
+            dir: "Calendar/x".into(),
+            embedded_in: None,
+            props,
+            recipients: Vec::new(),
+            attachments: Vec::new(),
+        };
+        let Value::Map(m) = item_node(&item, "a.pst") else {
+            panic!("map")
+        };
+        assert_eq!(
+            m["organizer"],
+            Value::Text("Quorvin Testperson <quorvin@example.invalid>".into())
+        );
+    }
+
+    /// Without a submit time `date` is a substitute and `date_source` names it; a real submit
+    /// time is not marked.
+    #[test]
+    fn substitute_for_the_submit_time_is_marked() {
+        // 2020-01-01T00:00:00Z plus `hours`, as FILETIME.
+        let time = |hours: i64| mapi::Prop::Time(132_223_104_000_000_000 + hours * 36_000_000_000);
+        let headers = |date: &str| {
+            mapi::Prop::Text(format!("From: a@example.invalid\r\n{date}Subject: x\r\n"))
+        };
+        let row = |set: Vec<(u16, mapi::Prop)>| {
+            let mut props = mapi::Props::default();
+            for (k, v) in set {
+                props.insert(k, v);
+            }
+            let item = Item {
+                folder: "Inbox".into(),
+                id: "nid:0x00200024".into(),
+                dir: "Inbox/x".into(),
+                embedded_in: None,
+                props,
+                recipients: Vec::new(),
+                attachments: Vec::new(),
+            };
+            let Value::Map(m) = item_node(&item, "a.pst") else {
+                panic!("map")
+            };
+            (m["date"].clone(), m["date_source"].clone())
+        };
+        let t = |s: &str| Value::Text(s.into());
+        let (submit, delivery, creation) = (
+            (mapi::CLIENT_SUBMIT_TIME, time(1)),
+            (mapi::MESSAGE_DELIVERY_TIME, time(2)),
+            (mapi::CREATION_TIME, time(3)),
+        );
+        let header = (
+            mapi::TRANSPORT_HEADERS,
+            headers("Date: Wed, 1 Jan 2020 06:00:00 +0200\r\n"),
+        );
+        assert_eq!(
+            row(vec![
+                submit,
+                header.clone(),
+                delivery.clone(),
+                creation.clone()
+            ]),
+            (t("2020-01-01T01:00:00Z"), Value::Null)
+        );
+        assert_eq!(
+            row(vec![header, delivery.clone(), creation.clone()]),
+            (t("2020-01-01T04:00:00Z"), t("mail header (Date)"))
+        );
+        // Headers without a usable date.
+        let empty = (mapi::TRANSPORT_HEADERS, headers(""));
+        assert_eq!(
+            row(vec![empty, delivery, creation.clone()]),
+            (t("2020-01-01T02:00:00Z"), t("delivery time"))
+        );
+        assert_eq!(
+            row(vec![creation]),
+            (t("2020-01-01T03:00:00Z"), t("creation time"))
+        );
+        assert_eq!(row(vec![]), (Value::Null, Value::Null));
+    }
+
     #[test]
     fn msg_row() {
         let data = flown6_mail::msg::build::message(
@@ -450,6 +571,7 @@ mod tests {
             Value::Text("Ann Example <ann@example.invalid>".into())
         );
         assert_eq!(m["date"], Value::Text("2020-01-01T00:00:00Z".into()));
+        assert_eq!(m["date_source"], Value::Null);
         assert_eq!(m["read"], Value::Bool(true));
         assert_eq!(
             m["attachment"],

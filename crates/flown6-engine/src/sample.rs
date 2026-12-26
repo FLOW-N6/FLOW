@@ -9,7 +9,7 @@ use crate::inspect::{
     ToolError, file_type, leveldb_entries, open_sqlite, quote_ident, read_tree, resolve_path,
     table_list,
 };
-use crate::redact::{REDACTOR_VERSION, Ranges, Redactor, blob_summary};
+use crate::redact::{REDACTOR_VERSION, Ranges, Redactor, Secret, blob_summary};
 use crate::value::Value;
 use flown6_image::ImageSource;
 use serde::Serialize;
@@ -47,6 +47,9 @@ pub struct TableSample {
     pub rows: Vec<Vec<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ranges: Option<Ranges>,
+    /// Damaged table: why `row_count` (then 0) or further `rows` are missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// Unredacted rendering (only for the human at the terminal): blobs as length + 8 bytes hex.
@@ -81,10 +84,22 @@ pub fn sample_file(
     n: usize,
     redact: bool,
 ) -> Result<SampleReport, ToolError> {
+    sample_file_in_run(image, path, n, redact, &Secret::random())
+}
+
+/// [`sample_file`] as part of a run with several samples: equal values are replaced the same way in
+/// all of them.
+pub fn sample_file_in_run(
+    image: &dyn ImageSource,
+    path: &str,
+    n: usize,
+    redact: bool,
+    secret: &Secret,
+) -> Result<SampleReport, ToolError> {
     let n = n.clamp(1, MAX_SAMPLE_ROWS);
     let path = resolve_path(image, path)?;
     let ty = file_type(image, &path);
-    let mut red = Redactor::new();
+    let mut red = Redactor::with_secret(secret);
     let mut rep = SampleReport {
         path: path.clone(),
         ty: ty.to_string(),
@@ -104,7 +119,7 @@ pub fn sample_file(
         "plist" | "json" | "xml" | "segb" => {
             let t = truncate_lists(&read_tree(image, &path, ty)?, n);
             if redact {
-                let mut ranges = Ranges::default();
+                let mut ranges = red.ranges();
                 rep.tree = Some(red.value(&t, "$", &mut ranges));
                 rep.ranges = Some(ranges);
             } else {
@@ -112,7 +127,7 @@ pub fn sample_file(
             }
         }
         "leveldb" => {
-            let mut ranges = Ranges::default();
+            let mut ranges = red.ranges();
             let mut out = Vec::new();
             for (k, v) in leveldb_entries(image, &path, n)? {
                 let key = String::from_utf8_lossy(&k).into_owned();
@@ -157,7 +172,8 @@ pub fn sample_file(
     Ok(rep)
 }
 
-/// First `n` rows of every table (by rowid), redacted if a redactor is passed.
+/// First `n` rows of every table (by rowid), redacted if a redactor is passed. A damaged table
+/// keeps the rows read so far and says so ([`TableSample::error`]); the others are not affected.
 pub fn sample_sqlite(
     conn: &rusqlite::Connection,
     n: usize,
@@ -168,13 +184,16 @@ pub fn sample_sqlite(
         if kind == "shadow" {
             continue;
         }
-        let row_count = conn
-            .query_row(
-                &format!("SELECT count(*) FROM {}", quote_ident(&name)),
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .unwrap_or(0) as u64;
+        let mut errors = Vec::new();
+        let count = conn.query_row(
+            &format!("SELECT count(*) FROM {}", quote_ident(&name)),
+            [],
+            |r| r.get::<_, i64>(0),
+        );
+        let row_count = count.unwrap_or_else(|e| {
+            errors.push(format!("row count not readable: {e}"));
+            0
+        }) as u64;
         let order = if without_rowid { "" } else { " ORDER BY rowid" };
         let Ok(mut st) = conn.prepare(&format!(
             "SELECT * FROM {}{order} LIMIT {n}",
@@ -184,37 +203,50 @@ pub fn sample_sqlite(
         };
         let columns: Vec<String> = st.column_names().map(str::to_string).collect();
         let mut rows = Vec::new();
-        let mut q = st.query([])?;
-        while let Some(r) = q.next()? {
-            let mut row = Vec::new();
-            for (i, c) in columns.iter().enumerate() {
-                let v = crate::extract::sqlite::to_value(r.get_ref(i)?);
-                row.push(match red.as_deref_mut() {
-                    Some(red) => red.value(&v, c, &mut Ranges::default()),
-                    None => raw_value(&v),
-                });
+        let mut read = || -> rusqlite::Result<()> {
+            let mut q = st.query([])?;
+            while let Some(r) = q.next()? {
+                let mut row = Vec::new();
+                for (i, c) in columns.iter().enumerate() {
+                    let v = crate::extract::sqlite::to_value(r.get_ref(i)?);
+                    row.push(match red.as_deref_mut() {
+                        Some(red) => {
+                            let mut ranges = red.ranges();
+                            red.value(&v, c, &mut ranges)
+                        }
+                        None => raw_value(&v),
+                    });
+                }
+                rows.push(row);
             }
-            rows.push(row);
-        }
-        let ranges = if red.is_some() {
-            Some(column_ranges(conn, &name, &columns))
-        } else {
-            None
+            Ok(())
         };
+        if let Err(e) = read() {
+            errors.push(format!("further rows not readable: {e}"));
+        }
+        let ranges = red
+            .as_deref()
+            .map(|red| column_ranges(conn, &name, &columns, red.ranges()));
         out.push(TableSample {
             name,
             row_count,
             columns,
             rows,
             ranges,
+            error: (!errors.is_empty()).then(|| errors.join("; ")),
         });
     }
     Ok(out)
 }
 
-/// Minimum, maximum, count and an example of numeric values per column over the whole table.
-pub fn column_ranges(conn: &rusqlite::Connection, table: &str, columns: &[String]) -> Ranges {
-    let mut ranges = Ranges::default();
+/// Minimum, maximum, count and an example of numeric values per column over the whole table, added
+/// to `ranges` ([`Redactor::ranges`]).
+pub fn column_ranges(
+    conn: &rusqlite::Connection,
+    table: &str,
+    columns: &[String],
+    mut ranges: Ranges,
+) -> Ranges {
     for c in columns {
         let col = quote_ident(c);
         let sql = format!(
@@ -242,6 +274,40 @@ pub fn column_ranges(conn: &rusqlite::Connection, table: &str, columns: &[String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A damaged table does not cost the sample of the others, and its row count is not simply 0.
+    #[test]
+    fn damaged_table_does_not_end_the_sample() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join("a.db");
+        let conn = rusqlite::Connection::open(&p).expect("db");
+        conn.execute_batch(
+            "PRAGMA page_size = 4096;
+             CREATE TABLE a(x); INSERT INTO a VALUES (1);
+             CREATE TABLE b(x); INSERT INTO b VALUES (2);",
+        )
+        .expect("setup");
+        let root: i64 = conn
+            .query_row(
+                "SELECT rootpage FROM sqlite_master WHERE name = 'a'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("root");
+        drop(conn);
+        let mut data = std::fs::read(&p).expect("read");
+        let at = (root as usize - 1) * 4096;
+        data[at..at + 4096].fill(0xEE);
+        std::fs::write(&p, data).expect("write");
+        let conn = rusqlite::Connection::open(&p).expect("db");
+        let t = sample_sqlite(&conn, 5, None).expect("sample");
+        assert_eq!(t.len(), 2);
+        let why = t[0].error.as_deref().expect("error");
+        assert!(why.contains("row count not readable"), "{why}");
+        assert!(why.contains("further rows not readable"), "{why}");
+        assert_eq!((t[1].row_count, t[1].rows.len()), (1, 1));
+        assert_eq!(t[1].error, None);
+    }
 
     #[test]
     fn sqlite_samples_are_redacted_with_ranges() {

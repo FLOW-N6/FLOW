@@ -1,7 +1,35 @@
 // Messages of the SQLite reader in the language of the interface. The reader itself has no
 // dependencies (it also runs in scripts) and throws English texts with `{name}` placeholders.
-import { t } from "../../../i18n";
-import { SqliteFormatError } from "./sqlite-reader";
+import { t, tn } from "../../../i18n";
+import { formatSqliteValue, SQLITE_WAL_HINT, SqliteFormatError, type SqliteValue } from "./sqlite-reader";
+
+/** Display text of a value; numbers and texts as the reader formats them. */
+export function sqliteValueText(value: SqliteValue): string {
+  // The row was written before the column was added: SQLite gives such rows the column's default.
+  if (value.kind === "missing") return t("(default value)");
+  if (value.kind === "unavailable") return t("(not read)");
+  return formatSqliteValue(value);
+}
+
+/** Column heading; columns the CREATE statement does not name are numbered by the reader. */
+export function sqliteColumnText(name: string, index: number, named: number): string {
+  return index >= named && name === `Column ${index + 1}` ? t("Column {n}", { n: index + 1 }) : name;
+}
+
+/** Notice of the reader about the file as a whole; unknown texts stay as they are. */
+export function sqliteWarningText(w: string): string {
+  if (w === SQLITE_WAL_HINT) return t("Journal mode WAL: changes that exist only in the -wal file are not shown in this view");
+  const num = (re: RegExp) => re.exec(w)?.slice(1).map(Number);
+  let n = num(/^Unknown format version (\d+): /);
+  if (n) return t("Unknown format version {n}: contents may not be read correctly.", { n: n[0]! });
+  n = num(/^The file is shorter than stated in the header \((\d+) pages expected, (\d+) /);
+  if (n) return t("The file is shorter than stated in the header ({expected} pages expected, {present} present in full) — possibly truncated.", { expected: n[0]!, present: n[1]! });
+  n = num(/^Catalog truncated: only the first (\d+) /);
+  if (n) return t("Catalog truncated: only the first {n} objects are shown.", { n: n[0]! });
+  n = num(/^(\d+) catalog entr(?:y|ies) /);
+  if (n) return tn(n[0]!, "1 catalog entry is damaged and was skipped.", "{n} catalog entries are damaged and were skipped.");
+  return w;
+}
 
 /** Why an object cannot be shown as rows (`SqliteObject.unreadableReason`, `SQLITE_UNREADABLE_HINT`). */
 export function sqliteReasonText(reason: string): string {

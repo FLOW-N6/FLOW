@@ -1,4 +1,4 @@
-import { Busy } from "./Busy";
+import { Busy, LoadError } from "./Busy";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, type FileEntry, type FileListing } from "../adapter";
 import { formatCount } from "../format";
@@ -24,10 +24,14 @@ function pollUntilComplete(dir: string) {
   if (polling.has(scope)) return;
   polling.add(scope);
   let tries = 0;
+  /** Failures in a row: a short interruption must not end the waiting, the view says that it
+   *  completes itself. */
+  let misses = 0;
   const tick = () =>
     api
       .files(dir)
       .then((l) => {
+        misses = 0;
         if (l.pending && ++tries < 900) return void window.setTimeout(tick, pollDelay(2000));
         polling.delete(scope);
         for (const k of [...listings.keys()])
@@ -42,7 +46,10 @@ function pollUntilComplete(dir: string) {
         epoch++;
         listeners.forEach((f) => f());
       })
-      .catch(() => polling.delete(scope));
+      .catch(() => {
+        if (++misses <= 20) window.setTimeout(tick, pollDelay(2000 * Math.min(misses, 5)));
+        else polling.delete(scope);
+      });
   window.setTimeout(tick, 1500);
 }
 
@@ -269,7 +276,7 @@ function Node({ entry, depth, open, onToggle, current, recursive, onSelect, of }
 
 /** Folders drawn per level at first: a folder with tens of thousands of subfolders (WinSxS, caches,
  *  carved files) would otherwise put every one of them into the page at once. */
-const CHILD_STEP = 500;
+export const CHILD_STEP = 500;
 
 /** The subfolders of one level, the first `CHILD_STEP` of them and more on request. The folder on
  *  the way to the selected one is always drawn (selected from outside, e.g. "Show in file system"). */
@@ -369,9 +376,12 @@ export function DirTreePanel() {
   const [roots, setRoots] = useState<FileEntry[] | null>(null);
   const [rootFiles, setRootFiles] = useState<number | null>(null);
   const [open, setOpen] = useState<Set<string>>(() => new Set(ancestors(filesDir)));
+  const [rootsError, setRootsError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const epoch = useFilesEpoch();
   useEffect(() => {
     let alive = true;
+    setRootsError(null);
     listDir("")
       .then((l) => {
         if (!alive) return;
@@ -379,11 +389,11 @@ export function DirTreePanel() {
         // The same count the recursive listing of the root gives (versions of a path are one file).
         setRootFiles(l.filesBelow ?? l.imageFiles ?? l.caseFiles);
       })
-      .catch(() => alive && setRoots([]));
+      .catch((e: Error) => alive && setRootsError(e.message));
     return () => {
       alive = false;
     };
-  }, [epoch]);
+  }, [epoch, attempt]);
   // The selected folder (also set from outside: breadcrumb, "Show in file system") is visible in the tree.
   useEffect(() => {
     setOpen((prev) => {
@@ -487,7 +497,10 @@ export function DirTreePanel() {
           </button>
           {rootFiles !== null ? <CountButton path="" files={rootFiles} of={rootFiles} active={filesDir === "" && filesRecursive} onSelect={setFilesDir} /> : null}
         </div>
-        {roots === null ? (
+        {rootsError !== null ? (
+          // An empty tree would read like an image without folders.
+          <LoadError variant="block" message={rootsError} onRetry={() => setAttempt((n) => n + 1)} />
+        ) : roots === null ? (
           <p className="dir-tree__note"><Busy variant="inline" label={t("loading …")} /></p>
         ) : (
           <ul role="group">

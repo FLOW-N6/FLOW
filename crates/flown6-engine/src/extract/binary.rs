@@ -594,6 +594,8 @@ mod tests {
     #[test]
     fn ksy_path_stays_in_the_catalog() {
         let d = tempfile::tempdir().expect("tmp");
+        // On Windows, joining a drive-relative path escapes the temporary directory.
+        #[cfg(not(windows))]
         std::fs::write(d.path().join("C:x.ksy"), "meta: {}").expect("w");
         for bad in [
             "/etc/passwd",

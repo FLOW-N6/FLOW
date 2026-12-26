@@ -12,6 +12,8 @@
 //! - `POST /api/embed/run` `{redo?}`: creates or completes the embeddings of the open case in
 //!   the background (the same run as `flowN6 embed`); `status` reports how far it is.
 //!   `POST /api/embed/cancel` stops it; what is there stays and the next run continues.
+//! - `POST /api/embed/consent` `{on}`: consent of this case for a cloud embedding service
+//!   (ADR 0080 addendum 2026-12-26). Without it neither `run` nor `search` sends anything.
 //!
 //! The file is derived; it is also created by Processing or `flowN6 embed`.
 
@@ -32,6 +34,7 @@ pub fn routes() -> Router<AppRef> {
         .route("/api/embed/similar", get(similar))
         .route("/api/embed/run", post(run))
         .route("/api/embed/cancel", post(cancel))
+        .route("/api/embed/consent", post(consent))
 }
 
 // ------------------------------------------------------------------ Creating them from here
@@ -98,6 +101,33 @@ async fn run(
                 "No embedding service is set up (AI settings)".into(),
             ));
         }
+        {
+            let (st, settings) = (st.clone(), settings.clone());
+            blocking(move || {
+                let missing = settings.embeddings_missing_consent();
+                if !missing.is_empty() {
+                    return Err(ApiError(
+                        StatusCode::FORBIDDEN,
+                        format!(
+                            "Sending case data to {} has not been approved (FLOW › Settings › AI services)",
+                            missing.join(", ")
+                        ),
+                    ));
+                }
+                let missing = case_missing_consent(&st, &settings);
+                if missing.is_empty() {
+                    return Ok(());
+                }
+                Err(ApiError(
+                    StatusCode::FORBIDDEN,
+                    format!(
+                        "Sending the content of this case to {} has not been approved for this case",
+                        missing.join(", ")
+                    ),
+                ))
+            })
+            .await?;
+        }
         let job = Arc::new(Job {
             cancel: Default::default(),
             state: std::sync::Mutex::new(
@@ -119,32 +149,40 @@ async fn run(
             Some(f) => f.dir.clone(),
             None => st.case_path.clone(),
         };
+        // The sidecar the viewer has open (`--notes`): it holds the consent and the activity log.
+        let own_sidecar = st
+            .notes_state
+            .persistent
+            .then(|| st.notes_state.path.clone());
         let j2 = job.clone();
         // An own thread: the run brings its own runtime for the requests to the service.
         let spawned = std::thread::Builder::new()
             .name("embed".into())
             .spawn(move || {
-                let result = flown6_ai::embed::target(&path).and_then(|t| {
-                    let opts = flown6_ai::embed::Options {
-                        case: &t.case,
-                        vectors: &t.vectors,
-                        sidecar: Some(&t.sidecar),
-                        settings: &settings,
-                        author: &actor,
-                        only: None,
-                        redo,
-                        limit: None,
-                        reuse: &t.reuse,
-                    };
-                    let mut progress = |p: &flown6_ai::enrich::Progress| {
-                        j2.set(|s| {
-                            s["phase"] = json!(p.phase);
-                            s["done"] = json!(p.done);
-                            s["total"] = json!(p.total);
-                        });
-                    };
-                    flown6_ai::embed::run(&opts, &mut progress, &mut |_| {}, &j2.cancel)
-                });
+                let result = crate::api::caught(|| {
+                    flown6_ai::embed::target(&path).and_then(|t| {
+                        let opts = flown6_ai::embed::Options {
+                            case: &t.case,
+                            vectors: &t.vectors,
+                            sidecar: Some(own_sidecar.as_deref().unwrap_or(&t.sidecar)),
+                            settings: &settings,
+                            author: &actor,
+                            only: None,
+                            redo,
+                            limit: None,
+                            reuse: &t.reuse,
+                        };
+                        let mut progress = |p: &flown6_ai::enrich::Progress| {
+                            j2.set(|s| {
+                                s["phase"] = json!(p.phase);
+                                s["done"] = json!(p.done);
+                                s["total"] = json!(p.total);
+                            });
+                        };
+                        flown6_ai::embed::run(&opts, &mut progress, &mut |_| {}, &j2.cancel)
+                    })
+                })
+                .and_then(|r| r.map_err(|e| e.to_string()));
                 j2.set(|s| match result {
                     Ok(sum) => {
                         s["state"] = json!(if sum.cancelled { "cancelled" } else { "done" });
@@ -156,7 +194,7 @@ async fn run(
                         } else {
                             "failed"
                         });
-                        s["error"] = json!(e.to_string());
+                        s["error"] = json!(e);
                     }
                 });
             });
@@ -212,15 +250,88 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
 }
 
-fn configured(st: &AppRef) -> bool {
+/// Cloud hosts of the embedding service this case has not approved.
+#[cfg(feature = "ai")]
+fn case_missing_consent(st: &AppRef, s: &flown6_ai::settings::AiSettings) -> Vec<String> {
+    let mut hosts = s.embeddings_cloud_hosts();
+    if !hosts.is_empty() {
+        // A read connection: the status is polled and must not wait behind somebody's writes.
+        flown6_case::notes::read_shared(&st.notes, |n| {
+            hosts.retain(|h| !matches!(n.embed_consent(h), Ok(Some(_))));
+        });
+    }
+    hosts
+}
+
+/// Service for embeddings as the UI needs it: set up or not, and what is not approved yet.
+fn service(st: &AppRef) -> J {
     #[cfg(feature = "ai")]
     {
-        flown6_ai::settings::AiSettings::read(st.config_dir.as_deref()).embeddings_active()
+        let s = flown6_ai::settings::AiSettings::read(st.config_dir.as_deref());
+        if !s.embeddings_active() {
+            return json!({ "configured": false });
+        }
+        json!({
+            "configured": true,
+            "cloudHosts": s.embeddings_cloud_hosts(),
+            "missingConsent": s.embeddings_missing_consent(),
+            "caseMissingConsent": case_missing_consent(st, &s),
+        })
     }
     #[cfg(not(feature = "ai"))]
     {
         let _ = st;
-        false
+        json!({ "configured": false })
+    }
+}
+
+/// `status` with the fields of [`service`].
+fn with_service(st: &AppRef, mut status: J) -> J {
+    if let (Some(o), J::Object(s)) = (status.as_object_mut(), service(st)) {
+        o.extend(s);
+    }
+    status
+}
+
+#[derive(serde::Deserialize)]
+struct Consent {
+    on: bool,
+}
+
+/// Grants or revokes the consent of this case for the cloud embedding service set up now.
+async fn consent(
+    State(st): State<AppRef>,
+    Actor(actor): Actor,
+    Json(b): Json<Consent>,
+) -> ApiResult<Json<J>> {
+    if !st.notes_state.persistent {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "The sidecar is not writable; the consent could not be kept".into(),
+        ));
+    }
+    #[cfg(feature = "ai")]
+    {
+        let st2 = st.clone();
+        let v = blocking(move || {
+            let s = flown6_ai::settings::AiSettings::read(st2.config_dir.as_deref());
+            {
+                let n = st2.notes.lock().unwrap_or_else(|e| e.into_inner());
+                for h in s.embeddings_cloud_hosts() {
+                    n.set_embed_consent(&h, b.on, &actor)
+                        .map_err(ApiError::from)?;
+                }
+            }
+            Ok(service(&st2))
+        })
+        .await?;
+        st.bump_annotations();
+        Ok(Json(v))
+    }
+    #[cfg(not(feature = "ai"))]
+    {
+        let _ = (actor, b.on);
+        Err(ApiError::bad("This build has no AI services"))
     }
 }
 
@@ -228,20 +339,21 @@ async fn status(State(st): State<AppRef>) -> ApiResult<Json<J>> {
     blocking(move || {
         let job = job_of(&st).map(|j| j.get());
         let Some(s) = store(&st)? else {
-            return Ok(Json(
-                json!({ "available": false, "configured": configured(&st), "job": job }),
-            ));
+            return Ok(Json(with_service(
+                &st,
+                json!({ "available": false, "job": job }),
+            )));
         };
         let model = s.model()?;
-        Ok(Json(json!({
+        // Searching with a text needs the service; "similar to this record" does not.
+        let status = json!({
             "available": model.is_some(),
             "model": model,
             "counts": counts(&st, &s)?,
-            // Searching with a text needs the service; "similar to this record" does not.
-            "configured": configured(&st),
             // A run started from here (`/api/embed/run`), running or ended.
             "job": job,
-        })))
+        });
+        Ok(Json(with_service(&st, status)))
     })
     .await
 }
@@ -357,17 +469,17 @@ async fn rows(
     let s2 = st.clone();
     with_conn(st, move |c| {
         let mut stmt = c.prepare_cached(
-            "SELECT id, description_id, ts, data FROM artifacts WHERE record_key = ?1 ORDER BY id LIMIT 1",
+            "SELECT id, description_id, ts, data, source_file_id FROM artifacts WHERE record_key = ?1 ORDER BY id LIMIT 1",
         )?;
         let mut seen: HashSet<String> = HashSet::new();
         if let Some(ex) = exclude {
             seen.insert(ex);
         }
         let mut out = Vec::new();
-        for (h, records) in hits {
+        'hits: for (h, records) in hits {
             for rk in records {
                 if out.len() >= limit {
-                    return Ok(out);
+                    break 'hits;
                 }
                 if !seen.insert(rk.clone()) {
                     continue;
@@ -379,11 +491,12 @@ async fn rows(
                             r.get::<_, String>(1)?,
                             r.get::<_, Option<i64>>(2)?,
                             r.get::<_, String>(3)?,
+                            r.get::<_, Option<i64>>(4)?,
                         ))
                     })
                     .ok();
                 // A vector whose record is gone (case processed again without it) is skipped.
-                let Some((id, description_id, ts, data)) = row else {
+                let Some((id, description_id, ts, data, source_file)) = row else {
                     continue;
                 };
                 let data: J = serde_json::from_str(&data).unwrap_or(J::Null);
@@ -395,15 +508,23 @@ async fn rows(
                     "id": id,
                     "descriptionId": description_id,
                     "ts": ts.map(|t| t / 1_000_000),
+                    "sourceFileId": source_file,
                     "summary": crate::catalog::summary(desc, &data),
                     "mediaSha256": (h.kind == Kind::Image).then(|| h.key.clone()),
                 }));
             }
         }
+        crate::api::fill_local_times(c, &s2, &mut out)?;
         Ok(out)
     })
     .await
 }
+
+/// Requests to the embedding service for search texts at the same time. They wait on the network,
+/// so they take no place of [`search_slots`]: a service that hangs holds up searches with a text,
+/// not "similar to this record".
+#[cfg(feature = "ai")]
+static QUERY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 
 pub(crate) async fn search(
     State(st): State<AppRef>,
@@ -422,15 +543,29 @@ pub(crate) async fn search(
     #[cfg(feature = "ai")]
     {
         let s2 = st.clone();
-        let hits = searching(move |opts| {
+        let slot = QUERY_SLOTS
+            .acquire()
+            .await
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let qv = blocking(move || {
             let s = store(&s2)?.ok_or_else(none)?;
             let model = s.model()?.ok_or_else(none)?;
             let settings = flown6_ai::settings::AiSettings::read(s2.config_dir.as_deref());
-            let qv =
-                flown6_ai::embed::query_vector(&settings, &model, &q).map_err(|e| match e {
-                    flown6_ai::AiError::Input(m) => ApiError(StatusCode::CONFLICT, m),
-                    e => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
-                })?;
+            let approved = |h: &str| {
+                flown6_case::notes::read_shared(&s2.notes, |n| {
+                    matches!(n.embed_consent(h), Ok(Some(_)))
+                })
+            };
+            flown6_ai::embed::query_vector(&settings, &approved, &model, &q).map_err(|e| match e {
+                flown6_ai::AiError::Input(m) => ApiError(StatusCode::CONFLICT, m),
+                e => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
+            })
+        })
+        .await?;
+        drop(slot);
+        let s2 = st.clone();
+        let hits = searching(move |opts| {
+            let s = store(&s2)?.ok_or_else(none)?;
             let hits = s.search_with(&qv, kind, limit, &[], opts)?;
             hits.into_iter()
                 .map(|h| {

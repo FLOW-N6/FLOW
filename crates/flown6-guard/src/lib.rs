@@ -207,12 +207,28 @@ impl Slot {
     fn busy(&self, now: Instant) -> Duration {
         let el = now.saturating_duration_since(self.start);
         let el_ns = u64::try_from(el.as_nanos()).unwrap_or(u64::MAX);
+        // In this order, see `Drop for Pause`: a pause that ends right now is counted once or, for
+        // a moment, twice (too little working time), never not at all (a false "hangs").
+        let since = self.pause_since.load(Ordering::Acquire);
         let mut p = self.paused_ns.load(Ordering::Relaxed);
-        let since = self.pause_since.load(Ordering::Relaxed);
         if since > 0 {
             p = p.saturating_add(el_ns.saturating_sub(since - 1));
         }
         Duration::from_nanos(el_ns.saturating_sub(p))
+    }
+
+    /// Books the running pause. Only then it is marked as ended: the other way round the watchdog
+    /// could see neither, take the whole pause for working time and end the process.
+    fn end_pause(&self, now: Instant) {
+        let since = self.pause_since.load(Ordering::Relaxed);
+        if since == 0 {
+            return;
+        }
+        let ns =
+            u64::try_from(now.saturating_duration_since(self.start).as_nanos()).unwrap_or(u64::MAX);
+        self.paused_ns
+            .fetch_add(ns.saturating_sub(since - 1), Ordering::Relaxed);
+        self.pause_since.store(0, Ordering::Release);
     }
 }
 
@@ -360,13 +376,7 @@ impl Drop for Pause {
             if s.pause_depth.fetch_sub(1, Ordering::Relaxed) != 1 {
                 continue;
             }
-            let since = s.pause_since.swap(0, Ordering::Relaxed);
-            if since > 0 {
-                let ns = u64::try_from(now.saturating_duration_since(s.start).as_nanos())
-                    .unwrap_or(u64::MAX);
-                s.paused_ns
-                    .fetch_add(ns.saturating_sub(since - 1), Ordering::Relaxed);
-            }
+            s.end_pause(now);
             state().journal_line(&format!("R {}", s.id));
         }
     }
@@ -635,6 +645,8 @@ pub fn install_panic_hook() {
 
 /// Text of the last panic in an activity of this thread (with source location).
 pub fn take_panic() -> Option<String> {
+    // It has been caught: the next one is another panic, even at the same place.
+    flown6_log::panic_caught();
     LAST_PANIC.with(|p| p.try_borrow_mut().ok()?.take())
 }
 
@@ -764,6 +776,25 @@ mod tests {
         let mut b = [0u8; 4];
         let e = r.read(&mut b).expect_err("must abort");
         assert_eq!(e.kind(), io::ErrorKind::TimedOut);
+        drop(a);
+    }
+
+    /// A pause is booked completely when it ends, and only once. (That `busy` never sees it neither
+    /// running nor booked in between follows from the order in `end_pause` and `busy`; the moment
+    /// is too short to be hit by a test.)
+    #[test]
+    fn an_ended_pause_is_booked_once() {
+        let a = enter("test:pause-end", Budget::unlimited());
+        let slot = a.slot.clone();
+        let hour = Duration::from_secs(3600);
+        let (paused, later) = (slot.start + hour, slot.start + hour + hour);
+        // Paused since the start of the activity.
+        slot.pause_since.store(1, Ordering::Relaxed);
+        assert_eq!(slot.busy(paused), Duration::ZERO);
+        slot.end_pause(paused);
+        slot.end_pause(later);
+        assert_eq!(slot.busy(paused), Duration::ZERO);
+        assert_eq!(slot.busy(later), hour);
         drop(a);
     }
 

@@ -12,7 +12,7 @@ import { GeoAnalysis, type Place } from "./GeoAnalysis";
 import { PlainMap } from "./map/PlainMap";
 import type { MapCtl } from "./map/types";
 import { webglAvailable } from "../map/webgl";
-import { Busy } from "./Busy";
+import { Busy, LoadError } from "./Busy";
 import type { BaseLayer } from "../map/style";
 import { buildGeoJson, buildGpx, buildKml, buildKmz, download, type GeoExport, type Stop } from "../geo";
 
@@ -83,10 +83,16 @@ export function MapPanel({ query, selected, onSelect, onCollapse }: { query: Que
   const [online, setOnline] = useState<boolean | "checking" | null>(onlineThisPage ? true : null);
   const [fileDialog, setFileDialog] = useState(false);
   const key = JSON.stringify(query);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  /** Bumped by "Try again". */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     const ac = new AbortController();
+    setLoading(true);
+    setError(null);
     api
       .locations(query, ac.signal)
       .then((r) => {
@@ -99,17 +105,26 @@ export function MapPanel({ query, selected, onSelect, onCollapse }: { query: Que
         setSampleEvery(r.sampleEvery ?? null);
         setBaseCells(r.cells ?? null);
         setViewData(null);
+        setLoading(false);
       })
       .catch((e: Error) => {
         if (!alive || isAbort(e)) return;
+        // Nothing of the previous selection may stay: neither its cells nor its number.
         setPoints([]);
-        toast(t("Could not load locations: {error}", { error: e.message }));
+        setStops(null);
+        setTruncated(false);
+        setTotal(null);
+        setSampleEvery(null);
+        setBaseCells(null);
+        setViewData(null);
+        setLoading(false);
+        setError(e.message);
       });
     return () => {
       alive = false;
       ac.abort();
     };
-  }, [key, countVersion]);
+  }, [key, countVersion, attempt]);
 
   useEffect(() => {
     let alive = true;
@@ -345,7 +360,11 @@ export function MapPanel({ query, selected, onSelect, onCollapse }: { query: Que
                   : tn(points.length, "{n} point", "{n} points", { n: formatCount(points.length) })
               }
             >
-              {sample
+              {error !== null
+                ? "–"
+                : loading && !points.length
+                ? t("Loading …")
+                : sample
                 ? t("{n} of {total} points · sample over time", { n: formatCount(points.length), total: formatCount(sample.total) })
                 : tn(points.length, "{n} point", "{n} points", { n: formatCount(points.length) })}
               {truncated && !sample ? ` · ${t("truncated, narrow the filter")}` : null}
@@ -420,6 +439,8 @@ export function MapPanel({ query, selected, onSelect, onCollapse }: { query: Que
             ) : (
               <PlainMap {...viewProps} />
             )}
+            <Busy variant="overlay" active={loading} />
+            {error !== null ? <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} /> : null}
             {fileDialog && api.setMapFile ? (
               <MapFileDialog
                 status={status}

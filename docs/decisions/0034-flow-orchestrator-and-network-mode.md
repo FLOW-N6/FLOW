@@ -425,3 +425,20 @@ with only a line on stderr; a node whose port could not be bound left those sett
 - **Tests:** `node_settings_apply_only_while_the_node_runs`,
   `a_failed_node_start_leaves_net_json_as_it_was` (flown6-view, `tests/net.rs`),
   `the_lan_notice_names_the_ports` (flown6-cli).
+
+## Addendum 2026-12-26 – settings and consent only at the node itself
+
+Decision: an orchestrator cannot change settings of a node, give consent to a cloud service there or
+set up its agent search. The node's settings were blocked, but not everything behind the case API and
+in run requests. Refused now, on the node, whatever the orchestrator's interface shows:
+
+- through the case API of a case node: consent for the agent search, the enrichment and the
+  embeddings (`/api/agent/consent`, `/api/enrich/consent`, `/api/embed/consent`), and the identity and
+  coverage snapshot of device verification, which are one per computer. The settings of the agent
+  search and the map were blocked before.
+- in a run request: approved cloud hosts are dropped. The run goes ahead; enrichment and embeddings
+  with a cloud service are left out unless a person at the node approved the case before.
+
+The message names the node and says that it can be done at that computer. There, in FLOW and FLOW
+Explore, nothing changes; administrators of the browser access (ADR 0079) can still do it as well.
+A case that was approved at the node can be searched and enriched from an orchestrator.

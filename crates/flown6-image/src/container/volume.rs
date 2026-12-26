@@ -1193,7 +1193,7 @@ fn declared_fs_len(head: &[u8]) -> Option<u64> {
 
 /// Does the start of a range carry the signature of a file system or encrypted volume?
 /// Only formats whose identifier lies in the first 4096 bytes.
-fn looks_like_volume(h: &[u8; 4096]) -> bool {
+pub(crate) fn looks_like_volume(h: &[u8; 4096]) -> bool {
     let at = |o: usize, m: &[u8]| h.get(o..o + m.len()) == Some(m);
     let boot = at(510, &[0x55, 0xAA]);
     (boot && (at(3, b"NTFS    ") || at(3, b"EXFAT   ") || at(3, b"-FVE-FS-")))

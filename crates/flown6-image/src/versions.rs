@@ -101,6 +101,104 @@ pub fn split_state(path: &str) -> (Option<&str>, std::borrow::Cow<'_, str>) {
     }
 }
 
+/// Is `name` [`DELETED_DIR`], possibly already in further brackets (`[[deleted]]`)? Such a name
+/// from the source is reserved and gets one more pair ([`real_name`]).
+fn is_reserved(name: &str) -> bool {
+    let inner = name.trim_start_matches('[');
+    let open = name.len() - inner.len();
+    let word = inner.trim_end_matches(']');
+    open > 0 && inner.len() - word.len() == open && word == "deleted"
+}
+
+/// The name of a real file or folder as a path component: `[deleted]` belongs to FLOW's own tree
+/// of deleted files, so a real `[deleted]` is written `[[deleted]]`, a real `[[deleted]]`
+/// `[[[deleted]]]` and so on (ADR 0064 addendum 2026-12-26). `None`: the name stays as it is.
+/// Reversed by [`source_name`].
+pub fn real_name(name: &str) -> Option<String> {
+    is_reserved(name).then(|| format!("[{name}]"))
+}
+
+/// The name in the source for a name written by [`real_name`]; `None` if it was not changed.
+pub fn source_name(name: &str) -> Option<&str> {
+    (is_reserved(name) && name != DELETED_DIR).then(|| &name[1..name.len() - 1])
+}
+
+/// Writes the real names of a path with [`real_name`]; `None` if nothing changes. With `state`
+/// (`deleted` of the entry) the first `[deleted]/<state>` (also `<state>#<disc>`) is FLOW's own
+/// and stays; without it every `[deleted]` is a real name.
+pub fn real_path(path: &str, state: Option<&str>) -> Option<String> {
+    // Without allocation for all other paths (millions of entries).
+    if !path.contains(DELETED_DIR) {
+        return None;
+    }
+    let segs: Vec<&str> = path.split('/').collect();
+    let own = state.and_then(|s| {
+        (0..segs.len().saturating_sub(1)).find(|&i| {
+            segs[i] == DELETED_DIR
+                && segs[i + 1]
+                    .strip_prefix(s)
+                    .is_some_and(|r| r.is_empty() || r.starts_with(crate::STATE_DISC))
+        })
+    });
+    let mut changed = false;
+    let out: Vec<std::borrow::Cow<'_, str>> = segs
+        .iter()
+        .enumerate()
+        .map(|(i, s)| match real_name(s) {
+            Some(n) if own != Some(i) => {
+                changed = true;
+                n.into()
+            }
+            _ => (*s).into(),
+        })
+        .collect();
+    changed.then(|| out.join("/"))
+}
+
+/// The path as it stands in the source for one with names written by [`real_name`] (also the
+/// path that runs before 2026-12-26 gave the file); `None` if it holds no such name. FLOW's own
+/// `[deleted]/<state>` stays. The name of a stream (`:ads`) after a file name stays too.
+pub fn source_path(path: &str) -> Option<String> {
+    if !path.contains("[[deleted]]") {
+        return None;
+    }
+    let mut changed = false;
+    let out: Vec<String> = path
+        .split('/')
+        .map(|seg| {
+            let (name, stream) = match seg.find(':') {
+                Some(i) => seg.split_at(i),
+                None => (seg, ""),
+            };
+            match source_name(name) {
+                Some(n) => {
+                    changed = true;
+                    format!("{n}{stream}")
+                }
+                None => seg.to_string(),
+            }
+        })
+        .collect();
+    changed.then(|| out.join("/"))
+}
+
+/// Note for the run report when files lie at names written by [`real_name`].
+pub fn real_names_note(entries: &[Entry]) -> Option<String> {
+    let mut n = 0u64;
+    let mut first = None;
+    for e in entries {
+        if let Some(p) = source_path(&e.path) {
+            n += 1;
+            first.get_or_insert_with(|| format!("{} (in the source {p})", e.path));
+        }
+    }
+    let first = first?;
+    Some(format!(
+        "{n} file(s) with a real file or folder name [deleted] in the path: it is shown as \
+         [[deleted]], because [deleted]/ holds the deleted files FLOW found; first: {first}"
+    ))
+}
+
 /// Discriminator suffix of a duplicate deleted name as runs before 2026-11-27 appended it to the
 /// file name (`a.txt.81`, `a.txt.83-41`, `a.txt.4711.2`; an alternate data stream after it,
 /// `a.txt.81:ads`): `(name without it, discriminator)`. Whether it is one, only the existence of
@@ -308,6 +406,53 @@ mod tests {
             (Some("mft"), "p2/a/b".into())
         );
         assert_eq!(split_state("[deleted]"), (None, "[deleted]".into()));
+    }
+
+    /// A real folder `[deleted]` is never taken for FLOW's tree of deleted files, and its name can
+    /// always be told from any other real name.
+    #[test]
+    fn real_deleted_folders_are_unambiguous() {
+        assert_eq!(real_name("[deleted]").as_deref(), Some("[[deleted]]"));
+        assert_eq!(real_name("[[deleted]]").as_deref(), Some("[[[deleted]]]"));
+        for n in [
+            "deleted",
+            "[deleted",
+            "deleted]",
+            "[[deleted]",
+            "[Deleted]",
+            "x[deleted]",
+            "",
+        ] {
+            assert_eq!(real_name(n), None, "{n}");
+            assert_eq!(source_name(n), None, "{n}");
+        }
+        assert_eq!(source_name("[[deleted]]"), Some("[deleted]"));
+        assert_eq!(source_name("[deleted]"), None);
+
+        assert_eq!(real_path("a/b.txt", None), None);
+        assert_eq!(
+            real_path("[deleted]/mft/a.txt", None).as_deref(),
+            Some("[[deleted]]/mft/a.txt")
+        );
+        assert_eq!(real_path("[deleted]/mft/a.txt", Some("mft")), None);
+        assert_eq!(real_path("p2/[deleted]/mft#81/a.txt", Some("mft")), None);
+        // A deleted file that lay in a real folder of that name.
+        let p = real_path("[deleted]/vss-1/d/[deleted]/a.txt", Some("vss-1")).expect("changed");
+        assert_eq!(p, "[deleted]/vss-1/d/[[deleted]]/a.txt");
+        assert_eq!(
+            source_path(&p).as_deref(),
+            Some("[deleted]/vss-1/d/[deleted]/a.txt")
+        );
+        assert_eq!(split_state("[[deleted]]/mft/a.txt").0, None);
+        assert_eq!(
+            split_state(&p),
+            (Some("vss-1"), "d/[[deleted]]/a.txt".into())
+        );
+        assert_eq!(
+            source_path("x/[[deleted]]:ads").as_deref(),
+            Some("x/[deleted]:ads")
+        );
+        assert_eq!(source_path("[deleted]/mft/a.txt"), None);
     }
 
     /// A further deleted file with the same path keeps its true path; its discriminator lies in

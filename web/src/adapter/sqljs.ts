@@ -6,7 +6,7 @@ import initSqlJs, { type Database, type SqlValue } from "sql.js";
 import type { ArtifactDetail, ArtifactRow, CaseMeta, FileEntry, FileVersionRow, ListHit, ListInfo, ListMatch, DataAdapter, DescriptionInfo, FilesPage, Group, Histogram, MediaRef, Query, RelCuration, RelRequest, ThreadRow, Unblur } from "./types";
 import { skippedFromMeta } from "./types";
 import { compareVersion, contentUnknown, legacyDupOrigin, origin, versionOrder, type VersionState } from "../versions";
-import { ALL, artifactWhere, assertExportQuery, column, type Bind, Catalog, DELETED, DOCUMENT_KINDS, KIND_EXPR, kindClause, MEDIA_KINDS, type EventField, eventsDerived, eventsOrder, eventsRange, eventsUnion, getParam, hasDedupe, hasRange, isFileOnce, jpath, mediaRefPaths, orderBy, paging, type Params, parseFloat64, parseInt64, placeholders, refs, scopeIds, sqlOf, threadOrder, threadQuery, type Sql, withoutDedupe, THREAD_TARGET, exportForms } from "./sql";
+import { ALL, artifactWhere, assertExportQuery, column, type Bind, Catalog, csvComposed, csvDataText, DELETED, DOCUMENT_KINDS, KIND_EXPR, kindClause, MEDIA_KINDS, type EventField, eventsDerived, eventsOrder, eventsRange, eventsUnion, getParam, hasDedupe, hasRange, isFileOnce, jpath, KEEP_WITHOUT_SOURCE, mediaRefPaths, orderBy, paging, type Params, parseFloat64, parseInt64, placeholders, refs, scopeIds, sourcesFromMeta, sqlOf, threadOrder, threadQuery, type Sql, withoutDedupe, THREAD_TARGET, exportForms } from "./sql";
 import { normData, parseJson } from "./json";
 import { recordKey, recordKeyNth } from "./recordkey";
 import { summary } from "../summary";
@@ -222,6 +222,7 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
   const SQL = await initSqlJs({ wasmBinary: wasmBinary() as unknown as ArrayBuffer, useOldExtensionFunctions: true });
   const db: Database = new SQL.Database(bytes);
   upgradeLegacy(db);
+  db.run(KEEP_WITHOUT_SOURCE);
   const cat = new Catalog(exp.descriptions);
   // Derived structures (schema ≥ 5, ADR 0013): counters, time fields, conversations, map.
   const schema = Number((db.exec("SELECT value FROM meta WHERE key = 'schema_version'")[0]?.values[0]?.[0] as string | undefined) ?? 0);
@@ -1019,11 +1020,21 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
       count: Number(r[3])
     }));
 
+  // Local wall-clock time without zone (ADR 0088), stored as if UTC: without the `Z` in the CSV
+  // file, like `LocalTimes` in the server.
+  const wallTime = (iso: string) => iso.replace(/Z$/, "");
+  const withLocalTimes = (row: ArtifactRow): ArtifactRow => {
+    if (!row.localTimes) return row;
+    const data = { ...row.data };
+    for (const f of row.localTimes) if (typeof data[f] === "string") data[f] = wallTime(data[f] as string);
+    return { ...row, data };
+  };
   const cellText = (row: ArtifactRow, key: string): string => {
-    const s = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v));
     switch (key) {
-      case "ts":
-        return isoTime(row.ts);
+      case "ts": {
+        const f = row.tsField ?? exp.descriptions.find((d) => d.id === row.descriptionId)?.primaryTime;
+        return f && row.localTimes?.includes(f) ? wallTime(isoTime(row.ts)) : isoTime(row.ts);
+      }
       case "description":
         return cat.get(row.descriptionId)?.title ?? row.descriptionId;
       case "path":
@@ -1039,7 +1050,7 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
       case "summary":
         return summary(cat.get(row.descriptionId), row.data);
       default:
-        return key.startsWith("d.") ? s(row.data[key.slice(2)]) : "";
+        return key.startsWith("p.") ? csvComposed(key, row) : csvDataText(row.data, key);
     }
   };
   // Like csv_escape in the server: formula prefixes (= + - @ Tab CR) get a ', plain numbers stay.
@@ -1068,6 +1079,8 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
         caseSha256Error: null,
         meta,
         skippedDescriptions: skippedFromMeta(meta),
+        // Merged case: its sources, for the filter by source (as `/api/meta`).
+        sources: sourcesFromMeta(meta),
         ftsFold: cat.ftsFold,
         descriptions: exp.descriptions.map((d) => ({ ...d, count: counts.get(d.id) ?? 0 })),
         groups: exp.groups,
@@ -1621,7 +1634,7 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
     computeSimilarity: readOnly,
     async copies(sha) {
       const locations = all(
-        "SELECT a.id, a.description_id, am.field, s.path, a.ts / 1000000, a.source_ref, a.record_key FROM artifact_media am JOIN artifacts a ON a.id = am.artifact_id " +
+        "SELECT a.id, a.description_id, am.field, s.path, a.ts / 1000000, a.source_ref, a.record_key, a.local_times, a.ts_field FROM artifact_media am JOIN artifacts a ON a.id = am.artifact_id " +
           "JOIN source_files s ON s.id = a.source_file_id WHERE am.media_sha256 = ? ORDER BY s.path, a.id LIMIT 500",
         [sha]
       ).map((r) => ({
@@ -1632,7 +1645,9 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
         path: String(r[3]),
         ts: r[4] === null ? null : Number(r[4]),
         deleted: String(r[5]).startsWith("recovered:"),
-        recordKey: r[6] === null ? null : String(r[6])
+        recordKey: r[6] === null ? null : String(r[6]),
+        ...(r[7] ? { localTimes: String(r[7]).split(",").filter(Boolean) } : {}),
+        ...(r[8] ? { tsField: String(r[8]) } : {})
       }));
       const [total] = one("SELECT count(*) FROM artifact_media WHERE media_sha256 = ?", [sha]);
       return { sha256: sha, locations, locationsTotal: Number(total), nearlySame: [], similar: [], indexed: false, index: 0 };
@@ -1661,7 +1676,7 @@ export async function sqljsAdapter(exp: ExportData, bytes: Uint8Array): Promise<
       for (let offset = 0; ; offset += 5000) {
         const page = artifactsPage({ ...p, offset: String(offset) }, 5000);
         // "duplicates": like `write_csv` in the server (ADR 0072).
-        for (const r of page.rows) lines.push(columns.map((c) => (c.key === "duplicates" ? String(r.duplicateCount ?? "") : csvEscape(cellText(r, c.key)))).join(";"));
+        for (const r of page.rows.map(withLocalTimes)) lines.push(columns.map((c) => (c.key === "duplicates" ? String(r.duplicateCount ?? "") : csvEscape(cellText(r, c.key)))).join(";"));
         if (offset + 5000 >= page.total) break;
       }
       const blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });

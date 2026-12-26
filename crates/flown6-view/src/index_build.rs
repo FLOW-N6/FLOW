@@ -225,14 +225,17 @@ pub fn start(
                     b.step.clear();
                 });
             };
-            // No new state beside the open previous index: from now on a replaced index is again
-            // a change by another program.
+            // From now on a replaced index is again a change by another program, except for the
+            // state just built. Annotations stay possible in the open view: their record keys
+            // move along when that state is loaded.
             if stale
-                && result.is_err()
                 && let Some(st) = h.current_state()
                 && let Some(f) = &st.fall
             {
-                f.watch.own_build.store(false, Ordering::Relaxed);
+                match &result {
+                    Ok(_) => f.watch.built(&fall.current_index()),
+                    Err(_) => f.watch.own_build.store(false, Ordering::Relaxed),
+                }
             }
             match result {
                 Err(flown6_case::CaseError::Cancelled) => finish("cancelled", None, vec![]),

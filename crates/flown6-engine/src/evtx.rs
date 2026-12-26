@@ -76,6 +76,8 @@ struct Chunk<'a> {
     building: HashSet<u32>,
     /// Remaining nodes of the current record.
     budget: usize,
+    /// Embedded BinXML values of the current record that are not readable.
+    bad_nested: usize,
 }
 
 struct Cursor {
@@ -355,7 +357,10 @@ impl<'a> Chunk<'a> {
                         p: start,
                         end: start + size,
                     };
-                    SubValue::Xml(self.nodes(&mut ic, &[], depth + 1).unwrap_or_default())
+                    SubValue::Xml(self.nodes(&mut ic, &[], depth + 1).unwrap_or_else(|| {
+                        self.bad_nested += 1;
+                        Vec::new()
+                    }))
                 }
                 _ => SubValue::Text(value_text(ty, v)),
             });
@@ -677,10 +682,15 @@ pub fn events(data: &[u8], f: &mut dyn FnMut(Event)) -> usize {
 }
 
 /// How [`events_until`] ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Scan {
     /// Skipped (broken) records.
     pub bad: usize,
+    /// Chunks that are damaged as a whole or from some record on: how many events they held is
+    /// unknown.
+    pub bad_chunks: usize,
+    /// Delivered events in which embedded data was not readable.
+    pub partial: usize,
     /// Time or memory budget of the activity exceeded: the events up to that point were
     /// delivered, the rest of the file has not been read.
     pub exceeded: Option<flown6_guard::Exceeded>,
@@ -691,19 +701,19 @@ pub struct Scan {
 /// would otherwise keep reading long after the time budget has expired (in memory there is no
 /// read that would stop it).
 pub fn events_until(data: &[u8], f: &mut dyn FnMut(Event) -> bool) -> Scan {
-    let mut bad = 0;
+    let mut scan = Scan::default();
     let mut off = 4096;
     while off + CHUNK <= data.len() || (off < data.len() && data.len() - off >= 512) {
         if let Err(e) = flown6_guard::check() {
-            return Scan {
-                bad,
-                exceeded: Some(e),
-            };
+            scan.exceeded = Some(e);
+            return scan;
         }
         let end = (off + CHUNK).min(data.len());
         let b = &data[off..end];
         off += CHUNK;
         if !b.starts_with(b"ElfChnk\0") {
+            // Zeros: a chunk that was never used.
+            scan.bad_chunks += usize::from(b.iter().any(|&x| x != 0));
             continue;
         }
         let free = le32(b, 48).map_or(b.len(), |x| (x as usize).min(b.len()));
@@ -712,21 +722,18 @@ pub fn events_until(data: &[u8], f: &mut dyn FnMut(Event) -> bool) -> Scan {
             templates: HashMap::new(),
             building: HashSet::new(),
             budget: MAX_NODES,
+            bad_nested: 0,
         };
         let mut p = 512;
         while p + 28 <= free {
-            if le32(b, p) != Some(0x0000_2A2A) {
-                break;
-            }
             let size = le32(b, p + 4).unwrap_or(0) as usize;
-            if size < 28 || p + size > b.len() {
+            if le32(b, p) != Some(0x0000_2A2A) || size < 28 || p + size > b.len() {
+                scan.bad_chunks += usize::from(b[p..free].iter().any(|&x| x != 0));
                 break;
             }
             if let Err(e) = flown6_guard::check() {
-                return Scan {
-                    bad,
-                    exceeded: Some(e),
-                };
+                scan.exceeded = Some(e);
+                return scan;
             }
             let rid = le64(b, p + 8).unwrap_or(0);
             let written = le64(b, p + 16).unwrap_or(0);
@@ -735,6 +742,7 @@ pub fn events_until(data: &[u8], f: &mut dyn FnMut(Event) -> bool) -> Scan {
                 end: p + size - 4,
             };
             chunk.budget = MAX_NODES;
+            chunk.bad_nested = 0;
             match chunk.nodes(&mut c, &[], 0) {
                 Some(nodes) => {
                     let mut ev = Event {
@@ -747,27 +755,58 @@ pub fn events_until(data: &[u8], f: &mut dyn FnMut(Event) -> bool) -> Scan {
                             flatten(e, &mut ev);
                         }
                     }
+                    scan.partial += usize::from(chunk.bad_nested > 0);
                     if !f(ev) {
-                        return Scan {
-                            bad,
-                            exceeded: None,
-                        };
+                        return scan;
                     }
                 }
-                None => bad += 1,
+                None => scan.bad += 1,
             }
             p += size;
         }
     }
-    Scan {
-        bad,
-        exceeded: None,
-    }
+    scan
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Damage inside a chunk costs its remaining events, but is counted; so is a chunk without
+    /// its signature. An unused chunk (zeros) is none.
+    #[test]
+    fn damaged_chunks_are_counted() {
+        let d = std::fs::read(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+                "../../catalog/fixtures/Microsoft.Windows.EventLog/seed/Windows/System32/winevt/Logs/Security.evtx",
+            ),
+        )
+        .expect("fixture");
+        let read = |d: &[u8]| {
+            let mut n = 0;
+            let scan = events_until(d, &mut |_| {
+                n += 1;
+                true
+            });
+            (n, scan)
+        };
+        let (all, scan) = read(&d);
+        assert_eq!(scan, Scan::default());
+        // Second record of the first chunk without its signature.
+        let at = 4096 + 512;
+        let second = at + le32(&d, at + 4).expect("size") as usize;
+        let mut cut = d.clone();
+        cut[second] = 0xFF;
+        let (n, scan) = read(&cut);
+        assert!(n >= 1 && n < all);
+        assert_eq!((scan.bad, scan.bad_chunks), (0, 1));
+        let mut gone = d.clone();
+        gone[4096] = b'X';
+        assert_eq!(read(&gone).1.bad_chunks, 1);
+        let mut unused = d.clone();
+        unused.resize(4096 + (d.len() - 4096).div_ceil(CHUNK) * CHUNK + CHUNK, 0);
+        assert_eq!(read(&unused), (all, Scan::default()));
+    }
 
     #[test]
     fn values() {

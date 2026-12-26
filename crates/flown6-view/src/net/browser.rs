@@ -14,6 +14,7 @@
 //! at most every [`DIRECTORY_RECHECK`] (and when a case is opened after that): a removed or
 //! disabled account, or one that lost a group, ends the session ([`confirmed`]).
 
+use super::refusals::{self, Refusal, Repeats};
 use super::server::ServerHandle;
 use crate::api::{Actor, ApiError, ApiResult, NoLocalPaths};
 use crate::launcher::{HubRef, blocking, case_name, user_path};
@@ -92,7 +93,7 @@ pub fn audit_line_hash(line: &serde_json::Value) -> String {
 /// empty for the first line.
 fn last_audit_hash(dir: &Path) -> String {
     for name in [AUDIT_FILE.to_string(), format!("{AUDIT_FILE}.1")] {
-        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else {
+        let Ok(text) = last_lines(&dir.join(&name)) else {
             continue;
         };
         if let Some(last) = text.lines().rev().find(|l| !l.trim().is_empty()) {
@@ -103,6 +104,33 @@ fn last_audit_hash(dir: &Path) -> String {
         }
     }
     String::new()
+}
+
+/// The end of a text file with at least its last line: every audit line needs the hash of the one
+/// before, and reading a file of up to [`AUDIT_ROTATE_BYTES`] for it would slow down each one.
+fn last_lines(file: &Path) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(file)?;
+    let len = f.metadata()?.len();
+    let mut window = 64u64 << 10;
+    loop {
+        let start = len.saturating_sub(window);
+        f.seek(SeekFrom::Start(start))?;
+        let mut b = Vec::new();
+        f.by_ref().take(len - start).read_to_end(&mut b)?;
+        // Cut in the middle of a line: only what follows its end counts.
+        let from = if start == 0 {
+            Some(0)
+        } else {
+            b.iter().position(|c| *c == b'\n').map(|i| i + 1)
+        };
+        if let Some(from) = from
+            && (start == 0 || !b[from..].trim_ascii().is_empty())
+        {
+            return Ok(String::from_utf8_lossy(&b[from..]).into_owned());
+        }
+        window = window.saturating_mul(8);
+    }
 }
 
 /// Checks the chain of a node audit file: each line's `hash` matches its content and `prev`
@@ -165,10 +193,12 @@ pub fn audit_tail(dir: &Path, limit: usize) -> Vec<J> {
 
 /// UTC time of an audit line, to the second (`2026-11-23T14:05:09Z`).
 fn chrono_now() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+    utc_text(unix_now())
+}
+
+/// Seconds since 1970 as [`chrono_now`].
+fn utc_text(secs: u64) -> String {
+    let secs = secs as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719_468;
@@ -211,7 +241,7 @@ struct Session {
     checked: u64,
 }
 
-fn unix_now() -> u64 {
+pub(super) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -245,8 +275,6 @@ pub struct BrowserRuntime {
     /// Settings as read from `browser.json`: a change by another process
     /// (`flowN6 node browser …`) is taken over within [`CONFIG_CHECK`].
     cfg: RwLock<Option<CachedConfig>>,
-    /// Serialises lines of the audit log.
-    audit: Mutex<()>,
     server: Mutex<Option<(ServerHandle, Listening)>>,
     error: Mutex<Option<String>>,
     /// Every request looks its session up here, so it is held only for map operations; the
@@ -259,6 +287,60 @@ pub struct BrowserRuntime {
     throttle: Mutex<LoginThrottle>,
     /// Sessions (by token hash) whose look-up in the directory is under way: one at a time.
     checking: Mutex<HashSet<String>>,
+    /// Session (token hash) and case handle whose opening is in the audit log already.
+    opened: Mutex<HashSet<(String, String)>>,
+}
+
+/// Appends a line with time, `fields` and chain to the audit log in `dir`; whether it was written.
+fn append_audit(dir: &Path, fields: J) -> bool {
+    /// Serialises lines of the audit log.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _g = lock(&WRITING);
+    rotate_audit(dir, AUDIT_ROTATE_BYTES);
+    let mut line = json!({ "at": chrono_now() });
+    if let (Some(l), J::Object(f)) = (line.as_object_mut(), fields) {
+        l.extend(f);
+    }
+    line["prev"] = json!(last_audit_hash(dir));
+    let hash = audit_line_hash(&line);
+    line["hash"] = json!(hash);
+    let mut o = std::fs::OpenOptions::new();
+    o.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let written = o.open(dir.join(AUDIT_FILE)).and_then(|mut f| {
+        use std::io::Write;
+        writeln!(f, "{line}")?;
+        f.sync_data()
+    });
+    match written {
+        Ok(()) => true,
+        Err(e) => {
+            flown6_log::report_any!(e);
+            flown6_log::error!(crate::diag::codes::NODE_AUDIT_FAILED);
+            false
+        }
+    }
+}
+
+/// A refused request, or with `n` the line for its repeats ([`refusals`]).
+pub(super) fn write_refusal(r: &Refusal, n: Option<Repeats>) -> bool {
+    let mut line = json!({
+        "event": "change refused (view only)",
+        "user": r.user,
+        "address": r.ip.map(|i| i.to_string()),
+        "case": r.case.display().to_string(),
+        "request": r.request,
+    });
+    if let Some(n) = n {
+        line["repeats"] = json!(n.count);
+        line["first"] = json!(utc_text(n.first));
+        line["last"] = json!(utc_text(n.last));
+    }
+    append_audit(&r.dir, line)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -322,39 +404,50 @@ impl BrowserRuntime {
         case: Option<&Path>,
     ) -> bool {
         let Some(dir) = h.net.dir() else { return true };
-        let _g = lock(&self.audit);
-        rotate_audit(dir, AUDIT_ROTATE_BYTES);
-        let prev = last_audit_hash(dir);
-        let mut line = json!({
-            "at": chrono_now(),
-            "event": event,
-            "user": user,
-            "address": ip.map(|i| i.to_string()),
-            "case": case.map(|p| p.display().to_string()),
-            "prev": prev,
-        });
-        let hash = audit_line_hash(&line);
-        line["hash"] = json!(hash);
-        let mut o = std::fs::OpenOptions::new();
-        o.create(true).append(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            o.mode(0o600);
+        append_audit(
+            dir,
+            json!({
+                "event": event,
+                "user": user,
+                "address": ip.map(|i| i.to_string()),
+                "case": case.map(|p| p.display().to_string()),
+            }),
+        )
+    }
+
+    /// [`BrowserRuntime::record`] off the async runtime: it waits for the disk (`sync_data`),
+    /// and a slow one must not hold up the requests of everybody else.
+    async fn record_async(
+        h: &HubRef,
+        event: &'static str,
+        user: &str,
+        ip: Option<IpAddr>,
+        case: Option<&Path>,
+    ) -> bool {
+        let (h, user, case) = (h.clone(), user.to_string(), case.map(Path::to_path_buf));
+        tokio::task::spawn_blocking(move || {
+            h.net
+                .node
+                .browser
+                .record(&h, event, &user, ip, case.as_deref())
+        })
+        .await
+        .unwrap_or(false)
+    }
+
+    /// Whether this session has not used the case yet (its opening is still to be recorded).
+    fn first_use(&self, session: &str, handle: &str) -> bool {
+        let mut g = lock(&self.opened);
+        if g.len() > 4096 {
+            let live = lock(&self.sessions);
+            g.retain(|(s, _)| live.contains_key(s));
         }
-        let written = o.open(dir.join(AUDIT_FILE)).and_then(|mut f| {
-            use std::io::Write;
-            writeln!(f, "{line}")?;
-            f.sync_data()
-        });
-        match written {
-            Ok(()) => true,
-            Err(e) => {
-                flown6_log::report_any!(e);
-                flown6_log::error!(crate::diag::codes::NODE_AUDIT_FAILED);
-                false
-            }
-        }
+        g.insert((session.to_string(), handle.to_string()))
+    }
+
+    /// The opening could not be recorded: the next request tries again.
+    fn not_opened(&self, session: &str, handle: &str) {
+        lock(&self.opened).remove(&(session.to_string(), handle.to_string()));
     }
 
     fn session(&self, token: &str) -> Option<Arc<Session>> {
@@ -538,6 +631,9 @@ pub fn apply(hub: &HubRef) {
         && let Some((s, _)) = g.take()
     {
         s.stop();
+    }
+    if !want && let Some(dir) = hub.net.dir() {
+        refusals::flush_dir(dir);
     }
     if !want {
         // Switched off: everyone is signed out.
@@ -901,6 +997,7 @@ async fn recheck(h: &HubRef, key: &str, s: Arc<Session>) -> Option<Arc<Session>>
         }
         Verdict::End(why) => {
             if rt.end_session_key(h.net.dir(), key).is_some() {
+                refusals::flush_session(key);
                 rt.record(
                     h,
                     &format!("session ended ({why})"),
@@ -1043,7 +1140,7 @@ async fn login(
         Ok(s) => {
             lock(&rt.throttle).success(ip, &r.user);
             // No sign-in that is not recorded (ADR 0090: records of access block).
-            if !rt.record(&h, "sign-in", &s.person.login, Some(ip), None) {
+            if !BrowserRuntime::record_async(&h, "sign-in", &s.person.login, Some(ip), None).await {
                 return deny(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "Sign-in is not possible: the audit log of this node cannot be written.",
@@ -1062,7 +1159,7 @@ async fn login(
         Err(AuthError::Rejected) => {
             lock(&rt.throttle).wrong(ip, &r.user, Instant::now());
             let typed: String = normalize_login(&r.user).chars().take(64).collect();
-            rt.record(&h, "sign-in refused", &typed, Some(ip), None);
+            BrowserRuntime::record_async(&h, "sign-in refused", &typed, Some(ip), None).await;
             deny(
                 StatusCode::UNAUTHORIZED,
                 "Sign-in name or password is wrong",
@@ -1086,10 +1183,9 @@ async fn logout(State(h): State<HubRef>, headers: axum::http::HeaderMap) -> Resp
     if let Some(t) = token_of(&headers)
         && let Some(s) = h.net.node.browser.end_session(h.net.dir(), &t)
     {
-        h.net
-            .node
-            .browser
-            .record(&h, "sign-out", &s.person.login, None, None);
+        let key = token_key(&t);
+        let _ = tokio::task::spawn_blocking(move || refusals::flush_session(&key)).await;
+        BrowserRuntime::record_async(&h, "sign-out", &s.person.login, None, None).await;
     }
     let mut resp = StatusCode::NO_CONTENT.into_response();
     resp.headers_mut().insert(header::SET_COOKIE, cookie("", 0));
@@ -1099,7 +1195,8 @@ async fn logout(State(h): State<HubRef>, headers: axum::http::HeaderMap) -> Resp
 // ------------------------------------------------------------------ Entry page
 
 fn settings_file(h: &HubRef, login: &str) -> Option<PathBuf> {
-    // The sign-in name becomes a file name: only what cannot leave the folder.
+    // The sign-in name becomes a file name: only what cannot leave the folder. A name that had
+    // to be changed gets a hash of the original, so "müller" and "möller" do not share a file.
     let safe: String = login
         .chars()
         .map(|c| {
@@ -1110,7 +1207,10 @@ fn settings_file(h: &HubRef, login: &str) -> Option<PathBuf> {
             }
         })
         .collect();
-    let safe = safe.trim_matches('.').to_string();
+    let mut safe = safe.trim_matches('.').to_string();
+    if !safe.is_empty() && safe != login {
+        safe = format!("{safe}-{}", &token_key(login)[..12]);
+    }
     (!safe.is_empty()).then(|| {
         h.net
             .dir()
@@ -1320,6 +1420,7 @@ fn administrators_only(method: &Method, rest: &str) -> bool {
         "api/agent/test",
         "api/agent/consent",
         "api/enrich/consent",
+        "api/embed/consent",
         "api/contrib/",
         "api/map/config",
         "api/map/online",
@@ -1348,15 +1449,24 @@ async fn in_case(h: HubRef, handle: String, rest: String, req: Request) -> Respo
     // a restart, before `/api/cases` was loaded).
     // Per request only lookups: the list of offered cases is built (and every case path
     // hashed) only for a handle that is not registered yet.
-    let path = h.net.node.cases.path(&handle).or_else(|| {
-        offered(&h, &b).iter().find_map(|c| {
-            let p = PathBuf::from(c);
-            (crate::cases::handle_of(&p) == handle).then(|| {
-                h.net.node.cases.register(&p);
-                p
+    let path = match h.net.node.cases.path(&handle) {
+        Some(p) => Some(p),
+        // Looks at every offered case folder, possibly on a slow share: off the async runtime.
+        None => {
+            let (h, b, handle) = (h.clone(), b.clone(), handle.clone());
+            blocking(move || {
+                Ok(offered(&h, &b).iter().map(PathBuf::from).find(|p| {
+                    let found = crate::cases::handle_of(p) == handle;
+                    if found {
+                        h.net.node.cases.register(p);
+                    }
+                    found
+                }))
             })
-        })
-    });
+            .await
+            .unwrap_or(None)
+        }
+    };
     let allowed = path.filter(|p| {
         let key = p.display().to_string();
         is_offered(&h, &b, &key) && may_open(&b, &s, &key)
@@ -1366,14 +1476,26 @@ async fn in_case(h: HubRef, handle: String, rest: String, req: Request) -> Respo
     };
     let level = access(&b, &s, &path.display().to_string());
     let ip = req.extensions().get::<ClientAddr>().map(|c| c.0);
+    // The page asks for the status once when it opens: that is "opened the case". Whoever asks
+    // for the data directly opens it just the same. Without the entry there is no access
+    // (ADR 0090: records of access block).
+    let session = token_of(req.headers())
+        .map(|t| token_key(&t))
+        .unwrap_or_default();
+    let first = h.net.node.browser.first_use(&session, &handle);
+    if (first || opening)
+        && !BrowserRuntime::record_async(&h, "case opened", &s.person.login, ip, Some(&path)).await
+    {
+        h.net.node.browser.not_opened(&session, &handle);
+        return deny(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The case cannot be opened: the audit log of this node cannot be written.",
+            "audit_unavailable",
+        );
+    }
     match rest.as_str() {
         "api/launcher/status" => {
-            // The page asks once when it opens: that is "opened the case", for the node and
-            // in the activity log of the case itself.
-            h.net
-                .node
-                .browser
-                .record(&h, "case opened", &s.person.login, ip, Some(&path));
+            // Also in the activity log of the case itself.
             {
                 let (hub, handle, who) = (h.clone(), handle.clone(), s.person.login.clone());
                 let detail = if level == Access::Read {
@@ -1444,13 +1566,18 @@ async fn in_case(h: HubRef, handle: String, rest: String, req: Request) -> Respo
         return deny(StatusCode::NOT_FOUND, "Unknown endpoint", "not_found");
     }
     if level == Access::Read && !reads_only(req.method(), &rest) {
-        h.net.node.browser.record(
-            &h,
-            "change refused (view only)",
-            &s.person.login,
-            ip,
-            Some(&path),
-        );
+        if let Some(dir) = h.net.dir() {
+            let r = Refusal {
+                dir: dir.to_path_buf(),
+                session,
+                user: s.person.login.clone(),
+                ip,
+                case: path.clone(),
+                request: refusals::kind_of(req.method(), &rest),
+            };
+            // Off the async runtime: writing a line waits for the disk.
+            let _ = tokio::task::spawn_blocking(move || refusals::refuse(r)).await;
+        }
         return deny(
             StatusCode::FORBIDDEN,
             "This case is shared with you for viewing only",
@@ -1932,6 +2059,7 @@ mod tests {
         assert!(administrators_only(&Method::POST, "api/agent/reset"));
         assert!(administrators_only(&Method::POST, "api/agent/consent"));
         assert!(administrators_only(&Method::POST, "api/enrich/consent"));
+        assert!(administrators_only(&Method::POST, "api/embed/consent"));
         assert!(administrators_only(&Method::POST, "api/agent/forget-key"));
         assert!(administrators_only(
             &Method::POST,

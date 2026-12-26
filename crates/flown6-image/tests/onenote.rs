@@ -25,7 +25,7 @@ fn section() -> Vec<u8> {
                 b"Vertragstext".to_vec(),
                 ".txt".into(),
             )),
-            earlier: None,
+            ..PageSpec::default()
         },
         PageSpec {
             title: "Ohne Anhang".into(),

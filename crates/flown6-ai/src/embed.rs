@@ -398,7 +398,8 @@ pub fn text_of(data: &J, fields: Option<&[String]>, min_chars: usize) -> Option<
 pub struct Options<'a> {
     pub case: &'a Path,
     pub vectors: &'a Path,
-    /// Sidecar for the activity log (who sent case data where); `None`: no entry.
+    /// Sidecar with the consent of the case and the activity log (who sent case data where);
+    /// `None`: no entry, and no cloud service.
     pub sidecar: Option<&'a Path>,
     pub settings: &'a AiSettings,
     pub author: &'a str,
@@ -612,6 +613,56 @@ fn flush_refs(store: &VectorStore, refs: &mut Vec<(String, i64)>) -> Result<()> 
     Ok(())
 }
 
+/// Cloud hosts of the embedding service that this case (its sidecar) has not approved (ADR 0080
+/// addendum 2026-12-26). Local services need no consent, and the sidecar is then not opened.
+pub fn case_missing_consent(sidecar: &Path, s: &AiSettings) -> Result<Vec<String>> {
+    let hosts = s.embeddings_cloud_hosts();
+    // Without a sidecar nothing was approved; asking must not create one.
+    if hosts.is_empty() || !sidecar.is_file() {
+        return Ok(hosts);
+    }
+    let notes = flown6_case::notes::Notes::open_unbound(sidecar)?;
+    let mut out = Vec::new();
+    for h in hosts {
+        if notes.embed_consent(&h)?.is_none() {
+            out.push(h);
+        }
+    }
+    Ok(out)
+}
+
+/// Grants the consent of this case for the embedding service (the explicit act of a person:
+/// checkbox in Processing, `--approve-cloud`), logged as `ai.consent`. Returns the hosts granted
+/// now.
+pub fn grant_case_consent(sidecar: &Path, s: &AiSettings, author: &str) -> Result<Vec<String>> {
+    let missing = case_missing_consent(sidecar, s)?;
+    if !missing.is_empty() {
+        let notes = flown6_case::notes::Notes::open_unbound(sidecar)?;
+        for h in &missing {
+            notes.set_embed_consent(h, true, author)?;
+        }
+    }
+    Ok(missing)
+}
+
+/// Refuses a cloud service that the settings or the case (`case_missing`) have not approved.
+fn check_consent(s: &AiSettings, case_missing: &[String]) -> Result<()> {
+    let missing = s.embeddings_missing_consent();
+    if !missing.is_empty() {
+        return Err(AiError::Input(format!(
+            "sending case data to {} has not been approved (AI settings)",
+            missing.join(", ")
+        )));
+    }
+    if !case_missing.is_empty() {
+        return Err(AiError::Input(format!(
+            "sending the content of this case to {} has not been approved for this case",
+            case_missing.join(", ")
+        )));
+    }
+    Ok(())
+}
+
 pub fn run(
     o: &Options<'_>,
     progress: &mut dyn FnMut(&Progress),
@@ -620,13 +671,12 @@ pub fn run(
 ) -> Result<Summary> {
     let started = std::time::Instant::now();
     let s = o.settings;
-    let missing = s.embeddings_missing_consent();
-    if !missing.is_empty() {
-        return Err(AiError::Input(format!(
-            "sending case data to {} has not been approved (AI settings)",
-            missing.join(", ")
-        )));
-    }
+    // Before any connection.
+    let case_missing = match o.sidecar {
+        Some(p) => case_missing_consent(p, s)?,
+        None => s.embeddings_cloud_hosts(),
+    };
+    check_consent(s, &case_missing)?;
     let mut e = Embedder::new(s, None)?;
     e.cancel = Some(cancel);
     let rt = crate::runtime()?;
@@ -991,14 +1041,17 @@ pub fn run(
 }
 
 /// Vector of a search query for the vectors of a case (`model`: what the file was made with).
-pub fn query_vector(s: &AiSettings, model: &Model, text: &str) -> Result<Vec<u8>> {
-    let missing = s.embeddings_missing_consent();
-    if !missing.is_empty() {
-        return Err(AiError::Input(format!(
-            "sending case data to {} has not been approved (AI settings)",
-            missing.join(", ")
-        )));
-    }
+/// The query text says something about the case: a cloud service gets it only if `approved` says
+/// that the case approved this host (ADR 0080 addendum 2026-12-26).
+pub fn query_vector(
+    s: &AiSettings,
+    approved: &dyn Fn(&str) -> bool,
+    model: &Model,
+    text: &str,
+) -> Result<Vec<u8>> {
+    let mut case_missing = s.embeddings_cloud_hosts();
+    case_missing.retain(|h| !approved(h));
+    check_consent(s, &case_missing)?;
     let format = if model.format == "input" {
         Format::Input
     } else {

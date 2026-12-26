@@ -21,7 +21,16 @@ import { isAudio, useEnrichment, useEnrichStatus, useShowTranslations, type Tran
 import { TranscriptBlock, TranslationLine } from "../ai/Enriched";
 import { t, tn } from "../i18n";
 import { useVirtualHistory, VIRTUAL_MIN } from "./virtualHistory";
-import { Busy } from "../components/Busy";
+import { Busy, LoadError } from "../components/Busy";
+import { NoHits } from "../components/NoHits";
+
+/** Column filters that are set: how many, and in words (for a list without a hit). */
+const columnFilterTexts = (filters: Record<string, string>, columns: Array<{ key: string; label: string }>, range: Range) => [
+  ...Object.entries(filters)
+    .filter(([, v]) => v.trim())
+    .map(([k, v]) => `${columns.find((c) => c.key === k)?.label ?? k} “${v.trim()}”`),
+  ...(range ? [t("Period {from} – {to}", { from: formatTime(range.from), to: formatTime(range.to) })] : [])
+];
 
 /**
  * Readable form of a conversation address, or null if it already reads well. Only forms that are
@@ -282,6 +291,13 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
   const [tab, setTab] = useState<"history" | "attachments" | "record" | "raw">("history");
   const [focus, setFocus] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  /** Bumped by "Try again" after a failed first load. */
+  const [attempt, setAttempt] = useState(0);
+  /** A further page, a jump or the attachments failed while the conversation is shown: said in
+   *  place, with a retry; missing messages must not read as the end of the conversation. */
+  const [failed, setFailed] = useState<{ message: string; retry: () => void } | null>(null);
+  /** A chosen day after the last message: said, instead of a jump that does nothing. */
+  const [dayMissed, setDayMissed] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const conversation = useRef<HTMLDivElement>(null);
   // AI enrichment (ADR 0071): transcripts of voice messages, translations of the texts.
@@ -316,7 +332,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
       ac.abort();
       if (headVersion.current === annotationVersion) headVersion.current = -1;
     };
-  }, [threadKey, annotationVersion]);
+  }, [threadKey, annotationVersion, attempt]);
 
   useEffect(() => {
     const prev = loaded.current;
@@ -336,9 +352,11 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
     }
     let alive = true;
     setError(null);
+    setFailed(null);
     const fail = (e: Error) => {
-      if (!alive) return;
+      if (!alive || ac.signal.aborted) return;
       setError(e.message);
+      if (dataRef.current) setFailed({ message: e.message, retry: () => setAttempt((n) => n + 1) });
     };
     const ac = new AbortController();
     loading.current?.abort();
@@ -348,6 +366,15 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
     const pending = !same && focusId === undefined ? threadEntry(threadKey, version, false)?.prefetch : undefined;
     // A prefetch of this conversation that is still running is waited for instead of asking again.
     (pending ? pending.then(() => threadEntry(threadKey, version, false)?.first ?? api.messages(threadKey, page, ac.signal)) : api.messages(threadKey, page, ac.signal))
+      .then(async (d) => {
+        // More loaded than one answer holds: the rest too, otherwise the history shrinks under the user.
+        while (same && d.hasMore && d.messages.length < prev.n && !ac.signal.aborted) {
+          const more = await api.messages(threadKey, { offset: d.offset + d.messages.length, limit: Math.min(5000, prev.n - d.messages.length) }, ac.signal);
+          if (!more.messages.length) break;
+          d = { ...d, messages: [...d.messages, ...more.messages], hasMore: more.hasMore };
+        }
+        return d;
+      })
       .then((d) => {
         if (!alive) return;
         if (!same && focusId !== undefined) {
@@ -373,7 +400,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
       loading.current?.abort();
       loading.current = null;
     };
-  }, [threadKey, focusId, annotationVersion]);
+  }, [threadKey, focusId, annotationVersion, attempt]);
 
   /** First (`more` false) or next page of the attachments; at most one request at a time. */
   const loadAttachments = (more: boolean) => {
@@ -383,6 +410,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
     const ac = new AbortController();
     attLoading.current = ac;
     const version = annotationVersion;
+    setFailed(null);
     api
       .attachments(threadKey, { offset: cur?.next ?? 0, limit: ATT_STEP }, ac.signal)
       .then((d) => {
@@ -390,7 +418,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
         setAttachments((c) => ({ version, items: [...(more && c ? c.items : []), ...d.attachments], hasMore: d.hasMore, next: d.offset + d.limit }));
       })
       .catch((e: Error) => {
-        if (!ac.signal.aborted) setError(e.message);
+        if (!ac.signal.aborted) setFailed({ message: e.message, retry: () => latest.current.loadAttachments(more) });
       })
       .finally(() => {
         if (attLoading.current === ac) attLoading.current = null;
@@ -407,6 +435,8 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
 
   /** Loads the window of the history that `page` names and focuses the message `pick` chooses (jump to a day, oldest message). */
   const jumpTo = (page: { offset?: number; at?: number }, pick: (d: MessagesPage) => number) => {
+    setFailed(null);
+    setDayMissed(false);
     loading.current?.abort();
     const ac = new AbortController();
     loading.current = ac;
@@ -416,6 +446,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
       .then((d) => {
         if (ac.signal.aborted) return;
         const i = pick(d);
+        setDayMissed(page.at !== undefined && i < 0);
         setTab("history");
         setFocus(i);
         jump.current = i >= 0;
@@ -423,7 +454,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
         setData({ key: threadKey, focusId, start: d.offset, messages: d.messages, total: d.total, hasMore: d.hasMore });
       })
       .catch((e: Error) => {
-        if (!ac.signal.aborted) setError(e.message);
+        if (!ac.signal.aborted) setFailed({ message: e.message, retry: () => latest.current.jumpTo(page, pick) });
       })
       .finally(() => {
         if (loading.current === ac) loading.current = null;
@@ -443,6 +474,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
   /** Append the next page; at most one request runs at a time. */
   const loadMore = () => {
     if (!data?.hasMore || loading.current) return;
+    setFailed(null);
     const ac = new AbortController();
     loading.current = ac;
     const n = data.messages.length;
@@ -454,7 +486,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
         setData((cur) => (cur && cur.key === threadKey && cur.messages.length === n ? { ...cur, messages: [...cur.messages, ...d.messages], total: d.total, hasMore: d.hasMore } : cur));
       })
       .catch((e: Error) => {
-        if (!ac.signal.aborted) setError(e.message);
+        if (!ac.signal.aborted) setFailed({ message: e.message, retry: () => latest.current.loadMore() });
       })
       .finally(() => {
         if (loading.current === ac) loading.current = null;
@@ -464,6 +496,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
   /** Prepend the newer messages before the loaded window (opened around a message). */
   const loadNewer = () => {
     if (!data || data.start === 0 || loading.current) return;
+    setFailed(null);
     const ac = new AbortController();
     loading.current = ac;
     const { start } = data;
@@ -478,12 +511,16 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
         setData((cur) => (cur && cur.key === threadKey && cur.start === start ? { ...cur, start: from, messages: [...d.messages, ...cur.messages], total: d.total } : cur));
       })
       .catch((e: Error) => {
-        if (!ac.signal.aborted) setError(e.message);
+        if (!ac.signal.aborted) setFailed({ message: e.message, retry: () => latest.current.loadNewer() });
       })
       .finally(() => {
         if (loading.current === ac) loading.current = null;
       });
   };
+
+  /** The functions of the last render, for a retry from an older message. */
+  const latest = useRef({ loadAttachments, jumpTo, loadMore, loadNewer });
+  latest.current = { loadAttachments, jumpTo, loadMore, loadNewer };
 
   const step = (d: number) => {
     const n = data?.messages.length ?? 0;
@@ -550,6 +587,9 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
           <div className="viewer-card" role="alert">
             <h3>{t("Could not load conversation")}</h3>
             <p>{error}</p>
+            <button type="button" className="ui-button ui-button--tonal" onClick={() => (setError(null), setAttempt((n) => n + 1))}>
+              {t("Try again")}
+            </button>
           </div>
         </div>
       </div>
@@ -640,6 +680,23 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
           else if (tab === "history") loadMore();
         }}
       >
+        {failed ? (
+          <div className="message-viewer__failed" role="alert">
+            <span>
+              {t("Could not load the data.")} {failed.message}
+            </span>
+            <button type="button" className="ui-button ui-button--tonal ui-button--sm" onClick={failed.retry}>
+              {t("Try again")}
+            </button>
+          </div>
+        ) : dayMissed ? (
+          <div className="message-viewer__failed" role="status">
+            <span>{t("No message on or after the chosen day.")}</span>
+            <button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => setDayMissed(false)}>
+              {t("Close")}
+            </button>
+          </div>
+        ) : null}
         {tab === "record" && focused ? (
           <FocusedRecord id={focused.id} />
         ) : tab === "raw" ? (
@@ -652,7 +709,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
         ) : tab === "attachments" ? (
           <div className="viewer-stack">
             {!attachments ? (
-              <Busy variant="inline" label={t("loading …")} />
+              failed ? null : <Busy variant="inline" label={t("loading …")} />
             ) : attachments.items.length === 0 ? (
               <div className="viewer-card">
                 <h3>{t("Attachments")}</h3>
@@ -693,7 +750,7 @@ function ThreadViewer({ threadKey, focusId, seed, onCollapse, onMissing }: { thr
                     </figure>
                   ))}
                 </div>
-                {attachments.hasMore ? <Busy variant="inline" label={t("loading …")} /> : null}
+                {attachments.hasMore && !failed ? <Busy variant="inline" label={t("loading …")} /> : null}
               </>
             )}
           </div>
@@ -799,7 +856,7 @@ function Conversations({ onTab, descriptions }: { onTab: (t: ChatTab) => void; d
     () => ({ ...baseQuery, descriptions, sort: sort ? `${sort.key}.${sort.dir}` : undefined, from: range?.from, to: range?.to, ...columnFilterQuery(filters, new Set(["lastActivity"])) }),
     [baseQuery, descriptions, sort, range, filters]
   );
-  const { rows, total, loadMore, first, loading } = usePaged<ThreadRow, ThreadPage>((q, signal) => api.threads(q, signal), query, annotationVersion);
+  const { rows, total, loadMore, first, loading, error, retry } = usePaged<ThreadRow, ThreadPage>((q, signal) => api.threads(q, signal), query, annotationVersion);
   const all = first?.all ?? 0;
   const messages = first?.messages ?? 0;
   const hist: Histogram | null = first?.histogram ?? null;
@@ -838,11 +895,18 @@ function Conversations({ onTab, descriptions }: { onTab: (t: ChatTab) => void; d
       setExporting(false);
     }
   };
+  const own = columnFilterTexts(filters, allColumns, range);
+  const clearOwn = () => {
+    setFilters({});
+    setRange(null);
+  };
+  // After a failed load nothing is known: "–", never "0".
+  const count = (n: number) => (error ? "–" : formatCount(n));
   const main = (
     <>
-      <Sparkline hist={hist} label={t("{shown} of {total} chats", { shown: formatCount(total), total: formatCount(all) })} range={range} onRange={setRange} />
-      <WorkspaceToolbar where={<span className="workspace-toolbar__pill">{scopeLabel(meta)}</span>} what={t("{threads} conversations · {messages} messages", { threads: formatCount(total), messages: formatCount(messages) })}>
-        <FilterToggle on={showFilters} onToggle={() => setShowFilters(!showFilters)} />
+      <Sparkline hist={hist} label={t("{shown} of {total} chats", { shown: count(total), total: count(all) })} range={range} onRange={setRange} />
+      <WorkspaceToolbar where={<span className="workspace-toolbar__pill">{scopeLabel(meta)}</span>} what={t("{threads} conversations · {messages} messages", { threads: count(total), messages: count(messages) })}>
+        <FilterToggle on={showFilters} active={own.length} onToggle={() => setShowFilters(!showFilters)} />
         <ColumnMenu
           columns={allColumns.map((c) => ({ key: c.key, label: c.label, visible: !hidden.has(c.key) }))}
           changed={hidden.size > 0}
@@ -891,10 +955,12 @@ function Conversations({ onTab, descriptions }: { onTab: (t: ChatTab) => void; d
       </WorkspaceToolbar>
       <div className="analysis-stage wb-stage">
         <div className="wb-stage__main">
+          {error && !loading ? <LoadError message={error} onRetry={retry} /> : null}
           <DataTable
             rows={rows}
             total={total}
             loading={loading}
+            noHits={error ? null : <NoHits title={t("No conversations match.")} own={own} onClearOwn={clearOwn} />}
             columns={columns}
             rowKey={(r) => r.key}
             selectedKey={selected}
@@ -960,25 +1026,34 @@ function MessagesList({ onTab }: { onTab: (t: ChatTab) => void }) {
     () => ({ ...baseQuery, ...navQuery(nav, meta), sort: sort ? `${sort.key}.${sort.dir}` : undefined, from: range?.from, to: range?.to, ...columnFilterQuery(filters, dateKeys) }),
     [baseQuery, nav, meta, sort, range, filters, dateKeys]
   );
-  const { rows, total, loadMore, loading } = useRecords(query, annotationVersion);
+  const { rows, total, loadMore, loading, error, retry } = useRecords(query, annotationVersion);
   // Without sorting: it does not change the histogram and must not reload it.
   const hist = useHistogram({ ...query, from: undefined, to: undefined, sort: undefined }, countVersion);
   const index = rows.findIndex((r) => r.id === selected);
   // Stable between renders: the table measures its rows again whenever `columns` changes.
   const tableColumns = useMemo(() => [...(listColumn ? [listColumn] : []), ...columns.map((c) => ({ ...c, filterPlaceholder: c.date ? t("DD.MM.YYYY") : undefined }))], [listColumn, columns]);
+  const own = columnFilterTexts(filters, columns, range);
+  const clearOwn = () => {
+    setFilters({});
+    setRange(null);
+  };
+  // After a failed load nothing is known: "–", never "0".
+  const count = (n: number) => (error ? "–" : formatCount(n));
   const main = (
     <>
-      <Sparkline hist={hist} label={t("{shown} of {total} messages", { shown: formatCount(rows.length), total: formatCount(total) })} range={range} onRange={setRange} />
-      <WorkspaceToolbar where={<span className="workspace-toolbar__pill">{scopeLabel(meta)}</span>} what={tn(total, "{n} message", "{n} messages", { n: formatCount(total) })}>
-        <FilterToggle on={showFilters} onToggle={() => setShowFilters(!showFilters)} />
+      <Sparkline hist={hist} label={t("{shown} of {total} messages", { shown: count(rows.length), total: count(total) })} range={range} onRange={setRange} />
+      <WorkspaceToolbar where={<span className="workspace-toolbar__pill">{scopeLabel(meta)}</span>} what={tn(total, "{n} message", "{n} messages", { n: count(total) })}>
+        <FilterToggle on={showFilters} active={own.length} onToggle={() => setShowFilters(!showFilters)} />
         <ExportMenu onExport={() => api.downloadCsv(query, columns.map((c) => ({ key: c.key, label: c.label }))).catch((e: Error) => toast(e.message))} />
       </WorkspaceToolbar>
       <div className="analysis-stage wb-stage">
         <div className="wb-stage__main">
+          {error && !loading ? <LoadError message={error} onRetry={retry} /> : null}
           <DataTable
             rows={rows}
             total={total}
             loading={loading}
+            noHits={error ? null : <NoHits own={own} onClearOwn={clearOwn} />}
             columns={tableColumns}
             rowKey={(r) => String(r.id)}
             rowMark={deletedRowMark}

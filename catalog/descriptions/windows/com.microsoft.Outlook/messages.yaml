@@ -6,12 +6,14 @@
 # as attachment is a row of its own (`embedded_in`). Attachments appear as files under
 # [mail]/<store>/<folder>/<message>/ and run through media, documents and the other file checks;
 # `attachment` links all of them to the message.
+# `timestamp` is the submit time. A message without one (e.g. a draft) gets a substitute, and
+# `timestamp_source` then names it (Date line of the mail header, delivery or creation time).
 # Format knowledge: MS-PST, MS-OXMSG, MS-OXCMSG, MS-OXPROPS, MS-OXRTFCP (Microsoft Open
 # Specifications); reader: outlook-pst (MIT, copy in third_party/outlook-pst).
 schema: 1
 requires: 2
 id: windows/com.microsoft.Outlook/messages
-version: 2
+version: 3
 title: "Outlook: e-mail and items (PST, OST, MSG)"
 status: tested
 app:
@@ -27,6 +29,7 @@ source:
 fields:
   message_id:   { from: message_id, type: string, nullable: true }
   timestamp:    { from: date, type: datetime, format: iso8601, tz: utc, nullable: true }
+  timestamp_source: { from: date_source, type: string, nullable: true, label: "No submit time stored, time taken from" }
   received:     { from: received, type: datetime, format: iso8601, tz: utc, nullable: true }
   from:         { from: from, type: string, nullable: true }
   from_address: { from: from_address, type: string, nullable: true }

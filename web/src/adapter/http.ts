@@ -4,6 +4,7 @@ import { decodeGeoColumns } from "./geocolumns";
 import type { GeoColumns } from "./generated/GeoColumns";
 import { ts } from "../i18n/server";
 import { url as caseUrl } from "../base";
+import { streamDownload } from "../download";
 
 export function qs(q: Query): string {
   const p = new URLSearchParams();
@@ -84,6 +85,7 @@ export function httpAdapter(): DataAdapter {
     embedStatus: () => get("/api/embed/status"),
     embedRun: (redo = false) => request("POST", "/api/embed/run", { redo }),
     embedCancel: () => request("POST", "/api/embed/cancel"),
+    embedConsent: (on) => request("POST", "/api/embed/consent", { on }),
     caseChanged: () => get("/api/case-changed"),
     verifyStatus: () => get("/api/verify"),
     verifyStart: (kind) => request("POST", `/api/verify/${kind}`),
@@ -127,7 +129,7 @@ export function httpAdapter(): DataAdapter {
     deleteTag: (id, confirmed) => request("DELETE", `/api/tags/${id}${confirmed ? "?confirm=true" : ""}`),
     updateTag: (id, change) => request("PATCH", `/api/tags/${id}`, change),
     setTag: (targets, tagId, on, deleteComments, duplicates) =>
-      request("POST", "/api/tags", { targets, tagId, on, ...(deleteComments ? { deleteComments: true } : {}), ...(duplicates ? { duplicates: true } : {}) }),
+      request("POST", "/api/tags", { targets, tagId, on, changed: true, ...(deleteComments ? { deleteComments: true } : {}), ...(duplicates ? { duplicates: true } : {}) }),
     notes: (target) => get(`/api/notes${qs({ target })}`),
     addNote: (target, text, tagId) => request("POST", "/api/notes", { target, text, ...(tagId ? { tagId } : {}) }),
     addNotes: (targets, text, tagId) => request("POST", "/api/notes", { targets, text, ...(tagId ? { tagId } : {}) }),
@@ -175,7 +177,7 @@ export function httpAdapter(): DataAdapter {
     downloadCsv: async (q, columns) => {
       const query = qs({ ...q, offset: undefined, limit: undefined, columns: columns.map((c) => c.key).join(","), labels: columns.map((c) => c.label).join("\u001f") });
       if (!q.ids) {
-        window.location.href = caseUrl(`/api/artifacts/export.csv${query}`);
+        streamDownload(caseUrl(`/api/artifacts/export.csv${query}`));
         return;
       }
       // Selected rows (`ids`): the list does not fit into an address, so the parameters go in the

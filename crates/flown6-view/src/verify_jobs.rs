@@ -361,11 +361,12 @@ async fn start(
         .spawn(move || {
             background_priority();
             let Some(st) = weak.upgrade() else { return };
-            let r = match k {
+            let r = crate::api::caught(|| match k {
                 Kind::Exhibits => run_exhibits(&st, &j2),
                 Kind::Media => run_media(&st, &j2),
                 Kind::Package => run_package(&st, &j2),
-            };
+            })
+            .and_then(|r| r);
             let (state, detail) = match r {
                 Ok(_) if gone(&st, &j2) => ("cancelled", format!("{}: cancelled", k.label())),
                 Ok(summary) => ("done", format!("{}: {summary}", k.label())),
@@ -387,7 +388,9 @@ async fn start(
                 s["finishedAt"] = json!(crate::time::now_ms());
                 s["current"] = J::Null;
             });
-            st.bump();
+            // The findings show in the case problems and in media answers, which no cached query
+            // holds: their ETags are enough.
+            st.bump_annotations();
         });
     if let Err(e) = spawned {
         job.set(|s| {
@@ -408,7 +411,7 @@ fn log(st: &AppState, author: &str, action: &str, detail: &str) {
         );
     }
     drop(n);
-    st.bump();
+    st.bump_annotations();
 }
 
 /// Lowers the priority of the calling thread: the checks read everything, the examiner's
@@ -460,7 +463,7 @@ fn run_exhibits(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
     let mut problems: Vec<String> = vec![];
     // The same findings with what they apply to, kept in the sidecar ([`EXHIBIT_FINDINGS`]).
     let mut saved: Vec<J> = vec![];
-    let (mut ok, mut differ, mut unchecked) = (0usize, vec![], 0usize);
+    let (mut ok, mut differ, mut unchecked, mut unreadable) = (0usize, vec![], 0usize, 0usize);
     for (i, e) in exhibits.iter().enumerate() {
         let found = |problems: &mut Vec<String>, saved: &mut Vec<J>, p: String| {
             saved.push(json!({ "id": e.id, "case": e.case, "stamp": stamp_json(&f.case_path(e)), "problem": p }));
@@ -530,6 +533,7 @@ fn run_exhibits(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
                     item["status"] = json!("error");
                     item["error"] = json!(err.to_string());
                     unchecked += 1;
+                    unreadable += 1;
                 }
             }
         } else {
@@ -558,7 +562,8 @@ fn run_exhibits(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
             );
         }
     }
-    let all_ok = differ.is_empty();
+    // An exhibit that could not be read is no confirmation.
+    let all_ok = differ.is_empty() && unreadable == 0;
     job.set(|s| {
         s["result"] = json!({
             "items": items,
@@ -597,18 +602,45 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
     let mut work: Vec<(String, flown6_case::store::MediaLoc)> = vec![];
     let mut odd: Vec<String> = vec![];
     let mut seen: HashSet<String> = HashSet::new();
+    // Folders and entries of the store that could not be read: their media stay unchecked.
+    let mut unreadable: Vec<String> = vec![];
     for store in &st.media_stores {
-        if store.has_dir()
-            && let Ok(top) = std::fs::read_dir(store.base())
-        {
-            for sub in top.flatten() {
+        if store.has_dir() {
+            let top = std::fs::read_dir(store.base())
+                .map_err(|e| unreadable.push(format!("{}: {e}", store.base().display())));
+            for sub in top.into_iter().flatten() {
                 if gone(st, job) {
                     return Ok(String::new());
                 }
-                let Ok(files) = std::fs::read_dir(sub.path()) else {
-                    continue;
+                let sub = match sub {
+                    Ok(s) => s.path(),
+                    Err(e) => {
+                        unreadable.push(format!("{}: {e}", store.base().display()));
+                        continue;
+                    }
                 };
-                for f in files.flatten() {
+                let files = match std::fs::read_dir(&sub) {
+                    Ok(f) => f,
+                    // A file next to the folders of the store.
+                    Err(_) if sub.is_file() => {
+                        if odd.len() < LIST_MAX {
+                            odd.push(sub.display().to_string());
+                        }
+                        continue;
+                    }
+                    Err(e) => {
+                        unreadable.push(format!("{}: {e}", sub.display()));
+                        continue;
+                    }
+                };
+                for f in files {
+                    let f = match f {
+                        Ok(f) => f,
+                        Err(e) => {
+                            unreadable.push(format!("{}: {e}", sub.display()));
+                            continue;
+                        }
+                    };
                     let name = f.file_name().to_string_lossy().into_owned();
                     let path = f.path();
                     match flown6_case::store::media_path(store.base(), &name) {
@@ -647,6 +679,8 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
                             len,
                         },
                     ));
+                } else {
+                    unreadable.push(format!("{}: {sha}", zip.path().display()));
                 }
             }
         }
@@ -756,6 +790,26 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
         }
     }
     let n_damaged = damaged_set.len();
+    let n_unreadable = unreadable.len();
+    // What this check did not reach keeps its earlier finding.
+    if n_unreadable > 0 {
+        let earlier = {
+            let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
+            n.setting(MEDIA_FINDINGS).ok().flatten()
+        };
+        for x in earlier
+            .and_then(|s| serde_json::from_str::<Vec<J>>(&s).ok())
+            .unwrap_or_default()
+        {
+            if let Some(sha) = x["sha256"].as_str()
+                && !seen.contains(sha)
+            {
+                damaged_set.insert(sha.to_string());
+                saved.push(x);
+            }
+        }
+    }
+    unreadable.truncate(LIST_MAX);
     *st.verify
         .damaged_media
         .write()
@@ -775,20 +829,28 @@ fn run_media(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
     }
     job.set(|s| {
         s["result"] = json!({
-            "ok": n_damaged == 0,
+            "ok": n_damaged == 0 && n_unreadable == 0,
             "checked": work.len(),
             "bytes": bytes,
             "damaged": damaged,
             "damagedCount": n_damaged,
             "unexpected": odd,
+            "unreadable": unreadable,
+            "unreadableCount": n_unreadable,
             "notInStore": not_in_store,
             "notInStoreSample": sample,
         })
     });
-    Ok(format!(
-        "{n} media checked, {n_damaged} damaged, {not_in_store} of the case not in the media store",
-        n = work.len()
-    ))
+    let n = work.len();
+    Ok(if n_unreadable > 0 {
+        format!(
+            "{n} media checked, {n_damaged} damaged, {not_in_store} of the case not in the media store; {n_unreadable} folders or files of the media store could not be read"
+        )
+    } else {
+        format!(
+            "{n} media checked, {n_damaged} damaged, {not_in_store} of the case not in the media store"
+        )
+    })
 }
 
 // ------------------------------------------------------------------ Package
@@ -810,9 +872,10 @@ fn run_package(st: &Arc<AppState>, job: &Job) -> Result<String, String> {
                 std::thread::sleep(Duration::from_millis(200));
             }
         });
-        let r = crate::portable::verify_package(&root, Some(&flag));
+        // Caught here: the watcher must end in any case, the scope waits for it.
+        let r = crate::api::caught(|| crate::portable::verify_package(&root, Some(&flag)));
         done.store(true, Ordering::SeqCst);
-        let c = r.map_err(|e| e.to_string())?;
+        let c = r?.map_err(|e| e.to_string())?;
         let summary = format!(
             "{n} files, {changed} changed, {missing} missing, {invalid} invalid lines, {notes} sidecars changed by annotations, {extra} files not part of the handover",
             n = c.files,

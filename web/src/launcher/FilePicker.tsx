@@ -3,6 +3,7 @@ import { formatBytes } from "../format";
 import { t, useLang } from "../i18n";
 import { Svg } from "../icons";
 import { useLauncher, type FsEntry, type FsListing } from "./api";
+import { useDialog } from "./useDialog";
 
 /** image: file or folder (FFS, backup); dir: target folder; catalog: catalog folder; case: case.db;
  * keystore/keychain: key file for extraction (any file can be chosen); tool: a program such as ffmpeg or its ZIP. */
@@ -87,8 +88,9 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
   };
 
   /** Path line: a folder is opened. If it holds the path of a file (pasted or typed), the server
-   * lists its folder with the file marked; the file is taken if the selection allows it. */
-  const openDraft = async () => {
+   * lists its folder with the file marked; the file is taken if the selection allows it.
+   * `take`: also take a folder, if the selection is about one (confirm button). */
+  const openDraft = async (take = false) => {
     const p = draft.trim();
     const mine = ++seq.current;
     try {
@@ -96,6 +98,7 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
       if (mine !== seq.current) return;
       const hit = l.selected ? l.entries.find((x) => !x.dir && x.path === l.selected) : undefined;
       if (hit && pickable(hit)) return onPick(resolve(hit));
+      if (take && !hit && takesFolder) return onPick(l.path);
       setList(l);
       setDraft(l.path);
       setErr(null);
@@ -114,14 +117,14 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
   useEffect(() => {
     if (list) void go(list.path);
   }, [hidden]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", key);
-    dialog.current?.focus();
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  useDialog(dialog, onCancel);
+  // Closed while a path is being opened: its answer must not be taken any more.
+  useEffect(
+    () => () => {
+      seq.current++;
+    },
+    []
+  );
 
   const pickable = (e: FsEntry) => {
     if (mode === "image") return !e.dir || e.kind === "backup";
@@ -139,10 +142,13 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
 
   const keyMode = mode === "keystore" || mode === "keychain" || mode === "tool";
   const confirmLabel = mode === "dir" || mode === "catalog" ? t("Choose this folder") : mode === "image" ? (selected ? t("Select") : t("Use this folder as image")) : keyMode ? t("Select") : t("Open");
+  const takesFolder = mode === "dir" || mode === "catalog" || mode === "image";
+  /** A path typed or pasted, but not opened yet: it counts, not the folder shown below. */
+  const typed = draft.trim() !== "" && draft.trim() !== list?.path;
   const confirm = () => {
-    if (!list) return;
-    if (selected && pickable(selected)) onPick(resolve(selected));
-    else if (mode === "dir" || mode === "catalog" || mode === "image") onPick(list.path);
+    if (typed) void openDraft(true);
+    else if (selected && pickable(selected)) onPick(resolve(selected));
+    else if (list && takesFolder) onPick(list.path);
   };
 
   const createDir = () => {
@@ -173,7 +179,10 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
           <button type="button" className="ui-button ui-button--md wb-button-secondary" disabled={!list?.parent} onClick={() => list?.parent && void go(list.parent)} title={t("Parent folder")} aria-label={t("Parent folder")}>
             ↑
           </button>
-          <input className="wb-input" aria-label={t("Path")} value={draft} spellcheck={false} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} />
+          <input className="wb-input" aria-label={t("Path")} value={draft} spellcheck={false} onInput={(e) => {
+            setDraft((e.target as HTMLInputElement).value);
+            setSelected(null);
+          }} />
           <button type="submit" className="ui-button ui-button--md wb-button-secondary">
             {t("Open")}
           </button>
@@ -241,7 +250,11 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
                   role="option"
                   aria-selected={selected?.path === e.path}
                   className={["wb-picker__entry", selected?.path === e.path ? "wb-picker__entry--selected" : "", dim ? "wb-picker__entry--dim" : ""].join(" ")}
-                  onClick={() => (can ? setSelected(e) : e.dir ? void go(e.path) : setSelected(null))}
+                  onClick={() => {
+                    if (!can && e.dir) return void go(e.path);
+                    setSelected(can ? e : null);
+                    if (list) setDraft(list.path);
+                  }}
                   onDblClick={() => activate(e)}
                 >
                   <span className="wb-picker__glyph" aria-hidden="true">
@@ -271,7 +284,7 @@ export function FilePicker({ mode, start, roots, onPick, onCancel, heading }: { 
           <button type="button" className="ui-button ui-button--md wb-button-secondary" onClick={onCancel}>
             {t("Cancel")}
           </button>
-          <button type="button" className="ui-button ui-button--primary ui-button--md" disabled={!list || ((mode === "case" || mode === "fall" || keyMode) && !(selected && pickable(selected)))} onClick={confirm}>
+          <button type="button" className="ui-button ui-button--primary ui-button--md" disabled={!typed && (!list || (!takesFolder && !(selected && pickable(selected))))} onClick={confirm}>
             {confirmLabel}
           </button>
         </footer>

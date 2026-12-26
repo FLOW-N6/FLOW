@@ -49,6 +49,8 @@ export type AiConfig = {
   cloudHosts: string[];
   /** Cloud hosts of transcription/translation: every case must approve them. */
   enrichCloudHosts?: string[];
+  /** Cloud host of the embedding service: every case must approve it. */
+  embedCloudHosts?: string[];
   missingConsent: string[];
   netEnabled: boolean;
   serving: boolean;

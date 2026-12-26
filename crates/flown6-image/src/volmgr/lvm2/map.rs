@@ -15,6 +15,8 @@ pub(crate) const MAX_SEGMENTS: usize = 4_000_000;
 pub(crate) enum Target {
     /// Reads zeros (thin gaps, `zero`).
     Zero,
+    /// Where the data lies is not known (damaged metadata): reading is an error.
+    Lost,
     /// Contiguous from `off` on `dev`.
     Linear { dev: Arc<dyn BlockDevice>, off: u64 },
     /// Round-robin in blocks of `chunk` bytes across `areas` (device, start offset).
@@ -54,6 +56,35 @@ impl MapDevice {
             out.push(s);
         }
         MapDevice { segs: out, size }
+    }
+
+    /// Bytes of the volume whose segments lie past the end of their source device (truncated
+    /// image); they read as zeros.
+    pub(crate) fn beyond_end(&self) -> u64 {
+        // Part of `len` bytes from `off` that lies past the end of `dev`.
+        let cut = |dev: &Arc<dyn BlockDevice>, off: u64, len: u64| {
+            len - len.min(dev.size().saturating_sub(off))
+        };
+        let of = |s: &Segment| match &s.target {
+            Target::Zero | Target::Lost => 0,
+            Target::Linear { dev, off } => cut(dev, *off, s.len),
+            Target::Striped { areas, chunk } => {
+                let row = chunk.saturating_mul(areas.len() as u64);
+                if row == 0 {
+                    return 0;
+                }
+                let (full, rest) = (s.len / row * chunk, s.len % row);
+                areas
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (dev, off))| {
+                        let last = rest.saturating_sub(i as u64 * chunk).min(*chunk);
+                        cut(dev, *off, full + last)
+                    })
+                    .fold(0, u64::saturating_add)
+            }
+        };
+        self.segs.iter().map(of).fold(0, u64::saturating_add)
     }
 
     /// Start offset in the source device `dev` if the whole volume is a single linear segment
@@ -102,6 +133,10 @@ impl BlockDevice for MapDevice {
                 buf[..n].fill(0);
                 Ok(n)
             }
+            Target::Lost => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "mapping of this part of the volume is lost (metadata damaged)",
+            )),
             Target::Linear { dev, off } => {
                 let at = off.checked_add(rel).ok_or_else(overflow)?;
                 read_or_zero(dev.as_ref(), at, &mut buf[..n])
@@ -132,11 +167,17 @@ impl BlockDevice for MapDevice {
 
 /// Reads from the source device; if the range lies past its end (truncated image,
 /// segment outside the disk), it reads as zeros instead of cutting the volume off at the
-/// end.
+/// end. The zeros count as damage of the file being read ([`crate::damage`]).
 fn read_or_zero(dev: &dyn BlockDevice, at: u64, buf: &mut [u8]) -> io::Result<usize> {
     match dev.read_at(at, buf)? {
         0 if !buf.is_empty() => {
             buf.fill(0);
+            crate::damage::report(
+                &Arc::from("volume beyond the end of the image"),
+                crate::damage::DamageKind::Zeroed,
+                at,
+                buf.len() as u64,
+            );
             Ok(buf.len())
         }
         n => Ok(n),
@@ -224,7 +265,9 @@ mod tests {
             2064,
         );
         let mut buf = vec![0xAAu8; 2064];
-        m.read_exact_at(0, &mut buf).unwrap();
+        let ((), damage) = crate::damage::track(|| m.read_exact_at(0, &mut buf).unwrap());
+        assert_eq!(damage.zeroed_bytes, 1500 + 32);
+        assert_eq!(m.beyond_end(), 1500 + 32);
         assert!(buf[..500].iter().all(|b| *b == 9));
         assert!(buf[500..2000].iter().all(|b| *b == 0));
         assert!(buf[2000..2016].iter().all(|b| *b == 0));

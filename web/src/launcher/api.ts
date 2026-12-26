@@ -160,10 +160,13 @@ export interface RunRequest {
   priority?: Priority;
   /** AI enrichment after the run (ADR 0071); missing = setting of the AI services. */
   enrich?: boolean;
-  /** Approve, for this case, sending its content to the cloud services of the enrichment (ADR 0071). */
-  enrichCloudConsent?: boolean;
+  /** Cloud services of the enrichment the person was shown and approved for this case (ADR 0071). The
+   *  computer that runs the job sends nothing if it is set up with another one. */
+  enrichCloudHosts?: string[];
   /** Embeddings for search by meaning after the run (ADR 0080); missing = setting of the AI services. */
   embed?: boolean;
+  /** Like `enrichCloudHosts` for the embedding service. */
+  embedCloudHosts?: string[];
 }
 
 /** One exhibit of a batch: image and what belongs to it alone. */
@@ -955,6 +958,8 @@ export interface VerifyOutcome {
  */
 export function makeLauncher(base = "", node: string | null = null) {
   const api = {
+  /** Id of the node the requests go to; `null`: this machine. */
+  node,
   /** `catalog`: a catalog directory typed in a form; its platforms instead of the default catalog's. */
   // No reload on an ended session: the caller shows the sign-in page itself (`code === "login"`).
   status: (catalog?: string) => call<LauncherStatus>("GET", base + "/api/launcher/status" + (catalog?.trim() ? `?${new URLSearchParams({ catalog: catalog.trim() })}` : ""), undefined, { loginReload: false }),
@@ -1028,6 +1033,8 @@ export function makeLauncher(base = "", node: string | null = null) {
   liveVolatile: (outDir: string) => call<{ id: number }>("POST", base + "/api/launcher/live/volatile", { outDir }),
   liveMemory: (target: string, format: "lime" | "raw") => call<{ id: number }>("POST", base + "/api/launcher/live/memory", { target, format }),
   liveCancel: (id: number) => call<void>("POST", `${base}/api/launcher/live/${id}/cancel`),
+  /** Acquisitions of the running system in this server process, newest first. */
+  liveJobs: () => call<{ rows: Array<{ id: number; kind: string; status: string; target: string; startedMs: number }> }>("GET", base + "/api/launcher/live"),
   liveJob: (id: number) =>
     call<{ id: number; kind: string; status: string; label?: string; progress?: { done?: number; total?: number } | null; error?: string | null; target?: string }>("GET", `${base}/api/launcher/live/${id}`),
   imageBrowse: (r: { source: string; dir: string; mount?: string | null; mode?: string | null; unlock?: string[]; refresh?: boolean }) =>
@@ -1150,7 +1157,11 @@ export interface NodeStatus {
   /** Number of all waiting jobs (older nodes: missing, then the queue is complete). */
   queueWaiting?: number;
   runs: RunInfo[];
-  controls: Array<{ runId: string | null; kind: "image" | "analyse"; id: number }>;
+  controls: Array<{ runId: string | null; kind: "image" | "analyse" | "live"; id: number }>;
+  /** Enrichment of runs on that computer (older nodes: missing; without AI services: null). */
+  enrich?: { active: boolean; after: boolean; cloudHosts: string[] } | null;
+  /** The same for embeddings (search by meaning). */
+  embed?: { active: boolean; after: boolean; cloudHosts: string[] } | null;
   falls: Array<{ path: string; share: string | null; name?: string; reference?: string | null; exhibits?: number; pending?: Array<{ id: string; name: string; error?: string | null }>; error?: string }>;
   server: { running: boolean; addr: string | null; error: string | null };
   now: number;
@@ -1190,7 +1201,8 @@ export const net = {
   setPriority: (node: string | null, id: number, priority: Priority) => call<QueueEntry>("POST", `${net.base(node)}/api/launcher/jobs/${id}/priority`, { priority }),
   cancelJob: (node: string | null, id: number) => call<void>("POST", `${net.base(node)}/api/launcher/jobs/${id}/cancel`),
   cancelImage: (node: string | null, id: number) => call<void>("POST", `${net.base(node)}/api/launcher/image/${id}/cancel`),
-  cancelAnalyse: (node: string | null, id: number) => call<void>("POST", `${net.base(node)}/api/launcher/analyse/${id}/cancel`)
+  cancelAnalyse: (node: string | null, id: number) => call<void>("POST", `${net.base(node)}/api/launcher/analyse/${id}/cancel`),
+  cancelLive: (node: string | null, id: number) => call<void>("POST", `${net.base(node)}/api/launcher/live/${id}/cancel`)
 };
 
 // ------------------------------------------------------------------ Browser access (ADR 0079)
@@ -1300,6 +1312,12 @@ export interface AuditEvent {
   user: string;
   address: string | null;
   case: string | null;
+  /** Refused change: method and area of the request (`POST api/tags`). */
+  request?: string;
+  /** Line that sums up repeats of a refusal: their number and the time of the first and last. */
+  repeats?: number;
+  first?: string;
+  last?: string;
 }
 
 /** View of FLOW: areas ("apps") or dashboard. */

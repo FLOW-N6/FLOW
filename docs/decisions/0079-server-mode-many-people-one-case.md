@@ -319,6 +319,25 @@ work on a case could set the node's reviewer identity of device verification.
   `directory_changes_end_or_update_a_session`, `stored_sessions_without_a_look_up_time_are_due`,
   `machine_settings_inside_the_case_api_are_for_administrators` (unit tests in `net/browser.rs`),
   `looking_up_again_needs_a_service_account` (flown6-net).
+## Addendum 2026-12-26: repeated refusals are summed up in the audit log
+
+A page or script of a person who may only view a case could repeat a refused change without end and
+push the other entries out of the rotated log.
+
+- The first refusal is an entry at once, as before, now with the kind of request (`request`: method and
+  area, e.g. `POST api/tags`; no IDs or other parts the caller chooses). Further ones of the same session
+  and address, case and kind within ten minutes are counted and become **one** further entry with
+  `repeats` (their number), `first` and `last`. The next refusal after that starts anew.
+- That entry is written when the ten minutes are over, at sign-out, when the directory check ends the
+  session, when browser access is switched off and when the program ends in an orderly way. A session
+  that merely expires is covered by the ten minutes. Only a crash or a kill loses the count; the first
+  entry is there even then. If the log cannot be written, the count is kept and tried again.
+- Entries are only appended, never changed; the chain (`prev`, `hash`) covers the new fields.
+- Memory is bounded: 1024 groups (a full table writes one out early), 16 kinds of request per session and
+  case (further ones share the kind `other`).
+
+Tests: `net::refusals` (unit), `repeated_refusals_are_summed_up` (`tests/browser.rs`).
+
 ## Addendum 2026-11-27: Explore state in the address, Back stays in the case
 
 - **What the address holds.** `#v=<view>&c=<group>/<category>/<description>/<app>&q=<search>&r=<record_key>`

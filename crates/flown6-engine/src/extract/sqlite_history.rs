@@ -304,8 +304,11 @@ pub fn recover_with(
     // rowid and content of the rows in the main file (state 0), if it was read.
     let mut main_pairs: Option<HashSet<(Ident, u64)>> = None;
     let mut failed: Option<ExtractError> = None;
+    // Earlier states that could not be read (completely), and why the first one could not.
+    let mut unread: (usize, Option<String>) = (0, None);
     let mut read_state = |state: usize, img: &mut [u8]| {
         let Some(conn) = open_memory(img) else {
+            unread.0 += 1;
             return;
         };
         setup(&conn);
@@ -332,8 +335,13 @@ pub fn recover_with(
             n += 1;
             Ok(())
         });
-        if state == 0 && ran.is_ok() {
-            main_pairs = Some(pairs);
+        match ran {
+            Ok(()) if state == 0 => main_pairs = Some(pairs),
+            Err(e) if !does_not_fit(&e) => {
+                unread.0 += 1;
+                unread.1.get_or_insert_with(|| e.to_string());
+            }
+            _ => {}
         }
     };
     let mut img = main.to_vec();
@@ -358,6 +366,13 @@ pub fn recover_with(
         }
     }
     drop(img);
+    if unread.0 > 0 {
+        let why = unread.1.map(|e| format!(" ({e})")).unwrap_or_default();
+        history.notes.push(format!(
+            "WAL: {} earlier state(s) could not be read completely{why}; deleted or changed rows may be missing",
+            unread.0
+        ));
+    }
     // Current rows whose rowid and content are not in the main file: only in the WAL.
     if let Some(mp) = &main_pairs {
         let mut ids: Vec<&Ident> = current
@@ -456,10 +471,12 @@ pub fn recover_carved(
     let cells = super::sqlite_carve::carve(img);
     let prov = super::sqlite::Provenance::default();
     recover_carved_cells(img, &cells, query, &prov, current, delivered, &|_| {}, emit)
+        .map(|(n, _)| n)
 }
 
 /// Like [`recover_carved`], with cells already searched (the search depends only on the file, not
-/// on the query: several descriptions of the same database share it).
+/// on the query: several descriptions of the same database share it). Also returns why the query
+/// ended early on this state, if it did.
 #[allow(clippy::too_many_arguments)]
 pub fn recover_carved_cells(
     img: &[u8],
@@ -470,9 +487,9 @@ pub fn recover_carved_cells(
     delivered: &Current,
     setup: &dyn Fn(&Connection),
     emit: &mut Emit<'_>,
-) -> Result<usize, ExtractError> {
+) -> Result<(usize, Option<String>), ExtractError> {
     let Some(conn) = super::sqlite_carve::open_carved_cells(img, cells) else {
-        return Ok(0);
+        return Ok((0, None));
     };
     setup(&conn);
     let mut seen_content: HashSet<u64> = HashSet::new();
@@ -511,9 +528,16 @@ pub fn recover_carved_cells(
     });
     match (failed, res) {
         (Some(e), _) => Err(e),
-        // A query that does not run on the state delivers nothing (as with WAL states).
-        (None, _) => Ok(found),
+        (None, Err(e)) if !does_not_fit(&e) => Ok((found, Some(e.to_string()))),
+        // A query that does not fit the state delivers nothing (as with WAL states).
+        (None, _) => Ok((found, None)),
     }
+}
+
+/// The query does not fit the schema of a state (an older one): expected, not a read error.
+fn does_not_fit(e: &ExtractError) -> bool {
+    matches!(e, ExtractError::Uncovered(_))
+        || matches!(e, ExtractError::Sql(s) if super::sqlite::schema_mismatch(s))
 }
 
 /// A carved row whose columns are all NULL or empty carries no information.

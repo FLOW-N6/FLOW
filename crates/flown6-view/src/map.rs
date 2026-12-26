@@ -176,10 +176,23 @@ fn describe_local(path: &Path, origin: &str) -> J {
 
 // ------------------------------------------------------------------ routes
 
-async fn status(State(st): State<AppRef>) -> ApiResult<Json<J>> {
+async fn status(
+    State(st): State<AppRef>,
+    crate::api::LocalPaths(here): crate::api::LocalPaths,
+) -> ApiResult<Json<J>> {
     tokio::task::spawn_blocking(move || {
-        let local = local_map(&st).map(|(p, o)| describe_local(&p, o));
-        let s = read_settings(st.config_dir.as_deref());
+        let mut local = local_map(&st).map(|(p, o)| describe_local(&p, o));
+        let mut s = read_settings(st.config_dir.as_deref());
+        // Paths stay on this machine (ADR 0079); elsewhere the file name is enough.
+        if !here {
+            if let Some(J::Object(m)) = &mut local {
+                let name = m["name"].clone();
+                m.insert("path".into(), name);
+            }
+            s.pmtiles = s
+                .pmtiles
+                .map(|p| p.rsplit(['/', '\\']).next().unwrap_or_default().to_string());
+        }
         Json(json!({
             "local": local,
             "configured": s.pmtiles,
@@ -268,7 +281,7 @@ async fn set_config(
     })
     .await
     .map_err(internal)??;
-    status(State(st)).await
+    status(State(st), crate::api::LocalPaths(local)).await
 }
 
 fn parse_zxy(z: &str, x: &str, y: &str, max_zoom: u8) -> Option<(u8, u32, u32)> {

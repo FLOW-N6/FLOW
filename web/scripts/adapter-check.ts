@@ -2,7 +2,8 @@
 // as the server (query.rs, time.rs, relations.rs, flown6_case::record_key). Without browser
 // and without case file; `npm run compare` compares whole responses.
 // Usage: npm run check
-import { ALL, artifactWhere, assertExportQuery, Catalog, ExportUnsupportedError, ftsQuery, isFileOnce, isoFromMs, paging, parseFloat64, parseInt64, parseRange, rawTextSuperset, sortKey, sqlOf, exportForms } from "../src/adapter/sql.ts";
+import { ALL, artifactWhere, assertExportQuery, Catalog, csvComposed, csvDataText, ExportUnsupportedError, ftsQuery, isFileOnce, isoFromMs, KEEP_WITHOUT_SOURCE, paging, parseFloat64, parseInt64, parseRange, rawTextSuperset, sortKey, sourcesFromMeta, sqlOf, exportForms } from "../src/adapter/sql.ts";
+import { readFileSync } from "node:fs";
 import initSqlJs from "sql.js";
 import { foldedMatches, wordForms } from "../src/fold.ts";
 import { parseJson } from "../src/adapter/json.ts";
@@ -11,7 +12,7 @@ import { recordKey, recordKeyNth } from "../src/adapter/recordkey.ts";
 import { buildGraph, Builder, defOf, evidence, party, view, type Def } from "../src/relations.ts";
 import { buildGpx, buildKml, findMeetings } from "../src/geo.ts";
 import { chatSummary, summary } from "../src/summary.ts";
-import { legacyDupOrigin, legacyDupSuffix, origin } from "../src/versions.ts";
+import { contentUnknown, sourceUnknown, legacyDupOrigin, legacyDupSuffix, origin } from "../src/versions.ts";
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, m: string) => {
@@ -340,6 +341,49 @@ eq(decodeGeoColumns({ id: [1, 1], lat: [0, 0], lon: [0, 0], time: [null, null], 
   eq(ids("\\ th"), [5], "content: backslash");
   eq(ids("%"), [], "content: literal wildcard");
   db.close();
+}
+
+// CSV columns of the data (as `cell_text` in the server's api/csv.rs).
+{
+  const d = { a: "", b: null, c: "x", n: 5, o: { k: 1 } };
+  eq(csvDataText(d, "c.a|b|c"), "x", "csv: first non-empty of several fields");
+  eq(csvDataText(d, "c.a|n|c"), "5", "csv: number");
+  eq(csvDataText(d, "c.a|b"), "", "csv: none");
+  eq(csvDataText(d, "d.c"), "x", "csv: field");
+  eq(csvDataText(d, "d.o"), '{"k":1}', "csv: nested value");
+  eq(csvDataText(d, "p.device"), "", "csv: other column");
+  // Capture data of the picture table (`c.camera_model` …): the HTML export's CSV had them empty.
+  const photo = { name: "a.jpg", camera_model: "X100", software: "1.2", lens: "23mm" };
+  eq(["c.name", "c.camera_model", "c.software", "c.lens"].map((k) => csvDataText(photo, k)), ["a.jpg", "X100", "1.2", "23mm"], "csv: capture data");
+  // Composed columns: the same cases as the server's test.
+  const cases = JSON.parse(readFileSync(new URL("../../crates/flown6-view/src/api/csv_composed.json", import.meta.url), "utf8"));
+  for (const c of cases) eq(csvComposed(c.key, { data: c.data, path: c.path ?? "", media: c.media ?? [] }), c.want, `csv: ${c.about}`);
+}
+// Records whose source file row is lost (ADR 0065), like `placeholder_of_an_older_case_file` in fall.rs.
+{
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  db.run(`CREATE TABLE source_files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, sha256 TEXT NOT NULL, md5 TEXT NOT NULL, hash_note TEXT);
+    CREATE TABLE artifacts (id INTEGER PRIMARY KEY, source_file_id INTEGER NOT NULL);
+    CREATE TABLE media (sha256 TEXT PRIMARY KEY, source_file_id INTEGER);
+    INSERT INTO source_files VALUES (1, '[source file unknown]/7', 3, 'h', '', NULL);
+    INSERT INTO artifacts VALUES (1, 7), (2, 7), (3, 1), (4, 9);
+    INSERT INTO media VALUES ('m', 9), ('n', 1);`);
+  db.run(KEEP_WITHOUT_SOURCE);
+  db.run(KEEP_WITHOUT_SOURCE);
+  eq(db.exec("SELECT id, path, size, sha256 FROM source_files ORDER BY id")[0].values, [[1, "[source file unknown]/7", 3, "h"], [7, "[source file unknown]/7.2", 0, ""], [9, "[source file unknown]/9", 0, ""]], "lost source files: placeholders");
+  eq(db.exec("SELECT source_file_id FROM media ORDER BY sha256")[0].values, [[null], [1]], "lost source files: media");
+  db.close();
+  const cases: Array<[string, string, boolean]> = [["[source file unknown]/7", "", true], ["A/[source file unknown]/7", "", true], ["[source file unknown]/7", "h", false], ["x[source file unknown]/7", "", false], ["[source file unknown]", "", false]];
+  for (const [path, sha, want] of cases) eq(sourceUnknown(path, sha), want, `source unknown: ${path} ${sha}`);
+  eq(contentUnknown("A/[source file unknown]/7", 0), true, "source unknown: no content");
+}
+// Sources of a merged case, from the meta table.
+{
+  const src = [{ name: "phone", prefix: "A1", caseSha256: "00", imageKind: "folder", createdAt: 1 }];
+  eq(sourcesFromMeta({ sources: JSON.stringify(src) }), src, "sources of a merged case");
+  eq(sourcesFromMeta({}), [], "one image: no sources");
+  eq(sourcesFromMeta({ sources: "{" }), [], "damaged sources");
 }
 
 console.log(failed ? `${failed} failed` : "ok");

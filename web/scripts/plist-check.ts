@@ -52,4 +52,25 @@ const badRef = bytes.slice();
 badRef[badRef.length - 32 + 16 + 7] = 200; // top object beyond the table
 throws(badRef, "top object out of range");
 throws(new TextEncoder().encode("<?xml version=\"1.0\"?><plist/>"), "XML plist");
+// Built here: objects as bytes, one-byte references, two-byte offsets.
+const build = (objects: number[][]): Uint8Array => {
+  const out = [...new TextEncoder().encode("bplist00")];
+  const offsets = objects.map((o) => {
+    const at = out.length;
+    for (const b of o) out.push(b);
+    return at;
+  });
+  const table = out.length;
+  for (const o of offsets) out.push(o >> 16, (o >> 8) & 0xff, o & 0xff);
+  const be = (n: number) => [0, 0, 0, 0, (n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+  return new Uint8Array([...out, 0, 0, 0, 0, 0, 0, 3, 1, ...be(objects.length), ...be(0), ...be(table)]);
+};
+// A long string: more characters than one call takes arguments.
+const LONG = 200_000;
+const long = parseBplist(build([[0x5f, 0x12, 0, LONG >> 16, (LONG >> 8) & 0xff, LONG & 0xff, ...new Array<number>(LONG).fill(0x61)]]));
+eq(long.t === "string" ? long.v.length : null, LONG, "long string");
+// Shared objects: 40 arrays, each holding the next one twice, stand for 2^40 values.
+const started = Date.now();
+throws(build([...Array.from({ length: 40 }, (_, i) => [0xa2, i + 1, i + 1]), [0x09]]), "exponential references");
+if (Date.now() - started > 5000) fail("exponential references take too long", Date.now() - started);
 console.log("plist check ok");

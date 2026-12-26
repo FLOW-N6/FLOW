@@ -457,6 +457,12 @@
   font-size: 0.8rem;
   color: var(--on-surface-variant);
 }
+.agent-setup__preset {
+  flex: 0 1 11rem;
+}
+.agent-setup__steps {
+  flex: 0 0 80px;
+}
 .agent-setup__check {
   display: inline-flex;
   align-items: center;

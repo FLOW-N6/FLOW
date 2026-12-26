@@ -33,8 +33,8 @@
 use super::FileSystem;
 use super::FreeSpace;
 use super::util::{
-    ChainSeen, Index, MAX_DEPTH, RunList, RunReader, check_count, join, le16, le32, read_vec,
-    u8_at, valid_name,
+    ChainSeen, Index, MAX_DEPTH, RunList, RunReader, check_count, escaped, gaps, join, le16, le32,
+    mapping_losses, mapping_lost, path_name, read_vec, u8_at, valid_name, with_lost,
 };
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use std::collections::{HashMap, HashSet};
@@ -185,7 +185,12 @@ impl Fat {
             return Err(ImageError::corrupt(FMT, "invalid BPB values"));
         }
         let count = (tot - meta) / spc;
-        let kind = if count < 4085 {
+        // The cluster count decides, except that only FAT32 has neither a 16-bit FAT size nor a
+        // fixed root directory: small FAT32 volumes with fewer clusters than the specification
+        // allows exist (`mkfs.fat -F 32`, some firmware) and every driver reads them as FAT32.
+        let kind = if le16(&b, 22) == 0 && root_ents == 0 {
+            Kind::Fat32
+        } else if count < 4085 {
             Kind::Fat12
         } else if count < 65525 {
             Kind::Fat16
@@ -330,6 +335,7 @@ impl Fat {
         let mut seen = ChainSeen::default();
         while self.is_valid(c) && n < max_clusters {
             if !seen.insert(c) {
+                mapping_lost();
                 break;
             }
             let phys = self.data_off + (c as u64 - 2) * self.cluster_size;
@@ -337,12 +343,19 @@ impl Fat {
             logical += self.cluster_size;
             n += 1;
             // Unreadable FAT: the chain ends here, the file keeps what is known up to this point.
-            let Ok(next) = self.next(c) else { break };
+            let Ok(next) = self.next(c) else {
+                mapping_lost();
+                break;
+            };
             c = match gaps {
                 _ if next != 0 => next,
                 Gaps::File => c + 1,
                 Gaps::Dir if self.dir_continues(c + 1) => c + 1,
-                _ => next,
+                _ => {
+                    // Free in the middle of an allocated chain.
+                    mapping_lost();
+                    next
+                }
             };
         }
         Ok(rl)
@@ -389,9 +402,16 @@ impl Fat {
     }
 
     fn chain_data(&self, first: u32, max_bytes: u64) -> Result<Vec<u8>> {
+        let before = mapping_losses();
         let runs = self
             .chain_opt(first, max_bytes, Gaps::Dir)?
             .finish(max_bytes);
+        if mapping_losses() != before {
+            self.warnings.note(
+                "directories with a damaged cluster chain, files may be missing",
+                || format!("cluster {first}"),
+            );
+        }
         let size = runs.last().map_or(0, |r| r.logical + r.len);
         let r = RunReader::new(self.dev.clone(), runs, size);
         let mut buf = vec![0u8; size as usize];
@@ -407,6 +427,13 @@ impl Fat {
 
     fn warn(&self, msg: String) {
         self.warnings.plain(msg);
+    }
+
+    fn note_dir(&self, path: &str, why: &str) {
+        self.warnings.note(
+            "directory not readable, the files in it are missing",
+            || format!("/{path}: {why}"),
+        );
     }
 
     /// Is cluster `c` valid and free according to the FAT?
@@ -558,7 +585,9 @@ impl Fat {
                     let data = if gone {
                         self.deleted_dir_data(cluster)
                     } else {
-                        self.chain_data(cluster, MAX_DIR_BYTES).ok()
+                        self.chain_data(cluster, MAX_DIR_BYTES)
+                            .map_err(|e| self.note_dir(&path, &e.to_string()))
+                            .ok()
                     };
                     let Some(data) = data else {
                         continue;
@@ -566,17 +595,30 @@ impl Fat {
                     (data, path, depth, gone, cluster)
                 }
             };
-            let highs = self.neighbour_highs(&data);
+            let highs = if self.kind == Kind::Fat32 {
+                self.neighbour_highs(&data)
+            } else {
+                Default::default()
+            };
             // In a deleted directory an unmarked entry also counts as deleted.
             for (d, deleted) in parse_dir(&data)
                 .into_iter()
                 .map(|d| (d, gone))
                 .chain(parse_deleted(&data).into_iter().map(|d| (d, true)))
             {
+                let mut d = d;
+                // FAT12/16: no cluster bits there, OS/2 and others use the field themselves.
+                if self.kind != Kind::Fat32 {
+                    d.cluster &= 0xFFFF;
+                }
                 let p = join(&path, &d.name);
                 if d.attr & ATTR_DIRECTORY != 0 {
                     let cluster = if !deleted {
-                        self.is_valid(d.cluster).then_some(d.cluster)
+                        let ok = self.is_valid(d.cluster);
+                        if !ok {
+                            self.note_dir(&p, &format!("invalid start cluster {}", d.cluster));
+                        }
+                        ok.then_some(d.cluster)
                     } else if highs.is_empty() || d.cluster >> 16 != 0 {
                         self.is_free(d.cluster).then_some(d.cluster)
                     } else if self.is_free(d.cluster) && self.deleted_dir_data(d.cluster).is_some()
@@ -593,7 +635,6 @@ impl Fat {
                     }
                     continue;
                 }
-                let mut d = d;
                 if deleted {
                     moved.push((out.len(), d.cluster, d.size));
                 } else {
@@ -750,9 +791,9 @@ fn parse_dir(data: &[u8]) -> Vec<DirEnt> {
         };
         lfn.clear();
         let name = long.unwrap_or_else(|| short_name(short, e[12]));
-        if !valid_name(&name) {
+        let Some(name) = path_name(name) else {
             continue;
-        }
+        };
         out.push(dirent(e, name));
     }
     out
@@ -817,7 +858,7 @@ fn parse_deleted(data: &[u8]) -> Vec<DirEnt> {
         if !valid_name(&name) {
             continue;
         }
-        out.push(dirent(e, name));
+        out.push(dirent(e, escaped(name)));
     }
     out
 }
@@ -992,7 +1033,10 @@ impl FileSystem for Fat {
         } else {
             self.chain_opt(first, size, Gaps::File)?.finish(size)
         };
-        Ok(Box::new(RunReader::new(self.dev.clone(), runs, size)))
+        // FAT has no sparse files: a chain that is too short means a damaged FAT.
+        let lost = gaps(&runs, size);
+        let r = RunReader::new(self.dev.clone(), runs, size);
+        Ok(with_lost(Box::new(r), self.kind(), lost))
     }
 
     /// Only for deleted files with recoverable content (ADR 0028).

@@ -19,6 +19,11 @@ const share = (n: number, of: number) => ({ "--share": n > 0 && of > 0 ? `${Math
 /** Folder a picture or video comes from, in words. */
 const originLabel = (v: string) => (v === "camera" ? t("Own recordings") : v === "screenshot" ? t("Screenshots") : v === "received" ? t("Received (chats)") : v === "download" ? t("Downloads") : v === "" ? t("Other folders") : v);
 
+/** The chosen filters of pictures and videos in words (empty: not set). */
+export function mediaFilterTexts(f: MediaFilter): { origin: string; place: string } {
+  return { origin: f.origin.map(originLabel).join(", "), place: f.place === "with" ? t("With position") : f.place === "without" ? t("Without position") : "" };
+}
+
 /**
  * Filters of pictures and videos that are no table column and must also hold in the tile view:
  * where the file comes from (read from its folder) and whether it carries a position. Everything
@@ -877,15 +882,84 @@ function remember(key: string, value: string) {
   }
 }
 
+/**
+ * The filters that act on the shown records, each with its text and a way to remove it, and the
+ * short texts of the sections. One list for the filter panel and for a view without a hit (`NoHits`).
+ */
+export function useActiveFilters() {
+  const app = useApp();
+  const { meta, tagFilter, setTagFilter, commentFilter, setCommentFilter, tags, search, setSearch, errorsOnly, setErrorsOnly, bookmarkedOnly, setBookmarkedOnly, deletedMode, setDeletedMode, carvedMode, setCarvedMode, lists, listFilter, setListFilter, alertsOnly, setAlertsOnly, knownMode, setKnownMode } = app;
+  const picturesShown = isPictures(app.nav) && app.view === "data";
+  const tagSummary =
+    tagFilter.mode === "all"
+      ? "—"
+      : tagFilter.mode === "any"
+        ? t("with tag")
+        : tagFilter.mode === "none"
+          ? t("without tag")
+          : tagFilter.ids.map((id) => tags.find((tag) => tag.id === id)?.name ?? "?").join(", ");
+  const commentSummary = commentFilter === "all" ? "—" : commentFilter === "any" ? t("with comment") : t("without comment");
+  const active: Array<{ key: string; label: string; value: string; remove: () => void }> = [];
+  // A search without a searchable word is not applied (decision R4): no filter, the search field says so.
+  if (search && !app.searchIgnored) active.push({ key: "q", label: t("Search"), value: search, remove: () => setSearch("") });
+  if (tagFilter.mode !== "all") active.push({ key: "tags", label: t("Tags"), value: tagSummary, remove: () => setTagFilter({ mode: "all", ids: [] }) });
+  if (commentFilter !== "all") active.push({ key: "kom", label: t("Comments"), value: commentSummary, remove: () => setCommentFilter("all") });
+  if (errorsOnly) active.push({ key: "err", label: t("Show"), value: t("Only with conversion error"), remove: () => setErrorsOnly(false) });
+  if (bookmarkedOnly) active.push({ key: "bm", label: t("Show"), value: t("Bookmarks only"), remove: () => setBookmarkedOnly(false) });
+  const deletedSummary = deletedModes().find(([m]) => m === deletedMode)?.[1] ?? "—";
+  if (deletedMode !== "all") active.push({ key: "del", label: t("Deleted"), value: deletedSummary, remove: () => setDeletedMode("all") });
+  const carvedSummary = carvedModes().find(([m]) => m === carvedMode)?.[1] ?? "—";
+  if (carvedMode !== "all") active.push({ key: "carved", label: t("Carving"), value: carvedSummary, remove: () => setCarvedMode("all") });
+  const deletedSection = [deletedMode !== "all" ? deletedSummary : null, carvedMode !== "all" ? carvedSummary : null].filter(Boolean).join(", ");
+  const enrichedSummary = app.enrichedMode !== "all" ? (enrichedModes().find(([m]) => m === app.enrichedMode)?.[1] ?? "") : "";
+  if (app.enrichedMode !== "all") active.push({ key: "ai", label: t("AI enrichment"), value: enrichedSummary, remove: () => app.setEnrichedMode("all") });
+  const sourcesTitle = meta.fall ? t("Exhibits") : t("Sources");
+  if (app.sourceFilter.length) active.push({ key: "sources", label: sourcesTitle, value: app.sourceFilter.join(", "), remove: () => app.setSourceFilter([]) });
+  // They act only while pictures or videos are selected.
+  if (picturesShown) {
+    const media = mediaFilterTexts(app.mediaFilter);
+    if (media.origin) active.push({ key: "media:origin", label: t("Origin"), value: media.origin, remove: () => app.setMediaFilter({ ...app.mediaFilter, origin: [] }) });
+    if (media.place) active.push({ key: "media:place", label: t("Position"), value: media.place, remove: () => app.setMediaFilter({ ...app.mediaFilter, place: "all" }) });
+  }
+  // Folder filter (ADR 0069): each folder its own entry, removable on its own.
+  const folders = app.folderFilter;
+  for (const path of folders.paths)
+    active.push({
+      key: `folder:${path}`,
+      label: folders.mode === "exclude" ? t("Folder (excluded)") : t("Folder"),
+      value: folderDescription({ ...folders, paths: [path] }),
+      remove: () => app.setFolderFilter({ ...folders, paths: folders.paths.filter((p) => p !== path) })
+    });
+  const listNames = listFilter.ids.map((id) => lists.find((l) => l.id === id)?.name ?? "?").join(", ");
+  if (listFilter.ids.length)
+    active.push({ key: "lists", label: t("List matching"), value: (listFilter.mode === "without" ? t("without hits in {lists}", { lists: listNames }) : t("hits in {lists}", { lists: listNames })), remove: () => setListFilter({ mode: "with", ids: [] }) });
+  if (alertsOnly) active.push({ key: "alerts", label: t("List matching"), value: t("Only hits of “Highlight” lists"), remove: () => setAlertsOnly(false) });
+  const knownSummary = knownModes().find(([m]) => m === knownMode)?.[1] ?? "—";
+  if (knownMode !== "all") active.push({ key: "known", label: t("Known files"), value: knownSummary, remove: () => setKnownMode("all") });
+  const listActive = listFilter.ids.length > 0 || alertsOnly || knownMode !== "all";
+  /** All at once: an entry for a folder (origin, position) removes only itself from the filter as
+   *  it is now, so one after the other would bring the earlier ones back; those are cleared together. */
+  const removeAll = () => {
+    for (const f of active) if (!f.key.startsWith("folder:") && !f.key.startsWith("media:")) f.remove();
+    if (folders.paths.length) app.setFolderFilter({ ...folders, paths: [] });
+    if (picturesShown) app.setMediaFilter(NO_MEDIA_FILTER);
+  };
+  const listSummary = listActive ? [listFilter.ids.length ? listNames : "", alertsOnly ? t("hits only") : "", knownMode !== "all" ? knownSummary : ""].filter(Boolean).join(" · ") : "";
+  return { active, removeAll, tagSummary, commentSummary, deletedSection, enrichedSummary, sourcesTitle, folders, listActive, listSummary };
+}
+
 export function FilterPanel() {
   const app = useApp();
-  const { meta, nav, setFilterPanel, tagFilter, setTagFilter, commentFilter, setCommentFilter, tags, search, setSearch, errorsOnly, setErrorsOnly, bookmarkedOnly, setBookmarkedOnly, deletedMode, setDeletedMode, carvedMode, setCarvedMode, lists, listFilter, setListFilter, alertsOnly, setAlertsOnly, knownMode, setKnownMode, readOnly } = app;
+  const { meta, nav, setFilterPanel, tagFilter, commentFilter, lists, readOnly } = app;
   const enrichStatus = useEnrichStatus(api.mode === "server");
   // A folder filter set from outside (file system view) opens its section, so it is visible.
   const [open, setOpen] = useState<Set<string>>(() => new Set(app.folderFilter.paths.length ? ["categories", "folders"] : ["categories"]));
   // Pictures and videos have filters of their own, shown right below the categories. The tree
   // stays as it is: folding it on every click would be disorienting.
   const pictures = isPictures(app.nav);
+  const { active, removeAll, tagSummary, commentSummary, deletedSection, enrichedSummary, sourcesTitle, folders, listActive, listSummary } = useActiveFilters();
+  const sources = meta.sources ?? [];
+  const [sourceQuery, setSourceQuery] = useState("");
   const folderCount = app.folderFilter.paths.length;
   const hadFolders = useRef(folderCount > 0);
   useEffect(() => {
@@ -938,15 +1012,7 @@ export function FilterPanel() {
     else next.add(id);
     setOpen(next);
   };
-  const tagSummary =
-    tagFilter.mode === "all"
-      ? "—"
-      : tagFilter.mode === "any"
-        ? t("with tag")
-        : tagFilter.mode === "none"
-          ? t("without tag")
-          : tagFilter.ids.map((id) => tags.find((tag) => tag.id === id)?.name ?? "?").join(", ");
-  const commentSummary = commentFilter === "all" ? "—" : commentFilter === "any" ? t("with comment") : t("without comment");
+
   const navSummary = nav.description
     ? (meta.descriptions.find((d) => d.id === nav.description)?.title ?? nav.description)
     : nav.category && nav.app
@@ -955,41 +1021,6 @@ export function FilterPanel() {
       ? categoryLabel(meta, nav.category)
       : groupLabel(meta, nav.group);
 
-  const active: Array<{ key: string; label: string; value: string; remove: () => void }> = [];
-  // A search without a searchable word is not applied (decision R4): no filter, the search field says so.
-  if (search && !app.searchIgnored) active.push({ key: "q", label: t("Search"), value: search, remove: () => setSearch("") });
-  if (tagFilter.mode !== "all") active.push({ key: "tags", label: t("Tags"), value: tagSummary, remove: () => setTagFilter({ mode: "all", ids: [] }) });
-  if (commentFilter !== "all") active.push({ key: "kom", label: t("Comments"), value: commentSummary, remove: () => setCommentFilter("all") });
-  if (errorsOnly) active.push({ key: "err", label: t("Show"), value: t("Only with conversion error"), remove: () => setErrorsOnly(false) });
-  if (bookmarkedOnly) active.push({ key: "bm", label: t("Show"), value: t("Bookmarks only"), remove: () => setBookmarkedOnly(false) });
-  const deletedSummary = deletedModes().find(([m]) => m === deletedMode)?.[1] ?? "—";
-  if (deletedMode !== "all") active.push({ key: "del", label: t("Deleted"), value: deletedSummary, remove: () => setDeletedMode("all") });
-  const carvedSummary = carvedModes().find(([m]) => m === carvedMode)?.[1] ?? "—";
-  if (carvedMode !== "all") active.push({ key: "carved", label: t("Carving"), value: carvedSummary, remove: () => setCarvedMode("all") });
-  const deletedSection = [deletedMode !== "all" ? deletedSummary : null, carvedMode !== "all" ? carvedSummary : null].filter(Boolean).join(", ");
-  const enrichedSummary = app.enrichedMode !== "all" ? (enrichedModes().find(([m]) => m === app.enrichedMode)?.[1] ?? "") : "";
-  if (app.enrichedMode !== "all") active.push({ key: "ai", label: t("AI enrichment"), value: enrichedSummary, remove: () => app.setEnrichedMode("all") });
-  const sources = meta.sources ?? [];
-  const [sourceQuery, setSourceQuery] = useState("");
-  const sourcesTitle = meta.fall ? t("Exhibits") : t("Sources");
-  if (app.sourceFilter.length) active.push({ key: "sources", label: sourcesTitle, value: app.sourceFilter.join(", "), remove: () => app.setSourceFilter([]) });
-  // Folder filter (ADR 0069): each folder its own entry, removable on its own.
-  const folders = app.folderFilter;
-  for (const path of folders.paths)
-    active.push({
-      key: `folder:${path}`,
-      label: folders.mode === "exclude" ? t("Folder (excluded)") : t("Folder"),
-      value: folderDescription({ ...folders, paths: [path] }),
-      remove: () => app.setFolderFilter({ ...folders, paths: folders.paths.filter((p) => p !== path) })
-    });
-  const listNames = listFilter.ids.map((id) => lists.find((l) => l.id === id)?.name ?? "?").join(", ");
-  if (listFilter.ids.length)
-    active.push({ key: "lists", label: t("List matching"), value: (listFilter.mode === "without" ? t("without hits in {lists}", { lists: listNames }) : t("hits in {lists}", { lists: listNames })), remove: () => setListFilter({ mode: "with", ids: [] }) });
-  if (alertsOnly) active.push({ key: "alerts", label: t("List matching"), value: t("Only hits of “Highlight” lists"), remove: () => setAlertsOnly(false) });
-  const knownSummary = knownModes().find(([m]) => m === knownMode)?.[1] ?? "—";
-  if (knownMode !== "all") active.push({ key: "known", label: t("Known files"), value: knownSummary, remove: () => setKnownMode("all") });
-  const listActive = listFilter.ids.length > 0 || alertsOnly || knownMode !== "all";
-  const listSummary = listActive ? [listFilter.ids.length ? listNames : "", alertsOnly ? t("hits only") : "", knownMode !== "all" ? knownSummary : ""].filter(Boolean).join(" · ") : "";
 
   return (
     <aside ref={panel} className="search-filter-panel" aria-labelledby="search-filter-panel-title" style={{ width }}>
@@ -1099,7 +1130,7 @@ export function FilterPanel() {
             <span className="filter-control-empty">{t("No active filters.")}</span>
           ) : (
             <>
-              <button type="button" className="filter-section-reset" onClick={() => active.forEach((f) => f.remove())}>
+              <button type="button" className="filter-section-reset" onClick={removeAll}>
                 {t("Remove all filters")}
               </button>
               <ul className="topbar__active-filters-list topbar__active-filters-list--compact">

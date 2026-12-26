@@ -26,7 +26,7 @@
 //! `store_path` is relative to the media store (`case.media/`), `source_path` is the path in the
 //! image (if the media item has a source file of its own).
 
-use crate::source::{Artifact, CaseFile};
+use crate::source::{Artifact, CaseFile, SourceFile};
 use crate::{ExportReport, ExportedFile, Format, Result, write_atomic};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -106,7 +106,7 @@ pub fn provenance_json(cf: &CaseFile, a: &Artifact) -> Value {
     let sf = cf.source_file(a.source_file_id);
     let sf = sf.as_ref();
     let d = cf.descriptions.get(&a.description_id);
-    json!({
+    let mut p = json!({
         "path": sf.map(|s| s.path.as_str()),
         "sha256": sf.map(|s| s.sha256.as_str()),
         "md5": sf.map(|s| s.md5.as_str()).filter(|s| !s.is_empty()),
@@ -117,7 +117,12 @@ pub fn provenance_json(cf: &CaseFile, a: &Artifact) -> Value {
         "description_status": d.map(|d| d.status()),
         "engine_version": cf.meta("engine_version"),
         "catalog_commit": cf.meta("catalog_commit"),
-    })
+    });
+    // The path is a placeholder: the entry of the source file is lost (ADR 0065).
+    if sf.is_some_and(SourceFile::is_unknown) {
+        p["source_file_unknown"] = json!(true);
+    }
+    p
 }
 
 pub fn media_json(cf: &CaseFile, a: &Artifact) -> Vec<Value> {

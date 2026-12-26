@@ -143,18 +143,49 @@ fn ascii(b: &[u8]) -> String {
     String::from_utf8_lossy(&b[..end]).to_string()
 }
 
-/// Directory/file item: prefers the Unicode long name from the extension block (0xBEEF0004),
-/// robustly determined as the longest UTF-16 plaintext run in the item; otherwise the ASCII
-/// short name at offset 14.
+/// Directory/file item: prefers the Unicode long name from the extension block (0xBEEF0004), at
+/// the place its version puts it; if the block does not add up, robustly determined as the longest
+/// UTF-16 plaintext run after the signature; otherwise the ASCII short name at offset 14.
 fn dir_name(b: &[u8]) -> String {
-    if find_sig(b, 0xBEEF0004).is_some()
-        && let Some(long) = longest_utf16(b)
+    if let Some(at) = find_sig(b, 0xBEEF0004)
+        // Only behind the signature: the item's own header would read as a two-letter name.
+        && let Some(long) = at
+            .checked_sub(4)
+            .and_then(|start| block_name(&b[start..]))
+            .or_else(|| longest_utf16(&b[at + 4..]))
     {
         return long;
     }
     ascii(&b[14.min(b.len())..])
         .trim_end_matches('\0')
         .to_string()
+}
+
+/// Long name of an extension block 0xBEEF0004 (`b` starts at the block): size, version,
+/// signature, creation and access time (DOS), identifier; from version 7 the file reference;
+/// length of the localized name, unknown values (versions 8 and 9), then the name up to U+0000.
+/// `None` if the block does not have this structure.
+fn block_name(b: &[u8]) -> Option<String> {
+    let u16_at = |i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    let block = b.get(..usize::from(u16_at(0)?))?;
+    let at = match u16_at(2)? {
+        3..=6 => 20,
+        7 => 38,
+        8 => 42,
+        9 => 46,
+        _ => return None,
+    };
+    let units: Vec<u16> = block
+        .get(at..)?
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let end = units.iter().position(|&u| u == 0)?;
+    String::from_utf16(&units[..end])
+        .ok()
+        .filter(|n| !n.is_empty() && !n.starts_with('@') && !n.chars().any(char::is_control))
 }
 
 /// Longest null-terminated UTF-16LE plaintext run (at least two characters) in `b`. The name can
@@ -356,6 +387,55 @@ mod tests {
         blk.extend_from_slice(&[0, 0]);
         b.extend_from_slice(&blk);
         assert_eq!(item_name(&b), "Confidential");
+    }
+
+    /// A folder item as Windows 10 writes it (block version 9) with this name.
+    fn win10_item(name: &str) -> Vec<u8> {
+        let mut b = vec![0u8, 0, 0x31, 0, 0, 0, 0, 0, 0x21, 0x5B, 0x11, 0x40, 0x10, 0];
+        b.extend_from_slice(b"SHORT~1\0");
+        let start = b.len();
+        let mut blk = vec![0u8, 0, 9, 0];
+        blk.extend_from_slice(&0xBEEF0004u32.to_le_bytes());
+        blk.extend_from_slice(&[0x21, 0x5B, 0x11, 0x40, 0x21, 0x5B, 0x12, 0x40, 0x2E, 0]);
+        blk.extend_from_slice(&[0, 0, 0x41, 0x42, 0x43, 0, 0, 0, 0x44, 0x45]);
+        blk.extend_from_slice(&[0; 8]);
+        blk.extend_from_slice(&[0, 0]); // no localized name
+        blk.extend_from_slice(&[0xC3, 0xB2, 0xA1, 0x00, 0, 0, 0, 0]);
+        blk.extend(name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
+        blk.extend_from_slice(&(start as u16).to_le_bytes());
+        let n = blk.len() as u16;
+        blk[..2].copy_from_slice(&n.to_le_bytes());
+        b.extend_from_slice(&blk);
+        let n = b.len() as u16;
+        b[..2].copy_from_slice(&n.to_le_bytes());
+        b
+    }
+
+    /// Names of every script and length come from the block, never from the item header.
+    #[test]
+    fn dir_item_names_in_other_scripts() {
+        for name in [
+            "Документы",
+            "写真",
+            "新しいフォルダー",
+            "Φωτογραφίες",
+            "ab",
+            "x",
+            "📷 Fotos",
+            "Größe Büro",
+        ] {
+            assert_eq!(item_name(&win10_item(name)), name);
+        }
+        // A block whose size does not fit: the text after the signature, else the short name.
+        let mut b = win10_item("Steuer 2026");
+        b[22] = 0xFF;
+        b[23] = 0xFF;
+        assert!(item_name(&b).ends_with("Steuer 2026"));
+        let mut b = win10_item("");
+        b[22] = 0xFF;
+        b[23] = 0xFF;
+        b.truncate(30);
+        assert_eq!(item_name(&b), "SHORT~1");
     }
 
     /// Short network items and deeply embedded lists: no panic, bounded depth.

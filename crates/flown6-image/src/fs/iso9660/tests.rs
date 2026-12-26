@@ -234,6 +234,89 @@ fn rock_ridge_with_continuation() {
     assert_eq!(read(&fs, "lang-zwei"), b"hallo");
 }
 
+/// Session from sector `start`: volume descriptors, root (with one file) at `root`.
+fn put_session(img: &mut [u8], start: usize, root: u32, name: &[u8], vss: u32) {
+    let recs = [
+        rec(&[0], root, 2048, 2, &[]),
+        rec(&[1], root, 2048, 2, &[]),
+        rec(name, root + 1, 3, 0, &[]),
+    ];
+    let one = image(64, &[]);
+    let (at, vds) = ((start + 16) * 2048, 16 * 2048..18 * 2048);
+    img[at..at + vds.len()].copy_from_slice(&one[vds]);
+    both32(img, at + 80, vss);
+    img[at + 156..at + 190].copy_from_slice(&rec(&[0], root, 2048, 2, &[])[..34]);
+    put_dir(img, root, &recs);
+}
+
+/// Sector 16 is a copy of the newest session, which itself lies too far behind the first one
+/// to be found: it still is the main tree.
+#[test]
+fn newest_session_known_only_from_the_copy() {
+    let far = 20_600u32;
+    let mut img = vec![0u8; (far as usize + 64) * 2048];
+    put_session(&mut img, 32, 52, b"OLD.TXT;1", 40);
+    put_session(&mut img, 0, far, b"NEW.TXT;1", far + 2);
+    let fs = open(img);
+    assert_eq!(paths(&fs), ["NEW.TXT", "[deleted]/session-1/OLD.TXT"]);
+}
+
+/// Reads fail in `bad` (sectors).
+struct Bad(Vec<u8>, std::ops::Range<u64>);
+
+impl BlockDevice for Bad {
+    fn size(&self) -> u64 {
+        self.0.len() as u64
+    }
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = (self.size().saturating_sub(offset) as usize).min(buf.len());
+        if offset < self.1.end * SECTOR && offset + n as u64 > self.1.start * SECTOR {
+            return Err(std::io::Error::other("I/O error (test)"));
+        }
+        let at = offset as usize;
+        buf[..n].copy_from_slice(&self.0[at..at + n]);
+        Ok(n)
+    }
+}
+
+#[test]
+fn unreadable_gap_does_not_hide_a_session() {
+    let mut img = vec![0u8; 1000 * 2048];
+    put_session(&mut img, 0, 20, b"OLD.TXT;1", 40);
+    put_session(&mut img, 500, 520, b"NEW.TXT;1", 540);
+    let fs = Iso::open(Arc::new(Bad(img.clone(), 60..500))).unwrap();
+    assert_eq!(paths(&fs), ["NEW.TXT", "[deleted]/session-1/OLD.TXT"]);
+    // Behind the last session: a further one may be missing.
+    let fs = Iso::open(Arc::new(Bad(img, 700..701))).unwrap();
+    assert_eq!(fs.entries().len(), 2);
+    assert_eq!(
+        fs.warnings(),
+        [
+            "ISO 9660: 16 sectors not readable while searching for later sessions, one may be missing"
+        ]
+    );
+}
+
+#[test]
+fn damaged_primary_descriptor_falls_back_to_joliet() {
+    let mut img = vec![0u8; 64 * 2048];
+    put_session(&mut img, 0, 20, b"\0n\0e\0w", 64);
+    // The descriptor becomes the Joliet one in sector 17, the terminator moves on.
+    img.copy_within(17 * 2048..18 * 2048, 18 * 2048);
+    img.copy_within(16 * 2048..17 * 2048, 17 * 2048);
+    img[17 * 2048] = 2;
+    img[17 * 2048 + 88..17 * 2048 + 91].copy_from_slice(b"%/E");
+    img[16 * 2048..17 * 2048].fill(0);
+    let dev: Arc<dyn BlockDevice> = Arc::new(MemDevice(img.clone()));
+    let fs = probe(&dev, &img).unwrap().unwrap();
+    assert_eq!(fs.entries().len(), 1);
+    assert_eq!(fs.entries()[0].path, "new");
+    assert_eq!(
+        fs.warnings(),
+        ["ISO 9660: primary volume descriptor damaged, only the Joliet directory tree is shown"]
+    );
+}
+
 #[test]
 fn directory_pointing_to_itself() {
     let mut root = dot(ROOT, &[]);

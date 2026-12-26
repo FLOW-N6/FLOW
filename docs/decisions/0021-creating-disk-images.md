@@ -202,3 +202,12 @@ targets; each changes what happens, so it is recorded here.
   ~710 → ~345 MB).
 - **`image verify`** trims expected hashes, accepts upper case and refuses values that are not
   hex of the right length (exit 1) instead of reporting a mismatch.
+
+## Addendum 2026-12-26: hidden disk areas
+
+FLOW takes the size of a disk from the operating system. A Host Protected Area (HPA) or a Device
+Configuration Overlay (DCO) makes a disk report less than it holds; FLOW neither detects nor
+unlocks such areas. The report of a whole physical disk (not of a partition, file, image, folder,
+logical acquisition, nor of loop, device-mapper or RAID devices) says so in its notes: the size is the one
+the operating system reports, HPA and DCO were not checked. Where that matters, check the disk with
+a tool or write blocker that reads HPA/DCO before the acquisition.

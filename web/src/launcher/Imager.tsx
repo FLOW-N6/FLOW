@@ -7,6 +7,7 @@ import { FilePicker, type PickMode } from "./FilePicker";
 import { Side, Step, ToolFrame, sideTitle } from "./Tool";
 import { PathField } from "./PathField";
 import { useLauncher, type DeviceList, type DiskDevice, type EncryptedVolume, type ImageFormat, type ImageJob, type LauncherStatus, type RepairMode, type WriteBlockPolicy } from "./api";
+import { useForget, usePaused } from "./area";
 import { poll } from "./usePoll";
 import { UnlockPanel } from "./Unlock";
 import { SourceTree, allVolumes, type Selection } from "./SourceTree";
@@ -124,7 +125,7 @@ function phaseLabel(p: string): string {
 }
 
 /** Progress, result and pipeline of an acquisition. */
-function JobView({ job, log, err, stalled, onCancel, onBack, onProcessing, onAgent }: { job: ImageJob; log: string[]; err: string | null; stalled: boolean; onCancel: () => void; onBack: () => void; onProcessing?: () => void; onAgent?: (image: string) => void }) {
+function JobView({ job, log, err, stalled, onCancel, onBack, onProcessing, onAgent }: { job: ImageJob; log: string[]; err: string | null; stalled: boolean; onCancel: () => void; onBack: () => void; onProcessing?: (job?: number) => void; onAgent?: (image: string) => void }) {
   const logRef = useRef<HTMLPreElement>(null);
   useEffect(() => {
     const el = logRef.current;
@@ -307,7 +308,7 @@ function JobView({ job, log, err, stalled, onCancel, onBack, onProcessing, onAge
               <p>
                 {t("Processing is running on the new image.")}{" "}
                 {onProcessing ? (
-                  <button type="button" className="im-link" onClick={onProcessing}>
+                  <button type="button" className="im-link" onClick={() => onProcessing(job.pipeline.processingJob)}>
                     {t("Go to processing")}
                   </button>
                 ) : null}
@@ -423,10 +424,11 @@ function VerifyJobView({ job, log, err, stalled, onCancel, onBack }: { job: Imag
 }
 
 /**
- * Create disk image. `onProcessing`/`onAgent`: in FLOW these switch to the respective section;
+ * Create disk image. `onProcessing`/`onAgent`: in FLOW these switch to the respective section (with the
+ * run that was started from here);
  * in the standalone program the server starts FLOW Identify itself.
  */
-export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: boolean; onProcessing?: () => void; onAgent?: (image: string) => void }) {
+export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: boolean; onProcessing?: (job?: number) => void; onAgent?: (image: string) => void }) {
   const launcher = useLauncher();
   const [st, setSt] = useState<LauncherStatus | null>(null);
   const [devs, setDevs] = useState<DeviceList | null>(null);
@@ -509,6 +511,7 @@ export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: 
       .catch(() => setWbPolicy(null));
   };
 
+  const paused = usePaused();
   const follow = async (id: number) => {
     const token = ++following.current;
     let since = 0;
@@ -519,6 +522,7 @@ export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: 
     // ends and the display gets the way back.
     await poll<ImageJob>({
       live: () => token === following.current,
+      paused,
       fetch: () => launcher.imageJob(id, since),
       onData: (j) => {
         if (failing) {
@@ -639,9 +643,16 @@ export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: 
       });
   };
   useEffect(() => {
-    setUnlock([]);
+    // No source any more = files of the tree were ticked (logical acquisition): the keys of the
+    // volume they are on are still needed to read them. Another source starts without them.
+    if (source.trim()) setUnlock([]);
     scan([]);
   }, [source]);
+  useForget(() => {
+    if (!unlock.length && !encChecking) return;
+    setUnlock([]);
+    scan([]);
+  });
   const anyUnlocked = enc.some((v) => v.unlocked);
 
   const target = targetDir && name ? `${targetDir}${sep}${name}` : "";
@@ -748,10 +759,11 @@ export function ImagerPane({ active = true, onProcessing, onAgent }: { active?: 
         platforms: [],
         hashes: ["sha256"],
         extractMedia: false,
-        docPreviews: false
+        docPreviews: false,
+        unlock
       });
       setPreviewMsg(t("Preview running (run {id}) → {dir}", { id: r.id, dir: outDir }));
-      onProcessing?.();
+      onProcessing?.(r.id);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

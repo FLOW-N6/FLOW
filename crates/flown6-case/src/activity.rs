@@ -53,7 +53,7 @@ pub struct AuditCheck {
     pub unsealed: i64,
     /// Hash of the last seal (hex): the value to note down as anchor.
     pub last_hash: Option<String>,
-    /// First seal whose entries do not match.
+    /// First seal whose entries do not match (0: entries outside every seal, without any seal).
     pub first_bad_seal: Option<i64>,
 }
 
@@ -210,6 +210,17 @@ pub fn verify_activity(conn: &rusqlite::Connection) -> Result<AuditCheck> {
     let mut prev = [0u8; 32];
     let mut from = 0i64;
     let mut check = AuditCheck::default();
+    // Entries are numbered from 1 on and the seals cover only those: an entry with a lower number
+    // was put in by hand, outside every seal. It counts against the first seal.
+    let slipped_in: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM activity WHERE id <= 0)",
+        [],
+        |r| r.get(0),
+    )?;
+    if slipped_in {
+        check.first_bad_seal = Some(seals.first().map_or(0, |(id, _, _)| *id));
+        return Ok(check);
+    }
     for (id, upto, stored) in &seals {
         let (last, hash) = hash_range(conn, from, Some(*upto), &prev)?;
         check.seals += 1;
@@ -331,6 +342,27 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Activity> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_numbered_below_the_seals_are_found() {
+        let dir = tempfile::tempdir().expect("tmp");
+        for id in [0i64, -5] {
+            let n = Notes::open_unbound(&dir.path().join(format!("n{id}.db"))).expect("notes");
+            n.log("ann", "tag.set", Some("r:1"), None).expect("log");
+            assert!(n.verify_activity().expect("verify").ok);
+            n.conn()
+                .execute(
+                    "INSERT INTO activity(id, at, author, action) VALUES (?1, 0, 'ann', 'tag.set')",
+                    [id],
+                )
+                .expect("slip in");
+            let c = n.verify_activity().expect("verify");
+            assert!(!c.ok, "entry {id}");
+            assert_eq!(c.first_bad_seal, Some(1));
+        }
+    }
+
     #[test]
     fn seals_detect_changed_entries() {
         let dir = tempfile::tempdir().expect("tmp");

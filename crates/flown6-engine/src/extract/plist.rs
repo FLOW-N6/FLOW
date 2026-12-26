@@ -18,6 +18,16 @@ impl Extractor for PlistExtractor {
         emit: &mut Emit<'_>,
     ) -> Result<(), ExtractError> {
         let path = spec.path.as_deref().unwrap_or("$");
+        let parse_plist = |data: &[u8]| -> Result<Value, ExtractError> {
+            let (root, skipped) = parse_counted(data)?;
+            if skipped != Default::default() {
+                ctx.report.borrow_mut().note(format!(
+                    "keychain: {} entries could not be decrypted and are missing, {} more are listed without their secret",
+                    skipped.entries, skipped.secrets
+                ));
+            }
+            Ok(root)
+        };
         // Unencrypted, the tree depends only on the file: several descriptions of the same
         // plist (keychain, Wi-Fi lists) share it ([`super::shared`]).
         if spec.cipher.is_none()
@@ -293,10 +303,17 @@ fn check_bplist(d: &[u8]) -> Result<(), String> {
 
 /// Parses a plist (binary or XML) and resolves NSKeyedArchiver archives.
 pub fn parse_plist(data: &[u8]) -> Result<Value, ExtractError> {
+    parse_counted(data).map(|(root, _)| root)
+}
+
+/// Like [`parse_plist`], with the entries of an encrypted keychain dump that did not open.
+fn parse_counted(data: &[u8]) -> Result<(Value, crate::keychain_backup::Skipped), ExtractError> {
     let mut v = read_value(data).map_err(|e| ExtractError::format("plist", e))?;
     // Keychain dump with encrypted entries: read like the decrypted list.
-    if let Some(flat) = crate::keychain_backup::decode(&v) {
+    let mut skipped = Default::default();
+    if let Some((flat, s)) = crate::keychain_backup::decode_counted(&v) {
         v = flat;
+        skipped = s;
     }
     let tree = convert(&v);
     let mut budget = MAX_NODES;
@@ -305,8 +322,8 @@ pub fn parse_plist(data: &[u8]) -> Result<Value, ExtractError> {
             "plist",
             format!("NSKeyedArchiver archive resolves to more than {MAX_NODES} values"),
         )),
-        Some(resolved) => Ok(resolved),
-        None => Ok(tree),
+        Some(resolved) => Ok((resolved, skipped)),
+        None => Ok((tree, skipped)),
     }
 }
 

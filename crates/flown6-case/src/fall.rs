@@ -32,7 +32,7 @@
 //!   changes; tags and comments in the case's sidecar thus stay valid across every rebuild.
 
 use crate::merge::source_prefix;
-use crate::notes::{Notes, record_key_of};
+use crate::notes::Notes;
 use crate::{CaseError, Result, with_suffix};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -355,8 +355,22 @@ impl Rescue {
             let rep = crate::recover::salvage(case, &out, &stop)?;
             let c = Connection::open(&out)?;
             crate::untrusted_schema(&c)?;
-            crate::derived::rebuild_after_salvage(&c)?;
-            Ok((out.clone(), rep.summary(), rep.lossless()))
+            let orphans = crate::derived::rebuild_after_salvage(&c)?;
+            let mut summary = rep.summary();
+            if orphans.without_source > 0 {
+                summary += &format!(
+                    ". Kept without source file: {} records",
+                    orphans.without_source
+                );
+            }
+            if orphans.records > 0 || orphans.media_links > 0 {
+                summary += &format!(
+                    ". Discarded because what they belong to is lost: {} records, {} media links",
+                    orphans.records, orphans.media_links
+                );
+            }
+            let lossless = rep.lossless() && orphans.is_empty();
+            Ok((out.clone(), summary, lossless))
         })()
         .map_err(|e| e.to_string());
         self.copies.insert(id.to_string(), r.clone());
@@ -1083,20 +1097,91 @@ impl Fall {
     /// The current case index for opening or building it. If a new state is ready
     /// (`fall.index.next.db`), it first replaces the old one; if the old one is still open
     /// (Windows), the new one applies under its own name.
+    ///
+    /// Annotations whose record keys changed with the new state move along now, not when it was
+    /// built: the view open until then still shows (and writes) the old keys.
     pub fn take_next_index(&self) -> PathBuf {
         let index = self.index_path();
         let next = self.dir.join(INDEX_NEXT);
+        if next.is_file() {
+            // Annotations added since the build are not in its plan: decide it again while the
+            // previous index still exists. On an error the plan of the build stays.
+            let _ = self.replan_key_moves(&index, &next);
+        }
+        let current = self.swap_next_index(index, &next);
+        // Also after a program that ended between replacing the index and moving the keys. On an
+        // error the plan stays for the next opening.
+        let _ = self.finish_key_moves(&current);
+        current
+    }
+
+    /// Before a program without a view of its own reads or writes annotations together with the
+    /// index: annotations may still wait on the record keys of the previous index while a new one
+    /// lies beside it. If nobody has the index open, the new one is taken over now, as on opening
+    /// the case. `false`: a view still shows the previous index, so the annotations do not match
+    /// [`Fall::current_index`] yet. Call it before [`Fall::index_reader`].
+    pub fn settle_annotations(&self) -> bool {
+        let sidecar = self.notes_path();
+        if !crate::notes::has_pending(&sidecar) {
+            return true;
+        }
+        if let Ok(Some(_build)) = try_lock_exclusive(&self.dir.join(BUILD_LOCK))
+            && let Ok(Some(_readers)) = try_lock_exclusive(&self.dir.join(READERS_LOCK))
+        {
+            self.take_next_index();
+        }
+        !crate::notes::has_pending(&sidecar)
+    }
+
+    /// Before the sidecar and the new index are copied while the previous one is still open:
+    /// brings the stored plan up to date with the annotations made since the build, so that they
+    /// move along in the copy too.
+    pub fn refresh_key_moves(&self) -> Result<()> {
+        self.replan_key_moves(&self.index_path(), &self.dir.join(INDEX_NEXT))
+    }
+
+    fn replan_key_moves(&self, index: &Path, next: &Path) -> Result<()> {
+        let sidecar = self.notes_path();
+        if !index.is_file() || !next.is_file() || !crate::notes::has_pending(&sidecar) {
+            return Ok(());
+        }
+        let Some((old_state, new_state)) = Notes::open_unbound(&sidecar)?.pending_states()? else {
+            return Ok(());
+        };
+        if self.index_state(index).as_ref() == Some(&old_state)
+            && self.index_state(next).as_ref() == Some(&new_state)
+        {
+            self.plan_key_moves(index, next)?;
+        }
+        Ok(())
+    }
+
+    fn finish_key_moves(&self, current: &Path) -> Result<()> {
+        let sidecar = self.notes_path();
+        if current.is_file() && crate::notes::has_pending(&sidecar) {
+            Notes::open_unbound(&sidecar)?.resume_key_moves(&crate::open_read_only(current)?)?;
+        }
+        Ok(())
+    }
+
+    /// Identifies the state of the case index at `index` for [`crate::notes::keys_moved_from`].
+    pub fn index_state(&self, index: &Path) -> Option<String> {
+        let c = crate::open_read_only(index).ok()?;
+        Some(crate::notes::case_state(&c))
+    }
+
+    fn swap_next_index(&self, index: PathBuf, next: &Path) -> PathBuf {
         if !next.is_file() {
             return index;
         }
         for suffix in ["-wal", "-shm", "-journal"] {
             let _ = std::fs::remove_file(with_suffix(&index, suffix));
         }
-        match move_index(&next, &index) {
+        match move_index(next, &index) {
             Ok(()) => index,
             // Not replaced: the next state applies under its own name. (If only a search file
             // could not follow, the index is found stale and rebuilt.)
-            Err(_) if next.is_file() => next,
+            Err(_) if next.is_file() => next.to_path_buf(),
             Err(_) => index,
         }
     }
@@ -2756,13 +2841,12 @@ impl Fall {
             )?;
             Ok(())
         };
+        // Also when appending: a new exhibit may have more algorithms than those before it.
+        set(
+            "hash_algos",
+            &crate::merge::union_algos(sources.iter().filter_map(|s| s["hashAlgos"].as_str())),
+        )?;
         if keep == 0 {
-            let algos = sources
-                .first()
-                .and_then(|s| s["hashAlgos"].as_str())
-                .unwrap_or("sha256")
-                .to_string();
-            set("hash_algos", &algos)?;
             set("perceptual_version", crate::pdq::VERSION)?;
             set("image_kind", "fall")?;
         }
@@ -2858,7 +2942,8 @@ impl Fall {
             .sync_all()?;
         // Annotations whose record keys changed with a re-processed exhibit (ADR 0012 addendum
         // 2026-11-27): planned on the previous index while it is still there, applied after the
-        // new one is in place.
+        // new one is in place; if it only waits beside the open one, when it is taken over
+        // ([`Fall::take_next_index`]).
         let key_plan = self.plan_key_moves(index, tmp).unwrap_or_else(|e| {
             report
                 .warnings
@@ -2870,9 +2955,11 @@ impl Fall {
         for suffix in ["-wal", "-shm", "-journal"] {
             let _ = std::fs::remove_file(with_suffix(&target, suffix));
         }
+        let mut in_use = true;
         if beside && target.is_file() {
             remove_index_files(&next)?;
             move_index(tmp, &next)?;
+            in_use = false;
         } else if move_index(tmp, &target).is_ok() {
             // The index is in place. An earlier "next state" that is still open (Windows) cannot
             // be deleted: not an error of the build; `index_plan` later recognises it as
@@ -2887,11 +2974,21 @@ impl Fall {
             // The old index is open (viewer under Windows): new state next to it.
             remove_index_files(&next)?;
             move_index(tmp, &next)?;
+            in_use = false;
             report.warnings.push(
                 "The previous case index is open; the new state applies the next time the case is opened.".into(),
             );
         }
-        if let Some((notes, plan, to)) = key_plan {
+        let unassigned = |n: usize| {
+            format!(
+                "{n} annotated records of re-processed exhibits were not found in the new case index; their annotations stay unassigned (activity log)."
+            )
+        };
+        if let Some((_, plan, _)) = key_plan.as_ref().filter(|_| !in_use) {
+            if !plan.unmatched.is_empty() {
+                report.warnings.push(unassigned(plan.unmatched.len()));
+            }
+        } else if let Some((notes, plan, to)) = key_plan {
             match notes.apply_key_moves(&plan, &to) {
                 Ok(k) if k.moved + k.unmatched + k.kept > 0 => {
                     let (moved, kept, unmatched) = (k.moved, k.kept, k.unmatched);
@@ -2899,9 +2996,7 @@ impl Fall {
                         "Annotations: {moved} records moved to their new record key, {kept} kept, {unmatched} not found (activity log)"
                     ));
                     if unmatched > 0 {
-                        report.warnings.push(format!(
-                            "{unmatched} annotated records of re-processed exhibits were not found in the new case index; their annotations stay unassigned (activity log)."
-                        ));
+                        report.warnings.push(unassigned(unmatched));
                     }
                 }
                 Ok(_) => {}
@@ -3028,31 +3123,37 @@ fn fall_key(description_id: &str, path: &str, source_ref: &str, old: Option<&str
     }
 }
 
-/// Old → new key for all `r:` targets of an exhibit sidecar.
+/// Old → new key for all records the annotations of an exhibit sidecar point to (also by the text
+/// references of the AI enrichment and by old targets `a:<id>`).
 fn key_map(case: &Path, prefix: &str, sidecar: &Path) -> Result<HashMap<String, String>> {
-    let src = Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    crate::untrusted_schema(&src)?;
-    let targets: Vec<String> = src
-        .prepare(
-            "SELECT target FROM tag_links UNION SELECT target FROM notes UNION SELECT target FROM bookmarks",
-        )?
-        .query_map([], |r| r.get(0))?
-        .collect::<std::result::Result<_, _>>()?;
+    let wanted = crate::merge::annotated(sidecar)?;
     let c = crate::open_read_only(case)?;
-    let mut st = c.prepare(
-        "SELECT a.description_id, s.path, a.source_ref FROM artifacts a JOIN source_files s ON s.id = a.source_file_id WHERE a.record_key = ?1",
-    )?;
+    const RECORD: &str = "SELECT a.description_id, s.path, a.source_ref, a.record_key FROM artifacts a \
+         JOIN source_files s ON s.id = a.source_file_id";
+    type Row = (String, String, String, Option<String>);
+    let row = |r: &rusqlite::Row| -> rusqlite::Result<Row> {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    };
+    let new_key = |(d, p, r, old): Row| fall_key(&d, &format!("{prefix}/{p}"), &r, old.as_deref());
     let mut out = HashMap::new();
-    for t in &targets {
-        let Some(k) = record_key_of(t) else { continue };
-        let row: Option<(String, String, String)> = st
-            .query_row([k], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .optional()?;
-        if let Some((d, p, r)) = row {
-            out.insert(
-                k.to_string(),
-                fall_key(&d, &format!("{prefix}/{p}"), &r, Some(k)),
-            );
+    if !wanted.keys.is_empty() {
+        let mut st = c.prepare(&format!("{RECORD} WHERE a.record_key = ?1"))?;
+        for k in &wanted.keys {
+            if let Some(x) = st.query_row([k], row).optional()? {
+                out.insert(k.clone(), new_key(x));
+            }
+        }
+    }
+    // Row numbers mean a record only in the case file the sidecar belongs to.
+    if !wanted.rows.is_empty()
+        && let Some(sha) = &wanted.rows_case
+        && *sha == crate::file_sha256(case)?
+    {
+        let mut st = c.prepare(&format!("{RECORD} WHERE a.id = ?1"))?;
+        for id in &wanted.rows {
+            if let Some(x) = st.query_row([id], row).optional()? {
+                out.insert(crate::merge::row_target(*id), new_key(x));
+            }
         }
     }
     Ok(out)
@@ -3196,6 +3297,8 @@ fn copy_attached(
     } else {
         "NULL"
     };
+    let had_media: bool =
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM main.media)", [], |r| r.get(0))?;
     let n_media = conn.execute(
         &format!(
             "INSERT OR IGNORE INTO main.media(sha256, md5, sha1, mime, size, source_file_id, offset, length, thumb) \
@@ -3203,10 +3306,25 @@ fn copy_attached(
         ),
         [sf],
     )?;
+    // A medium an exhibit before this one already gave: only what is empty there is filled (that
+    // exhibit may have been processed without MD5/SHA-1 or thumbnails), as in
+    // [`crate::writer::CaseWriter::fill_media`].
+    if had_media {
+        let ssha1 = if msha1 == "sha1" { "s.sha1" } else { "NULL" };
+        conn.execute_batch(&format!(
+            "UPDATE main.media AS m SET md5 = CASE WHEN m.md5 = '' THEN s.md5 ELSE m.md5 END, \
+               sha1 = coalesce(m.sha1, {ssha1}), mime = coalesce(m.mime, s.mime), thumb = coalesce(m.thumb, s.thumb) \
+             FROM src.media AS s WHERE s.sha256 = m.sha256 AND ((m.md5 = '' AND s.md5 != '') \
+               OR (m.sha1 IS NULL AND {ssha1} IS NOT NULL) OR (m.mime IS NULL AND s.mime IS NOT NULL) \
+               OR (m.thumb IS NULL AND s.thumb IS NOT NULL));"
+        ))?;
+    }
     if src_has_table(conn, "video_frames")? {
+        // Never single stills of another filmstrip between those of the first one.
         conn.execute_batch(
             "INSERT OR IGNORE INTO main.video_frames(sha256, idx, t_ms, jpeg) \
-             SELECT sha256, idx, t_ms, jpeg FROM src.video_frames ORDER BY sha256, idx;",
+             SELECT sha256, idx, t_ms, jpeg FROM src.video_frames \
+             WHERE sha256 NOT IN (SELECT sha256 FROM main.video_frames) ORDER BY sha256, idx;",
         )?;
     }
     if src_has_table(conn, "perceptual")? {
@@ -3558,6 +3676,400 @@ mod tests {
         ] {
             assert!(check_exhibit_id(bad).is_err(), "{bad}");
         }
+    }
+
+    const YAML: &str = r#"
+schema: 1
+id: android/com.example.chat/messages
+version: 1
+app: { package: com.example.chat, versions: [] }
+platform: android
+category: messaging
+source: { kind: sqlite, path_glob: "a.db", query: "SELECT 1 AS id, 2 AS ts" }
+fields:
+  id: { from: id, type: string, key: true }
+  timestamp: { from: ts, type: datetime, format: unix_ms, tz: utc }
+fixtures: [fixtures/x/a.db]
+ground_truth: [truth/x/t.jsonl]
+"#;
+
+    /// A case file with records `(source_ref, data)` of one file.
+    fn case_file(path: &Path, records: &[(&str, &str)]) {
+        let d = flown6_catalog::parse_yaml(YAML).unwrap();
+        let _ = std::fs::remove_file(path);
+        let w = crate::CaseWriter::create(path).unwrap();
+        w.add_description(&d.id, 1, "abc", YAML).unwrap();
+        let sf = w
+            .add_source_file(&crate::writer::SourceFileRow {
+                path: "data/a.db".into(),
+                size: 1,
+                sha256: "s".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        for (source_ref, data) in records {
+            w.add_artifact(&crate::writer::ArtifactRow {
+                description_id: d.id.clone(),
+                source_file_id: sf,
+                source_ref: (*source_ref).into(),
+                data: (*data).into(),
+                ..Default::default()
+            })
+            .unwrap();
+        }
+        w.finish(&[&d]).unwrap();
+    }
+
+    fn target(case: &Path, data: &str) -> String {
+        let c = crate::open_read_only(case).unwrap();
+        c.query_row(
+            "SELECT 'r:' || record_key FROM artifacts WHERE data = ?1",
+            [data],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    fn texts(n: &Notes, target: &str) -> Vec<String> {
+        let notes = n.notes(target).unwrap();
+        notes.into_iter().map(|n| n.text).collect()
+    }
+
+    const ONE: &str = r#"{"id":"1"}"#;
+    const TWO: &str = r#"{"id":"2"}"#;
+
+    /// A new index built beside the open one: the annotations stay on the keys the open view shows
+    /// until the new one is taken over, and one added meanwhile moves along.
+    #[test]
+    fn annotations_move_when_the_next_index_is_taken_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let case = dir.path().join("a.db");
+        case_file(&case, &[("row:0", ONE), ("row:1", TWO)]);
+        let mut f = Fall::create(&dir.path().join("fall"), "t", None).unwrap();
+        f.add_exhibit("A", "A", &case, None, "ann").unwrap();
+        f.build_index(&mut |_| {}).unwrap();
+        let (old1, old2) = (target(&f.index_path(), ONE), target(&f.index_path(), TWO));
+        let state = f.index_state(&f.index_path()).unwrap();
+        let n = f.notes().unwrap();
+        n.add_note(&old1, "before", "ann").unwrap();
+        case_file(&case, &[("rowid:7", ONE), ("rowid:8", TWO)]);
+        let opts = BuildOptions {
+            beside: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            f.build_index_opts(&mut |_| {}, &opts).unwrap().mode,
+            "rebuild"
+        );
+        let next = f.dir.join(INDEX_NEXT);
+        assert!(next.is_file());
+        assert_eq!(texts(&n, &old1), ["before"]);
+        // Opening the sidecar again (another program) does not move them either.
+        assert_eq!(texts(&f.notes().unwrap(), &old1), ["before"]);
+        assert_eq!(crate::notes::keys_moved_from(&f.notes_path(), &state), None);
+        n.add_note(&old2, "meanwhile", "ann").unwrap();
+        let (new1, new2) = (target(&next, ONE), target(&next, TWO));
+        assert_ne!(old1, new1);
+
+        // While a view has the previous index open, nothing is taken over; a copy of sidecar and
+        // new index has the annotation made meanwhile on its new key.
+        let view = f.index_reader(true).unwrap();
+        assert!(!f.settle_annotations());
+        assert!(next.is_file());
+        f.refresh_key_moves().unwrap();
+        let copy = dir.path().join("copy");
+        std::fs::create_dir(&copy).unwrap();
+        std::fs::copy(&next, copy.join(INDEX)).unwrap();
+        let sidecar = rusqlite::Connection::open(f.notes_path()).unwrap();
+        sidecar
+            .execute(
+                "VACUUM INTO ?1",
+                [copy.join(NOTES).to_string_lossy().as_ref()],
+            )
+            .unwrap();
+        drop(sidecar);
+        let copied = Notes::open_unbound(&copy.join(NOTES)).unwrap();
+        assert_eq!(texts(&copied, &new2), ["meanwhile"]);
+        assert_eq!(texts(&n, &old2), ["meanwhile"]);
+        drop(view);
+
+        assert_eq!(f.take_next_index(), f.index_path());
+        assert_eq!(texts(&n, &new1), ["before"]);
+        assert_eq!(texts(&n, &new2), ["meanwhile"]);
+        assert!(texts(&n, &old1).is_empty() && texts(&n, &old2).is_empty());
+        // A view that still shows the previous index can see it.
+        assert!(crate::notes::keys_moved_from(&f.notes_path(), &state).is_some());
+        // Once only.
+        f.take_next_index();
+        assert_eq!(texts(&n, &new1), ["before"]);
+        assert!(f.settle_annotations());
+    }
+
+    /// The program ends between replacing a case file and moving the annotations: the next opening
+    /// of the sidecar makes up for it and binds it to the new case file. If it ends before the
+    /// replacement, nothing moves.
+    #[test]
+    fn interrupted_key_move_is_made_up_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (case, new) = (dir.path().join("case.db"), dir.path().join("new.db"));
+        case_file(&case, &[("row:0", ONE)]);
+        case_file(&new, &[("rowid:7", ONE)]);
+        let sidecar = crate::store::default_notes(&case);
+        let sha = crate::file_sha256(&case).unwrap();
+        let (old_t, new_t) = (target(&case, ONE), target(&new, ONE));
+        let n = Notes::open(&sidecar, &sha).unwrap();
+        n.add_note(&old_t, "x", "ann").unwrap();
+        let plan = |n: &Notes| {
+            let (o, w) = (
+                crate::open_read_only(&case).unwrap(),
+                crate::open_read_only(&new).unwrap(),
+            );
+            crate::notes::plan_key_moves(n, &o, &w, &sha, None).unwrap()
+        };
+        assert_eq!(plan(&n).moves.len(), 1);
+        drop(n);
+        // Ended before the replacement.
+        let n = Notes::open_unbound(&sidecar).unwrap();
+        assert_eq!(texts(&n, &old_t), ["x"]);
+        assert_eq!(plan(&n).moves.len(), 1);
+        drop(n);
+        // Ended after it.
+        std::fs::rename(&new, &case).unwrap();
+        let n = Notes::open_unbound(&sidecar).unwrap();
+        assert_eq!(texts(&n, &new_t), ["x"]);
+        assert!(texts(&n, &old_t).is_empty());
+        assert_eq!(n.bound_case(), Some(crate::file_sha256(&case).unwrap()));
+    }
+
+    /// The search files of the case index are written through to the disk like the index.
+    #[test]
+    fn search_files_of_the_index_are_synced() {
+        let dir = tempfile::tempdir().unwrap();
+        let case = dir.path().join("a.db");
+        case_file(&case, &[("row:0", ONE)]);
+        let mut f = Fall::create(&dir.path().join("fall"), "t", None).unwrap();
+        f.add_exhibit("A", "A", &case, None, "ann").unwrap();
+        f.build_index(&mut |_| {}).unwrap();
+        let synced = crate::writer::SYNCED.lock().unwrap().clone();
+        let tmp = with_suffix(&f.index_path(), ".partial");
+        let mut files = 0;
+        for side in crate::search::all() {
+            if crate::search::path(&f.index_path(), side).is_file() {
+                files += 1;
+                assert!(
+                    synced.contains(&crate::search::path(&tmp, side)),
+                    "{synced:?}"
+                );
+            }
+        }
+        assert!(files > 0);
+    }
+
+    /// Readable records whose source file is lost are kept and named, those whose description is
+    /// lost go and are named, as are tables lost as a whole; such a salvage is not lossless.
+    #[test]
+    fn salvage_reports_orphans_and_lost_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let salvage = |sql: &str| {
+            let case = dir.path().join("a.db");
+            case_file(&case, &[("row:0", ONE), ("row:1", TWO)]);
+            let c = Connection::open(&case).unwrap();
+            c.execute_batch(&format!("PRAGMA foreign_keys = OFF; {sql}"))
+                .unwrap();
+            drop(c);
+            let mut rescue = Rescue::new(&dir.path().join("fall"), None);
+            let (_, summary, lossless) = rescue.salvage("A", &case).unwrap();
+            (summary, lossless)
+        };
+        let (summary, lossless) = salvage("");
+        assert!(lossless, "{summary}");
+        let (summary, lossless) = salvage("DELETE FROM source_files;");
+        assert!(!lossless);
+        assert!(
+            summary.ends_with(". Kept without source file: 2 records"),
+            "{summary}"
+        );
+        let (summary, lossless) = salvage("DELETE FROM descriptions;");
+        assert!(!lossless);
+        assert!(
+            summary.ends_with(
+                "Discarded because what they belong to is lost: 2 records, 0 media links"
+            ),
+            "{summary}"
+        );
+        let (summary, lossless) = salvage("DROP TABLE artifact_media;");
+        assert!(!lossless, "{summary}");
+    }
+
+    /// Case file with two files that each gave a record with the same reference; both source file
+    /// rows are lost.
+    fn case_without_sources(path: &Path) -> Vec<String> {
+        let d = flown6_catalog::parse_yaml(YAML).unwrap();
+        let w = crate::CaseWriter::create(path).unwrap();
+        w.add_description(&d.id, 1, "abc", YAML).unwrap();
+        for (name, data) in [("a", ONE), ("b", TWO)] {
+            let sf = w
+                .add_source_file(&crate::writer::SourceFileRow {
+                    path: format!("data/{name}.db"),
+                    size: 1,
+                    sha256: name.repeat(64),
+                    ..Default::default()
+                })
+                .unwrap();
+            w.add_artifact(&crate::writer::ArtifactRow {
+                description_id: d.id.clone(),
+                source_file_id: sf,
+                source_ref: "row:0".into(),
+                data: data.into(),
+                ..Default::default()
+            })
+            .unwrap();
+        }
+        w.finish(&[&d]).unwrap();
+        let c = Connection::open(path).unwrap();
+        let keys = record_keys(&c);
+        c.execute_batch("PRAGMA foreign_keys = OFF; DELETE FROM source_files;")
+            .unwrap();
+        keys
+    }
+
+    fn record_keys(c: &Connection) -> Vec<String> {
+        c.prepare("SELECT record_key FROM artifacts ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap()
+    }
+
+    /// (path, sha256, md5, size, hash note, data) of the records with their source file.
+    fn with_source(c: &Connection) -> Vec<(String, String, String, i64, String, String)> {
+        c.prepare(
+            "SELECT s.path, s.sha256, s.md5, s.size, coalesce(s.hash_note, ''), a.data FROM artifacts a \
+             JOIN source_files s ON s.id = a.source_file_id ORDER BY a.id",
+        )
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap()
+    }
+
+    /// Records whose source file is lost stay in the salvaged copy, in the case index and in a
+    /// merged case file: one marked placeholder per lost file, no hash, keys that are stable and
+    /// do not collide.
+    #[test]
+    fn records_without_source_file_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let case = dir.path().join("a.db");
+        let keys = case_without_sources(&case);
+        let mut rescue = Rescue::new(&dir.path().join("rescue"), None);
+        let (copy, summary, _) = rescue.salvage("A", &case).unwrap();
+        assert!(
+            summary.ends_with(". Kept without source file: 2 records"),
+            "{summary}"
+        );
+        let row = |path: &str, data: &str| {
+            assert!(crate::is_unknown_source(path, ""));
+            (
+                path.to_string(),
+                String::new(),
+                String::new(),
+                0,
+                crate::UNKNOWN_SOURCE_NOTE.to_string(),
+                data.to_string(),
+            )
+        };
+        let c = crate::open_read_only(&copy).unwrap();
+        assert_eq!(
+            with_source(&c),
+            [
+                row("[source file unknown]/1", ONE),
+                row("[source file unknown]/2", TWO)
+            ]
+        );
+        // In the exhibit itself the records keep their keys, and with them their annotations.
+        assert_eq!(record_keys(&c), keys);
+        let n: i64 = c
+            .query_row("SELECT sum(n) FROM description_stats", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+        drop(c);
+
+        let below = [
+            row("A/[source file unknown]/1", ONE),
+            row("A/[source file unknown]/2", TWO),
+        ];
+        let mut index_keys = vec![];
+        for round in ["1", "2"] {
+            let mut f = Fall::create(&dir.path().join(round), "t", None).unwrap();
+            f.add_exhibit("A", "A", &copy, None, "ann").unwrap();
+            f.build_index(&mut |_| {}).unwrap();
+            let c = crate::open_read_only(&f.index_path()).unwrap();
+            assert_eq!(with_source(&c), below);
+            let k = record_keys(&c);
+            assert_ne!(k[0], k[1]);
+            index_keys.push(k);
+        }
+        assert_eq!(index_keys[0], index_keys[1]);
+
+        // Merging reads the damaged case file directly.
+        let out = dir.path().join("merged.db");
+        let other = dir.path().join("b.db");
+        case_file(&other, &[("row:0", ONE)]);
+        let sources = [("A", &case), ("B", &other)].map(|(name, case)| crate::merge::Source {
+            name: name.into(),
+            case: case.clone(),
+        });
+        let r = crate::merge::merge(&sources, &out, &mut |_| {}).unwrap();
+        assert_eq!(r.artifacts, 3);
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.starts_with("A: kept without source file: 2 records")),
+            "{:?}",
+            r.warnings
+        );
+        let c = crate::open_read_only(&out).unwrap();
+        assert_eq!(with_source(&c)[..2], below);
+        assert_eq!(record_keys(&c)[..2], index_keys[0]);
+    }
+
+    /// The placeholder never takes a path that exists, and an older schema without hash notes
+    /// takes it too.
+    #[test]
+    fn placeholder_of_an_older_case_file() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE source_files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, \
+               size INTEGER NOT NULL, sha256 TEXT NOT NULL, md5 TEXT NOT NULL); \
+             CREATE TABLE artifacts (id INTEGER PRIMARY KEY, source_file_id INTEGER NOT NULL); \
+             CREATE TABLE media (sha256 TEXT PRIMARY KEY, source_file_id INTEGER); \
+             INSERT INTO source_files VALUES (1, '[source file unknown]/7', 3, 'h', ''); \
+             INSERT INTO artifacts VALUES (1, 7), (2, 7), (3, 1);",
+        )
+        .unwrap();
+        assert_eq!(crate::derived::keep_without_source(&c).unwrap(), 2);
+        assert_eq!(crate::derived::keep_without_source(&c).unwrap(), 0);
+        let path: String = c
+            .query_row("SELECT path FROM source_files WHERE id = 7", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(path, "[source file unknown]/7.2");
+        assert!(crate::is_unknown_source(&path, ""));
+        assert!(!crate::is_unknown_source("[source file unknown]/7", "h"));
+        assert!(!crate::is_unknown_source("x[source file unknown]/7", ""));
+        assert!(!crate::is_unknown_source("[source file unknown]", ""));
     }
 
     #[test]

@@ -172,6 +172,9 @@ pub struct Summary {
     /// table, or property), with the reason (at most 50).
     pub partial: Vec<String>,
     pub partial_count: usize,
+    /// Messages attached to an attached message inside a PST: listed as attachments, but not
+    /// items of their own (the reader opens attachments of top-level messages only).
+    pub unread_nested: usize,
 }
 
 impl Summary {
@@ -186,6 +189,27 @@ impl Summary {
         self.partial_count += 1;
         if self.partial.len() < 50 {
             self.partial.push(e.to_string());
+        }
+    }
+}
+
+/// Hands an item to the caller. A crash there (converting this item) costs this item, not the
+/// rest of the store: it is counted in `sum` and the walk goes on.
+pub(crate) fn deliver(
+    on_item: &mut dyn FnMut(Item) -> bool,
+    item: Item,
+    sum: &mut Summary,
+) -> bool {
+    let id = item.id.clone();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| on_item(item))) {
+        Ok(go_on) => {
+            sum.items += 1;
+            go_on
+        }
+        Err(_) => {
+            // Without the text of the panic: it may quote the message.
+            sum.error(format!("{id}: internal error while reading the item"));
+            true
         }
     }
 }

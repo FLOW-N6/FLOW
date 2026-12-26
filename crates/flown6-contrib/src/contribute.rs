@@ -619,6 +619,12 @@ fn contribute_case(
     };
     p.say(&format!("Model: {}", model.label()));
     context_ok(p, opts.model_context)?;
+    // An interrupted earlier analysis: finish it before its rounds serve as a starting point.
+    let mut fall =
+        flown6_case::fall::Fall::open(&fall_dir).map_err(|e| ContribError::Input(e.to_string()))?;
+    for line in round::finish_interrupted(&mut fall, cm.config_dir.as_deref(), &cm.author)? {
+        p.say(&line);
+    }
     let previous = match cm.previous {
         Some(n) => Some(Round::by_number(&cm.target.fall, n)?),
         None => None,
@@ -720,9 +726,12 @@ fn contribute_case(
     // 5. Write and validate, one round per package
     progress(p, 5);
     let mut done: Vec<Round> = Vec::new();
+    // Held until the end: marks the rounds as being worked on.
+    let mut locks = Vec::new();
     let mut total_attempts = 0;
     for pk in &packages {
         let mut round = Round::create(&cm.target.fall, &cm.target.exhibit, cm.auto, cm.previous)?;
+        locks.push(round.lock()?);
         round.file.package = pk.clone();
         if cm.target.image_given {
             round.file.image = Some(cm.target.image.display().to_string());
@@ -772,7 +781,8 @@ fn contribute_case(
         }
         if passed {
             round.file.descriptions = round.staged()?;
-            round.set_status(round::status::PENDING, "Check without ground truth passed");
+            // `pending` only once the round is in the case (`round::accept`).
+            round.note("Check without ground truth passed");
         } else {
             round.set_status(
                 round::status::FAILED,
@@ -800,54 +810,63 @@ fn contribute_case(
         image_given: cm.target.image_given,
         wrapped: cm.target.wrapped,
     };
-    for round in done
-        .iter_mut()
-        .filter(|r| r.file.status == round::status::PENDING)
-    {
-        if let Some(c) = &cm.config_dir {
-            round::register_local(c, round, &case_label)?;
-            p.say(&format!(
-                "Local catalog: {}",
-                round
-                    .file
-                    .descriptions
-                    .iter()
-                    .map(|d| d.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        }
-        match round::build_supplement(&mut target, round, &opts.catalog, &cm.author, &mut |m| {
-            p.say(m)
-        }) {
-            Ok(id) => p.say(&colored(
-                &format!("Supplement source {id} is attached to the case"),
-                Color::Green,
-            )),
-            Err(e) => {
-                p.say(&colored(
-                    &format!("Supplement source not possible: {e}"),
-                    Color::Red,
-                ));
-                round.set_status(round::status::FAILED, &format!("Supplement source: {e}"));
-                if let Some(c) = &cm.config_dir {
-                    round::update_local(c, round, None)?;
-                }
-                round.save()?;
-            }
-        }
-    }
-    if let Some(mut prev) = previous {
-        let n = done.first().map(|r| r.file.round).unwrap_or_default();
-        round::reject(
-            &mut target.fall,
-            &mut prev,
+    for round in done.iter_mut().filter(|r| !r.file.descriptions.is_empty()) {
+        match round::accept(
+            &mut target,
+            round,
+            &opts.catalog,
             cm.config_dir.as_deref(),
             &cm.author,
-            &format!("replaced by round {n}"),
-        )?;
-        p.say(&format!("Round {} discarded (replaced)", prev.file.round));
+            &mut |m| p.say(m),
+        ) {
+            Ok(id) => {
+                p.say(&colored(
+                    &format!("Supplement source {id} is attached to the case"),
+                    Color::Green,
+                ));
+                if cm.config_dir.is_some() {
+                    let ids: Vec<&str> = round
+                        .file
+                        .descriptions
+                        .iter()
+                        .map(|d| d.id.as_str())
+                        .collect();
+                    p.say(&format!("Local catalog: {}", ids.join(", ")));
+                }
+            }
+            Err(e) => p.say(&colored(
+                &format!("Supplement source not possible: {e}"),
+                Color::Red,
+            )),
+        }
     }
+    // Only a round that made it into the case replaces the previous one; otherwise that one stays
+    // as it is (ADR 0060, addendum 2026-12-26).
+    if let Some(prev) = &previous {
+        match done
+            .iter()
+            .find(|r| r.file.status == round::status::PENDING)
+        {
+            Some(new) => {
+                if let Some(n) = round::replace_previous(
+                    &mut target.fall,
+                    new,
+                    cm.config_dir.as_deref(),
+                    &cm.author,
+                )? {
+                    p.say(&format!("Round {n} discarded (replaced)"));
+                }
+            }
+            None => p.say(&colored(
+                &format!(
+                    "Round {} stays as it is: no new round to replace it",
+                    prev.file.round
+                ),
+                Color::Yellow,
+            )),
+        }
+    }
+    drop(locks);
 
     // 7. Result
     progress(p, 7);

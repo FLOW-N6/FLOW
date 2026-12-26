@@ -1066,6 +1066,59 @@ a.wb-recent {
   border-radius: 4px;
   flex: none;
 }
+/* Conversation: a further page, a jump or the attachments failed; stays in view while scrolling. */
+.message-viewer__failed {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* A list without a hit: over the empty rows. The table header below stays usable (column filters). */
+.no-hits {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 16px 24px;
+  pointer-events: none;
+}
+.no-hits__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.no-hits__box strong {
+  color: var(--on-surface);
+  font-size: 14px;
+}
+.no-hits__filters {
+  max-height: 8em;
+  overflow: auto;
+}
+.wb-semantic__thumb--blurred {
+  filter: blur(7px) saturate(0.6);
+  clip-path: inset(0 round 4px);
+}
 .wb-semantic__text {
   display: flex;
   flex-direction: column;

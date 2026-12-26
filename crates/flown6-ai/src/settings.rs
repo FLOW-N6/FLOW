@@ -440,12 +440,14 @@ impl AiSettings {
         self.without_consent(self.enrich_cloud_hosts())
     }
 
+    /// Cloud host of the embedding service, approved or not (empty if local).
+    pub fn embeddings_cloud_hosts(&self) -> Vec<String> {
+        Self::hosts(&[(self.embeddings.provider, &self.embeddings.endpoint)])
+    }
+
     /// Cloud host of the embedding service without consent (empty if local or approved).
     pub fn embeddings_missing_consent(&self) -> Vec<String> {
-        self.without_consent(Self::hosts(&[(
-            self.embeddings.provider,
-            &self.embeddings.endpoint,
-        )]))
+        self.without_consent(self.embeddings_cloud_hosts())
     }
 
     /// For the UI and logs: everything except the keys (`keySet` instead).

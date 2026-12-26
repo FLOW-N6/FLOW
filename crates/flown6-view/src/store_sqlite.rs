@@ -127,12 +127,9 @@ fn is_unique_violation(e: &flown6_case::CaseError) -> bool {
 pub struct SqliteStore(pub AppRef);
 
 impl SqliteStore {
-    /// 400 for a time column filter that is not a range ([`crate::query::invalid_time_filter`]).
+    /// 400 for a malformed time filter ([`time_filter_ok`]).
     fn time_filter_ok(&self, p: &Params) -> ApiResult<()> {
-        match crate::query::invalid_time_filter(p, &self.catalog) {
-            Some(msg) => Err(ApiError::bad(&msg)),
-            None => Ok(()),
-        }
+        time_filter_ok(self, p)
     }
 }
 
@@ -227,6 +224,7 @@ impl CaseStore for SqliteStore {
     }
 
     fn threads(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| threads_page(c, self, p))
     }
 
@@ -235,30 +233,37 @@ impl CaseStore for SqliteStore {
     }
 
     fn thread_messages(&self, description: &str, thread: &str, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| thread_messages_json(c, self, description, thread, p))
     }
 
     fn thread_attachments(&self, description: &str, thread: &str, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| thread_attachments_json(c, self, description, thread, p))
     }
 
     fn position(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| artifact_position_json(c, self, p))
     }
 
     fn locations(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| locations_json(c, self, p))
     }
 
     fn timeline(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| timeline_json(c, self, p))
     }
 
     fn timeline_events(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| events_page(c, self, p))
     }
 
     fn timeline_lanes(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| lanes_json(c, self, p))
     }
 
@@ -271,19 +276,23 @@ impl CaseStore for SqliteStore {
     }
 
     fn folder_counts(&self, p: &Params) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| crate::folders::counts_blocking(c, &self.0, p))
     }
 
     fn warm_relations(&self, p: Params) -> ApiResult<()> {
+        self.time_filter_ok(&p)?;
         crate::relations::warm(self, p);
         Ok(())
     }
 
     fn relations(&self, p: &Params, r: &crate::relations::Request) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| crate::relations::view_blocking(c, self, p, r))
     }
 
     fn relation_evidence(&self, p: &Params, r: &crate::relations::Request) -> ApiResult<J> {
+        self.time_filter_ok(p)?;
         self.read(|c| crate::relations::evidence_blocking(c, self, p, r))
     }
 
@@ -344,8 +353,10 @@ impl CaseStore for SqliteStore {
                     });
                 }
             }
-            n.set_tag(&targets, tag_id, on, actor)?;
-            Ok(TagChange::Done)
+            let changed = n.set_tag(&targets, tag_id, on, actor)?;
+            Ok(TagChange::Set {
+                changed: (changed.len() < targets.len()).then_some(changed),
+            })
         })
     }
 

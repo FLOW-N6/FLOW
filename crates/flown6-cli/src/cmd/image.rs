@@ -218,6 +218,43 @@ fn hex_hash<const N: usize>(s: &str) -> Result<String, String> {
     }
 }
 
+/// Options of `image create` that have no effect in the chosen kind of acquisition: accepting
+/// them silently would suggest e.g. a write block that was never set. Values from environment
+/// variables (`FLOWN6_GIVE_UP_SECS`, `FLOWN6_DEVICE_WAIT_SECS`) apply generally and do not count.
+fn ineffective_options(a: &CreateArgs) -> Vec<&'static str> {
+    let env = |v: Option<u64>, name: &str| {
+        v.is_some() && std::env::var(name).ok().and_then(|s| s.trim().parse().ok()) != v
+    };
+    let list: Vec<(&'static str, bool)> = if a.select.is_empty() {
+        vec![
+            ("--mount", a.mount.is_some()),
+            ("--read-mode", a.read_mode.is_some()),
+            ("--only-current", a.only_current),
+        ]
+    } else {
+        vec![
+            (
+                "--compression",
+                a.compression.is_some_and(|c| c != Compression::None),
+            ),
+            ("--segment-size", a.segment_size.is_some_and(|s| s > 0)),
+            ("--repair", a.repair != Repair::Auto),
+            ("--retries", a.retries.is_some()),
+            ("--give-up", env(a.give_up, "FLOWN6_GIVE_UP_SECS")),
+            (
+                "--device-wait",
+                env(a.device_wait, "FLOWN6_DEVICE_WAIT_SECS"),
+            ),
+            ("--verify-source", a.verify_source),
+            ("--resume", a.resume),
+            ("--keep-rescue-image", a.keep_rescue_image),
+            ("--write-block", a.write_block),
+            ("--decrypt", a.decrypt != flown6_acquire::Decrypt::None),
+        ]
+    };
+    list.into_iter().filter(|o| o.1).map(|o| o.0).collect()
+}
+
 fn parse_format(s: &str) -> Result<Format, String> {
     Format::parse(s).ok_or_else(|| format!("unknown format `{s}` (e01, aff4, raw)"))
 }
@@ -538,6 +575,15 @@ fn compare_label(c: &str) -> &'static str {
 }
 
 fn create(a: CreateArgs, json: bool) -> CliResult {
+    let bad = ineffective_options(&a);
+    if !bad.is_empty() {
+        let list = bad.join(", ");
+        return Err(input(if a.select.is_empty() {
+            anyhow::anyhow!("{list}: only for a logical acquisition (with --select)")
+        } else {
+            anyhow::anyhow!("{list}: not possible for a logical acquisition (--select)")
+        }));
+    }
     // Like `flowN6 run`: an existing case file is not replaced – reported here before the
     // acquisition, not hours later at the pipeline step.
     if let Some(dir) = &a.then_run {
@@ -694,8 +740,10 @@ fn create(a: CreateArgs, json: bool) -> CliResult {
     drop(cancel);
     // Pipeline: preferably on the decrypted image (needs no keys any more).
     let mut pipeline_error = None;
-    // `--then-run --json`: the run's JSON object, nested into the one output object.
+    // `--then-run --json`: the run's JSON object, nested into the one output object; likewise
+    // that of `--then-agent`.
     let mut run_json: Option<serde_json::Value> = None;
+    let mut identify_json: Option<serde_json::Value> = None;
     // No pipeline after a cancelled verification: the user asked to stop.
     if report.state == "done" && !verify_cancelled {
         let image = report
@@ -781,8 +829,17 @@ fn create(a: CreateArgs, json: bool) -> CliResult {
                 argv.push("--catalog".into());
                 argv.push(c.display().to_string());
             }
+            if json {
+                argv.insert(1, "--json".into());
+            }
             let cli = <crate::Cli as clap::Parser>::try_parse_from(&argv).map_err(internal)?;
-            let r = super::dispatch(cli);
+            let r = if json {
+                let (r, lines) = out::capture(|| super::dispatch(cli));
+                identify_json = out::last_json_object(&lines.join("\n"));
+                r
+            } else {
+                super::dispatch(cli)
+            };
             report.pipeline.push(match &r {
                 Ok(()) => "FLOW Identify: completed".to_string(),
                 Err(e) => format!("FLOW Identify: {}", e.error),
@@ -801,12 +858,17 @@ fn create(a: CreateArgs, json: bool) -> CliResult {
     if json {
         if a.then_run.is_some() {
             let image = serde_json::to_value(&report).map_err(internal)?;
-            out::json(
-                "image-run",
-                &serde_json::json!({ "image": image, "run": run_json }),
-            )?;
+            let mut v = serde_json::json!({ "image": image, "run": run_json });
+            if let Some(i) = identify_json {
+                v["identify"] = i;
+            }
+            out::json("image-run", &v)?;
         } else {
-            out::json("image", &report)?;
+            let mut v = serde_json::to_value(&report).map_err(internal)?;
+            if let Some(i) = identify_json {
+                v["identify"] = i;
+            }
+            out::json("image", &v)?;
         }
     }
     // Only after saving: the report also names a failed pipeline step.
@@ -1074,6 +1136,9 @@ fn verify_logical_print(
         )?;
     } else {
         println!("Files:   {} ({} bytes)", c.files, c.bytes);
+        if c.empty_folders > 0 {
+            println!("Empty folders: {}", c.empty_folders);
+        }
         println!(
             "Overall hash (SHA-256 over the sorted lines \"path SHA-256\"): {}",
             c.list_sha256

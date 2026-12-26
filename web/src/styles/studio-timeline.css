@@ -50,6 +50,11 @@
 }
 
 /* --- the chosen period as a band with duration and number of events ---------------------- */
+/* Tracks of another span while the shown one loads; at once would flicker on every zoom step. */
+.tl-lanes__plot--loading .tl-lanes__svg {
+  opacity: 0.45;
+  transition: opacity 0.12s linear 0.25s;
+}
 .tl-lanes__plot {
   position: relative;
 }

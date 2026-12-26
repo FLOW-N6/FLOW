@@ -22,6 +22,19 @@ struct FakeAgent {
     ctx: Option<ToolContext>,
     steps: Vec<String>,
     contexts: Vec<J>,
+    fail: Fail,
+}
+
+/// How a round goes wrong.
+#[derive(Clone, Copy, PartialEq)]
+enum Fail {
+    No,
+    /// The agent never writes a description file: the check does not pass.
+    Check,
+    /// The agent run is cancelled.
+    Cancel,
+    /// The description passes the check, but the supplement source cannot be written.
+    Supplement,
 }
 
 impl AgentRunner for FakeAgent {
@@ -49,6 +62,14 @@ impl AgentRunner for FakeAgent {
                 ok: true,
                 summary: String::new(),
                 data: json!({"proposals": [{"package": "com.example.chat", "file_type": "sqlite", "reason": "msgstore.db untouched"}]}),
+            },
+            "write" if self.fail == Fail::Cancel => {
+                return Err(flown6_contrib::ContribError::Abort("cancelled".into()));
+            }
+            "write" if self.fail == Fail::Check => StepResult {
+                ok: false,
+                summary: "nothing written".into(),
+                data: J::Null,
             },
             "write" => {
                 assert_eq!(context["ground_truth"], "device_verification");
@@ -123,7 +144,27 @@ fn run_case(
     image: &Path,
     previous: Option<u32>,
 ) -> (flown6_contrib::contribute::ContributeResult, FakeAgent) {
+    let (r, agent) = try_case(cat, case, cfg, image, previous, Fail::No);
+    (r.expect("contribute"), agent)
+}
+
+fn try_case(
+    cat: &Path,
+    case: &Path,
+    cfg: &Path,
+    image: &Path,
+    previous: Option<u32>,
+    fail: Fail,
+) -> (
+    flown6_contrib::Result<flown6_contrib::contribute::ContributeResult>,
+    FakeAgent,
+) {
     let target = round::resolve_case(case, None, "tester").expect("target");
+    if fail == Fail::Supplement {
+        // A folder in place of the case file.
+        let dir = target.fall.exhibit_dir("A1-E2").join("case.db");
+        std::fs::create_dir_all(dir.join("x")).expect("blocker");
+    }
     let o = ContributeOptions {
         image: target.image.clone(),
         catalog: cat.to_path_buf(),
@@ -146,10 +187,11 @@ fn run_case(
         ctx: None,
         steps: vec![],
         contexts: vec![],
+        fail,
     };
     // No answers: a question would be an error (EOF).
     let mut p = ScriptedPrompter::new(&[]);
-    let r = contribute(&o, Ok(&NoModel), &mut agent, &mut p, &mut NoForge).expect("contribute");
+    let r = contribute(&o, Ok(&NoModel), &mut agent, &mut p, &mut NoForge);
     (r, agent)
 }
 
@@ -328,6 +370,99 @@ fn deviation_then_new_round_rejects_old_supplement() {
     assert!(fall.exhibit_dir("A1-E2").join("case.db").is_file());
     let lc = flown6_catalog::local::LocalCatalog::load(&cfg).expect("lc");
     assert!(lc.get("android/com.example.chat/messages").is_none());
+}
+
+const ID: &str = "android/com.example.chat/messages";
+
+/// Everything that makes a round usable: `round.json`, its supplement source, the local entry.
+fn usable(fall_dir: &Path, cfg: &Path, n: u32) -> (round::RoundFile, bool, Option<PathBuf>) {
+    let fall = Fall::open(fall_dir).expect("fall");
+    let lc = flown6_catalog::local::LocalCatalog::load(cfg).expect("lc");
+    (
+        Round::by_number(&fall, n).expect("round").file,
+        fall.exhibit(&format!("A1-E{n}")).is_some(),
+        lc.get(ID).map(|e| e.root.clone()),
+    )
+}
+
+/// The previous round is replaced only by a round that made it into the case.
+#[test]
+fn failed_or_cancelled_round_leaves_the_previous_one_unchanged() {
+    for fail in [Fail::Check, Fail::Cancel, Fail::Supplement] {
+        let tmp = image_with_pii();
+        let (image, cat, case) = setup(tmp.path());
+        let cfg = tmp.path().join("cfg");
+        run_case(&cat, &case, &cfg, &image, None);
+        let fall_dir = flown6_case::fall::wrap_dir(&case);
+        let before = usable(&fall_dir, &cfg, 1);
+        assert!(before.1 && before.2.is_some());
+
+        let (r, _) = try_case(&cat, &fall_dir, &cfg, &image, Some(1), fail);
+        match fail {
+            Fail::Cancel => assert!(r.is_err()),
+            _ => assert_eq!(r.expect("result").status, "failed"),
+        }
+        assert_eq!(usable(&fall_dir, &cfg, 1), before);
+        let fall = Fall::open(&fall_dir).expect("fall");
+        assert!(fall.exhibit("A1-E2").is_none());
+        assert_eq!(
+            Round::by_number(&fall, 2).expect("r2").file.status,
+            round::status::FAILED
+        );
+    }
+}
+
+/// A crash at any point: the previous round is usable, and the next analysis cleans up.
+#[test]
+fn interrupted_replacement_is_finished_later() {
+    let tmp = image_with_pii();
+    let (image, cat, case) = setup(tmp.path());
+    let cfg = tmp.path().join("cfg");
+    run_case(&cat, &case, &cfg, &image, None);
+    let fall_dir = flown6_case::fall::wrap_dir(&case);
+    let before = usable(&fall_dir, &cfg, 1);
+
+    // Interrupted after the supplement source was attached, before the round was recorded.
+    let mut target = round::resolve_case(&fall_dir, Some("A1"), "tester").expect("target");
+    let mut r2 = Round::create(&target.fall, "A1", true, Some(1)).expect("r2");
+    let sup = target.fall.exhibit_dir("A1-E2").join("case.db");
+    std::fs::create_dir_all(sup.parent().expect("dir")).expect("mkdir");
+    let e1 = target
+        .fall
+        .case_path(target.fall.exhibit("A1-E1").expect("E1"));
+    std::fs::copy(e1, &sup).expect("copy");
+    target
+        .fall
+        .add_supplement("A1", 2, &sup, "tester")
+        .expect("attach");
+    assert_eq!(usable(&fall_dir, &cfg, 1), before);
+    // Still being worked on: left alone.
+    let lock = r2.lock().expect("lock").expect("free");
+    let said = round::finish_interrupted(&mut target.fall, Some(&cfg), "tester").expect("finish");
+    assert!(said.is_empty(), "{said:?}");
+    drop(lock);
+    let said = round::finish_interrupted(&mut target.fall, Some(&cfg), "tester").expect("finish");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(target.fall.exhibit("A1-E2").is_none());
+    assert_eq!(usable(&fall_dir, &cfg, 1), before);
+
+    // Interrupted after the new round was recorded as pending, before the previous one was
+    // discarded: the replacement is completed, including the local entry.
+    r2.file.descriptions = before.0.descriptions.clone();
+    r2.set_status(round::status::PENDING, "test");
+    r2.save().expect("save");
+    assert_eq!(usable(&fall_dir, &cfg, 1), before);
+    let said = round::finish_interrupted(&mut target.fall, Some(&cfg), "tester").expect("finish");
+    assert_eq!(said.len(), 1, "{said:?}");
+    let (r1, attached, root) = usable(&fall_dir, &cfg, 1);
+    assert_eq!(r1.status, round::status::REJECTED);
+    assert!(!attached);
+    assert_eq!(root, Some(r2.dir.clone()));
+    assert!(
+        round::finish_interrupted(&mut target.fall, Some(&cfg), "tester")
+            .expect("again")
+            .is_empty()
+    );
 }
 
 /// A case alone is not enough: the search reads the image. If the image is no longer where the

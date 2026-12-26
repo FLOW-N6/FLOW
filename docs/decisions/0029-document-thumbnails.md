@@ -42,9 +42,9 @@ call; pdfium gets equivalent hardening:
 | Measure | ffmpeg (existing) | pdfium (new) |
 | --- | --- | --- |
 | separate process per file, no input (stdin closed) | yes | yes |
-| hard time limit, killed afterwards | 60 s | 30 s |
+| hard time limit, killed afterwards | 120 s per file (all calls together; until December 2026: 60 s per call) | 30 s |
 | time limit in the run report (`error_samples` of the file) | `ffmpeg time limit` | `pdfium time limit` |
-| bounded input | temp copy up to 4 GiB | PDF up to 256 MiB |
+| bounded input | temp copy up to 4 GiB (larger: in the run report, see addendum 2026-12-26) | PDF up to 256 MiB |
 | bounded output | PNG up to 32 MiB | at most 512 × 512 pixels RGB; header, dimensions and length are checked |
 | bounded work | one video stream, 50 frames | page 1 only, fixed pixel limit independent of page size |
 | no active content / no network | protocol `file` only | library without a JavaScript engine (build without V8/XFA); the form environment is never set up, so no scripts and no form actions; pdfium opens no connections on its own |
@@ -152,3 +152,12 @@ entered in the report (a blob has no path).
 - Operating-system sandbox for `flown6-pdfthumb` (seccomp/Landlock, AppContainer, App Sandbox) and a
   memory limit on Windows (job object).
 - Ship fonts so that PDFs without embedded fonts look the same on every machine.
+
+## Addendum 2026-12-26: videos over the copy limit are in the run report
+
+ffmpeg needs a file on disk. A video inside a container image (E01, raw, archive) is therefore copied
+to the temp folder, up to 4 GiB; a larger one silently got no thumbnail and no filmstrip. The limit
+stays. The run now records it like the time limit, in `error_samples` of the file with the reason:
+`thumbnail missing: file over 4 GiB inside the image, not copied for ffmpeg: <path>`. It does not
+count as a damaged file, and the media item, its hash and its metadata are unaffected. Videos in a
+folder used as an image have no limit, ffmpeg reads them directly.

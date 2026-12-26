@@ -854,10 +854,11 @@ fn del2_decmpfs_inline_from_attribute_remnants() {
     assert_eq!((e.size, e.mtime), (inline.len() as u64, Some(T)));
     assert_eq!(read_all(fs.as_ref(), &e.path), inline);
     assert_eq!(fs.data_offset(&e.path), None);
-    // The reader unpacks LZVN since ADR 0058; the test data is not a valid LZVN stream, so
-    // opening may fail – but no longer as "unsupported". Size from the header.
+    // The reader unpacks LZVN since ADR 0058; the test data is not a valid LZVN stream and
+    // unpacks to less than the 1234 bytes of the header: no content, like any remnant that cannot
+    // be unpacked (formerly 1234 bytes padded with zeros).
     let l = entry(fs.as_ref(), &format!("{GONE2}/c_lzvn.bin"));
-    assert_eq!(l.size, 1234);
+    assert_eq!(l.size, 0);
     assert!(!matches!(
         fs.open(&l.path),
         Err(flown6_image::ImageError::Unsupported(_))
@@ -888,10 +889,8 @@ fn del2_decmpfs_inline_from_journal_copies() {
         read_all(fs.as_ref(), &e.path),
         b"deleted compressed inline data\n".repeat(20)
     );
-    assert_eq!(
-        entry(fs.as_ref(), &format!("{JGONE2}/c_lzvn.bin")).size,
-        1234
-    );
+    // Not a valid LZVN stream (see above): listed, without content.
+    assert_eq!(entry(fs.as_ref(), &format!("{JGONE2}/c_lzvn.bin")).size, 0);
     assert_eq!(deleted(fs.as_ref()).len(), 46);
 }
 

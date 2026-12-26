@@ -401,7 +401,10 @@ impl Geo {
     ) -> Result<()> {
         let mut stack = vec![(tree.bytenr, tree.level, tree.generation)];
         let mut seen = HashSet::new();
-        let skip = || self.skipped.fetch_add(1, Ordering::Relaxed);
+        let skip = || {
+            crate::fs::util::mapping_lost();
+            self.skipped.fetch_add(1, Ordering::Relaxed)
+        };
         while let Some((bytenr, level, generation)) = stack.pop() {
             let root = seen.is_empty();
             if !seen.insert(bytenr) {

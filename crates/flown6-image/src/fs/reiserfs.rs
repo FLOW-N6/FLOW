@@ -23,13 +23,18 @@
 //! `data_offset` gives the first data area only if it lies outside the journal: a
 //! tail (direct item) in a leaf copy in the journal lies in allocated blocks and is not a
 //! location for carving (ADR 0028).
+//!
+//! Lost data (ADR 0065): a pointer outside the file system, and for a tree with unreadable
+//! nodes also a range without any item, is reported as damage of the file. In an intact tree a
+//! range without an item is a hole, as the kernel driver reads it.
 
 use super::util::{
     Damage, Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, check_count, check_size,
-    join, le16, le32, le64, read_vec, sub, valid_name,
+    gaps, join, le16, le32, le64, path_name, read_vec, sub, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -200,9 +205,18 @@ struct Obj {
     /// Directory entries (name, target).
     dir: Vec<(String, Key)>,
     pieces: Vec<Piece>,
+    /// File ranges (offset, length) whose block pointer lies outside the file system.
+    bad: Vec<(u64, u64)>,
 }
 
 impl Obj {
+    fn push_bad(&mut self, logical: u64, len: u64) {
+        match self.bad.last_mut() {
+            Some(l) if l.0.checked_add(l.1) == Some(logical) => l.1 = l.1.saturating_add(len),
+            _ => self.bad.push((logical, len)),
+        }
+    }
+
     fn push_piece(&mut self, p: Piece) {
         if let Some(last) = self.pieces.last_mut()
             && last.src == p.src
@@ -226,6 +240,8 @@ impl Obj {
 struct Loc {
     runs: Vec<Run>,
     size: u64,
+    /// Ranges (offset, length) whose data is lost ([`with_lost`]).
+    lost: Vec<(u64, u64)>,
 }
 
 pub(crate) struct Reiser {
@@ -244,6 +260,8 @@ struct Ctx {
     dev: Arc<dyn BlockDevice>,
     bs: u64,
     blocks: u64,
+    /// Nodes or items of the tree could not be read: file ranges without an item may be lost.
+    lost: Cell<bool>,
 }
 
 impl Ctx {
@@ -324,12 +342,14 @@ impl Ctx {
             let len = usize::from(le16(ih, 18));
             let loc = usize::from(le16(ih, 20));
             if loc < BLKH + nr * IH || loc + len > bs {
+                self.lost.set(true);
                 damage.note("item skipped", || {
                     format!("Block {src}, item {i}: location outside the node")
                 });
                 continue;
             }
             let Some((kind, off)) = item_kind(ih) else {
+                self.lost.set(true);
                 damage.note("item skipped", || {
                     format!("Block {src}, item {i}: unknown item type")
                 });
@@ -351,7 +371,12 @@ impl Ctx {
                     }
                 }
                 Kind::Dir => {
-                    let names = dir_entries(body, usize::from(le16(ih, 16)));
+                    let (names, broken) = dir_entries(body, usize::from(le16(ih, 16)));
+                    if let Some(why) = broken {
+                        damage.note("directory entries lost", || {
+                            format!("Block {src}, directory {}-{}: {why}", key.0, key.1)
+                        });
+                    }
                     if !names.is_empty() {
                         objs.entry(key).or_default().dir.extend(names);
                     }
@@ -383,14 +408,15 @@ impl Ctx {
                         else {
                             break;
                         };
-                        let phys = if ptr == 0 {
-                            None
-                        } else if ptr >= self.blocks {
-                            // Pointer outside: treat as a hole so that nothing foreign is read.
-                            None
-                        } else {
-                            Some(ptr * self.bs)
-                        };
+                        if ptr >= self.blocks {
+                            // Nothing foreign is read, but it is no hole either.
+                            damage.note("block pointer outside the file system", || {
+                                format!("object {}-{}, offset {logical}: block {ptr}", key.0, key.1)
+                            });
+                            o.push_bad(logical, self.bs);
+                            continue;
+                        }
+                        let phys = (ptr != 0).then(|| ptr * self.bs);
                         o.push_piece(Piece {
                             src,
                             run: Run {
@@ -420,6 +446,7 @@ impl Ctx {
         let mut seen = HashSet::from([root]);
         while let Some((blk, b, level)) = stack.pop() {
             if le16(&b, 0) != level {
+                self.lost.set(true);
                 damage.note("B-tree node unreadable", || {
                     format!("Block {blk}: level {} instead of {level}", le16(&b, 0))
                 });
@@ -427,6 +454,7 @@ impl Ctx {
             }
             if level == 1 {
                 if !self.leaf_ok(&b, false) {
+                    self.lost.set(true);
                     damage.note("B-tree node unreadable", || {
                         format!("Block {blk}: invalid leaf node")
                     });
@@ -438,6 +466,7 @@ impl Ctx {
             let nr = usize::from(le16(&b, 2));
             let dc0 = BLKH + nr * KEY;
             if dc0 + (nr + 1) * DC > b.len() {
+                self.lost.set(true);
                 damage.note("B-tree node unreadable", || {
                     format!("Block {blk}: invalid internal node ({nr} keys)")
                 });
@@ -450,6 +479,7 @@ impl Ctx {
                     return Err(ImageError::corrupt(FMT, "tree too large"));
                 }
                 if child == 0 || !seen.insert(child) {
+                    self.lost.set(true);
                     damage.note("B-tree pointer invalid", || {
                         format!("Block {blk}, pointer {k}: block {child} (zero or cycle)")
                     });
@@ -457,9 +487,12 @@ impl Ctx {
                 }
                 match self.read_block(child) {
                     Ok(c) => stack.push((child, c, level - 1)),
-                    Err(e) => damage.note("B-tree node unreadable", || {
-                        format!("Block {child} (from block {blk}): {e}")
-                    }),
+                    Err(e) => {
+                        self.lost.set(true);
+                        damage.note("B-tree node unreadable", || {
+                            format!("Block {child} (from block {blk}): {e}")
+                        });
+                    }
                 }
             }
         }
@@ -467,12 +500,14 @@ impl Ctx {
     }
 }
 
-/// Entries of a directory item: (name, target), visible ones only.
-fn dir_entries(body: &[u8], count: usize) -> Vec<(String, Key)> {
+/// Entries of a directory item: (name, target), visible ones only; plus why the rest of a
+/// damaged item could not be read.
+fn dir_entries(body: &[u8], count: usize) -> (Vec<(String, Key)>, Option<String>) {
     let mut out = Vec::new();
     let heads = count.saturating_mul(DEH);
     if heads > body.len() {
-        return out;
+        let why = format!("{count} entries do not fit into {} bytes", body.len());
+        return (out, Some(why));
     }
     let mut end = body.len();
     for j in 0..count {
@@ -481,7 +516,8 @@ fn dir_entries(body: &[u8], count: usize) -> Vec<(String, Key)> {
         let state = le16(body, d + 14);
         if loc < heads || loc > end {
             // Names lie in descending order; otherwise the rest is unusable.
-            break;
+            let why = format!("name of entry {} of {count} at an invalid position", j + 1);
+            return (out, Some(why));
         }
         let raw = &body[loc..end];
         end = loc;
@@ -492,13 +528,12 @@ fn dir_entries(body: &[u8], count: usize) -> Vec<(String, Key)> {
             Some(p) => &raw[..p],
             None => raw,
         };
-        let name = String::from_utf8_lossy(raw).into_owned();
-        if !valid_name(&name) {
+        let Some(name) = path_name(String::from_utf8_lossy(raw).into_owned()) else {
             continue;
-        }
+        };
         out.push((name, (le32(body, d + 4), le32(body, d + 8))));
     }
-    out
+    (out, None)
 }
 
 /// Runs from the data pieces; `None` if there is no data.
@@ -508,6 +543,46 @@ fn runs_of(pieces: &[Piece], size: u64) -> Vec<Run> {
         rl.push(p.run.logical, p.run.len, p.run.phys);
     }
     rl.finish(size)
+}
+
+/// Lost ranges of a file with the runs `runs`: every range without a piece if `all`, otherwise
+/// only those a pointer outside the file system leads to (`bad`).
+fn lost_ranges(runs: &[Run], size: u64, all: bool, bad: &[(u64, u64)]) -> Vec<(u64, u64)> {
+    if !all && bad.is_empty() {
+        return Vec::new();
+    }
+    let gaps = gaps(runs, size);
+    if all {
+        return gaps;
+    }
+    let mut sorted = bad.to_vec();
+    sorted.sort_unstable();
+    let mut bad: Vec<(u64, u64)> = Vec::new();
+    for (o, l) in sorted {
+        match bad.last_mut() {
+            Some(p) if p.0.saturating_add(p.1) >= o => {
+                p.1 = p.1.max(o.saturating_add(l) - p.0);
+            }
+            _ => bad.push((o, l)),
+        }
+    }
+    let mut out: Vec<(u64, u64)> = Vec::new();
+    let mut from = 0;
+    for (o, l) in gaps {
+        let end = o.saturating_add(l);
+        // Both lists ascend: what ends before this gap ends before the following ones too.
+        while bad.get(from).is_some_and(|b| b.0.saturating_add(b.1) <= o) {
+            from += 1;
+        }
+        for &(bo, bl) in bad[from..].iter().take_while(|b| b.0 < end) {
+            let next = out.last().map_or(o, |p| p.0 + p.1).max(o);
+            let (s, e) = (bo.max(next), bo.saturating_add(bl).min(end));
+            if s < e {
+                out.push((s, e - s));
+            }
+        }
+    }
+    out
 }
 
 /// `state`: deleted, with the discriminator of a further file with the same path.
@@ -541,12 +616,13 @@ impl Reiser {
             dev: dev.clone(),
             bs,
             blocks,
+            lost: Cell::new(false),
         };
         let damage = Damage::default();
         let mut objs = HashMap::new();
         ctx.walk_tree(root, &mut objs, &damage)?;
         let mut items = Vec::new();
-        let dirs = walk_dirs(&objs, &mut items, &damage)?;
+        let dirs = walk_dirs(&objs, &mut items, ctx.lost.get(), &damage)?;
         // Deleted files: errors during the search do not abort opening.
         let sb_block = sb_off as u64 / bs;
         let journal = (magic != 3 || le32(sb, 16) == 0).then(|| {
@@ -580,10 +656,12 @@ impl Reiser {
     }
 }
 
-/// Directory tree from the root; returns objectid → path of all directories.
+/// Directory tree from the root; returns objectid → path of all directories. `broken`: parts of
+/// the tree are lost, so ranges of a file without an item count as lost.
 fn walk_dirs(
     objs: &HashMap<Key, Obj>,
     items: &mut Vec<(Entry, Loc)>,
+    broken: bool,
     damage: &Damage,
 ) -> Result<HashMap<Key, String>> {
     let root = objs
@@ -621,11 +699,13 @@ fn walk_dirs(
                 }
                 S_IFREG => {
                     let runs = runs_of(&o.pieces, sd.size);
+                    let lost = lost_ranges(&runs, sd.size, broken, &o.bad);
                     items.push((
                         entry(sd, &p, child.1, None),
                         Loc {
                             runs,
                             size: sd.size,
+                            lost,
                         },
                     ));
                     check_count(items.len(), FMT)?;
@@ -820,11 +900,14 @@ fn deleted(
             }
             disc = Some(fallback);
         }
+        // Holes are stored as zero pointers: a range without a piece was not found.
+        let lost = lost_ranges(&runs, sd.size, true, &[]);
         items.push((
             entry(&sd, &path, key.1, Some((state, disc.as_deref()))),
             Loc {
                 runs,
                 size: sd.size,
+                lost,
             },
         ));
         count += 1;
@@ -897,11 +980,8 @@ impl FileSystem for Reiser {
 
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         let l = self.index.get(path)?;
-        Ok(Box::new(RunReader::new(
-            self.dev.clone(),
-            l.runs.clone(),
-            l.size,
-        )))
+        let r = RunReader::new(self.dev.clone(), l.runs.clone(), l.size);
+        Ok(with_lost(Box::new(r), FMT, l.lost.clone()))
     }
 
     fn allocated(&self, path: &str) -> Option<u64> {
@@ -1016,11 +1096,40 @@ mod tests {
         body[2 * DEH..2 * DEH + 3].copy_from_slice(b"abc");
         body[DEH + 12..DEH + 14].copy_from_slice(&40u16.to_le_bytes());
         body[DEH + 14..DEH + 16].copy_from_slice(&DEH_VISIBLE.to_le_bytes());
-        let e = dir_entries(&body, 2);
+        let (e, broken) = dir_entries(&body, 2);
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].0, "abc");
-        assert!(dir_entries(&body, 1000).is_empty());
-        assert!(dir_entries(&[], 1).is_empty());
+        assert_eq!(
+            broken.as_deref(),
+            Some("name of entry 2 of 2 at an invalid position")
+        );
+        assert_eq!(dir_entries(&body, 1).1, None);
+        for (b, n) in [(&body[..], 1000), (&[][..], 1)] {
+            let (e, broken) = dir_entries(b, n);
+            assert!(e.is_empty() && broken.is_some());
+        }
+    }
+
+    #[test]
+    fn lost_ranges_are_told_from_holes() {
+        let run = |logical, len, phys| Run { logical, len, phys };
+        // Data, hole, then nothing up to 100.
+        let runs = [
+            run(0, 10, Some(500)),
+            run(20, 10, None),
+            run(60, 10, Some(700)),
+        ];
+        assert_eq!(lost_ranges(&runs, 100, false, &[]), []);
+        assert_eq!(
+            lost_ranges(&runs, 100, true, &[]),
+            [(10, 10), (30, 30), (70, 30)]
+        );
+        // Only what a bad pointer covers, and not where another piece has the data.
+        let bad = [(80, 10), (0, 15), (35, 5), (38, 4)];
+        assert_eq!(
+            lost_ranges(&runs, 100, false, &bad),
+            [(10, 5), (35, 7), (80, 10)]
+        );
     }
 
     #[test]
@@ -1029,6 +1138,7 @@ mod tests {
             dev: Arc::new(MemDevice(vec![0u8; BS])),
             bs: BS as u64,
             blocks: 1,
+            lost: Cell::new(false),
         };
         let mut b = vec![0u8; BS];
         b[0..2].copy_from_slice(&1u16.to_le_bytes());

@@ -556,6 +556,18 @@ pub fn parse_size_or_all(s: &str) -> Result<Option<u64>, String> {
     }
 }
 
+/// Annotations of a case with exhibits are read or written next: takes over a new case index that
+/// still waits beside the previous one; exit 1 if FLOW Explore shows the previous one.
+pub fn settle_annotations(f: &flown6_case::fall::Fall) -> CliResult {
+    if f.settle_annotations() {
+        return Ok(());
+    }
+    Err(input(anyhow::anyhow!(
+        "The new case index of {} is not taken over yet, so the annotations do not match it. Load it in FLOW Explore (or close the case there) and try again.",
+        f.dir.display()
+    )))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

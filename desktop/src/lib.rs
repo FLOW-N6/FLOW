@@ -1175,7 +1175,11 @@ pub fn run(app: App) {
         })
         .build(context);
     match app {
-        Ok(app) => app.run(|_, _| {}),
+        Ok(app) => app.run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                flown6_view::finish_logs();
+            }
+        }),
         Err(e) => {
             flown6_log::report_any!(e);
             diag::fatal(&format!("FLOW could not start: {e}"));

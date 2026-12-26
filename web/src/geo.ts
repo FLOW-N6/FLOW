@@ -156,32 +156,63 @@ export function findStops(points: GeoPoint[], o: { minSeconds: number; radius: n
 }
 
 export type Visit = { descriptionId: string; source?: string; from: number; to: number; count: number; maxDistance: number; ids: number[] };
+export type PlaceHit = { descriptionId: string; source?: string; count: number; ids: number[] };
 
-/** Stays near a place: contiguous sequences of points within `radius` (per track). */
-export function nearPlace(points: GeoPoint[], place: { lat: number; lon: number; radius: number }): Visit[] {
-  const out: Visit[] = [];
+/** Points within `radius` of the place. */
+const within = (points: GeoPoint[], place: { lat: number; lon: number; radius: number }) => points.filter((p) => haversine(p.lat, p.lon, place.lat, place.lon) <= place.radius);
+
+/**
+ * Stays near a place, per track, from positions of the device: consecutive points within
+ * `radius`. A point outside ends a stay, and so does a period without recording longer than
+ * `maxGapMinutes`: presence is not proven during it. A result without duration (one point, or
+ * several with the same time) is no stay and is returned in `singles`.
+ */
+export function nearPlace(points: GeoPoint[], place: { lat: number; lon: number; radius: number }, maxGapMinutes: number): { stays: Visit[]; singles: Visit[] } {
+  const all: Visit[] = [];
+  const maxGap = maxGapMinutes * 60_000;
   for (const [key, s] of tracks(points)) {
     const { descriptionId, source } = splitTrack(key);
     let open: Visit | null = null;
     for (const p of s) {
       const d = haversine(p.lat, p.lon, place.lat, place.lon);
-      if (d <= place.radius) {
-        if (!open) open = { descriptionId, source, from: p.time, to: p.time, count: 1, maxDistance: d, ids: [p.id] };
-        else {
-          open.to = p.time;
-          open.count += 1;
-          open.maxDistance = Math.max(open.maxDistance, d);
-          open.ids.push(p.id);
-        }
-      } else if (open) {
-        out.push(open);
+      if (d > place.radius) {
         open = null;
+        continue;
+      }
+      if (open && p.time - open.to <= maxGap) {
+        open.to = p.time;
+        open.count += 1;
+        open.maxDistance = Math.max(open.maxDistance, d);
+        open.ids.push(p.id);
+      } else {
+        open = { descriptionId, source, from: p.time, to: p.time, count: 1, maxDistance: d, ids: [p.id] };
+        all.push(open);
       }
     }
-    if (open) out.push(open);
   }
-  // Points without time count only as hits, not as a stay.
-  return out.sort((a, b) => a.from - b.from);
+  all.sort((a, b) => a.from - b.from);
+  return { stays: all.filter((v) => v.to > v.from), singles: all.filter((v) => v.to === v.from) };
+}
+
+/**
+ * Hits within `radius` that prove no stay, per collection: `other` are locations that are no
+ * positions of the device (searches, saved places, other people), `untimed` are positions of
+ * the device without a valid time. `trackPoints` is a subset of the objects in `points`.
+ */
+export function otherNearPlace(points: GeoPoint[], trackPoints: GeoPoint[], place: { lat: number; lon: number; radius: number }): { other: PlaceHit[]; untimed: PlaceHit[] } {
+  const group = (list: GeoPoint[]) => {
+    const out = new Map<string, PlaceHit>();
+    for (const p of list) {
+      const h = out.get(trackKey(p));
+      if (h) {
+        h.count += 1;
+        h.ids.push(p.id);
+      } else out.set(trackKey(p), { descriptionId: p.descriptionId, source: p.source, count: 1, ids: [p.id] });
+    }
+    return [...out.values()];
+  };
+  const device = new Set(trackPoints);
+  return { other: group(within(points.filter((p) => !device.has(p)), place)), untimed: group(within(trackPoints.filter((p) => !validTime(p.time)), place)) };
 }
 
 export type Day = { day: string; descriptionId: string; source?: string; first: number; last: number; count: number; meters: number };

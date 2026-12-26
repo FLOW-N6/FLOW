@@ -26,6 +26,8 @@ pub mod casenode;
 pub mod node;
 #[cfg(feature = "flow")]
 pub mod orch;
+#[cfg(feature = "flow")]
+pub(crate) mod refusals;
 #[cfg(feature = "viewer")]
 pub mod remote;
 #[cfg(feature = "flow")]
@@ -54,6 +56,15 @@ pub struct NetState {
     stamp: std::sync::Mutex<(Option<std::time::SystemTime>, Option<std::time::Instant>)>,
     #[cfg(feature = "flow")]
     pub(crate) node: node::NodeRuntime,
+}
+
+/// The refusal of what a paired orchestrator may not change: names the computer where it can be done.
+#[cfg(any(feature = "flow", feature = "processing"))]
+pub(crate) fn only_at_the_node(h: &crate::launcher::HubRef) -> String {
+    format!(
+        "Settings and approvals of the node “{}” can only be changed at that computer, in FLOW or FLOW Explore there, not from an orchestrator",
+        h.net.config().name
+    )
 }
 
 /// How often [`NetState::config_fresh`] looks at the time stamp of `net.json`.
@@ -601,6 +612,7 @@ impl RunningNode {
         {
             s.stop();
         }
+        refusals::flush_all();
         if let Some(dir) = self.hub.net.dir() {
             // The code file marks a running node (`flowN6 node code`, `node browser`).
             let _ = std::fs::remove_file(dir.join(node::CODE_FILE));

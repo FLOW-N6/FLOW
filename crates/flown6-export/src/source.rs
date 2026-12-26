@@ -40,6 +40,30 @@ pub struct SourceFile {
     pub inode: Option<String>,
 }
 
+impl SourceFile {
+    fn lost(id: i64) -> SourceFile {
+        SourceFile {
+            id,
+            path: format!("{}/{id}", flown6_case::UNKNOWN_SOURCE_DIR),
+            size: 0,
+            sha256: String::new(),
+            md5: String::new(),
+            sha1: None,
+            mtime: None,
+            ctime: None,
+            atime: None,
+            btime: None,
+            inode: None,
+        }
+    }
+
+    /// Placeholder of a source file whose entry in the case file is lost (ADR 0065): path, size
+    /// and hashes are unknown.
+    pub fn is_unknown(&self) -> bool {
+        flown6_case::is_unknown_source(&self.path, &self.sha256)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MediaLink {
     pub field: String,
@@ -224,7 +248,8 @@ impl CaseFile {
         })
     }
 
-    /// The source file with this ID; `None` if missing or unreadable.
+    /// The source file with this ID. If its row is lost (damaged case file, ADR 0065), a marked
+    /// placeholder ([`SourceFile::is_unknown`]); `None` if the row is unreadable.
     pub fn source_file(&self, id: i64) -> Option<SourceFile> {
         if let Some((last, sf)) = &*self.last_source_file.borrow()
             && *last == id
@@ -235,13 +260,13 @@ impl CaseFile {
             .conn
             .prepare_cached(&format!("{} WHERE id = ?1", self.source_file_sql))
             .ok()
-            .and_then(|mut st| {
-                st.query_row([id], |r| Ok(source_file_row(r)))
-                    .optional()
-                    .ok()
-                    .flatten()
-                    .flatten()
-            });
+            .and_then(
+                |mut st| match st.query_row([id], |r| Ok(source_file_row(r))).optional() {
+                    Ok(Some(row)) => row,
+                    Ok(None) => Some(SourceFile::lost(id)),
+                    Err(_) => None,
+                },
+            );
         *self.last_source_file.borrow_mut() = Some((id, sf.clone()));
         sf
     }

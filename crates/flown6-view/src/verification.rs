@@ -103,7 +103,7 @@ async fn notes<T: Send + 'static>(
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     if write {
-        st.bump();
+        st.bump_annotations();
     }
     r
 }
@@ -455,7 +455,7 @@ pub fn build_plan(
         let checks = if cand.chat {
             chat_checks(c, st, src, d, &base, &mut rng)?
         } else {
-            record_checks(c, src, d, &base, &mut rng, per_record)?
+            record_checks(c, st, src, d, &base, &mut rng, per_record)?
         };
         if checks.is_empty() || plan.len() + checks.len() > MAX_CHECKS {
             continue;
@@ -575,15 +575,22 @@ fn cand_hint(base: &PlannedCheck, k: &str) -> J {
 
 fn record_checks(
     c: &Connection,
+    st: &AppState,
     src: &SourceInfo,
     d: &DescEntry,
     base: &PlannedCheck,
     rng: &mut Rng,
     want: usize,
 ) -> ApiResult<Vec<PlannedCheck>> {
+    // In a case with several exhibits only the IDs of this one: a draw outside them would find no
+    // record (after the range) or always the first (before it).
+    let (first, last) = crate::query::source_id_ranges(&source_params(src), &st.catalog)
+        .and_then(|r| Some((r.iter().map(|x| x.0).min()?, r.iter().map(|x| x.1).max()?)))
+        .unwrap_or((i64::MIN, i64::MAX));
     let (lo, hi): (Option<i64>, Option<i64>) = c.query_row(
-        "SELECT min(id), max(id) FROM artifacts WHERE description_id = ?1",
-        [&d.id],
+        "SELECT (SELECT min(id) FROM artifacts WHERE description_id = ?1 AND id BETWEEN ?2 AND ?3), \
+         (SELECT max(id) FROM artifacts WHERE description_id = ?1 AND id BETWEEN ?2 AND ?3)",
+        rusqlite::params![d.id, first, last],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let (Some(lo), Some(hi)) = (lo, hi) else {
@@ -1169,6 +1176,99 @@ mod tests {
             Some("24.04.1")
         );
         assert_eq!(version_from_name("Windows"), None);
+    }
+
+    /// The records to check are drawn from the exhibit's own IDs: over all exhibits, half of the
+    /// draws for the second one fell before it and always gave its first record.
+    #[test]
+    fn records_are_drawn_within_the_exhibit() {
+        const YAML: &str = r#"
+schema: 1
+id: windows/com.example.log/lines
+version: 1
+app: { package: com.example.log, versions: [] }
+platform: windows
+category: notes
+source: { kind: text, path_glob: "log.txt", pattern: "(?P<a>.*)" }
+fields:
+  id: { from: a, type: string, key: true }
+fixtures: [fixtures/x/log.txt]
+ground_truth: [truth/x/t.jsonl]
+"#;
+        let dir = tempfile::tempdir().expect("tmp");
+        let desc = flown6_catalog::parse_yaml(YAML).expect("yaml");
+        let mut fall =
+            flown6_case::fall::Fall::create(&dir.path().join("fall"), "F", None).expect("fall");
+        for name in ["A1", "A2"] {
+            let sub = dir.path().join(name);
+            std::fs::create_dir(&sub).expect("dir");
+            let case = sub.join("case.db");
+            let w = flown6_case::CaseWriter::create(&case).expect("case");
+            w.set_meta("created_at", "2026-11-27T00:00:00Z")
+                .expect("meta");
+            w.add_description(&desc.id, 1, "abc", YAML).expect("desc");
+            let sf = w
+                .add_source_file(&flown6_case::SourceFileRow {
+                    path: "log.txt".into(),
+                    size: 1,
+                    sha256: "a".repeat(64),
+                    md5: "b".repeat(32),
+                    ..Default::default()
+                })
+                .expect("file");
+            for i in 0..40 {
+                w.add_artifact(&flown6_case::ArtifactRow {
+                    description_id: desc.id.clone(),
+                    source_file_id: sf,
+                    source_ref: format!("0:{i}"),
+                    data: format!("{{\"id\":\"{name}-{i}\"}}"),
+                    ..Default::default()
+                })
+                .expect("record");
+            }
+            w.finish(&[&desc]).expect("finish");
+            fall.add_exhibit(name, name, &case, None, "t").expect("add");
+        }
+        let st = crate::prepare(&crate::ViewOptions::new(fall.dir.clone())).expect("open");
+        let c = st.pool.connect().expect("conn");
+        let d = st.catalog.get(&desc.id).expect("desc");
+        for src in sources(&c, &st) {
+            let first: i64 = c
+                .query_row(
+                    "SELECT min(a.id) FROM artifacts a JOIN source_files s ON s.id = a.source_file_id \
+                     WHERE s.path LIKE ?1 || '%'",
+                    [&src.prefix],
+                    |r| r.get(0),
+                )
+                .expect("first");
+            let base = PlannedCheck {
+                id: String::new(),
+                check: Check::Record,
+                description_id: None,
+                description_version: None,
+                description_sha256: None,
+                variant: None,
+                app: None,
+                app_label: None,
+                target: None,
+                artifact_id: None,
+                thread: None,
+                hint: J::Null,
+            };
+            let mut hits = 0;
+            for seed in 0..40 {
+                let mut rng = Rng::new(seed);
+                let v = record_checks(&c, &st, &src, d, &base, &mut rng, 5).expect("checks");
+                assert_eq!(v.len(), 5, "{}", src.source);
+                for x in &v {
+                    let id = x.artifact_id.expect("id");
+                    assert!((first..first + 40).contains(&id), "{}", src.source);
+                    hits += usize::from(id == first);
+                }
+            }
+            // 5 of 40 records: about every eighth session.
+            assert!(hits < 20, "{}: first record in {hits} of 40", src.source);
+        }
     }
 
     #[test]

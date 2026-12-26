@@ -17,8 +17,8 @@
 
 use crate::container::ewf::StoredHashes;
 use crate::container::util::{
-    CHUNK_CACHE_SLOTS, ChunkCache, Damage, FileRange, META_CACHE_SLOTS, SharedBytes, inflate_raw,
-    inflate_zlib, invalid, le32, le64, pread_vec, read_chunked,
+    CHUNK_CACHE_SLOTS, ChunkCache, Damage, FileRange, META_CACHE_SLOTS, SharedBytes, Window,
+    inflate_raw, inflate_zlib, invalid, le32, le64, pread_vec, read_chunked_in,
 };
 use crate::{BlockDevice, Entry, ImageError, ImageSource, ReadSeek, Result};
 use std::collections::HashMap;
@@ -510,20 +510,36 @@ impl Volume {
             Err(e) => return Volume::open_scanned(file, flen, &e.to_string()),
         };
         let mut members = HashMap::new();
+        // Damaged members: their data reads as missing, the rest of the volume stays usable.
+        let mut bad = (0usize, String::new());
         for i in 0..ar.len() {
             // Directory data only; the data start of stored members comes from one small read of
             // the local header (`by_index_raw` read it through the buffered archive reader:
             // a large read per member, scattered over the whole volume).
-            let f = ar.by_index_data(i).map_err(|e| corrupt(e.to_string()))?;
+            let f = match ar.by_index_data(i) {
+                Ok(f) => f,
+                Err(e) => {
+                    bad.0 += 1;
+                    if bad.0 == 1 {
+                        bad.1 = format!("member {i}: {e}");
+                    }
+                    continue;
+                }
+            };
             let Ok(name) = f.name() else { continue };
             let size = f.size();
             let stored_at =
                 if f.compression() == zip::CompressionMethod::Stored && !f.encrypted() {
-                    Some(super::archive::local_data_start(
-                        &file,
-                        0,
-                        f.header_start(),
-                    )?)
+                    match super::archive::local_data_start(&file, 0, f.header_start()) {
+                        Ok(s) => Some(s),
+                        Err(e) => {
+                            bad.0 += 1;
+                            if bad.0 == 1 {
+                                bad.1 = format!("{name}: {e}");
+                            }
+                            None
+                        }
+                    }
                 } else {
                     None
                 }
@@ -539,10 +555,19 @@ impl Volume {
             );
         }
         let comment = String::from_utf8_lossy(ar.comment()).trim().to_string();
+        let warnings = (bad.0 > 0)
+            .then(|| {
+                format!(
+                    "{} zip member(s) with a damaged header, their data is missing (e.g. {})",
+                    bad.0, bad.1
+                )
+            })
+            .into_iter()
+            .collect();
         let vol = Volume {
             file,
             archive: Some(Mutex::new(ar)),
-            warnings: Vec::new(),
+            warnings,
             members,
             member_cache: ChunkCache::new(2),
             urn: comment.starts_with("aff4://").then_some(comment),
@@ -892,6 +917,12 @@ impl Stream {
         let raw = vol.read_range(data, off, len)?;
         let limit = self.chunk_size as usize;
         if len == want || self.compression == Compression::None {
+            if (raw.len() as u64) < want {
+                return Err(invalid(format!(
+                    "chunk {idx} holds {} of {want} bytes",
+                    raw.len()
+                )));
+            }
             return Ok(raw);
         }
         let out = match self.compression {
@@ -926,9 +957,9 @@ impl Stream {
         vol: &Volume,
         offset: u64,
         buf: &mut [u8],
-        damage: Option<&Damage>,
+        damage: Option<(&Damage, Window)>,
     ) -> io::Result<usize> {
-        read_chunked(self.size, self.chunk_size, offset, buf, damage, |i| {
+        read_chunked_in(self.size, self.chunk_size, offset, buf, damage, |i| {
             self.chunk_cache.get_or(i, || self.load_chunk(vol, i))
         })
     }
@@ -1260,7 +1291,14 @@ impl BlockDevice for Aff4Device {
                 Target::Stream(s) => {
                     let toff = e.target_off.saturating_add(pos - e.mapped);
                     let got = match self.streams.get(s) {
-                        Some(st) => st.read_at(&self.vol, toff, dst, Some(&self.damage))?,
+                        Some(st) => {
+                            let window = Window {
+                                device: e.mapped,
+                                source: e.target_off,
+                                len: e.len,
+                            };
+                            st.read_at(&self.vol, toff, dst, Some((&self.damage, window)))?
+                        }
                         None => 0,
                     };
                     if got < n {
@@ -1282,7 +1320,7 @@ impl BlockDevice for Aff4Device {
 // ---------------------------------------------------------------- AFF4-L
 
 /// `2026-11-14T10:00:00Z`, `…T10:00:00.123+01:00` → Unix seconds.
-fn xsd_datetime(s: &str) -> Option<i64> {
+pub(crate) fn xsd_datetime(s: &str) -> Option<i64> {
     let s = s.trim();
     let (date, time) = s.split_once('T')?;
     let mut d = date.splitn(3, '-');
@@ -1355,7 +1393,7 @@ fn prop_ns<'a>(t: &'a Triples, s: &str, full: &str) -> Option<&'a str> {
 
 /// Does the Turtle contain a logical image (files instead of a disk image)?
 fn is_logical(t: &Triples) -> bool {
-    !subjects_of_type(t, "FileImage").is_empty()
+    (!subjects_of_type(t, "FileImage").is_empty() || !subjects_of_type(t, "Folder").is_empty())
         && subjects_of_type(t, "DiskImage").is_empty()
         && subjects_of_type(t, "Map").is_empty()
 }
@@ -1369,6 +1407,8 @@ enum LTarget {
 pub struct Aff4LogicalSource {
     vol: Volume,
     entries: Vec<Entry>,
+    /// Empty folders ([`ImageSource::empty_folders`]).
+    folders: Vec<Entry>,
     targets: Vec<LTarget>,
     /// Per-file hashes stored in the container (`aff4:hash` of the FileImage), aligned with
     /// `entries`; empty when the file has none.
@@ -1377,6 +1417,9 @@ pub struct Aff4LogicalSource {
     path: PathBuf,
     /// Files of the image that are not listed (no name, invalid path, no data, duplicate path).
     warnings: Vec<String>,
+    /// Path of the entry → path in the container, where a real `[deleted]` is written differently
+    /// here ([`crate::versions::real_name`]).
+    renamed: std::collections::HashMap<String, String>,
 }
 
 /// Reader on an ImageStream of a file.
@@ -1429,6 +1472,7 @@ impl Aff4LogicalSource {
         let vols = subjects_of_type(t, "ZipVolume");
         // Files that cannot be listed: (count, first subject).
         let mut unsafes = crate::container::archive::UnsafeEntries::default();
+        let mut renamed = std::collections::HashMap::new();
         let mut skipped: (usize, Option<String>) = (0, None);
         let mut skip = |s: &str| {
             skipped.0 += 1;
@@ -1491,13 +1535,32 @@ impl Aff4LogicalSource {
                 LTarget::Member(m) => m.size,
                 LTarget::Stream(i) => streams[*i].size,
             };
+            // FLOW's own `[deleted]/<state>/` has the state as a property; any other `[deleted]` is
+            // a real name (ADR 0064 addendum 2026-12-26).
+            let deleted = prop_ns(t, &s, &format!("{FLOWN6}deleted")).map(str::to_string);
+            let escaped = prop_ns(t, &s, &format!("{FLOWN6}nameEscaped")).is_some();
+            let norm = match crate::container::archive::stored_real_path(
+                &norm,
+                deleted.as_deref(),
+                escaped,
+            ) {
+                Some(new) => {
+                    renamed.insert(new.clone(), norm);
+                    new
+                }
+                None => norm,
+            };
             let mut e = Entry::new(norm, size);
             let time = |p: &str| prop(t, &s, p).and_then(xsd_datetime);
             e.mtime = time("lastWritten");
             e.atime = time("lastAccessed");
             e.ctime = time("recordChanged");
             e.btime = time("birthTime");
-            e.deleted = prop_ns(t, &s, &format!("{FLOWN6}deleted")).map(str::to_string);
+            e.deleted = deleted;
+            // Alternate data stream: the path ends in `:<name>`.
+            e.stream = prop_ns(t, &s, &format!("{FLOWN6}stream"))
+                .filter(|n| e.path.ends_with(&format!(":{n}")))
+                .map(str::to_string);
             e.attributes =
                 prop_ns(t, &s, &format!("{FLOWN6}attributes")).and_then(|v| v.trim().parse().ok());
             // Provenance written by FLOW's logical acquisition: inode / MFT record number and
@@ -1511,7 +1574,8 @@ impl Aff4LogicalSource {
             linear_hashes(t, &s, &mut hashes);
             items.push((e, (target, hashes)));
         }
-        if items.is_empty() {
+        let folders = empty_folders(t, &items, &mut skip);
+        if items.is_empty() && folders.is_empty() {
             return Err(corrupt("logical AFF4 image without readable files"));
         }
         let mut warnings: Vec<String> = vol
@@ -1529,6 +1593,9 @@ impl Aff4LogicalSource {
         if let Some(w) = unsafes.note("AFF4-L") {
             warnings.push(w);
         }
+        warnings.extend(crate::container::archive::empty_folders_note(
+            &folders, "AFF4-L",
+        ));
         if let Some(w) = crate::container::archive::keep_duplicates(&mut items, "AFF4-L", false) {
             warnings.push(w);
         }
@@ -1537,16 +1604,24 @@ impl Aff4LogicalSource {
         Ok(Aff4LogicalSource {
             vol,
             entries,
+            folders,
             targets,
             hashes,
             streams,
             path: path.to_path_buf(),
             warnings,
+            renamed,
         })
     }
 }
 
 impl Aff4LogicalSource {
+    /// Entries whose path differs from the one the container and its hash list hold: containers
+    /// from before 2026-12-26 (and of other tools) with a real `[deleted]` in the path.
+    pub fn renamed(&self) -> &std::collections::HashMap<String, String> {
+        &self.renamed
+    }
+
     /// Hashes stored in the container per file (`aff4:hash`: MD5, SHA-1, SHA-256 as present),
     /// by path; files without a stored hash are left out. `image verify` compares the files
     /// with these when no external hash list is at hand.
@@ -1560,6 +1635,53 @@ impl Aff4LogicalSource {
     }
 }
 
+/// The `aff4:Folder` objects with nothing below them (other tools list every folder); one without
+/// a usable name goes to `skip`.
+fn empty_folders<T>(t: &Triples, items: &[(Entry, T)], skip: &mut dyn FnMut(&str)) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for s in subjects_of_type(t, "Folder") {
+        let name = prop(t, &s, "originalFileName").map(|n| {
+            match n.strip_prefix("b'").and_then(|n| n.strip_suffix('\'')) {
+                Some(inner) => py_bytes_repr(inner),
+                None => n.to_string(),
+            }
+        });
+        let Some(path) = name.and_then(|n| crate::normalize_path(&n)) else {
+            skip(&s);
+            continue;
+        };
+        let escaped = prop_ns(t, &s, &format!("{FLOWN6}nameEscaped")).is_some();
+        let path =
+            crate::container::archive::stored_real_path(&path, None, escaped).unwrap_or(path);
+        let mut e = Entry::new(path, 0);
+        let time = |p: &str| prop(t, &s, p).and_then(xsd_datetime);
+        e.mtime = time("lastWritten");
+        e.atime = time("lastAccessed");
+        e.ctime = time("recordChanged");
+        e.btime = time("birthTime");
+        e.attributes =
+            prop_ns(t, &s, &format!("{FLOWN6}attributes")).and_then(|v| v.trim().parse().ok());
+        out.push(e);
+    }
+    // Every parent of a file or folder has something in it.
+    let mut parents = std::collections::HashSet::new();
+    for p in items
+        .iter()
+        .map(|(e, _)| &e.path)
+        .chain(out.iter().map(|e| &e.path))
+    {
+        let mut p = p.as_str();
+        while let Some((parent, _)) = p.rsplit_once('/') {
+            if !parents.insert(parent.to_string()) {
+                break;
+            }
+            p = parent;
+        }
+    }
+    out.retain(|e| !parents.contains(&e.path));
+    crate::finalize_entries(out)
+}
+
 impl ImageSource for Aff4LogicalSource {
     fn kind(&self) -> String {
         "aff4-l".into()
@@ -1571,6 +1693,10 @@ impl ImageSource for Aff4LogicalSource {
 
     fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    fn empty_folders(&self) -> &[Entry] {
+        &self.folders
     }
 
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {

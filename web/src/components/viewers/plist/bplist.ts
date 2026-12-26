@@ -21,6 +21,8 @@ export type PlistNode =
 /** Upper bounds against damaged or hostile files. */
 const MAX_OBJECTS = 1_000_000;
 const MAX_DEPTH = 256;
+/** Objects may be shared: a few bytes can stand for billions of nodes ("billion laughs"). */
+const MAX_NODES = 1_000_000;
 
 /** Unix milliseconds of a plist date (seconds since 2001-01-01 UTC). */
 export const plistDateMs = (seconds: number) => (seconds + 978_307_200) * 1000;
@@ -49,8 +51,10 @@ export function parseBplist(bytes: Uint8Array): PlistNode {
     offsets.push(o);
   }
 
+  let nodes = 0;
   const read = (ref: number, path: number[]): PlistNode => {
     if (ref >= count) throw new Error(`reference ${ref} beyond the object table`);
+    if (++nodes > MAX_NODES) throw new Error(`more than ${MAX_NODES} values`);
     if (path.includes(ref)) return { t: "cycle", v: ref };
     if (path.length > MAX_DEPTH) throw new Error("nesting too deep");
     let at = offsets[ref]!;
@@ -112,7 +116,10 @@ export function parseBplist(bytes: Uint8Array): PlistNode {
       case 0x5: {
         const n = length();
         need(n);
-        return { t: "string", v: String.fromCharCode(...bytes.subarray(at, at + n)) };
+        // In pieces: one call takes only so many arguments.
+        let s = "";
+        for (let i = 0; i < n; i += 8192) s += String.fromCharCode(...bytes.subarray(at + i, at + Math.min(n, i + 8192)));
+        return { t: "string", v: s };
       }
       case 0x6: {
         const n = length();

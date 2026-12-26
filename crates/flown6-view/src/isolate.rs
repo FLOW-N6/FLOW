@@ -149,9 +149,18 @@ pub(crate) struct Order<'a> {
     pub ctx: &'a RunContext,
 }
 
+/// The value of a switch in the environment, read like the command line does: `0`, `false`,
+/// `no`, `off` … and empty mean "off".
+fn is_truthy(v: &str) -> bool {
+    !matches!(
+        v.to_ascii_lowercase().as_str(),
+        "" | "n" | "no" | "f" | "false" | "off" | "0"
+    )
+}
+
 /// Is an isolated run possible? (program path known, not switched off.)
 pub(crate) fn available() -> Option<PathBuf> {
-    if std::env::var_os(ENV_NO_ISOLATION).is_some_and(|v| !v.is_empty()) {
+    if std::env::var(ENV_NO_ISOLATION).is_ok_and(|v| is_truthy(&v)) {
         return None;
     }
     // Test programs have no worker entry point.
@@ -414,5 +423,20 @@ fn apply(ev: &J, job: &Job, tracker: &crate::runs::Tracker, finished: &mut Optio
             ));
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_truthy;
+
+    #[test]
+    fn isolation_switch_reads_like_the_command_line() {
+        for off in ["", "0", "false", "No", "OFF"] {
+            assert!(!is_truthy(off), "{off:?}");
+        }
+        for on in ["1", "true", "yes"] {
+            assert!(is_truthy(on), "{on:?}");
+        }
     }
 }

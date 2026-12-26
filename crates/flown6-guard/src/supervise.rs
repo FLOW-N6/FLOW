@@ -234,6 +234,8 @@ fn analyse(journal: &str) -> Option<Verdict> {
     let mut open: BTreeMap<u64, String> = BTreeMap::new();
     let mut paused: HashSet<u64> = HashSet::new();
     let mut hard: Vec<(String, CrashKind)> = Vec::new();
+    // Activities that hit their memory limit, with their number if it is known.
+    let mut memory: Vec<(Option<u64>, String)> = Vec::new();
     let mut clean = false;
     for line in journal.lines() {
         let (tag, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -249,6 +251,9 @@ fn analyse(journal: &str) -> Option<Verdict> {
                 if let Ok(id) = rest.trim().parse::<u64>() {
                     open.remove(&id);
                     paused.remove(&id);
+                    // It got over the refused allocation and ended by itself: whatever ended the
+                    // process later was something else.
+                    memory.retain(|(m, _)| *m != Some(id));
                 }
             }
             // Paused activities only wait and cannot cause a crash.
@@ -267,14 +272,15 @@ fn analyse(journal: &str) -> Option<Verdict> {
             // the truncated key the next attempt would not find the activity and would run
             // into the same limit again. So take the full key of the open activity.
             "M" => {
-                let full = if rest.len() + 4 > crate::alloc::KEY_MAX
-                    && !open.values().any(|k| k == rest)
-                {
-                    open.values().rev().find(|k| k.starts_with(rest)).cloned()
-                } else {
-                    None
-                };
-                hard.push((full.unwrap_or_else(|| rest.to_string()), CrashKind::Memory));
+                let whose = open.iter().rev().find(|(_, k)| *k == rest).or_else(|| {
+                    open.iter().rev().find(|(_, k)| {
+                        rest.len() + 4 > crate::alloc::KEY_MAX && k.starts_with(rest)
+                    })
+                });
+                memory.push(match whose {
+                    Some((id, key)) => (Some(*id), key.clone()),
+                    None => (None, rest.to_string()),
+                });
             }
             "X" => clean = true,
             _ => {}
@@ -283,6 +289,7 @@ fn analyse(journal: &str) -> Option<Verdict> {
     if clean {
         return None;
     }
+    hard.extend(memory.into_iter().map(|(_, k)| (k, CrashKind::Memory)));
     if !hard.is_empty() {
         return Some((hard, Vec::new()));
     }
@@ -523,6 +530,21 @@ mod tests {
         assert_eq!(g, vec![(long, CrashKind::Memory)]);
         // Short keys stay as they are.
         let (g, _) = analyse("S 1 job:a\nM job:a\n").expect("memory");
+        assert_eq!(g, vec![("job:a".to_string(), CrashKind::Memory)]);
+    }
+
+    /// An activity that hit its memory limit but ended by itself did not cause a later crash of
+    /// another one.
+    #[test]
+    fn survived_memory_limit_is_not_blamed() {
+        let (g, s) = analyse("S 1 job:a\nM job:a\nE 1\nS 2 job:b\n").expect("crash");
+        assert_eq!(g, vec![("job:b".to_string(), CrashKind::Crash)]);
+        assert!(s.is_empty());
+        // Still open when the process ended: it stays guilty, also next to a survivor.
+        let (g, _) = analyse("S 1 job:a\nS 2 job:b\nM job:a\nM job:b\nE 1\n").expect("memory");
+        assert_eq!(g, vec![("job:b".to_string(), CrashKind::Memory)]);
+        // The same work started again later is another activity.
+        let (g, _) = analyse("S 1 job:a\nM job:a\nE 1\nS 2 job:a\nM job:a\n").expect("memory");
         assert_eq!(g, vec![("job:a".to_string(), CrashKind::Memory)]);
     }
 

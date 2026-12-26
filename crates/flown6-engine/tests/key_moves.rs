@@ -277,3 +277,28 @@ fn reencoding_of_old_duplicate_names_agrees() {
         }
     }
 }
+
+/// The same for real files and folders called `[deleted]`.
+#[test]
+fn writing_of_real_deleted_names_agrees() {
+    use flown6_image::versions::{real_path, source_path};
+    for (p, state) in [
+        ("[deleted]/mft/a.txt", None),
+        ("E1/d/[deleted]/x.txt", None),
+        ("a/[[deleted]]/b", None),
+        ("[deleted]/vss-1/d/[deleted]/a.txt", Some("vss-1")),
+        ("[deleted]/mft/a.txt", Some("mft")),
+        ("a/x[deleted]/b", None),
+    ] {
+        let all = flown6_case::notes::real_deleted_names(p);
+        let new = real_path(p, state);
+        assert!(
+            new.is_none() || all.contains(new.as_ref().expect("new")),
+            "{p}: {all:?}"
+        );
+        if let Some(n) = new {
+            assert_eq!(source_path(&n).as_deref(), Some(p), "round trip {p}");
+        }
+    }
+    assert!(flown6_case::notes::real_deleted_names("a/x[deleted]/b").is_empty());
+}
