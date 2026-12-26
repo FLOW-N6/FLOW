@@ -3595,7 +3595,7 @@
  "the first {n}": "أول {n}",
  "this computer": "هذا الكمبيوتر",
  "this image is decrypted": "هذه الصورة مفكوكة التشفير",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "الصورة المصغرة مفقودة: ملف يزيد حجمه على {n} GiB داخل الصورة، لم يُنسخ لأجل ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "الصورة المصغرة مفقودة: المساحة المؤقتة لا تكفي لنسخ الملف من الصورة (المطلوب {n} MiB، المتاح {n2} MiB)",
  "thumbnails only": "الصور المصغرة فقط",
  "to": "إلى",
  "today": "اليوم",

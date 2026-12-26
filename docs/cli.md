@@ -220,8 +220,9 @@ readable. FLOW Processing takes the same setting (`ftsFold`).
 Error samples in `results[].files[].error_samples` contain only the field name and the reason, values at most
 24 characters. A preview image for which ffmpeg exceeds the time limit appears there as
 `thumbnail missing: ffmpeg time limit (120 s) exceeded: <path>`, for PDF rendering as
-`thumbnail missing: pdfium time limit (30 s) exceeded: <path>`, a video over 4 GiB inside a container
-image as `thumbnail missing: file over 4 GiB inside the image, not copied for ffmpeg: <path>` (the
+`thumbnail missing: pdfium time limit (30 s) exceeded: <path>`, a video inside a container
+image for whose copy the temp folder has no room as `thumbnail missing: too little temp space to copy
+the file from the image (… MiB needed, … MiB available): <path>` (the
 medium stays, without a thumbnail; not a conversion error). `catalog_version` (= `meta.catalog_commit`) is the Git commit of the catalog,
 with the suffix `-dirty` if `git status` under the catalog shows uncommitted or new files; without Git
 `content:<sha256>`. `catalog_content_hash` covers the description files and the referenced `.ksy` files.
@@ -1001,7 +1002,8 @@ Exit 1 if the file is not in the image.
 
 First N rows per table by `rowid` (max. 50). With `--redact` (always for the agent tool): texts
 replaced type-preservingly, numbers as `"<int>"`/`"<float>"` with `ranges` (`min`, `max`, `example`, `count`;
-coordinates replaced by random points of the test rectangle), blobs as `{"blob_len", "head_hex"}` (8 bytes),
+coordinates replaced by random points of the test rectangle; phone, SIM and device numbers stored as
+numbers, recognised by the name of the field, by numbers with the prefix 999, marked `test_numbers`), blobs as `{"blob_len", "head_hex"}` (8 bytes),
 `redactor_version`. The replacements depend on a random secret of the run that is never stored or
 output: equal values are replaced the same way within one call, two calls give different replacements.
 Without `--redact` only for the human at the terminal.

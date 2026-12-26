@@ -3595,7 +3595,7 @@
  "the first {n}": "మొదటి {n}",
  "this computer": "ఈ కంప్యూటర్",
  "this image is decrypted": "ఈ ఇమేజ్ డిక్రిప్ట్ చేయబడింది",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "థంబ్‌నెయిల్ లేదు: ఇమేజ్ లోపల {n} GiB కంటే పెద్ద ఫైల్, ffmpeg కోసం కాపీ చేయబడలేదు",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "థంబ్‌నెయిల్ లేదు: ఇమేజ్ నుండి ఫైల్‌ను కాపీ చేయడానికి తాత్కాలిక స్థలం సరిపోదు ({n} MiB అవసరం, {n2} MiB అందుబాటులో ఉంది)",
  "thumbnails only": "థంబ్‌నెయిల్‌లు మాత్రమే",
  "to": "వరకు",
  "today": "ఈరోజు",

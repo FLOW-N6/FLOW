@@ -3,7 +3,7 @@ import { setUrlRecord } from "../urlState";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ArtifactRow, type CaseMeta, type MediaRef, type Query } from "../adapter";
 import { formatBytes, formatCount, formatTime } from "../format";
-import { appLabel, categoryLabel, columnsFor, genericColumns, descriptionsFor, deletedRowMark, galleryFirst, groupLabel, hasGallery, hasMap, mediaKind, navKind, navQuery, isPictures, mediaFilterQuery, NO_MEDIA_FILTER, pictureColumns, PATH_COLUMN, rowTime, type Column } from "../model";
+import { appLabel, categoryLabel, columnsFor, descriptionsFor, deletedRowMark, galleryFirst, groupLabel, hasGallery, hasMap, mediaKind, navKind, navQuery, isPictures, mediaFilterQuery, NO_MEDIA_FILTER, pictureColumns, PATH_COLUMN, rowTime, type Column } from "../model";
 import { scopeLabel, useApp, useIsUnblurred } from "../state";
 import { columnFilterQuery, prefetchDetails, useColumnValues, useHistogram } from "../hooks";
 import { DataTable, filterText, type RowSource, type Sort, type TableColumn } from "../components/DataTable";
@@ -26,7 +26,7 @@ import { MapPanel } from "../components/MapPanel";
 import { MediaThumb, PlayButton, useBlurMenuEntry } from "../components/Media";
 import { mediaFileName } from "../components/viewers/media-kind";
 import { t, tn } from "../i18n";
-import { kindColumns, kindNote, quietColumns } from "../present";
+import { csvColumnsOf, kindColumns, kindNote, quietColumns } from "../present";
 
 /** Rows the CSV export of the server delivers at most (`CSV_MAX_ROWS` in api/csv.rs). */
 const CSV_MAX_ROWS = 500_000;
@@ -1039,10 +1039,7 @@ export function RecordsView() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  // The columns of a kind are put together in the viewer; the export delivers the general ones (time, type, content, path).
-  // The composed columns `p.*` of pictures, audio and files have a key of their own there (`csv`); one
-  // without (the play button) is left out: an empty column would read like "nothing recorded".
-  const csvColumns = () => [...(hasDuplicates ? [{ key: "duplicates", label: t("Duplicates") }] : []), ...(kinded ? genericColumns(meta) : columns).filter((c) => c.csv || !c.key.startsWith("p.")).map((c) => ({ key: c.csv ?? c.key, label: c.label }))];
+  const csvColumns = () => [...(hasDuplicates ? [{ key: "duplicates", label: t("Duplicates") }] : []), ...csvColumnsOf(kinded ?? columns, kinded !== null, meta)];
   // The server's CSV export stops after `CSV_MAX_ROWS` rows (crates/flown6-view/src/api/csv.rs):
   // say so instead of handing over a silently shortened file.
   const noteLimit = () => {

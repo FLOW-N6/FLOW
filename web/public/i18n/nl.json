@@ -3595,7 +3595,7 @@
  "the first {n}": "de eerste {n}",
  "this computer": "deze computer",
  "this image is decrypted": "deze image is ontsleuteld",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "miniatuur ontbreekt: bestand van meer dan {n} GiB in de image, niet gekopieerd voor ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "miniatuur ontbreekt: te weinig tijdelijke ruimte om het bestand uit de image te kopiëren ({n} MiB nodig, {n2} MiB beschikbaar)",
  "thumbnails only": "alleen miniaturen",
  "to": "tot",
  "today": "vandaag",

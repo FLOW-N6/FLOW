@@ -3595,7 +3595,7 @@
  "the first {n}": "{n} mục đầu tiên",
  "this computer": "máy tính này",
  "this image is decrypted": "ảnh đĩa này đã được giải mã",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "thiếu hình thu nhỏ: tệp trên {n} GiB bên trong ảnh đĩa, không được sao chép cho ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "thiếu hình thu nhỏ: không đủ dung lượng tạm để sao chép tệp từ ảnh đĩa (cần {n} MiB, còn {n2} MiB)",
  "thumbnails only": "chỉ hình thu nhỏ",
  "to": "đến",
  "today": "hôm nay",

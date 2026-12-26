@@ -13,8 +13,8 @@
 //! to damaged or pathological files or heavily overloaded machines. Because it depends on the
 //! machine load, [`thumbnail`] reports it as a separate error ([`ThumbError::Timeout`]);
 //! the run lists it in the run report (`error_samples` of the file) instead of silently writing
-//! no thumbnail. The same goes for videos over 4 GiB inside a container image, which are not
-//! copied for ffmpeg ([`ThumbError::TooLarge`]).
+//! no thumbnail. The same goes for videos inside a container image for whose copy
+//! the temp folder has no room ([`ThumbError::NoSpace`]).
 //!
 //! Large videos are decoded on the graphics card when there is a usable one ([`gpu`], ADR 0084);
 //! otherwise and as a fallback on the CPU.
@@ -37,7 +37,8 @@ use std::time::{Duration, Instant};
 pub const FFMPEG_TIMEOUT: Duration = Duration::from_secs(120);
 /// Largest HEIC file that is searched for its embedded images in memory.
 const MAX_HEIC: u64 = 256 << 20;
-/// Largest file that is copied to a temp file for ffmpeg (container images).
+/// Largest file that every worker may copy to a temp file for ffmpeg (container images); larger
+/// ones need [`flown6_guard::temp::TempBudget::spare`] space and go one at a time.
 const MAX_COPY: u64 = 4 << 30;
 /// Largest PNG output from ffmpeg.
 const MAX_FRAME: usize = 32 << 20;
@@ -75,9 +76,10 @@ pub enum ThumbError {
     Timeout,
     /// PDF rendering exceeded the time limit ([`pdf::PDF_TIMEOUT`]) and was terminated.
     PdfTimeout,
-    /// The file lies inside a container image and is larger than [`MAX_COPY`]: ffmpeg needs a file on
+    /// The file lies inside a container image and the temp folder has no room for its copy
+    /// (`size` needed, `spare` available for it): ffmpeg needs a file on
     /// disk and it is not copied. The file itself is intact.
-    TooLarge,
+    NoSpace { size: u64, spare: u64 },
     /// File not readable, ffmpeg could not be started, etc.
     Failed(String),
 }
@@ -95,10 +97,12 @@ impl std::fmt::Display for ThumbError {
                 "thumbnail missing: pdfium time limit ({} s) exceeded",
                 pdf::PDF_TIMEOUT.as_secs()
             ),
-            ThumbError::TooLarge => write!(
+            ThumbError::NoSpace { size, spare } => write!(
                 f,
-                "thumbnail missing: file over {} GiB inside the image, not copied for ffmpeg",
-                MAX_COPY >> 30
+                "thumbnail missing: too little temp space to copy the file from the image \
+                 ({} MiB needed, {} MiB available)",
+                size.div_ceil(1 << 20),
+                spare >> 20
             ),
             ThumbError::Failed(e) => write!(f, "thumbnail missing: {e}"),
         }
@@ -201,7 +205,7 @@ pub fn tools(doc_previews: bool) -> String {
 
 /// Thumbnail of a file from the image, by its MIME type. `None` if there is none
 /// (not an image, no ffmpeg or pdfium); [`ThumbError::Timeout`] or [`ThumbError::PdfTimeout`] if
-/// the tool was aborted, [`ThumbError::TooLarge`] if a video is too large to copy for ffmpeg.
+/// the tool was aborted, [`ThumbError::NoSpace`] if the temp folder has no room for the copy.
 pub fn thumbnail(
     image: &dyn ImageSource,
     e: &Entry,
@@ -314,7 +318,8 @@ fn read_capped(path: &Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// Calls `f` with a host path of the file: directly for directory images, otherwise via a
-/// temp copy (up to [`MAX_COPY`], beyond that [`ThumbError::TooLarge`]).
+/// temp copy. Up to [`MAX_COPY`] only the free-space reserve of the temp folder applies; a larger
+/// file is copied if [`flown6_guard::temp::TempBudget::spare`] has room for it, one at a time.
 fn with_host_file<T>(
     image: &dyn ImageSource,
     e: &Entry,
@@ -323,20 +328,47 @@ fn with_host_file<T>(
     if let Some(p) = image.host_path(&e.path) {
         return f(&p);
     }
-    if e.size > MAX_COPY {
-        return Err(ThumbError::TooLarge);
-    }
+    let budget = flown6_guard::temp::TempBudget::global();
+    // Held until the copy is deleted (declared before `dir`): several workers with large videos
+    // must not count on the same free space.
+    let _one_at_a_time = if e.size > MAX_COPY {
+        let g = LARGE_COPY.lock().unwrap_or_else(|p| p.into_inner());
+        large_copy_fits(e.size, budget.spare())?;
+        Some(g)
+    } else {
+        None
+    };
     let dir = tempfile::tempdir().map_err(|err| err.to_string())?;
     let tmp = dir.path().join("input");
     let out = std::fs::File::create(&tmp).map_err(|err| err.to_string())?;
     let r = image.open(&e.path).map_err(|err| err.to_string())?;
-    // The size in the image's directory can lie; at most the limit is copied. Already bounded
-    // per worker, so only the free-space reserve of the temp folder applies, not the run's
+    // The size in the image's directory can lie; at most the limit, or the size the room was
+    // checked for, is copied. Already bounded, so only the free-space reserve of the temp folder applies, not the run's
     // temp budget ([`flown6_guard::temp`]).
-    flown6_guard::temp::container_lease()
-        .copy(&mut r.take(MAX_COPY), out)
-        .map_err(|err| err.to_string())?;
+    budget
+        .container_lease()
+        .copy(&mut r.take(e.size.max(MAX_COPY)), out)
+        .map_err(|err| {
+            if flown6_guard::temp::is_temp_error(&err) {
+                ThumbError::NoSpace {
+                    size: e.size,
+                    spare: budget.spare(),
+                }
+            } else {
+                ThumbError::Failed(err.to_string())
+            }
+        })?;
     f(&tmp)
+}
+
+/// One copy over [`MAX_COPY`] at a time, for all workers.
+static LARGE_COPY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn large_copy_fits(size: u64, spare: u64) -> Result<(), ThumbError> {
+    if size > spare {
+        return Err(ThumbError::NoSpace { size, spare });
+    }
+    Ok(())
 }
 
 /// Starts a tool without input and without a window, reads at most `max_out` bytes of its
@@ -1156,28 +1188,34 @@ mod tests {
         }
     }
 
-    /// A video over the copy limit inside a container is reported with its reason, not silently
-    /// left without a thumbnail; exactly at the limit it is copied as before.
+    /// A large video inside a container is copied if the temp folder has room for it, otherwise
+    /// reported with its reason, not silently left without a thumbnail.
     #[test]
-    fn too_large_for_a_copy_is_its_own_error() {
+    fn large_copy_depends_on_temp_space() {
+        assert_eq!(large_copy_fits(5 << 30, 5 << 30), Ok(()));
+        let no = large_copy_fits((5 << 30) + 1, 5 << 30).expect_err("no room");
+        assert_eq!(
+            no.to_string(),
+            "thumbnail missing: too little temp space to copy the file from the image \
+             (5121 MiB needed, 5120 MiB available)"
+        );
+        // Larger than any disk: refused before anything is opened or written.
         let img = Container(vec![
-            Entry::new("big.mp4".to_string(), MAX_COPY + 1),
+            Entry::new("big.mp4".to_string(), u64::MAX),
             Entry::new("limit.mp4".to_string(), MAX_COPY),
         ]);
         let got = with_host_file(&img, &img.0[0], |_| Ok(Some(())));
-        assert_eq!(got, Err(ThumbError::TooLarge));
-        let msg = ThumbError::TooLarge.to_string();
-        assert!(msg.contains("over 4 GiB"), "{msg}");
-        // At the limit the copy is tried (here the file cannot be opened).
+        assert!(matches!(got, Err(ThumbError::NoSpace { .. })), "{got:?}");
+        // Up to the limit the copy is tried in any case (here the file cannot be opened).
         let got = with_host_file(&img, &img.0[1], |_| Ok(Some(())));
         assert!(matches!(got, Err(ThumbError::Failed(_))), "{got:?}");
         // The run lists limits in the report, not properties of the file.
-        assert!(ThumbError::TooLarge.is_limit());
+        assert!(no.is_limit());
         assert!(ThumbError::Timeout.is_limit() && ThumbError::PdfTimeout.is_limit());
         assert!(!ThumbError::Failed("x".into()).is_limit());
         if ffmpeg().is_some() {
             let got = thumbnail(&img, &img.0[0], "video/mp4");
-            assert!(matches!(got, Err(ThumbError::TooLarge)));
+            assert!(matches!(got, Err(ThumbError::NoSpace { .. })));
         }
     }
 

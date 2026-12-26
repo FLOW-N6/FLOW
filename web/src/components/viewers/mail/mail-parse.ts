@@ -156,7 +156,8 @@ function without(html: string, open: RegExp, close: (m: RegExpExecArray) => RegE
 
 /** Readable text from HTML source: no tags, no scripts/styles, block ends as line breaks. Never rendered. */
 export function htmlToText(html: string): string {
-  const visible = without(without(html, /<!--/g, () => /-->/g), /<(script|style|head|title)\b/gi, (m) => new RegExp(`</${m[1]!.toLowerCase()}\\s*>`, "gi"));
+  // Browsers and mail programs also end a comment at `--!>`; what follows is visible text.
+  const visible = without(without(html, /<!--/g, () => /--!?>/g), /<(script|style|head|title)\b/gi, (m) => new RegExp(`</${m[1]!.toLowerCase()}\\s*>`, "gi"));
   const lines = visible
     .replace(/\s+/g, " ")
     .replace(/<br\s*\/?>/gi, "\n")

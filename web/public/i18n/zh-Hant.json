@@ -3595,7 +3595,7 @@
  "the first {n}": "前 {n} 筆",
  "this computer": "這部電腦",
  "this image is decrypted": "此映像檔已解密",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "縮圖缺少：映像檔內的檔案超過 {n} GiB，未為 ffmpeg 複製",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "縮圖缺少：暫存空間不足，無法從映像檔複製檔案（需要 {n} MiB，可用 {n2} MiB）",
  "thumbnails only": "僅縮圖",
  "to": "到",
  "today": "今天",

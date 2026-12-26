@@ -220,6 +220,7 @@ export const hasMap = (nav: Nav, meta: CaseMeta) => {
   return ds.length > 0 && ds.every((d) => !!d.views?.map);
 };
 
+export type CsvColumn = { key: string; label: string };
 export type Column = {
   key: string;
   label: string;
@@ -235,8 +236,9 @@ export type Column = {
   className?: string;
   /** Display only: neither sortable nor filterable (the value is put together from several fields). */
   display?: boolean;
-  /** Composed column (`p.*`): its key in the CSV export (`csvComposed`); without one it is not exported. */
-  csv?: string;
+  /** Composed column (`p.*`): its key in the CSV export (`csvComposed`), or the columns of the
+   *  stored values it is put together from; without one it is not exported. */
+  csv?: string | CsvColumn[];
   /** Filterable but not sortable (decision R2: "Content" is filtered on the stored values; the
    *  shown summary is not stored, so there is nothing honest to sort by). */
   noSort?: boolean;

@@ -3595,7 +3595,7 @@
  "the first {n}": "pierwsze {n}",
  "this computer": "ten komputer",
  "this image is decrypted": "ten obraz jest odszyfrowany",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "brak miniatury: plik większy niż {n} GiB wewnątrz obrazu, nie skopiowano go dla ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "brak miniatury: za mało miejsca tymczasowego, aby skopiować plik z obrazu (potrzeba {n} MiB, dostępne {n2} MiB)",
  "thumbnails only": "tylko miniatury",
  "to": "do",
  "today": "dzisiaj",

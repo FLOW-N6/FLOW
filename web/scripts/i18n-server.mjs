@@ -22,7 +22,7 @@ export function rustStrings(file) {
   let src = readFileSync(file, "utf8");
   // Only an inline `mod tests { … }` ends the file's code; `#[cfg(test)] mod x;` points to another
   // file (skipped as a whole, see testModuleFiles) and must not hide the code after it.
-  const cut = src.search(/^#\[cfg\(test\)\]\s*\n(\s*#\[[^\n]*\]\s*\n)*\s*(pub )?mod \w+\s*\{/m);
+  const cut = src.search(/^#\[cfg\(test\)\]\s*(?:#\[[^\n]*\n\s*)*(?:pub )?mod \w+\s*\{/m);
   if (cut >= 0) src = src.slice(0, cut);
   const out = [];
   const n = src.length;
@@ -118,7 +118,7 @@ function testModuleFiles(files) {
     const src = readFileSync(f, "utf8");
     // `mod.rs`, `lib.rs` and `main.rs` own their directory; any other `x.rs` owns `x/`.
     const base = /^(mod|lib|main)\.rs$/.test(basename(f)) ? dirname(f) : f.slice(0, -3);
-    for (const m of src.matchAll(/^\s*#\[cfg\(test\)\]\s*\n(?:\s*#\[[^\n]*\]\s*\n)*\s*(?:pub(?:\([^)]*\))? )?mod (\w+);/gm)) {
+    for (const m of src.matchAll(/^[ \t]*#\[cfg\(test\)\]\s*(?:#\[[^\n]*\n\s*)*(?:pub(?:\([^)]*\))? )?mod (\w+);/gm)) {
       out.add(join(base, `${m[1]}.rs`));
       out.add(join(base, m[1], "mod.rs"));
     }

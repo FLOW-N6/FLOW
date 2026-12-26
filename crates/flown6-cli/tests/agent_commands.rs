@@ -183,7 +183,7 @@ fn sample_contract() {
 }
 
 fn flown6_engine_redactor() -> &'static str {
-    "2"
+    "3"
 }
 
 #[test]

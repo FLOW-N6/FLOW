@@ -363,14 +363,18 @@ function Topbar() {
     const r = caseButton.current?.getBoundingClientRect();
     if (r && !caseInfo) setCaseInfo(r);
   });
-  useEffect(() => setDraft(search), [search]);
+  // Before the next input, not some time after painting: what is typed right after a search must not
+  // be replaced by the term just searched.
+  useLayoutEffect(() => setDraft(search), [search]);
   const scope =
     view === "timeline" ? t("Timeline") : view === "reports" ? t("Reports") : view === "lists" ? t("List matching") : view === "relations" ? t("Relations") : view === "files" ? t("File system") : view === "verify" ? t("Verify results") : view === "agent" ? t("Agent search") : nav.category ? categoryLabel(meta, nav.category) : groupLabel(meta, nav.group);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setSearch(draft.trim());
+    // What stands in the field: Enter right after typing can come before `draft` is rendered.
+    const term = ((e.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(".topbar__search")?.value ?? draft).trim();
+    setSearch(term);
     // Reports are built from tags, not from the search: the hits are shown in the data view.
-    if (view === "reports" && draft.trim()) setView("data");
+    if (view === "reports" && term) setView("data");
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

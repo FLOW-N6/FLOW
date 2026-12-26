@@ -1,6 +1,7 @@
 // Readable form of field names and values (durations, sizes, markup of the source app). Display
 // only: the case file and the "Raw data" tab keep the values as stored.
 
+import { durationField } from "./fields";
 import { formatBytes } from "./format";
 import { t } from "./i18n";
 
@@ -15,22 +16,6 @@ export function formatDuration(seconds: number): string {
   const h = Math.floor(m / 60);
   if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
   return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${Math.floor(h / 24)} d`;
-}
-
-/** Unit suffix of a field name → seconds per unit. */
-const DURATION_UNITS: Array<[RegExp, number]> = [
-  [/_s$/, 1],
-  [/_ms$/, 1e-3],
-  [/_us$/, 1e-6],
-  [/_ns$/, 1e-9]
-];
-const DURATION_NAME = /(^|_)(duration|runtime|elapsed|uptime|time_in_app|screen_time|usage_time)(_|$)/;
-
-/** Seconds, if the field is a duration by its name (`duration_s`, `visit_duration_us`); otherwise null. */
-export function durationField(name: string, v: unknown): number | null {
-  if (typeof v !== "number" || !DURATION_NAME.test(name)) return null;
-  const unit = DURATION_UNITS.find(([re]) => re.test(name));
-  return unit ? v * unit[1] : null;
 }
 
 /** Labels of the Apple address book (`_$!<Work>!$_`) in the display language; unknown ones as stored. */

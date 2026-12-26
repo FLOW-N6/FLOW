@@ -8,6 +8,9 @@
 //   represent nanoseconds exactly.
 
 import type { CaseMeta, DescriptionInfo } from "./types";
+// With extension: scripts/adapter-check.ts runs this file without a bundler.
+import { callDirection, callOutcome } from "../calls.ts";
+import { contactName, durationOf } from "../fields.ts";
 
 export type Params = Record<string, string>;
 export type Bind = string | number | null;
@@ -790,7 +793,7 @@ function plainNumber(v: number): string {
 }
 
 /** Columns put together from several fields or from the record's media (picture, audio and file
- *  tables), like `composed_text` in the server: stored values, coordinates not rounded, sizes in
+ *  tables, calls, contacts), like `composed_text` in the server: stored values, coordinates not rounded, sizes in
  *  bytes. Both are checked against crates/flown6-view/src/api/csv_composed.json. */
 export function csvComposed(key: string, row: { data: Record<string, unknown>; path: string; media: Array<{ mime?: string | null; path?: string | null; size?: number | null }> }): string {
   const num = (k: string) => (typeof row.data[k] === "number" ? (row.data[k] as number) : null);
@@ -819,6 +822,16 @@ export function csvComposed(key: string, row: { data: Record<string, unknown>; p
       return (/\.([a-z0-9]{1,5})$/i.exec(audioName())?.[1] ?? "").toUpperCase();
     case "p.audioSize":
       return size(audio());
+    case "p.callDirection": {
+      const dir = callDirection(row.data);
+      return [dir === "unknown" ? "" : dir, callOutcome(row.data) ?? ""].filter(Boolean).join(", ");
+    }
+    case "p.duration": {
+      const d = durationOf(row.data);
+      return d === null ? "" : plainNumber(d);
+    }
+    case "p.contactName":
+      return contactName(row.data);
     default:
       return "";
   }

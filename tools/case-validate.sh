@@ -29,7 +29,7 @@ trap 'rm -rf "$TMP"' EXIT
 fail=0
 for desc in "${FILES[@]}"; do
   id=$(python3 -c 'import sys,re; t=open(sys.argv[1]).read(); print(re.search(r"^id:\s*(\S+)", t, re.M).group(1))' "$desc")
-  fixture=$(python3 -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^fixtures:\s*\n\s*-\s*(\S+)", t, re.M); print(m.group(1) if m else "")' "$desc")
+  fixture=$(python3 -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^fixtures:\s*\n\s*-\s*\"?([^\"\n]+)", t, re.M); print(m.group(1).strip() if m else "")' "$desc")
   [ -n "$fixture" ] || { echo "SKIP $id: no fixture"; continue; }
   # Encoded fixtures (ADR 0055) are only decoded by `validate`, never by a run: without a plain
   # fixture the export would be empty and the check would say nothing.

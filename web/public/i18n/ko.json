@@ -3595,7 +3595,7 @@
  "the first {n}": "처음 {n}개",
  "this computer": "이 컴퓨터",
  "this image is decrypted": "이 이미지는 복호화됨",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "썸네일 없음: 이미지 안의 파일이 {n} GiB를 초과하여 ffmpeg용으로 복사되지 않음",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "썸네일 없음: 이미지에서 파일을 복사할 임시 공간이 부족함({n} MiB 필요, {n2} MiB 사용 가능)",
  "thumbnails only": "썸네일만",
  "to": "끝",
  "today": "오늘",

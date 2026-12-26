@@ -49,8 +49,10 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
 - Map: "Stays near a place" counts stays from positions of the device; a gap in recording (60 min,
   adjustable) ends a stay, and single positions are listed separately.
 - Tables: dates of xlsx workbooks with the 1904 date system are right.
+- Search: text typed right after a search is no longer replaced by the term just searched.
 - CSV: composed columns (coordinates, dimensions, audio and file details) are filled, in FLOW Explore
-  and in the HTML export.
+  and in the HTML export. The tables of calls, contacts, mail and the other kinds with columns of their
+  own export these columns too, as stored values (durations in seconds, sizes in bytes).
 - FLOW Identify: a failed or cancelled round no longer discards the previous one.
 
 ### Security
@@ -66,7 +68,8 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
 - Orchestrators can no longer give cloud consent on a node, neither through a case nor with a
   submitted run.
 - Redaction: replacements depend on a random secret per run and can no longer be recalculated from the
-  output; coordinates keep no neighbourhood (`redactor_version` 2).
+  output; coordinates keep no neighbourhood, and phone, SIM and device numbers stored as numbers
+  are replaced as well (`redactor_version` 3).
 - "Blur media" also covers PDF, Word and iWork previews.
 - The check of test data for personal data reads files by content (compressed files, Office, databases,
   UTF-16, EXIF). Two web-shell test files are stored encoded and decoded only in memory.
@@ -83,8 +86,9 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
   apps and exhibits; all other identifiers count per app and exhibit.
 - Outlook and OneNote: a substituted or derived time names its source.
 - Browser access: repeated refused changes are one audit entry with number and period.
-- The report of a physical disk says that hidden areas (HPA, DCO) were not checked; the run report names
-  videos over 4 GiB inside an image that get no preview.
+- The report of a physical disk says that hidden areas (HPA, DCO) were not checked; videos over
+  4 GiB inside an image get a preview if the temp folder has room to spare, otherwise the run report
+  names them.
 
 ### Added
 - VHDX that was not closed cleanly: the log is applied for reading, in memory only; an invalid log is

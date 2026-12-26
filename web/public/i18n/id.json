@@ -3595,7 +3595,7 @@
  "the first {n}": "{n} pertama",
  "this computer": "komputer ini",
  "this image is decrypted": "image ini terdekripsi",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "thumbnail tidak ada: file lebih dari {n} GiB di dalam image, tidak disalin untuk ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "thumbnail tidak ada: ruang sementara tidak cukup untuk menyalin file dari image (perlu {n} MiB, tersedia {n2} MiB)",
  "thumbnails only": "hanya thumbnail",
  "to": "sampai",
  "today": "hari ini",

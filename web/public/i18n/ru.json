@@ -3595,7 +3595,7 @@
  "the first {n}": "первые {n}",
  "this computer": "этот компьютер",
  "this image is decrypted": "этот образ расшифрован",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "миниатюра отсутствует: файл больше {n} ГиБ внутри образа, не скопирован для ffmpeg",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "миниатюра отсутствует: недостаточно временного места для копирования файла из образа (нужно {n} МиБ, доступно {n2} МиБ)",
  "thumbnails only": "только миниатюры",
  "to": "по",
  "today": "сегодня",

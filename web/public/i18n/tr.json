@@ -3595,7 +3595,7 @@
  "the first {n}": "ilk {n}",
  "this computer": "bu bilgisayar",
  "this image is decrypted": "bu imajın şifresi çözülmüş",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "küçük resim yok: imajın içinde {n} GiB'den büyük dosya, ffmpeg için kopyalanmadı",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "küçük resim yok: dosyayı imajdan kopyalamak için geçici alan yetersiz ({n} MiB gerekli, {n2} MiB kullanılabilir)",
  "thumbnails only": "yalnızca küçük resimler",
  "to": "bitiş",
  "today": "bugün",

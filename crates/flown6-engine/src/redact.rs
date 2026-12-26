@@ -7,7 +7,8 @@
 //!   Cyrillic, CJK → CJK …); spaces and punctuation stay in place
 //! - Coordinates → a point of the test rectangle (latitude 0..1, longitude 0..1) that says nothing
 //!   about the real one: neither neighbourhood nor order nor precision remain, only equality
-//! - Numbers and timestamps → only as a value range (minimum, maximum, one example), see [`RangeStat`]
+//! - Numbers and timestamps → only as a value range (minimum, maximum, one example), see [`RangeStat`];
+//!   phone and device numbers stored as numbers (by the name of the field) → test prefix `999`
 //! - Blobs → never the content, only length and the first 8 bytes as hex
 //!
 //! Not reversible: every replacement depends on the input value and on a random [`Secret`] of the
@@ -24,7 +25,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 /// Redactor version; recorded in every verification package (`manifest.json`) and in every sample.
-pub const REDACTOR_VERSION: &str = "2";
+pub const REDACTOR_VERSION: &str = "3";
 
 /// Secret of a redaction run: random, only in memory, never stored, logged or output (no
 /// `Serialize`, `Debug` hides it). Clones belong to the same run and share the numbering of the
@@ -560,6 +561,9 @@ pub struct RangeStat {
     /// Set when the values are coordinates: they are replaced by points of the test rectangle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to_test_rect: Option<&'static str>,
+    /// Set when phone or device numbers are replaced by numbers of the test prefix 999.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub test_numbers: bool,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -608,12 +612,58 @@ pub fn to_test_rect(secret: &Secret, axis: &str, v: f64) -> f64 {
     (50_000 + rng.below(900_000)) as f64 / 1e6
 }
 
+/// Does a column or field hold phone numbers or other subscriber and device numbers, by its name?
+/// Names of times (`phone_ts`) do not count.
+pub fn is_number_name(name: &str) -> bool {
+    let n = name.trim_end_matches(|c: char| "[]*0123456789".contains(c));
+    let n = n.rsplit('.').next().unwrap_or(n).to_ascii_lowercase();
+    let word = |list: &[&str]| {
+        n.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| list.contains(&w))
+    };
+    if word(&["ts", "time", "date", "timestamp"]) || n.ends_with("time") || n.ends_with("date") {
+        return false;
+    }
+    [
+        "phone", "msisdn", "mobile", "number", "imei", "imsi", "iccid", "jid",
+    ]
+    .iter()
+    .any(|p| n.contains(p))
+        || word(&["tel", "caller", "callee", "sender", "recipient", "contact"])
+}
+
+/// Number of the test prefix (`999…`) for a phone number stored as a number: same count of digits
+/// (at most 15), random per value and run. Shorter than seven digits: no subscriber number, `None`.
+fn to_test_number(secret: &Secret, v: f64) -> Option<f64> {
+    if v.fract() != 0.0 || v.abs() < 1e6 {
+        return None;
+    }
+    let digits = format!("{:.0}", v.abs()).len().min(15) as u32;
+    let mut rng = Rng::new(secret, &[b"phone number", &v.to_bits().to_le_bytes()]);
+    let rest = (0..digits - 3).fold(0u64, |n, _| n * 10 + rng.below(10));
+    Some((999 * 10u64.pow(digits - 3) + rest) as f64)
+}
+
 impl Ranges {
+    /// Value of a number column as it may be shown, and whether a test number replaces it.
+    fn shown(&self, path: &str, v: f64) -> (f64, bool) {
+        match is_number_name(path)
+            .then(|| to_test_number(&self.1, v))
+            .flatten()
+        {
+            Some(t) => (t, true),
+            None => (v, false),
+        }
+    }
+
     pub fn add(&mut self, path: &str, v: f64, int: bool) {
         let axis = coordinate_axis(path);
-        let (v, int) = match axis {
-            Some(a) => (to_test_rect(&self.1, a, v), false),
-            None => (v, int),
+        let (v, int, test_number) = match axis {
+            Some(a) => (to_test_rect(&self.1, a, v), false, false),
+            None => {
+                let (v, t) = self.shown(path, v);
+                (v, int, t)
+            }
         };
         let e = self.0.entry(path.to_string()).or_insert_with(|| RangeStat {
             count: 0,
@@ -621,8 +671,10 @@ impl Ranges {
             max: num_json(v, int),
             example: num_json(v, int),
             moved_to_test_rect: axis,
+            test_numbers: false,
         });
         e.count += 1;
+        e.test_numbers |= test_number;
         if e.min.as_f64().is_some_and(|m| v < m) {
             e.min = num_json(v, int);
         }
@@ -645,6 +697,7 @@ impl Ranges {
             max: num_json(moved, false),
             example: num_json(moved, false),
             moved_to_test_rect: Some("lon"),
+            test_numbers: false,
         });
         e.count += 1;
         if e.min.as_f64().is_some_and(|m| moved < m) {
@@ -658,13 +711,21 @@ impl Ranges {
     /// Value range from already aggregated values (SQLite: min/max/count over the whole table).
     pub fn set(&mut self, path: &str, count: u64, min: f64, max: f64, example: f64, int: bool) {
         let axis = coordinate_axis(path);
-        // The points of a coordinate column have no order of the originals: sorted anew.
+        let mut test_numbers = false;
+        // The replacements have no order of the originals: sorted anew.
         let (min, max, example) = match axis {
             Some(a) => {
                 let [x, y, z] = [min, max, example].map(|v| to_test_rect(&self.1, a, v));
                 (x.min(y).min(z), x.max(y).max(z), z)
             }
-            None => (min, max, example),
+            None => {
+                let [x, y, z] = [min, max, example].map(|v| {
+                    let (v, t) = self.shown(path, v);
+                    test_numbers |= t;
+                    v
+                });
+                (x.min(y).min(z), x.max(y).max(z), z)
+            }
         };
         let int = int && axis.is_none();
         let f = |v: f64| num_json(v, int);
@@ -676,6 +737,7 @@ impl Ranges {
                 max: f(max),
                 example: f(example),
                 moved_to_test_rect: axis,
+                test_numbers,
             },
         );
     }
@@ -909,6 +971,63 @@ mod tests {
             true,
         );
         assert!(r.0["latitude"].min.is_f64());
+    }
+
+    #[test]
+    fn phone_numbers_stored_as_numbers_are_replaced() {
+        for n in [
+            "phone",
+            "raw.phoneNumber",
+            "msisdn",
+            "numbers[*]",
+            "tel",
+            "jid_row.number",
+        ] {
+            assert!(is_number_name(n), "{n}");
+        }
+        for n in [
+            "ts",
+            "phone_ts",
+            "last_mobile_time",
+            "count",
+            "hotel",
+            "duration",
+        ] {
+            assert!(!is_number_name(n), "{n}");
+        }
+        let s = Secret::fixed(1);
+        let real = [41_790_000_123.0, 41_790_000_456.0, 41_790_000_789.0];
+        let mut r = Redactor::with_secret(&s).ranges();
+        r.set("phone", 3, real[0], real[2], real[1], true);
+        let mut one_by_one = Redactor::with_secret(&s).ranges();
+        for v in real {
+            one_by_one.add("phone", v, true);
+        }
+        for e in [&r.0["phone"], &one_by_one.0["phone"]] {
+            assert!(e.test_numbers && e.count == 3);
+            for v in [&e.min, &e.max, &e.example] {
+                let v = v.as_i64().expect("int").to_string();
+                assert!(v.starts_with("999") && v.len() == 11, "{v}");
+            }
+        }
+        // Equal numbers stay equal within a run, not between runs.
+        assert_eq!(to_test_number(&s, real[0]), to_test_number(&s, real[0]));
+        assert_ne!(
+            to_test_number(&s, real[0]),
+            to_test_number(&Secret::fixed(2), real[0])
+        );
+        // SIM card number: 19 digits are more than a float holds exactly.
+        r.add("iccid", 8_941_000_000_000_000_001.0, true);
+        assert_eq!(
+            r.0["iccid"].min.as_i64().expect("int").to_string().len(),
+            15
+        );
+        // Short codes, codes and times stay as they are.
+        r.add("number", 117.0, true);
+        r.add("ts", 1_760_968_992_000.0, true);
+        assert_eq!(r.0["number"].example, 117);
+        assert_eq!(r.0["ts"].example, 1_760_968_992_000_i64);
+        assert!(!r.0["ts"].test_numbers);
     }
 
     #[test]

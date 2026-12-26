@@ -68,7 +68,146 @@ fn plain_number(v: f64) -> String {
     if v == 0.0 { "0".into() } else { v.to_string() }
 }
 
-/// Composed columns (`p.*`) of the picture, audio and file tables: put together from several
+/// Direction and outcome of a call in the words of web/src/calls.ts (`incoming, missed`); empty if
+/// the source says neither.
+fn call_direction(data: &J) -> String {
+    let words = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| data[*n].as_str().unwrap_or_default().to_lowercase())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let has = |s: &str, list: &[&str]| list.iter().any(|w| s.contains(w));
+    const MISSED: [&str; 3] = ["miss", "unanswer", "verpasst"];
+    const REJECTED: [&str; 3] = ["reject", "declin", "abgelehnt"];
+    let kind = words(&["direction", "call_type"]);
+    let all = format!(
+        "{kind} {}",
+        words(&["call_state", "call_result", "outcome"])
+    );
+    let flag = data["outgoing"]
+        .as_bool()
+        .or_else(|| data["originated"].as_bool());
+    let direction = if has(&all, &["outgo", "dial", "ausgehend"]) || flag == Some(true) {
+        "outgoing"
+    } else if has(&all, &["incom", "receiv", "eingehend"])
+        || flag == Some(false)
+        || has(&kind, &MISSED)
+        || has(&kind, &REJECTED)
+    {
+        "incoming"
+    } else {
+        ""
+    };
+    let outcome = if has(&all, &REJECTED) {
+        "rejected"
+    } else if has(&all, &MISSED)
+        || (data["answered"].as_bool() == Some(false) && direction == "incoming")
+    {
+        "missed"
+    } else {
+        ""
+    };
+    [direction, outcome]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Seconds, if the field is a duration by its name (`duration_s`, `visit_duration_us`).
+fn duration_field(name: &str, v: &J) -> Option<f64> {
+    const NAMES: [&str; 7] = [
+        "duration",
+        "runtime",
+        "elapsed",
+        "uptime",
+        "time_in_app",
+        "screen_time",
+        "usage_time",
+    ];
+    let v = v.as_f64()?;
+    let padded = format!("_{name}_");
+    if !NAMES.iter().any(|n| padded.contains(&format!("_{n}_"))) {
+        return None;
+    }
+    [("_s", 1.0), ("_ms", 1e-3), ("_us", 1e-6), ("_ns", 1e-9)]
+        .iter()
+        .find(|(unit, _)| name.ends_with(unit))
+        .map(|(_, f)| v * f)
+}
+
+/// Duration of a record in seconds: a duration field, otherwise end − start (web/src/fields.ts).
+fn duration(data: &J) -> Option<f64> {
+    let field = data
+        .as_object()?
+        .iter()
+        .find_map(|(k, v)| duration_field(k, v));
+    let ms = |k: &str| {
+        let s = data[k].as_str()?.trim();
+        // A date without a time of day gives no span.
+        if s.len() < 16 {
+            return None;
+        }
+        let (ns, offset) = flown6_engine::time::parse_iso(s).ok()?;
+        Some(ns.div_euclid(1_000_000) as i64 - offset.unwrap_or(0) * 1000)
+    };
+    field.or_else(|| {
+        [
+            ("start", "end"),
+            ("entry", "exit"),
+            ("time_start", "time_end"),
+        ]
+        .into_iter()
+        .find_map(|(a, b)| {
+            let span = ms(b)? - ms(a)?;
+            (span >= 0).then_some(span as f64 / 1000.0)
+        })
+    })
+}
+
+/// Name of a contact: first and last name, otherwise the first field that names it.
+fn contact_name(data: &J) -> String {
+    let first = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| match &data[*n] {
+                J::String(s) => s.trim().to_string(),
+                J::Number(n) => n.as_f64().map(plain_number).unwrap_or_default(),
+                J::Bool(b) => b.to_string(),
+                _ => String::new(),
+            })
+            .find(|s| !s.is_empty())
+            .unwrap_or_default()
+    };
+    let full = [
+        first(&["first_name", "given_name"]),
+        first(&["last_name", "family_name"]),
+    ];
+    let full = full
+        .iter()
+        .filter(|s| !s.is_empty())
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !full.is_empty() {
+        return full;
+    }
+    first(&[
+        "display_name",
+        "name",
+        "full_name",
+        "nickname",
+        "username",
+        "user_name",
+        "handle",
+        "organization",
+        "title",
+    ])
+}
+
+/// Composed columns (`p.*`) of the picture, audio and file tables and of calls and contacts: put together from several
 /// fields, or from the record's media. Stored values, not the display form: coordinates are not
 /// rounded, sizes are in bytes. Same rules as `csvComposed` in web/src/adapter/sql.ts (HTML
 /// export); both are checked against `csv_composed.json`.
@@ -119,6 +258,9 @@ fn composed_text(key: &str, data: &J, path: &str, media: &[CsvMedium]) -> String
             .map(str::to_ascii_uppercase)
             .unwrap_or_default(),
         "p.audioSize" => size(audio()),
+        "p.callDirection" => call_direction(data),
+        "p.duration" => duration(data).map(plain_number).unwrap_or_default(),
+        "p.contactName" => contact_name(data),
         _ => String::new(),
     }
 }

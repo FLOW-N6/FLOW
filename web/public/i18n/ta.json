@@ -3595,7 +3595,7 @@
  "the first {n}": "முதல் {n}",
  "this computer": "இந்தக் கணினி",
  "this image is decrypted": "இந்த இமேஜ் மறைகுறிநீக்கப்பட்டது",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "சிறுபடம் இல்லை: இமேஜுக்குள் {n} GiB ஐ விடப் பெரிய கோப்பு, ffmpeg க்காக நகலெடுக்கப்படவில்லை",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "சிறுபடம் இல்லை: இமேஜிலிருந்து கோப்பை நகலெடுக்கத் தற்காலிக இடம் போதவில்லை ({n} MiB தேவை, {n2} MiB உள்ளது)",
  "thumbnails only": "சிறுபடங்கள் மட்டும்",
  "to": "வரை",
  "today": "இன்று",

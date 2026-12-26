@@ -422,6 +422,23 @@ await test("export: CSV of the table", async () => {
   check(lines.length === meta.totals.artifacts + 1, `CSV has ${lines.length - 1} rows, case ${meta.totals.artifacts}`);
 });
 
+// A kind with its own columns exports what it shows, as stored values (`csvColumnsOf`).
+await test("export: CSV of the mail table has its columns", async () => {
+  await home();
+  const mail = meta.descriptions.find((d) => d.category === "email" && d.count > 0);
+  await page.goto(`${BASE}/#c=${mail.group}/email`);
+  await page.locator(".data-table__viewport thead, .data-table__viewport [role=columnheader]").filter({ hasText: "Subject" }).first().waitFor();
+  await rows().first().waitFor();
+  await page.getByRole("button", { name: "Export table" }).click();
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.getByRole("menuitem", { name: "As CSV", exact: true }).first().click()]);
+  const file = join(WORK, "export-mail.csv");
+  await dl.saveAs(file);
+  const [head, ...lines] = readFileSync(file, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  const cols = head.split(";");
+  for (const c of ["Time", "Type", "From", "Subject", "Content"]) check(cols.filter((x) => x === c).length === 1, `column ${c}: ${head}`);
+  check(lines.some((l) => l.split(";")[cols.indexOf("Subject")]), "no subject in the CSV");
+});
+
 await test("settings: language and colour mode", async () => {
   await home();
   // The menu closes after a choice; it is reopened for each one.
@@ -636,6 +653,8 @@ await test("other programs start: FLOW, Process, Acquire, Identify", async () =>
       await page.getByText(text).first().waitFor({ timeout: 10000 });
       await page.waitForTimeout(500);
       await noBadText(app);
+      // Leaves the page before its server ends: a poll in between would be reported as an error.
+      await page.goto("about:blank");
     } finally {
       child.kill();
     }

@@ -3595,7 +3595,7 @@
  "the first {n}": "最初の {n} 件",
  "this computer": "このコンピューター",
  "this image is decrypted": "このイメージは復号済みです",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "サムネイルなし: イメージ内のファイルが {n} GiB を超えるため、ffmpeg 用にコピーされていません",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "サムネイルなし: イメージからファイルをコピーする一時領域が不足しています (必要 {n} MiB、利用可能 {n2} MiB)",
  "thumbnails only": "サムネイルのみ",
  "to": "終了",
  "today": "今日",

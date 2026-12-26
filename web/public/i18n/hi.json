@@ -3595,7 +3595,7 @@
  "the first {n}": "पहले {n}",
  "this computer": "यह कंप्यूटर",
  "this image is decrypted": "यह इमेज डिक्रिप्ट की गई है",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "थंबनेल अनुपस्थित: इमेज के भीतर {n} GiB से बड़ी फ़ाइल, ffmpeg के लिए कॉपी नहीं की गई",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "थंबनेल अनुपस्थित: इमेज से फ़ाइल कॉपी करने के लिए अस्थायी जगह कम है ({n} MiB आवश्यक, {n2} MiB उपलब्ध)",
  "thumbnails only": "केवल थंबनेल",
  "to": "तक",
  "today": "आज",

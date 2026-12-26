@@ -3595,7 +3595,7 @@
  "the first {n}": "প্রথম {n}টি",
  "this computer": "এই কম্পিউটার",
  "this image is decrypted": "এই ইমেজটি ডিক্রিপ্ট করা",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "থাম্বনেইল অনুপস্থিত: ইমেজের ভেতরে {n} GiB-এর বেশি আকারের ফাইল, ffmpeg-এর জন্য কপি করা হয়নি",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "থাম্বনেইল অনুপস্থিত: ইমেজ থেকে ফাইল কপি করার মতো অস্থায়ী জায়গা নেই ({n} MiB প্রয়োজন, {n2} MiB উপলব্ধ)",
  "thumbnails only": "শুধু থাম্বনেইল",
  "to": "পর্যন্ত",
  "today": "আজ",

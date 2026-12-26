@@ -172,6 +172,16 @@ impl TempBudget {
         Lease::new(self.clone(), false)
     }
 
+    /// Bytes an optional large copy (preview of a big video) may take now: free space without the
+    /// reserve and without what the artifact budget may still claim, so that a preview never costs
+    /// the run an artifact. 0 if the free space is unknown.
+    pub fn spare(&self) -> u64 {
+        self.free()
+            .unwrap_or(0)
+            .saturating_sub(self.reserve)
+            .saturating_sub(self.limit.saturating_sub(self.used()))
+    }
+
     fn free(&self) -> Option<u64> {
         self.fake_free.or_else(|| free_space(&self.dir))
     }
@@ -395,6 +405,18 @@ mod tests {
         assert_eq!(b.used(), 600);
         drop(c);
         assert_eq!(b.used(), 0);
+    }
+
+    #[test]
+    fn spare_leaves_reserve_and_open_budget() {
+        let b = Arc::new(TempBudget::with_free_space(20 << 30, 2 << 30, 30 << 30));
+        assert_eq!(b.spare(), 8 << 30);
+        // What the run already holds is no longer in the free space, so it is not kept twice.
+        let l = b.lease();
+        l.take(5 << 30).expect("take");
+        assert_eq!(b.spare(), 13 << 30);
+        let tight = Arc::new(TempBudget::with_free_space(20 << 30, 2 << 30, 10 << 30));
+        assert_eq!(tight.spare(), 0);
     }
 
     #[test]

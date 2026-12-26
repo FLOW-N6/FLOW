@@ -207,7 +207,8 @@ evidence fills the temp disk and stops the run and everything else on that disk.
   folder.
 - **Container leases**: unpacking the exhibit the examiner chose (top-level `.gz`/`.tar.gz`, ADB
   backup, nested zip, iTunes backup in an archive, `Manifest.db` copy) and the per-worker bounded
-  media copies for thumbnails (≤ 4 GiB each). Their size is legitimately that of the evidence, so
+  media copies for thumbnails (≤ 4 GiB each; larger videos one at a time and only with room to spare,
+  addendum 2026-12-26 of ADR 0029). Their size is legitimately that of the evidence, so
   they do not count against the budget.
 - Both kinds stop when the free space of the temp folder would drop below a reserve:
   `FLOWN6_TEMP_RESERVE`, default 2 GiB (queried at most every 64 MiB per lease).

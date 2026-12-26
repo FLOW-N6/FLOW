@@ -3595,7 +3595,7 @@
  "the first {n}": "پہلے {n}",
  "this computer": "یہ کمپیوٹر",
  "this image is decrypted": "یہ امیج ڈیکرپٹ شدہ ہے",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "تھمب نیل موجود نہیں: امیج کے اندر {n} GiB سے بڑی فائل، ffmpeg کے لیے کاپی نہیں کی گئی",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "تھمب نیل موجود نہیں: امیج سے فائل کاپی کرنے کے لیے عارضی جگہ کم ہے ({n} MiB درکار، {n2} MiB دستیاب)",
  "thumbnails only": "صرف تھمب نیلز",
  "to": "تک",
  "today": "آج",

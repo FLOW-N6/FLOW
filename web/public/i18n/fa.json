@@ -3595,7 +3595,7 @@
  "the first {n}": "{n} مورد نخست",
  "this computer": "این رایانه",
  "this image is decrypted": "این ایمیج رمزگشایی شده است",
- "thumbnail missing: file over {n} GiB inside the image, not copied for ffmpeg": "تصویر بندانگشتی وجود ندارد: فایل بزرگ‌تر از {n} GiB درون ایمیج، برای ffmpeg کپی نشد",
+ "thumbnail missing: too little temp space to copy the file from the image ({n} MiB needed, {n2} MiB available)": "تصویر بندانگشتی وجود ندارد: فضای موقت برای کپی فایل از ایمیج کافی نیست ({n} MiB لازم، {n2} MiB در دسترس)",
  "thumbnails only": "فقط تصاویر بندانگشتی",
  "to": "تا",
  "today": "امروز",
