@@ -53,6 +53,11 @@ pub struct Args {
     /// settings (ADR 0080; same as `flowN6 embed <case>`). A failure does not fail the run.
     #[arg(long)]
     pub embed: bool,
+    /// With `--embed`: approve, for the new case, sending its texts and thumbnails to a cloud
+    /// embedding service (recorded in the sidecar and the activity log). Not needed for a service
+    /// in the own network.
+    #[arg(long, requires = "embed")]
+    pub approve_cloud: bool,
     /// Hash algorithms for every file, combinable: `sha256`, `md5`, `sha1` (e.g. `md5,sha1`).
     /// SHA-256 is always computed. Default: sha256,md5.
     #[arg(long, env = "FLOWN6_HASH", default_value = "sha256,md5", value_parser = parse_hash)]
@@ -263,7 +268,17 @@ fn without_unlock(mut args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std
 
 /// Can a run execute as a supervised child process (not switched off, not already a child)?
 pub(crate) fn can_supervise() -> bool {
-    std::env::var_os("FLOWN6_NO_ISOLATION").is_none() && !flown6_guard::supervised()
+    !std::env::var("FLOWN6_NO_ISOLATION").is_ok_and(|v| is_truthy(&v))
+        && !flown6_guard::supervised()
+}
+
+/// The value of a switch in the environment, read like `--no-supervise` does (clap's
+/// `FalseyValueParser`): `0`, `false`, `no`, `off` … and empty mean "off".
+fn is_truthy(v: &str) -> bool {
+    !matches!(
+        v.to_ascii_lowercase().as_str(),
+        "" | "n" | "no" | "f" | "false" | "off" | "0"
+    )
 }
 
 /// Starts `flowN6 <args>` (a `run` invocation) as a supervised child process and returns its
@@ -410,6 +425,10 @@ pub fn run(a: Args, json: bool) -> CliResult {
             a.out.display(),
             a.out.join("case.db").display()
         )));
+    }
+    if a.embed {
+        let cfg = super::ai::cfg_dir(a.config_dir.clone());
+        super::ai::check_embed_consent(&a.out, cfg.as_deref(), a.approve_cloud)?;
     }
     // A replacement by a run on another image, checked before anything is read: the path and
     // the hashes a container stores are known without opening the image (the engine checks again
@@ -611,7 +630,16 @@ pub fn run(a: Args, json: bool) -> CliResult {
     );
     // Embeddings come after the case file is complete and never change it.
     let embedded = if a.embed {
-        match super::ai::embed_case(&a.out, None, None, None, false, None) {
+        let cfg = super::ai::cfg_dir(a.config_dir.clone());
+        match super::ai::embed_case(
+            &a.out,
+            cfg.as_deref(),
+            None,
+            None,
+            false,
+            None,
+            a.approve_cloud,
+        ) {
             Ok(sum) => Some(sum),
             Err(e) => {
                 eprintln!("Warning: embeddings were not created: {}", e.error);
@@ -694,6 +722,16 @@ pub fn run(a: Args, json: bool) -> CliResult {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn isolation_switch_is_read_like_the_option() {
+        for v in ["", "0", "false", "No", "OFF"] {
+            assert!(!super::is_truthy(v), "{v}");
+        }
+        for v in ["1", "true", "yes"] {
+            assert!(super::is_truthy(v), "{v}");
+        }
+    }
+
     /// The supervised child never sees `--unlock` values on its command line.
     #[test]
     fn child_args_drop_unlock() {

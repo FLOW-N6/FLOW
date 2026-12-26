@@ -8,10 +8,11 @@
 mod pdf;
 mod text;
 
+use crate::api::LocalTimes;
 use crate::catalog::{self, category_label, group_label};
 use crate::state::AppState;
 use crate::time;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::io::Write;
 
 pub enum Block {
@@ -268,7 +269,130 @@ struct Entry {
     error: Option<String>,
     /// Raw values of the datetime fields before conversion (JSON), if any.
     time_raw: Option<String>,
+    /// Which of its times are local wall-clock time without zone (ADR 0088).
+    local: LocalTimes,
+    /// Why the hash does not cover the whole source file, if so.
+    hash: HashNote,
 }
+
+/// Why the hash of a source file does not cover it (`source_files.hash_note`, `hashed_bytes`).
+#[derive(Default)]
+struct HashNote {
+    note: Option<String>,
+    bytes: Option<i64>,
+}
+
+impl HashNote {
+    /// Columns for [`HashNote::read`] of `source_files s`; `NULL` for case files without them.
+    fn cols(c: &Connection) -> &'static str {
+        if flown6_case::has_column(c, "source_files", "hash_note") {
+            "s.hash_note, s.hashed_bytes"
+        } else {
+            "NULL, NULL"
+        }
+    }
+
+    fn read(r: &rusqlite::Row, o: usize) -> rusqlite::Result<HashNote> {
+        Ok(HashNote {
+            note: crate::api::text_lossy(r, o).filter(|n| !n.is_empty()),
+            bytes: r.get(o + 1)?,
+        })
+    }
+
+    /// The path of a source file as printed: the placeholder of a lost one says so (ADR 0065).
+    fn path(path: &str, sha: &str, opts: &Options) -> String {
+        if flown6_case::is_unknown_source(path, sha) {
+            opts.tr(
+                "unknown – the entry of the source file was lost through damage to the case file ({path})",
+                &[("path", &path)],
+            )
+        } else {
+            path.to_string()
+        }
+    }
+
+    /// The hash as printed: a hash of only a part of the file, or none, says so.
+    fn print(&self, sha: &str, opts: &Options) -> String {
+        let sha = if sha.is_empty() { "–" } else { sha };
+        // Whether the lost file was hashed is unknown; the path says why there is no hash.
+        if self.note.as_deref() == Some(flown6_case::UNKNOWN_SOURCE_NOTE) {
+            return sha.to_string();
+        }
+        // The kind of the note is in the sentence around it.
+        let note = self.note.as_deref().map(|n| {
+            n.trim_start_matches("not hashed: ")
+                .trim_start_matches("partial: ")
+        });
+        match &note {
+            None => sha.to_string(),
+            Some(note) if sha == "–" => opts.tr("– (file not hashed; {note})", &[("note", note)]),
+            Some(note) => opts.tr(
+                "{sha} (covers only the first {n} bytes of the file; {note})",
+                &[
+                    ("sha", &sha),
+                    ("n", &self.bytes.unwrap_or(0)),
+                    ("note", note),
+                ],
+            ),
+        }
+    }
+}
+
+/// Mark behind a time without zone.
+const LOCAL_MARK: &str = "local time, zone unknown";
+
+/// Time of a record as printed: UTC, or the wall-clock time without `Z` and with [`LOCAL_MARK`].
+fn record_time(ts: Option<i64>, local: &LocalTimes, opts: &Options) -> String {
+    match ts {
+        None => opts.tr("no time", &[]),
+        Some(ms) if local.ts => format!("{} ({})", local.iso(ms), opts.tr(LOCAL_MARK, &[])),
+        Some(ms) => local.iso(ms),
+    }
+}
+
+/// Whether the last activity of a conversation is a local time: that of its latest message.
+fn last_is_local(c: &Connection, st: &AppState, d: &str, w: &crate::query::Sql) -> bool {
+    // Most descriptions have no local time field at all: nothing to look up.
+    let any = st.catalog.get(d).and_then(|e| e.parsed.as_ref());
+    if !any.is_some_and(|x| x.fields.values().any(|f| f.tz.as_deref() == Some("local"))) {
+        return false;
+    }
+    c.query_row(
+        &format!(
+            "SELECT {} FROM {} WHERE {} AND a.ts IS NOT NULL ORDER BY a.ts DESC, a.id DESC LIMIT 1",
+            crate::api::local_time_cols(c),
+            crate::api::FROM,
+            w.sql()
+        ),
+        rusqlite::params_from_iter(w.values.iter()),
+        |r| Ok(LocalTimes::read(&st.catalog, d, r, 0).ts),
+    )
+    .unwrap_or(false)
+}
+
+/// Line under a conversation whose participants are listed only in part (at most
+/// [`PARTICIPANTS_MAX`] names per role, as in the conversation list).
+fn participants_note(info: &serde_json::Value, opts: &Options) -> Option<Block> {
+    let n = match info["participantCount"].as_i64() {
+        Some(n) if n > PARTICIPANTS_MAX => n.to_string(),
+        // Older case files do not count them.
+        None if info["participants"]
+            .as_str()
+            .is_some_and(|p| p.matches(", ").count() as i64 + 1 >= PARTICIPANTS_MAX) =>
+        {
+            format!("≥ {PARTICIPANTS_MAX}")
+        }
+        _ => return None,
+    };
+    Some(Block::Detail(opts.tr(
+        "{n} participants; at most {max} per role (sender, recipient) are listed",
+        &[("n", &n), ("max", &PARTICIPANTS_MAX)],
+    )))
+}
+
+const PARTICIPANTS_MAX: i64 = 50;
+/// Thumbnails per record.
+const THUMBS_MAX: usize = 4;
 
 /// Conversation of a message: description and thread.
 type ConversationKey = (String, String);
@@ -514,6 +638,10 @@ pub fn build(
         "Tags and comments are annotations by the examiner, not part of the evidence. Times in UTC.",
         &[],
     )));
+    blocks.push(Block::Meta(opts.tr(
+        "Exception: times marked “local time, zone unknown” are wall-clock times as recorded in the source; they are not converted and not UTC.",
+        &[],
+    )));
     blocks.push(Block::Space);
     verification_blocks(st, opts, &mut blocks);
     let mut names = vec![];
@@ -548,6 +676,9 @@ pub fn build(
                 let key = t.trim_start_matches("t:");
                 let (d, thread) = key.split_once('|').unwrap_or((key, ""));
                 let info = crate::api::thread_one(c, st, d, thread).ok();
+                let mut p = crate::query::Params::new();
+                p.insert("thread".into(), key.to_string());
+                let w = crate::query::artifact_where(&p, &st.catalog, crate::query::ALL);
                 let title = st
                     .catalog
                     .get(d)
@@ -556,7 +687,13 @@ pub fn build(
                 let last = info
                     .as_ref()
                     .and_then(|i| i["lastActivity"].as_i64())
-                    .map(time::iso_from_ms)
+                    .map(|ms| {
+                        let local = LocalTimes {
+                            ts: last_is_local(c, st, d, &w),
+                            ..Default::default()
+                        };
+                        record_time(Some(ms), &local, opts)
+                    })
                     .unwrap_or_else(|| "–".into());
                 let n = info
                     .as_ref()
@@ -576,10 +713,19 @@ pub fn build(
                     opts.val(&title),
                     opts.val(&parts)
                 )));
-                blocks.push(Block::Detail(opts.tr(
-                    "{n} messages · last activity {last}",
-                    &[("n", &n), ("last", &last)],
-                )));
+                match &info {
+                    Some(i) => {
+                        blocks.push(Block::Detail(opts.tr(
+                            "{n} messages · last activity {last}",
+                            &[("n", &n), ("last", &last)],
+                        )));
+                        blocks.extend(participants_note(i, opts));
+                    }
+                    None => blocks.push(Block::Detail(opts.tr(
+                        "This conversation is not in the case file or could not be read; its messages and participants are missing here.",
+                        &[],
+                    ))),
+                }
                 comment_blocks(thread_comments.get(t), opts, &mut blocks);
                 let cat = st
                     .catalog
@@ -589,9 +735,6 @@ pub fn build(
                 if mode(&cat) == Display::Chat
                     && let Some(chat) = st.catalog.get(d).and_then(|x| x.chat())
                 {
-                    let mut p = crate::query::Params::new();
-                    p.insert("thread".into(), key.to_string());
-                    let w = crate::query::artifact_where(&p, &st.catalog, crate::query::ALL);
                     let total: i64 = c
                         .query_row(
                             &format!("SELECT count(*) FROM artifacts a WHERE {}", w.sql()),
@@ -601,24 +744,29 @@ pub fn build(
                         .map_err(e)?;
                     let mut sm = c
                         .prepare(&format!(
-                            "SELECT a.ts / 1000000, a.data, a.source_ref FROM artifacts a WHERE {} ORDER BY a.ts IS NULL, a.ts, a.id LIMIT {limit}",
+                            "SELECT a.ts / 1000000, a.data, a.source_ref, {} FROM {} WHERE {} ORDER BY a.ts IS NULL, a.ts, a.id LIMIT {limit}",
+                            crate::api::local_time_cols(c),
+                            crate::api::FROM,
                             w.sql()
                         ))
                         .map_err(e)?;
-                    let msgs: Vec<(Option<i64>, String, String)> = sm
+                    let msgs: Vec<(Option<i64>, String, String, LocalTimes)> = sm
                         .query_map(rusqlite::params_from_iter(w.values.iter()), |r| {
                             Ok((
                                 r.get(0)?,
                                 r.get(1)?,
                                 crate::api::text_lossy(r, 2).unwrap_or_default(),
+                                LocalTimes::read(&st.catalog, d, r, 3),
                             ))
                         })
                         .map_err(e)?
                         .collect::<Result<_, _>>()
                         .map_err(e)?;
-                    for (ts, data, source_ref) in msgs {
-                        let v: serde_json::Value = serde_json::from_str(&data).unwrap_or_default();
-                        let mut b = bubble(chat, &v, ts, opts);
+                    for (ts, data, source_ref, local) in msgs {
+                        let mut v: serde_json::Value =
+                            serde_json::from_str(&data).unwrap_or_default();
+                        local.strip(&mut v);
+                        let mut b = bubble(chat, &v, &record_time(ts, &local, opts), opts);
                         mark_deleted(&mut b, &source_ref, opts);
                         blocks.push(b);
                     }
@@ -638,6 +786,20 @@ pub fn build(
                         .as_ref()
                         .and_then(|i| i["sourceSha256"].as_str().map(str::to_string))
                         .unwrap_or_default();
+                    let hash: HashNote = c
+                        .query_row(
+                            &format!(
+                                "SELECT {} FROM source_files s WHERE s.path = ?1 AND s.sha256 = ?2 LIMIT 1",
+                                HashNote::cols(c)
+                            ),
+                            [&path, &sha],
+                            |r| HashNote::read(r, 0),
+                        )
+                        .optional()
+                        .map_err(e)?
+                        .unwrap_or_default();
+                    let path = HashNote::path(&path, &sha, opts);
+                    let sha = hash.print(&sha, opts);
                     blocks.push(Block::Detail(opts.tr(
                         "Source: {path} · SHA-256 {sha} · Description {d}",
                         &[("path", &path), ("sha", &sha), ("d", &d)],
@@ -676,12 +838,14 @@ pub fn build(
         }
         let empty = sections.is_empty();
         let mut rows_of = c
-            .prepare(
-                "SELECT a.id, a.description_id, a.ts / 1000000, a.data, s.path, s.sha256, a.source_ref, a.error, a.record_key, a.time_raw FROM artifacts a \
+            .prepare(&format!(
+                "SELECT a.id, a.description_id, a.ts / 1000000, a.data, s.path, s.sha256, a.source_ref, a.error, a.record_key, a.time_raw, {}, {} FROM artifacts a \
                  JOIN source_files s ON s.id = a.source_file_id \
                  WHERE a.id IN (SELECT value FROM json_each(?1)) \
                  ORDER BY a.ts IS NULL, a.ts, a.id",
-            )
+                crate::api::local_time_cols(c),
+                HashNote::cols(c),
+            ))
             .map_err(e)?;
         for ((_, category, group), (descs, section_total)) in &sections {
             blocks.push(Block::Sub(format!(
@@ -702,17 +866,22 @@ pub fn build(
                 .query_map([list], |r| {
                     let d = crate::api::text_lossy(r, 1).unwrap_or_default();
                     let data = crate::api::text_lossy(r, 3).unwrap_or_default();
+                    let local = LocalTimes::read(&st.catalog, &d, r, 10);
+                    let mut data = serde_json::from_str(&data).unwrap_or(serde_json::Value::Null);
+                    local.strip(&mut data);
                     Ok(Entry {
                         id: r.get(0)?,
                         desc_id: d,
                         ts: r.get(2)?,
-                        data: serde_json::from_str(&data).unwrap_or(serde_json::Value::Null),
+                        data,
                         path: r.get(4)?,
                         sha256: r.get(5)?,
                         source_ref: r.get(6)?,
                         error: r.get(7)?,
                         record_key: r.get(8)?,
                         time_raw: crate::api::text_lossy(r, 9),
+                        local,
+                        hash: HashNote::read(r, 13)?,
                     })
                 })
                 .map_err(e)?
@@ -751,14 +920,14 @@ pub fn build(
             }
             for (conversation, members) in &groups {
                 if let Some((d, thread)) = conversation {
-                    blocks.push(Block::Item(conversation_line(
+                    blocks.extend(conversation_line(
                         c,
                         st,
                         d,
                         thread,
                         members.iter().map(|i| &rows[*i]),
                         opts,
-                    )));
+                    ));
                 }
                 for r in members.iter().map(|i| &rows[*i]) {
                     entry_blocks(c, st, r, display, opts, &mut blocks)?;
@@ -786,6 +955,20 @@ pub fn build(
         {
             blocks.push(Block::Detail(opts.tr("No artifacts with this tag.", &[])));
         }
+        let absent: i64 = c
+            .query_row(
+                "SELECT count(*) FROM notes.tag_links tl WHERE tl.tag_id = ?1 AND substr(tl.target, 1, 2) = 'r:' \
+                 AND NOT EXISTS (SELECT 1 FROM artifacts a WHERE a.record_key = substr(tl.target, 3))",
+                [tag],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        if absent > 0 {
+            blocks.push(Block::Detail(opts.tr(
+                "{n} records with this tag are not in this case file and are missing in the report.",
+                &[("n", &absent)],
+            )));
+        }
         blocks.push(Block::Space);
     }
     Ok(Doc {
@@ -798,7 +981,7 @@ pub fn build(
 
 /// Line naming the conversation of individually tagged messages: its ID, the app and the
 /// participants. From the conversation index where the case has one (derived tables); else the
-/// senders and recipients of the tagged messages.
+/// senders and recipients of the tagged messages. A second line if participants are left out.
 fn conversation_line<'a>(
     c: &Connection,
     st: &AppState,
@@ -806,17 +989,19 @@ fn conversation_line<'a>(
     thread: &str,
     messages: impl Iterator<Item = &'a Entry>,
     opts: &Options,
-) -> String {
+) -> Vec<Block> {
     let title = st
         .catalog
         .get(d)
         .map(|x| x.title())
         .unwrap_or_else(|| d.to_string());
-    let indexed = st
+    let info = st
         .catalog
         .derived
         .then(|| crate::api::thread_one(c, st, d, thread).ok())
-        .flatten()
+        .flatten();
+    let indexed = info
+        .as_ref()
         .and_then(|i| i["participants"].as_str().map(str::to_string))
         .filter(|p| !p.is_empty());
     let participants = indexed.unwrap_or_else(|| {
@@ -834,7 +1019,7 @@ fn conversation_line<'a>(
         }
         seen.join(", ")
     });
-    opts.tr(
+    let line = opts.tr(
         "Conversation {thread} · {app} · {participants}",
         &[
             (
@@ -855,7 +1040,9 @@ fn conversation_line<'a>(
                 },
             ),
         ],
-    )
+    );
+    let note = info.and_then(|i| participants_note(&i, opts));
+    std::iter::once(Block::Item(line)).chain(note).collect()
 }
 
 /// The record itself: deleted mark, chat bubble or time/type line with summary, thumbnails.
@@ -869,9 +1056,7 @@ fn entry_blocks(
 ) -> Result<(), String> {
     let e = |e: rusqlite::Error| e.to_string();
     let desc = st.catalog.get(&r.desc_id);
-    let when =
-        r.ts.map(time::iso_from_ms)
-            .unwrap_or_else(|| opts.tr("no time", &[]));
+    let when = record_time(r.ts, &r.local, opts);
     let title = desc.map(|d| d.title()).unwrap_or_else(|| r.desc_id.clone());
     let chat = desc.and_then(|d| d.chat());
     // Recovered from an earlier state of the source (Q3 of the canonical data layer): visible in
@@ -885,7 +1070,7 @@ fn entry_blocks(
     if display == Display::Chat
         && let Some(chat) = chat
     {
-        let mut b = bubble(chat, &r.data, r.ts, opts);
+        let mut b = bubble(chat, &r.data, &when, opts);
         mark_deleted(&mut b, &r.source_ref, opts);
         blocks.push(b);
     } else {
@@ -900,17 +1085,19 @@ fn entry_blocks(
         }
     }
     if display == Display::Thumbs {
+        const THUMBS: &str = "FROM artifact_media am JOIN media m ON m.sha256 = am.media_sha256 \
+             WHERE am.artifact_id = ?1 AND m.thumb IS NOT NULL";
         let mut st2 = c
-            .prepare_cached(
-                "SELECT m.thumb, m.sha256, m.md5 FROM artifact_media am JOIN media m ON m.sha256 = am.media_sha256 \
-                 WHERE am.artifact_id = ?1 AND m.thumb IS NOT NULL ORDER BY am.rowid LIMIT 4",
-            )
+            .prepare_cached(&format!(
+                "SELECT m.thumb, m.sha256, m.md5 {THUMBS} ORDER BY am.rowid LIMIT {THUMBS_MAX}"
+            ))
             .map_err(e)?;
         let thumbs: Vec<(Vec<u8>, String, String)> = st2
             .query_map([r.id], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)))
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
+        let shown = thumbs.len();
         for (jpeg, sha, md5) in thumbs {
             if st.blocked(&sha, Some(&md5)) {
                 blocks.push(Block::Detail(opts.tr(
@@ -927,6 +1114,18 @@ fn entry_blocks(
                     components: comp,
                     caption: opts.tr("Thumbnail · SHA-256 {sha}", &[("sha", &sha)]),
                 }));
+            }
+        }
+        if shown == THUMBS_MAX {
+            let all: i64 = c
+                .query_row(&format!("SELECT count(*) {THUMBS}"), [r.id], |x| x.get(0))
+                .map_err(e)?;
+            let more = all - shown as i64;
+            if more > 0 {
+                blocks.push(Block::Detail(opts.tr(
+                    "… {n} more images of this record not in the report (limit {limit} per record)",
+                    &[("n", &more), ("limit", &THUMBS_MAX)],
+                )));
             }
         }
     }
@@ -969,8 +1168,8 @@ fn provenance_block(st: &AppState, r: &Entry, opts: &Options, blocks: &mut Vec<B
         opts.tr(
             "Source: {path} · SHA-256 {sha} · Ref {ref} · Artifact #{id} · Key {key} · Description {desc} v{version} (SHA-256 {descsha})",
             &[
-                ("path", &r.path),
-                ("sha", &r.sha256),
+                ("path", &HashNote::path(&r.path, &r.sha256, opts)),
+                ("sha", &r.hash.print(&r.sha256, opts)),
                 ("ref", &r.source_ref),
                 ("id", &r.id),
                 ("key", &r.record_key),
@@ -987,9 +1186,17 @@ fn provenance_block(st: &AppState, r: &Entry, opts: &Options, blocks: &mut Vec<B
 fn verification_blocks(st: &AppState, opts: &Options, blocks: &mut Vec<Block>) {
     use flown6_case::verification::Outcome;
     use flown6_case::verification::store::Status;
-    let sessions = {
-        flown6_case::notes::read_shared(&st.notes, |n| n.verification_sessions())
-            .unwrap_or_default()
+    let sessions = match flown6_case::notes::read_shared(&st.notes, |n| n.verification_sessions()) {
+        Ok(s) => s,
+        // A missing section would read as "no verification took place".
+        Err(_) => {
+            blocks.push(Block::Detail(opts.tr(
+                "The verification on the device could not be read; it is missing in this report.",
+                &[],
+            )));
+            blocks.push(Block::Space);
+            return;
+        }
     };
     let closed: Vec<_> = sessions
         .iter()
@@ -1105,7 +1312,7 @@ fn mark_deleted(b: &mut Block, source_ref: &str, opts: &Options) {
 fn bubble(
     chat: &flown6_catalog::ChatView,
     v: &serde_json::Value,
-    ts: Option<i64>,
+    when: &str,
     opts: &Options,
 ) -> Block {
     let text = |f: &str| field_text(v, f);
@@ -1120,9 +1327,6 @@ fn bubble(
     } else {
         sender
     };
-    let when = ts
-        .map(time::iso_from_ms)
-        .unwrap_or_else(|| opts.tr("no time", &[]));
     let mut body = text(&chat.body);
     if let Some(m) = &chat.media {
         let a = text(m);
@@ -1136,7 +1340,7 @@ fn bubble(
     }
     Block::Bubble {
         outgoing,
-        head: format!("{} · {}", opts.val(&who), opts.val(&when)),
+        head: format!("{} · {}", opts.val(&who), opts.val(when)),
         text: if body.is_empty() {
             "–".into()
         } else {

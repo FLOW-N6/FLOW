@@ -139,6 +139,65 @@ fn linear_striped_and_missing_pv() {
     assert_eq!(a.volumes[2].start, Some((PE_START + 4 * EXT) as u64));
 }
 
+/// Truncated image: the part of an LV past the end of the PV reads as zeros, with a warning.
+#[test]
+fn lv_beyond_the_end_is_reported() {
+    let lvs = lv("one", "id-one", &linear(1, 0, 2, "pv0", 8));
+    let mut img = pv_image(&vg_text(5, &lvs), &[]);
+    let whole = run(img.clone()).unwrap().unwrap();
+    assert!(whole.warnings.is_empty(), "{:?}", whole.warnings);
+    img.truncate(PE_START + 9 * EXT + 512);
+    let a = run(img).unwrap().unwrap();
+    assert!(
+        a.warnings
+            .iter()
+            .any(|w| w.contains(&format!("{} bytes of the logical volumes", EXT - 512))),
+        "{:?}",
+        a.warnings
+    );
+}
+
+/// Thin LV: blocks never written are zeros, blocks whose mapping is damaged are read errors.
+#[test]
+fn thin_lv_with_damaged_metadata() {
+    let hidden =
+        |name: &str, seg: &str| lv(name, &format!("id-{name}"), seg).replace(", \"VISIBLE\"", "");
+    let lvs = lv(
+        "t",
+        "id-t",
+        "segment1 {\nstart_extent = 0\nextent_count = 1\ntype = \"thin\"\nthin_pool = \"pool\"\n\
+             device_id = 1\n}\n",
+    ) + &hidden(
+        "pool",
+        "segment1 {\nstart_extent = 0\nextent_count = 1\ntype = \"thin-pool\"\nmetadata = \"tmeta\"\n\
+             pool = \"tdata\"\n}\n",
+    ) + &hidden("tmeta", &linear(1, 0, 1, "pv0", 0))
+        + &hidden("tdata", &linear(1, 0, 1, "pv0", 1));
+    // Blocks of 4 KiB: virtual 0 → 5, 2 → 6.
+    let mut img = pv_image(&vg_text(5, &lvs), &[]);
+    let meta = thin::tests::sample(8);
+    img[PE_START..PE_START + meta.len()].copy_from_slice(&meta);
+    let a = run(img.clone()).unwrap().unwrap();
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    let v = &a.volumes[0];
+    assert_eq!(read(v, 8192, 1)[0], pv_byte(PE_START + EXT + 6 * 4096));
+    assert_eq!(read(v, 4096, 4096), vec![0; 4096]);
+
+    img[PE_START + 4 * 4096..PE_START + 5 * 4096].fill(0);
+    let a = run(img).unwrap().unwrap();
+    assert_eq!(
+        a.warnings,
+        [format!(
+            "LVM2 vg0: thin metadata of pool \"pool\" damaged, {} bytes of a thin LV are not readable",
+            EXT - 8192
+        )]
+    );
+    let v = &a.volumes[0];
+    assert_eq!(read(v, 0, 1)[0], pv_byte(PE_START + EXT + 5 * 4096));
+    assert_eq!(read(v, 4096, 4096), vec![0; 4096]);
+    assert!(v.dev.read_exact_at(8192, &mut [0u8; 16]).is_err());
+}
+
 #[test]
 fn deleted_lv_from_older_metadata() {
     let keep = lv("keep", "id-keep", &linear(1, 0, 1, "pv0", 0));

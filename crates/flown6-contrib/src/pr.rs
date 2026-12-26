@@ -302,7 +302,7 @@ fn gate(st: &Staging, issue: bool) -> Result<()> {
         if rel.starts_with("verification/") && is_raw_package(st, &rel) {
             continue;
         }
-        hits.extend(flown6_engine::validate::pii_scan_file(
+        hits.extend(flown6_engine::pii_scan::pii_scan_file(
             &st.root.join(&rel),
             &rel,
         ));

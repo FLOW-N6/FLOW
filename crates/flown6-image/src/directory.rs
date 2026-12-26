@@ -158,6 +158,9 @@ fn walk(
                 skipped.add(root, &path, |s| &mut s.other);
                 continue;
             };
+            // A real folder `[deleted]` is not FLOW's tree of deleted files; it is found again
+            // through `odd`.
+            let rel = crate::versions::real_path(&rel, None).unwrap_or(rel);
             let plain: Option<Vec<&str>> = host_rel
                 .components()
                 .map(|c| c.as_os_str().to_str())

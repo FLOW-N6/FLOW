@@ -25,12 +25,16 @@ use std::collections::{BTreeMap, HashSet};
 pub const STATE: &str = "carved";
 
 /// Maximum number of recovered cells per file (protection against false hits en masse).
-const MAX_CELLS: usize = 200_000;
+pub const MAX_CELLS: usize = 200_000;
 
 struct Table {
     name: String,
     root: u32,
+    /// Columns in the record: all but the virtual generated ones, which are not stored.
     ncols: usize,
+    /// Positions of the stored generated columns in the record, ascending. SQLite computes them
+    /// when a row is written back.
+    generated: Vec<usize>,
     /// Index of the column that is the rowid (`INTEGER PRIMARY KEY`); the record holds NULL there.
     ipk: Option<usize>,
 }
@@ -164,20 +168,23 @@ fn tables(conn: &Connection) -> Vec<Table> {
             continue;
         };
         let Ok(mut info) = conn.prepare(&format!(
-            "PRAGMA table_info(\"{}\")",
+            "PRAGMA table_xinfo(\"{}\")",
             name.replace('"', "\"\"")
         )) else {
             continue;
         };
-        let cols: Vec<(String, i64)> = info
+        // (type, position in the primary key, hidden: 2 virtual and 3 stored generated column)
+        let mut cols: Vec<(String, i64, i64)> = info
             .query_map([], |r| {
                 Ok((
                     r.get::<_, Option<String>>(2)?.unwrap_or_default(),
                     r.get(5)?,
+                    r.get(6)?,
                 ))
             })
             .map(|it| it.flatten().collect())
             .unwrap_or_default();
+        cols.retain(|c| c.2 != 2);
         if cols.is_empty() {
             continue;
         }
@@ -195,6 +202,7 @@ fn tables(conn: &Connection) -> Vec<Table> {
             name,
             root,
             ncols: cols.len(),
+            generated: (0..cols.len()).filter(|&i| cols[i].2 == 3).collect(),
             ipk,
         });
     }
@@ -411,14 +419,20 @@ pub fn carve(img: &[u8]) -> Vec<Cell> {
             let mut at = from;
             while at + 3 < to {
                 match cell_at(p, at, to, t, max_local, enc) {
-                    Some((rowid, values, end)) => {
+                    Some((rowid, mut values, end)) => {
                         if !taken.contains(&(ti, rowid)) && !exists(&conn, ti, rowid) {
                             taken.insert((ti, rowid));
+                            let mut i = 0;
+                            values.retain(|_| {
+                                i += 1;
+                                !t.generated.contains(&(i - 1))
+                            });
+                            let before = |i: usize| t.generated.iter().filter(|&&g| g < i).count();
                             out.push(Cell {
                                 table: t.name.clone(),
                                 rowid,
                                 values,
-                                ipk: t.ipk,
+                                ipk: t.ipk.map(|i| i - before(i)),
                             });
                             if out.len() >= MAX_CELLS {
                                 return out;
@@ -439,6 +453,16 @@ pub fn carve(img: &[u8]) -> Vec<Cell> {
 /// (UNIQUE, NOT NULL) are missing.
 pub fn open_carved(img: &[u8]) -> Option<Connection> {
     open_carved_cells(img, &carve(img))
+}
+
+/// The columns of a table that can be written (no generated ones), as in [`Cell::values`].
+fn writable_columns(conn: &Connection, table: &str) -> Vec<String> {
+    conn.prepare("SELECT name FROM pragma_table_xinfo(?1) WHERE hidden = 0 ORDER BY cid")
+        .and_then(|mut st| {
+            st.query_map([table], |r| r.get::<_, String>(0))
+                .map(|it| it.flatten().collect())
+        })
+        .unwrap_or_default()
 }
 
 /// Like [`open_carved`], with the cells already found by [`carve`] for the same image.
@@ -472,7 +496,7 @@ pub fn open_carved_cells(img: &[u8], cells: &[Cell]) -> Option<Connection> {
             .entry(c.table.as_str())
             .or_insert_with(|| {
                 super::sqlite::rowid_name(&conn, &c.table)
-                    .map(|rid| (rid, super::sqlite::column_names(&conn, &c.table)))
+                    .map(|rid| (rid, writable_columns(&conn, &c.table)))
             })
             .as_ref()
         else {
@@ -592,6 +616,49 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
             .expect("count");
         assert_eq!(total as usize, 396 + cells.len());
+    }
+
+    /// Generated columns: virtual ones are not in the record, stored ones are, and neither can be
+    /// written back.
+    #[test]
+    fn tables_with_generated_columns() {
+        let dir = tempfile::tempdir().expect("dir");
+        let p = dir.path().join("g.sqlite");
+        let c = Connection::open(&p).expect("open");
+        c.execute_batch(
+            "PRAGMA secure_delete = OFF;
+             CREATE TABLE t (a TEXT, s TEXT AS (a || '!') STORED, v TEXT AS (a || '?') VIRTUAL,
+                             id INTEGER PRIMARY KEY, b TEXT);",
+        )
+        .expect("init");
+        for i in 1..=5 {
+            c.execute(
+                "INSERT INTO t (id, a, b) VALUES (?1, ?2, 'b')",
+                rusqlite::params![i, format!("text {i}")],
+            )
+            .expect("ins");
+        }
+        c.execute_batch("DELETE FROM t WHERE id = 5;").expect("del");
+        drop(c);
+        let img = std::fs::read(&p).expect("read");
+        let cells = carve(&img);
+        assert_eq!(cells.len(), 1);
+        assert_eq!((cells[0].rowid, cells[0].ipk), (5, Some(1)));
+        let conn = open_carved(&img).expect("state");
+        let row: (String, String, String, String) = conn
+            .query_row("SELECT a, s, v, b FROM t WHERE id = 5", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .expect("row");
+        assert_eq!(
+            row,
+            (
+                "text 5".into(),
+                "text 5!".into(),
+                "text 5?".into(),
+                "b".into()
+            )
+        );
     }
 
     #[test]

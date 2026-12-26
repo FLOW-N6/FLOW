@@ -409,8 +409,11 @@ fn browser(a: &Args, b: &BrowserArgs, json: bool) -> CliResult {
         } else {
             for e in &events {
                 let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
+                let repeats = e["repeats"].as_u64().map_or(String::new(), |n| {
+                    format!("  ({n} more, {} to {})", s("first"), s("last"))
+                });
                 println!(
-                    "{}  {:<28} {:<20} {:<16} {}",
+                    "{}  {:<28} {:<20} {:<16} {}{repeats}",
                     s("at"),
                     s("event"),
                     s("user"),

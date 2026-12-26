@@ -681,3 +681,97 @@ fn cancelling_ends_a_run_stuck_on_a_silent_service() {
         started.elapsed()
     );
 }
+
+/// A cloud embedding service needs the consent of this case for exactly its host: without it
+/// neither a run nor a search text leaves the computer, whoever asks (ADR 0080 addendum
+/// 2026-12-26). `.invalid` never resolves: an attempt to connect shows as an error of the service.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cloud_service_needs_the_consent_of_the_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let case = demo::build(&dir.path().join("case.db")).case.clone();
+    let cfg = dir.path().join("cfg");
+    // Embeddings from a local service first: no consent needed, none asked for.
+    let svc = service(true);
+    let local = settings(&cfg, svc.port, "mock-embed");
+    let mut opts = ViewOptions::new(&case);
+    opts.config_dir = Some(cfg.clone());
+    let r = flown6_view::router(flown6_view::prepare(&opts).unwrap());
+    let (_, st) = get(&r, "/api/embed/status").await;
+    assert_eq!(st["caseMissingConsent"], json!([]), "{st}");
+    let c2 = case.clone();
+    tokio::task::spawn_blocking(move || embed(&c2, &local, false))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let cloud = |host: &str, approved: bool| {
+        let mut s = AiSettings::read(Some(&cfg));
+        s.merge_from_ui(
+            &json!({ "embeddings": { "endpoint": { "baseUrl": format!("https://{host}/v1") } } }),
+        )
+        .unwrap();
+        s.set_consent(host, approved, "admin");
+        s.write(&cfg).unwrap();
+        s
+    };
+    // Not approved in the settings.
+    cloud("a.invalid", false);
+    let (code, v) = post(&r, "/api/embed/run", json!({})).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "{v}");
+
+    // Approved in the settings, not for this case.
+    let s = cloud("a.invalid", true);
+    let (_, st) = get(&r, "/api/embed/status").await;
+    assert_eq!(st["missingConsent"], json!([]), "{st}");
+    assert_eq!(st["caseMissingConsent"], json!(["a.invalid"]), "{st}");
+    let refused = |v: &Value| {
+        let e = v["error"].as_str().unwrap();
+        assert!(
+            e.contains("a.invalid") && e.contains("for this case"),
+            "{e}"
+        );
+    };
+    let (code, v) = post(&r, "/api/embed/run", json!({})).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "{v}");
+    refused(&v);
+    let (code, v) = get(&r, "/api/embed/search?q=harbour").await;
+    assert_eq!(code, StatusCode::CONFLICT, "{v}");
+    refused(&v);
+    // The run itself refuses too (Processing, command line), also without a sidecar to ask.
+    let (c2, s2) = (case.clone(), s.clone());
+    let e = tokio::task::spawn_blocking(move || embed(&c2, &s2, false))
+        .await
+        .unwrap()
+        .expect_err("no consent");
+    assert!(e.to_string().contains("for this case"), "{e}");
+
+    // The consent of the enrichment for the same host does not cover embeddings.
+    let side = flown6_case::store::default_notes(&case);
+    let n = flown6_case::notes::Notes::open_unbound(&side).unwrap();
+    n.set_ai_consent("a.invalid", true, "pia").unwrap();
+    let (code, _) = get(&r, "/api/embed/search?q=harbour").await;
+    assert_eq!(code, StatusCode::CONFLICT);
+
+    // Approved for this case: recorded and logged; now the service is asked.
+    let (code, v) = post(&r, "/api/embed/consent", json!({ "on": true })).await;
+    assert_eq!(code, StatusCode::OK, "{v}");
+    assert_eq!(v["caseMissingConsent"], json!([]));
+    assert!(n.embed_consent("a.invalid").unwrap().is_some());
+    let (_, log) = get(&r, "/api/activity").await;
+    assert!(
+        log.to_string().contains("granted (search by meaning)"),
+        "{log}"
+    );
+    let (code, v) = get(&r, "/api/embed/search?q=harbour").await;
+    assert_eq!(code, StatusCode::BAD_GATEWAY, "{v}");
+
+    // Another host asks again; revoking closes the first one.
+    cloud("b.invalid", true);
+    let (_, st) = get(&r, "/api/embed/status").await;
+    assert_eq!(st["caseMissingConsent"], json!(["b.invalid"]), "{st}");
+    let (code, _) = get(&r, "/api/embed/search?q=harbour").await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    cloud("a.invalid", true);
+    let (_, v) = post(&r, "/api/embed/consent", json!({ "on": false })).await;
+    assert_eq!(v["caseMissingConsent"], json!(["a.invalid"]));
+}

@@ -149,3 +149,28 @@ The Sleuth Kit was not used:
   NTFS EFS files (→ `Encrypted` on open), F2FS compression (→ `Unsupported` on
   open), fscrypt-encrypted ext4/F2FS directories and files (skipped),
   HFS+ resource forks as separate files, ext3/4 journal replay, deleted files.
+
+## Addendum 2026-12-26: the log of a VHDX is applied for reading
+
+A VHDX that was not closed cleanly holds changes to its block allocation table and metadata in a log.
+Until now FLOW only warned about it. Now the log is applied as [MS-VHDX] 2.3 describes
+(`container/vhdx/log.rs`):
+
+- **Read only.** The changes go into an overlay in memory between the file and the reader; the image
+  file is never written. The note says that the log was applied, with how many entries, and that the
+  content therefore differs from the raw image file. Hashes of the image file are those of the
+  unchanged file.
+- **All or nothing.** Used is the active sequence: entries with the log GUID of the current header,
+  valid CRC-32C, matching sequence numbers in header, descriptors and data sectors (a torn sector
+  fails here), consecutive from the tail that the newest entry names, also around the end of the ring.
+  If it is not complete, if the file is shorter than the log says, or if a change lies outside the
+  file, nothing is applied and the earlier warning stays, with the reason.
+- **Torn last entry.** An entry that was being written when the program stopped is not part of the
+  sequence. It is left out, as the specification provides, and named in a note.
+- **Limits.** Log up to 64 MiB (usual: 1 MiB); checksums over at most four times its length, so that a
+  crafted log with overlapping entries ends in the warning instead of a long run. Zero ranges are kept
+  as ranges, not as data.
+
+Tests: synthetic logs in `log.rs` (valid, order, active sequence, wrap, torn, GUID, CRC, limits) and
+`tests/container_damage.rs` (`vhdx_log_is_applied_for_reading`: a disk whose allocation table is only
+in the log). Not checked against a VHDX left open by Hyper-V.

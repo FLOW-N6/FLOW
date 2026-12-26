@@ -35,8 +35,22 @@ pub fn is_backup(v: &Value) -> bool {
     })
 }
 
+/// Entries of a dump that did not open.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Skipped {
+    /// Missing in the list.
+    pub entries: usize,
+    /// In the list, but without the secret.
+    pub secrets: usize,
+}
+
 /// Flat keychain list from an encrypted dump; `None` if `v` is not one.
 pub fn decode(v: &Value) -> Option<Value> {
+    decode_counted(v).map(|(flat, _)| flat)
+}
+
+/// Like [`decode`], with the number of entries that did not open.
+pub fn decode_counted(v: &Value) -> Option<(Value, Skipped)> {
     if !is_backup(v) {
         return None;
     }
@@ -49,20 +63,23 @@ pub fn decode(v: &Value) -> Option<Value> {
     for t in ["genp", "inet", "cert", "keys"] {
         tables.insert(t.into(), Value::Array(Vec::new()));
     }
+    let mut skipped = Skipped::default();
     for e in entries.iter().filter_map(Value::as_dictionary) {
         let Some(table) = e.get("table").and_then(Value::as_string) else {
             continue;
         };
         let Some(item) = decode_entry(e, class_keys) else {
+            skipped.entries += 1;
             continue;
         };
+        skipped.secrets += usize::from(e.contains_key("data") && !item.contains_key("v_Data"));
         if let Some(Value::Array(list)) = tables.get_mut(table) {
             list.push(Value::Dictionary(item));
         } else {
             tables.insert(table.into(), Value::Array(vec![Value::Dictionary(item)]));
         }
     }
-    Some(Value::Dictionary(tables))
+    Some((Value::Dictionary(tables), skipped))
 }
 
 fn int_of(v: Option<&Value>) -> Option<i64> {
@@ -352,6 +369,10 @@ mod tests {
 
     #[test]
     fn wrong_key_or_tampered_entry_is_skipped() {
+        let (_, skipped) = decode_counted(&dump([6u8; 32], false)).unwrap();
+        assert_eq!(skipped.entries, 1);
+        let (_, skipped) = decode_counted(&dump([5u8; 32], false)).unwrap();
+        assert_eq!(skipped, Skipped::default());
         let flat = decode(&dump([6u8; 32], false)).unwrap();
         assert!(
             flat.as_dictionary().unwrap()["genp"]

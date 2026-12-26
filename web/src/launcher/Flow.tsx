@@ -14,10 +14,12 @@ import { ImagerPane } from "./Imager";
 import { phaseLine } from "./phase";
 import { saveSetting } from "./settings";
 import { CaseNodeDialog, Dashboard, NetworkDialog, NodePicker, netOverview, useTargetLauncher } from "./Network";
+import { AreaContext } from "./area";
+import { openViewerConfirmed } from "./openViewer";
 import { usePoll } from "./usePoll";
 import { AiSettingsDialog } from "../ai/AiSettings";
 import { FfmpegDialog, FfmpegPrompt } from "./Ffmpeg";
-import { launcher, makeLauncher, net, LauncherContext, LauncherError, useLauncher, type CaseEntry, type FallJob, type FlowView, type LauncherStatus, type NetConfig, type NodeRole, type Overview, type ProgramsInfo, type RunInfo } from "./api";
+import { launcher, makeLauncher, net, LauncherContext, useLauncher, type CaseEntry, type FallJob, type FlowView, type LauncherStatus, type NetConfig, type NodeRole, type Overview, type ProgramsInfo, type RunInfo } from "./api";
 import { ts } from "../i18n/server";
 import { HelpButton } from "../help/HelpLayer";
 import { setHelpContext } from "../help";
@@ -441,6 +443,8 @@ export function FlowApp() {
   const [open, setOpen] = useState<Area | null>(null);
   // Areas opened once stay alive in the background (inputs, running session).
   const [visited, setVisited] = useState<Set<Area>>(new Set());
+  // Run started in FLOW Acquire (pipeline, preview) that FLOW Process is to show.
+  const [processJob, setProcessJob] = useState<number | null>(null);
   // Image from the image-creation pipeline for FLOW Identify.
   const [agentImage, setAgentImage] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -468,8 +472,12 @@ export function FlowApp() {
   const [caseNodeFor, setCaseNodeFor] = useState<CaseEntry | null>(null);
   const netOn = !!netCfg?.enabled;
 
+  // The areas stay mounted behind the dashboard so that their forms keep the input – but not typed
+  // passwords and keys: they are dropped here.
+  const [forget, setForget] = useState(0);
   const switchView = (v: FlowView) => {
     setView(v);
+    if (v === "dashboard" && v !== view) setForget((n) => n + 1);
     saveSetting({ view: v });
   };
 
@@ -568,22 +576,14 @@ export function FlowApp() {
   netOverview.use(netOn, 5000, setOv, undefined, [netCfg?.nodes.length]);
 
   // A case runs at most once: the server reports an already started viewer (ADR 0014).
-  // `node`: result on a node, opened here via the share (ADR 0034).
-  const openCase = async (path: string, image: string | null | undefined, name: string, node: string | null = null) => {
+  // `node`: result on a node, opened here via the share (ADR 0034). `false`: not opened.
+  const openCase = async (path: string, image: string | null | undefined, name: string, node: string | null = null): Promise<boolean> => {
     setBusyLabel(t("Opening {name} …", { name }));
     setBusy(true);
     try {
       const l = node ? makeLauncher(net.base(node), node) : launcher;
-      let r;
-      try {
-        r = await l.openViewer(path, image);
-      } catch (e) {
-        // The case index no longer matches (other program version, changed exhibit): a rebuild
-        // replaces it and takes hours for large cases, so only on confirmation.
-        if (!(e instanceof LauncherError && e.status === 409)) throw e;
-        if (!window.confirm(t("{reason} Rebuild the case index of {name}? The case opens right away with the previous index, the new one is built in the background (large cases: hours) and FLOW Explore shows the progress. If a different program version caused this, open the case with the matching version instead.", { reason: e.message, name }))) return;
-        r = await l.openViewer(path, image, true);
-      }
+      const r = await openViewerConfirmed(l, path, image, name);
+      if (!r) return false;
       toast(
         !r.reused
           ? t("Starting FLOW Explore with {name}. Large cases take a moment to open the first time.", { name })
@@ -594,8 +594,10 @@ export function FlowApp() {
               : t("{name} is already open in FLOW Explore (see taskbar).", { name })
       );
       void loadCases();
+      return true;
     } catch (e) {
       toast((e as Error).message, true);
+      return false;
     } finally {
       setBusy(false);
       setBusyLabel(null);
@@ -609,6 +611,7 @@ export function FlowApp() {
     // Keep the final state: a row that mounts again must not poll and report it a second time.
     setFallJobs((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.id === j.id ? j : v])));
     if (j.state === "failed") toast(`${t("The case index of {name} could not be built", { name: j.name })}: ${ts(j.error ?? "")}`, true);
+    else if (j.state === "cancelled") toast(t("Building the case index of {name} was cancelled; the case shows the previous state until it is built again.", { name: j.name }));
     else toast(t("The case index of {name} is up to date.", { name: j.name }));
     void loadCases();
   };
@@ -688,8 +691,10 @@ export function FlowApp() {
     }
   };
 
-  const processing = runs.filter((r) => r.program !== "analyse" && r.program !== "image");
-  const imaging = runs.filter((r) => r.program === "image");
+  // Acquisitions of the running system (`live-…`) belong to FLOW Acquire as well.
+  const isImaging = (r: RunInfo) => r.program === "image" || r.program.startsWith("live-");
+  const processing = runs.filter((r) => r.program !== "analyse" && !isImaging(r));
+  const imaging = runs.filter(isImaging);
   const imagingRunning = imaging.filter((r) => r.state === "running");
   const runningCase = processing.filter((r) => r.state === "running");
   const agentRuns = runs.filter((r) => r.program === "analyse");
@@ -794,7 +799,15 @@ export function FlowApp() {
           {msg.text}
         </div>
       ) : null}
-      {aiOpen ? <AiSettingsDialog onClose={() => setAiOpen(false)} /> : null}
+      {aiOpen ? (
+        <AiSettingsDialog
+          onClose={() => {
+            setAiOpen(false);
+            // A form that shows the service content goes to reads the settings again.
+            window.dispatchEvent(new Event("flown6-ai-settings"));
+          }}
+        />
+      ) : null}
       {ffmpegOpen ? <FfmpegDialog onClose={() => setFfmpegOpen(false)} /> : null}
       <FfmpegPrompt />
       {netOpen && st ? (
@@ -803,7 +816,9 @@ export function FlowApp() {
           onClose={() => setNetOpen(false)}
           onChanged={(c) => {
             setNetCfg(c);
-            if (!c.enabled) setTargets({ image: null, new: null, open: null, agent: null });
+            // An area on a node that is gone (removed, network mode off) runs on this computer again.
+            const known = (id: string | null) => (c.enabled && c.nodes.some((n) => n.id === id) ? id : null);
+            setTargets((x) => ({ image: known(x.image), new: known(x.new), open: known(x.open), agent: known(x.agent) }));
           }}
         />
       ) : null}
@@ -822,28 +837,23 @@ export function FlowApp() {
     </>
   );
 
-  if (view === "dashboard") {
-    return (
-      <main className="hx3 net-dashview">
-        <h1 className="sr-only">FLOW</h1>
-        <header className="net-dashview__head">
-          <span className="hx3-home" role="img" aria-label="FLOW" title="FLOW">
-            {logo}
-          </span>
-          <h2>{t("Dashboard")}</h2>
-          {corner(true)}
-        </header>
-        <Dashboard cases={cases} onOpenCase={(p, img, name, node) => void openCase(p, img, name, node)} onNetwork={() => setNetOpen(true)} toast={toast} />
-        {dialogs}
-        {portable ? <PortableDialog c={portable} roots={st?.roots ?? []} onClose={() => setPortable(null)} /> : null}
-      </main>
-    );
-  }
+  const dash = view === "dashboard";
 
   return (
-    <main className={open ? "hx3 hx3--open" : "hx3"}>
+    <main className={dash ? "hx3 net-dashview" : open ? "hx3 hx3--open" : "hx3"}>
       <h1 className="sr-only">FLOW</h1>
-      {open === null ? (
+      {dash ? (
+        <>
+          <header className="net-dashview__head">
+            <span className="hx3-home" role="img" aria-label="FLOW" title="FLOW">
+              {logo}
+            </span>
+            <h2>{t("Dashboard")}</h2>
+            {corner(true)}
+          </header>
+          <Dashboard cases={cases} onOpenCase={(p, img, name, node) => void openCase(p, img, name, node)} onNetwork={() => setNetOpen(true)} toast={toast} />
+        </>
+      ) : open === null ? (
         <>
           <span className="hx3-home" role="img" aria-label="FLOW" title="FLOW">
             {logo}
@@ -852,13 +862,15 @@ export function FlowApp() {
         </>
       ) : null}
       {areas.map((a) => {
-        const big = open === a.id;
+        const big = !dash && open === a.id;
         const strip = open !== null && !big;
+        const idle = !dash && open === null;
         const d = details[a.id];
         return (
-          <section key={a.id} className={big ? "hx3-col hx3-col--big" : strip ? "hx3-col hx3-col--strip" : "hx3-col hx3-col--idle"} aria-label={a.title}>
-            {open === null ? <button type="button" className="hx3-hit" aria-label={t("Open {name}", { name: a.title })} onClick={() => show(a.id)} /> : null}
-            {open === null ? (
+          // Behind the dashboard only the panes stay (their forms keep the input), out of sight.
+          <section key={a.id} style={dash ? { display: "none" } : undefined} className={big ? "hx3-col hx3-col--big" : strip ? "hx3-col hx3-col--strip" : "hx3-col hx3-col--idle"} aria-label={a.title}>
+            {idle ? <button type="button" className="hx3-hit" aria-label={t("Open {name}", { name: a.title })} onClick={() => show(a.id)} /> : null}
+            {idle ? (
               <div className="hx3-idle">
                 <span className="hx3-icon">
                   <AreaIcon area={a.id} />
@@ -902,54 +914,58 @@ export function FlowApp() {
               </header>
             ) : null}
             <div className="hx3-pane" hidden={!big}>
-              {visited.has(a.id) ? (
-                a.id === "image" ? (
-                  <TargetPane key={targets.image ?? "local"} node={targets.image}>
-                    <ImagerPane
-                      active={big}
-                      onProcessing={() => {
-                        // The pipeline continues processing on the same machine.
-                        setTarget("new", targets.image);
-                        show("new");
-                      }}
-                      onAgent={(img) => {
-                        setAgentImage(img);
-                        setTarget("agent", targets.image);
-                        show("agent");
-                      }}
+              {/* The case list goes on in the background while another area is in front: it reports finished index builds. */}
+              <AreaContext.Provider value={{ active: big || (a.id === "open" && !dash), forget }}>
+                {visited.has(a.id) ? (
+                  a.id === "image" ? (
+                    <TargetPane key={targets.image ?? "local"} node={targets.image}>
+                      <ImagerPane
+                        active={big}
+                        onProcessing={(id) => {
+                          // The pipeline continues processing on the same machine.
+                          setTarget("new", targets.image);
+                          setProcessJob(id ?? null);
+                          show("new");
+                        }}
+                        onAgent={(img) => {
+                          setAgentImage(img);
+                          setTarget("agent", targets.image);
+                          show("agent");
+                        }}
+                      />
+                    </TargetPane>
+                  ) : a.id === "new" ? (
+                    <TargetPane key={targets.new ?? "local"} node={targets.new}>
+                      <ProcessingPane active={big} showJob={processJob} onJobShown={() => setProcessJob(null)} net={netOn ? { priority: targets.new !== null || (ov?.self.slots ?? 0) > 0, caseNodes, node: ov?.nodes.find((n) => n.id === targets.new)?.name ?? null, enrich: ov?.nodes.find((n) => n.id === targets.new)?.status?.enrich, embed: ov?.nodes.find((n) => n.id === targets.new)?.status?.embed } : undefined} />
+                    </TargetPane>
+                  ) : a.id === "open" ? (
+                    <CasesPane
+                      cases={cases}
+                      busy={busy}
+                      onOpen={(c) => void openCase(c.path, c.image ?? c.facts?.image, c.name)}
+                      onPortable={setPortable}
+                      onPick={() => setPicking(true)}
+                      onSettings={(c) => setSettingsFor(c.path)}
+                      onContentIndex={(c, on) => void switchContentIndex(c, on)}
+                      onCaseNode={netOn ? setCaseNodeFor : undefined}
+                      selfNode={netOn ? (ov?.self.id ?? null) : null}
+                      onRemove={(c) => void removeCase(c)}
+                      jobs={fallJobs}
+                      onJobDone={fallJobDone}
                     />
-                  </TargetPane>
-                ) : a.id === "new" ? (
-                  <TargetPane key={targets.new ?? "local"} node={targets.new}>
-                    <ProcessingPane active={big} net={netOn ? { priority: targets.new !== null || (ov?.self.slots ?? 0) > 0, caseNodes, node: ov?.nodes.find((n) => n.id === targets.new)?.name ?? null } : undefined} />
-                  </TargetPane>
-                ) : a.id === "open" ? (
-                  <CasesPane
-                    cases={cases}
-                    busy={busy}
-                    onOpen={(c) => void openCase(c.path, c.image ?? c.facts?.image, c.name)}
-                    onPortable={setPortable}
-                    onPick={() => setPicking(true)}
-                    onSettings={(c) => setSettingsFor(c.path)}
-                    onContentIndex={(c, on) => void switchContentIndex(c, on)}
-                    onCaseNode={netOn ? setCaseNodeFor : undefined}
-                    selfNode={netOn ? (ov?.self.id ?? null) : null}
-                    onRemove={(c) => void removeCase(c)}
-                    jobs={fallJobs}
-                    onJobDone={fallJobDone}
-                  />
-                ) : (
-                  <TargetPane key={targets.agent ?? "local"} node={targets.agent}>
-                    <WithStatus>
-                      {(s) => (
-                        <section className="reports-builder wb-launch__pane tl">
-                          <AnalyseView st={s} active={big} presetImage={agentImage} onOpenFall={(f) => openCase(f, null, f.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || f)} />
-                        </section>
-                      )}
-                    </WithStatus>
-                  </TargetPane>
-                )
-              ) : null}
+                  ) : (
+                    <TargetPane key={targets.agent ?? "local"} node={targets.agent}>
+                      <WithStatus>
+                        {(s) => (
+                          <section className="reports-builder wb-launch__pane tl">
+                            <AnalyseView st={s} active={big} presetImage={agentImage} onOpenFall={(f) => openCase(f, null, f.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || f, targets.agent)} />
+                          </section>
+                        )}
+                      </WithStatus>
+                    </TargetPane>
+                  )
+                ) : null}
+              </AreaContext.Provider>
             </div>
           </section>
         );

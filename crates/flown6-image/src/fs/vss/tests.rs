@@ -353,6 +353,34 @@ fn numbers(img: Vec<u8>) -> Vec<usize> {
     snapshots(&dev).iter().map(|s| s.0).collect()
 }
 
+/// Missing shadow copies are named: how many, and why.
+#[test]
+fn stopped_chain_is_explained() {
+    let stopped = |img: Vec<u8>| -> Option<String> {
+        let dev: Arc<dyn BlockDevice> = Arc::new(MemDevice(img));
+        let mut head = vec![0u8; super::super::HEAD_LEN];
+        dev.read_exact_at(0, &mut head).unwrap();
+        let infos = read_catalog(dev.as_ref(), catalog_offset(&head).unwrap()).unwrap();
+        let mut o = Opener::new(dev, infos);
+        while o.next().is_some() {}
+        o.stopped
+    };
+    let img = two_stores();
+    assert_eq!(stopped(img.clone()), None);
+    let newest = type3_entries(&img)[1];
+    let mut x = img.clone();
+    let list = le64(&x, newest + 8) as usize;
+    x[list] ^= 0xFF;
+    let why = stopped(x).unwrap();
+    assert!(
+        why.starts_with("Shadow copy 2: store not readable") && why.contains("1 older one"),
+        "{why}"
+    );
+    let mut x = img;
+    x[newest] = 1;
+    assert!(stopped(x).unwrap().contains("missing in the catalog"));
+}
+
 #[test]
 fn broken_store_drops_it_and_all_older_snapshots() {
     let img = two_stores();

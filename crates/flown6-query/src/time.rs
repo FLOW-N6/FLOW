@@ -40,6 +40,14 @@ pub fn iso_from_ms(ms: i64) -> String {
     )
 }
 
+/// Local wall-clock time without a zone, stored as if UTC (ADR 0088): like [`iso_from_ms`] without
+/// the `Z`, which would claim an instant nobody knows.
+pub fn wall_from_ms(ms: i64) -> String {
+    let mut s = iso_from_ms(ms);
+    s.pop();
+    s
+}
+
 /// Display as in the viewer: `17.06.2026 16:00:21 UTC`.
 pub fn format_utc(ms: i64) -> String {
     let (y, m, d) = civil_from_days(ms.div_euclid(86_400_000));
@@ -69,5 +77,6 @@ mod tests {
         assert_eq!(iso_from_ms(1_781_704_821_123), "2026-06-17T14:00:21.123Z");
         assert_eq!(format_utc(1_767_225_600_000), "01.01.2026 00:00:00 UTC");
         assert_eq!(iso_from_ms(-1), "1969-12-31T23:59:59.999Z");
+        assert_eq!(wall_from_ms(1_781_704_821_123), "2026-06-17T14:00:21.123");
     }
 }

@@ -143,6 +143,19 @@ pub enum Outcome {
     Plain,
     /// Decrypted with the n-th matching keychain entry.
     Decrypted,
+    /// Like `Decrypted`, but this many pages (database and WAL) have a wrong HMAC: damaged. In
+    /// the database they are left empty.
+    Damaged(usize),
+}
+
+impl Outcome {
+    /// Pages that could not be decrypted.
+    pub fn unreadable_pages(&self) -> usize {
+        match self {
+            Outcome::Damaged(n) => *n,
+            _ => 0,
+        }
+    }
 }
 
 /// Decrypts `dir/db.sqlite` (and `dir/db.sqlite-wal`, if present) in place. The key comes from
@@ -199,12 +212,15 @@ pub fn decrypt_copy(
             (Some(_), false) => "encrypted database: no keychain entry fits (HMAC of the first page)".into(),
         });
     };
+    let mut damaged = 0usize;
     for (i, page) in db.chunks_exact_mut(ps).enumerate() {
         let pgno = i as u32 + 1;
         // Pages with a wrong HMAC (damaged, never written) stay empty instead of garbage.
         if hmac_ok(&keys, page, pgno, data_start(pgno, ph)) {
             decrypt_page(&keys, page, pgno, ph);
         } else if pgno > 1 {
+            // A page of zeros was never written, that is no damage.
+            damaged += usize::from(page.iter().any(|&b| b != 0));
             page.fill(0);
         }
     }
@@ -217,8 +233,11 @@ pub fn decrypt_copy(
             .unwrap_or("db.sqlite")
     ));
     if let Ok(mut w) = std::fs::read(&wal) {
-        decrypt_wal(&mut w, &keys, ph);
+        damaged += decrypt_wal(&mut w, &keys, ph);
         std::fs::write(&wal, &w).map_err(|e| e.to_string())?;
+    }
+    if damaged > 0 {
+        return Ok(Outcome::Damaged(damaged));
     }
     Ok(Outcome::Decrypted)
 }
@@ -229,18 +248,19 @@ fn looks_plain(db: &[u8]) -> bool {
     db.starts_with(b"SQLite format 3\0") && matches!(db.get(100), Some(0x0d | 0x05))
 }
 
-fn decrypt_wal(w: &mut [u8], keys: &Keys, ph: usize) {
+/// Decrypts the frames of a WAL in place; returns how many have a wrong HMAC.
+fn decrypt_wal(w: &mut [u8], keys: &Keys, ph: usize) -> usize {
     if w.len() < WAL_HEADER {
-        return;
+        return 0;
     }
     let magic = u32::from_be_bytes([w[0], w[1], w[2], w[3]]);
     if magic & 0xFFFF_FFFE != 0x377f_0682 {
-        return;
+        return 0;
     }
     let be = magic & 1 == 1;
     let ps = u32::from_be_bytes([w[8], w[9], w[10], w[11]]) as usize;
     if ps < 512 {
-        return;
+        return 0;
     }
     let salt = [w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]];
     let hdr = crate::wal::checksum(be, &w[..24], (0, 0));
@@ -250,10 +270,11 @@ fn decrypt_wal(w: &mut [u8], keys: &Keys, ph: usize) {
             u32::from_be_bytes([w[28], w[29], w[30], w[31]]),
         )
     {
-        return;
+        return 0;
     }
     let (mut old, mut new) = (hdr, hdr);
     let mut off = WAL_HEADER;
+    let mut damaged = 0;
     while off + FRAME_HEADER + ps <= w.len() {
         let (fh, rest) = w[off..off + FRAME_HEADER + ps].split_at_mut(FRAME_HEADER);
         if fh[8..16] != salt {
@@ -270,12 +291,15 @@ fn decrypt_wal(w: &mut [u8], keys: &Keys, ph: usize) {
         let pgno = u32::from_be_bytes([fh[0], fh[1], fh[2], fh[3]]);
         if hmac_ok(keys, rest, pgno, data_start(pgno, ph)) {
             decrypt_page(keys, rest, pgno, ph);
+        } else {
+            damaged += 1;
         }
         new = crate::wal::checksum(be, rest, crate::wal::checksum(be, &fh[..8], new));
         fh[16..20].copy_from_slice(&new.0.to_be_bytes());
         fh[20..24].copy_from_slice(&new.1.to_be_bytes());
         off += FRAME_HEADER + ps;
     }
+    damaged
 }
 
 /// Encrypts a plaintext DB (with 80 reserved bytes per page) like SQLCipher 4 with
@@ -437,6 +461,38 @@ mod tests {
                 Ok(Outcome::Decrypted)
             );
         }
+    }
+
+    /// A damaged page is left empty and counted; a page never written (zeros) is no damage.
+    #[test]
+    fn damaged_pages_are_counted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let p = dir.path().join("src.sqlite");
+        {
+            let c = rusqlite::Connection::open(&p).expect("open");
+            c.execute_batch("PRAGMA page_size = 4096;").expect("ps");
+            reserve_bytes(&c, RESERVE as i32);
+            c.execute_batch("CREATE TABLE a (x); CREATE TABLE b (x); INSERT INTO b VALUES (1);")
+                .expect("schema");
+        }
+        let plain = std::fs::read(&p).expect("read");
+        let (key, salt) = ([7u8; 32], [9u8; 16]);
+        let mut enc = encrypt(&plain, &key, &salt, 0).expect("enc");
+        enc[4096 + 100] ^= 0xFF;
+        enc.extend_from_slice(&[0; 4096]);
+        std::fs::write(&p, &enc).expect("write");
+        let cipher = Cipher {
+            kind: CipherKind::Sqlcipher4,
+            plaintext_header: 0,
+            key: KeySpec {
+                keychain: None,
+                file: Some("key".into()),
+                format: KeyFormat::RawWithSalt,
+            },
+        };
+        let material = [key.as_slice(), salt.as_slice()].concat();
+        let r = decrypt_copy(&p, &cipher, None, Some(&material));
+        assert_eq!(r, Ok(Outcome::Damaged(1)));
     }
 
     #[test]

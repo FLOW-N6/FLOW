@@ -4,8 +4,9 @@
 
 import { Busy } from "../components/Busy";
 import { formatElapsed, formatTime } from "../format";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, tn, useLang } from "../i18n";
+import { useDialog } from "../launcher/useDialog";
 import { pageVisible } from "../poll";
 import { enrichApi, languageName, openEnrichDialog, refreshEnrichment, useEnrichDialogOpen, useEnrichStatus, useShowTranslations, type Provenance, type Replaced, type Transcript, type Translation } from "./api";
 
@@ -206,11 +207,8 @@ export function EnrichDialog({ onClose }: { onClose: () => void }) {
     const timer = window.setInterval(() => pageVisible() && void refreshEnrichment(true), 1500);
     return () => window.clearInterval(timer);
   }, [running]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, []);
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialog(dialog, onClose);
 
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -231,7 +229,7 @@ export function EnrichDialog({ onClose }: { onClose: () => void }) {
   const p = status?.job?.progress;
   return (
     <div className="wb-shortcuts-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="wb-shortcuts agent-settings ai-enrich" role="dialog" aria-label={t("AI enrichment")}>
+      <div ref={dialog} className="wb-shortcuts agent-settings ai-enrich" role="dialog" aria-modal="true" aria-label={t("AI enrichment")}>
         <h3>{t("AI enrichment")}</h3>
         <p className="agent-settings__intro">{t("Transcripts of voice messages and recordings and translations of chat texts. They are enriched values: produced by a model, stored in the sidecar with model and service, and marked with ✦. The case file stays unchanged.")}</p>
         {!status ? (
@@ -343,7 +341,7 @@ export function EnrichDialog({ onClose }: { onClose: () => void }) {
           </button>
           {running ? (
             <button type="button" className="ui-button ui-button--tonal ui-button--md" disabled={busy} onClick={() => void act(() => enrichApi.cancel())}>
-              {t("Stop")}
+              {t("Cancel")}
             </button>
           ) : (
             <>

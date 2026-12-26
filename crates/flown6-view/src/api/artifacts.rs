@@ -192,6 +192,16 @@ pub(crate) fn scope_only(p: &Params, cat: &CaseCatalog) -> bool {
                 .any(|c| query::is_file_once(c)))
 }
 
+/// `w` has "Each file once" in its live form although the case has the precomputed table: the
+/// clause filters on its own, no counter knows it. Without the table (older case files) the totals
+/// leave it out (ADR 0067).
+fn file_once_live(st: &AppState, w: &Sql) -> bool {
+    st.catalog.file_once_table
+        && w.clauses
+            .iter()
+            .any(|c| query::is_file_once(c) && !c.contains("FROM file_once fz"))
+}
+
 /// Number of artifacts for the filter. Without filter (scope only) from the counters (schema 5).
 pub(crate) fn artifact_count(c: &Connection, st: &AppState, p: &Params, w: &Sql) -> ApiResult<i64> {
     // "Each file once": the shortcuts via the counters do not know it. Precomputed and otherwise
@@ -250,7 +260,11 @@ pub(crate) fn artifact_count(c: &Connection, st: &AppState, p: &Params, w: &Sql)
             return artifact_count_sql(c, st, p, scope.as_deref(), w);
         }
     }
+    // Live clause of "Each file once" in a case with the table (it has further filters): counted
+    // as it is below, the counters do not know it.
+    let once_live = file_once_live(st, w);
     if let Some(d) = &st.derived
+        && !once_live
         && !query::has_range(p)
     {
         // The "Carving" filter (ADR 0028) is counted too when the layout of the carved artifacts
@@ -1565,8 +1579,9 @@ pub fn histogram_json(c: &Connection, st: &AppState, p: &Params, buckets: i64) -
         },
     );
     let core = query::without_dedupe(&rest);
-    let simple = core.clauses.is_empty() || core.clauses == ["a.ts IS NOT NULL"];
-    if let Some(h) = histogram_exhibits(c, st, p, &w, buckets)? {
+    let once_live = file_once_live(st, &w);
+    let simple = !once_live && (core.clauses.is_empty() || core.clauses == ["a.ts IS NOT NULL"]);
+    if !once_live && let Some(h) = histogram_exhibits(c, st, p, &w, buckets)? {
         st.cache.put(key, h.clone());
         return Ok(h);
     }

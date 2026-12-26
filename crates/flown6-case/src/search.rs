@@ -673,6 +673,8 @@ pub(crate) fn run(
     }
     conn.execute_batch("COMMIT; PRAGMA journal_mode = DELETE;")?;
     conn.close().map_err(|(_, e)| CaseError::Sql(e))?;
+    // Written without sync: on the disk before the index names it (like the index itself).
+    crate::writer::sync_file(&file)?;
     steps.done(&format!("search file {} (own thread)", job.side.suffix()));
     Ok(reached)
 }
@@ -805,6 +807,9 @@ fn complete_part(
         conn.execute_batch("PRAGMA journal_mode = DELETE;")?;
     }
     conn.close().map_err(|(_, e)| CaseError::Sql(e))?;
+    if chunk == 0 {
+        crate::writer::sync_file(&file)?;
+    }
     Ok(())
 }
 

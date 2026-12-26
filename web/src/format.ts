@@ -2,6 +2,7 @@
 // chosen in the settings (ADR 0062, addendum 2026-11-27). Date filters are interpreted in the same
 // zone, and every time names its zone.
 
+import { rawRange } from "./timeRange";
 import { getLang, locale, t, type Lang } from "./i18n";
 
 /** An IANA time zone name ("UTC", "Europe/Zurich", "America/Sao_Paulo"). */
@@ -337,8 +338,11 @@ export function localRange(input: string): [number, number] | null {
   return null;
 }
 
-/** Column filter for time columns: date or range "a - b" → `@from..to` (ms), otherwise null. */
+/** Column filter for time columns: date or range "a - b" → `@from..to` (ms), otherwise null. A range
+ *  already in that form ("Open in data" of one record) is taken as it is. */
 export function dateFilter(text: string): string | null {
+  const raw = rawRange(text);
+  if (raw) return raw;
   const bounds = text.split(/\s+[-–]\s+|\s*–\s*/).map((s) => s.trim()).filter(Boolean);
   if (bounds.length === 1) {
     const r = localRange(bounds[0]);

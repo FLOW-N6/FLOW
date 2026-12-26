@@ -23,6 +23,8 @@ fn fixture_with(f: impl FnOnce(&Path, &mut ViewOptions)) -> Fixture {
     let d = demo::build(&dir.path().join("case.db"));
     let mut opts = ViewOptions::new(&d.case);
     opts.author = Some("Prüferin".into());
+    // Never the settings of the person who runs the tests: some tests change them.
+    opts.config_dir = Some(dir.path().join("cfg"));
     f(dir.path(), &mut opts);
     let state = flown6_view::prepare(&opts).unwrap();
     Fixture {
@@ -2268,7 +2270,7 @@ async fn onenote_section_for_the_viewer() {
             paragraphs: vec!["Hallo OneNote".into()],
             time: 1_796_652_522,
             attachment: Some(("a.txt".into(), b"Anhang".to_vec(), ".txt".into())),
-            earlier: None,
+            ..Default::default()
         }]);
         std::fs::write(img.join("notes/Abschnitt.one"), one).unwrap();
         std::fs::write(img.join("notes/plain.one"), b"no onenote here").unwrap();
@@ -2964,6 +2966,20 @@ async fn gallery_stack_sizes_cover_the_whole_selection() {
     )
     .await;
     assert_eq!(one["counts"][&sha0], 1, "{one}");
+    // Two keys of the same stack: both name its size.
+    let _ = wait_similarity(&f.router).await;
+    let keys: Vec<String> = (0..12)
+        .map(|i| flown6_catalog::sha256_hex(&demo::png(i, 48, 40)))
+        .collect();
+    let all = get_ok(
+        &f.router,
+        &format!("/api/stacks?mode=normal&keys={}", keys.join(",")),
+    )
+    .await;
+    for k in &keys {
+        let single = get_ok(&f.router, &format!("/api/stacks?mode=normal&keys={k}")).await;
+        assert_eq!(all["counts"][k], single["counts"][k], "{k} {all}");
+    }
 }
 
 /// Hostile request parameters never result in an internal error (500) or a crash.
@@ -2989,7 +3005,6 @@ async fn hostile_parameters_do_not_break_queries() {
         "/api/artifacts?limit=0&offset=-5".to_string(),
         "/api/artifacts?limit=999999999999999999999&offset=99999999999999999999".to_string(),
         "/api/artifacts?from=-1e300&to=1e300".to_string(),
-        "/api/artifacts?from=NaN&to=inf".to_string(),
         "/api/timeline/lanes?from=-1e300&to=1e300".to_string(),
         "/api/timeline/lanes?from=-9223372036854775808&to=9223372036854775807&buckets=600"
             .to_string(),
@@ -3011,6 +3026,12 @@ async fn hostile_parameters_do_not_break_queries() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // A time range that is not a number is refused: ignored, everything would pass for the result.
+    for r in [&f.router, &live.router] {
+        let (s, v) = get(r, "/api/artifacts?from=NaN&to=inf").await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        assert_eq!(v["code"], "validation_error", "{v}");
+    }
     // The table still exists.
     assert_eq!(
         get_ok(&f.router, "/api/artifacts?limit=1").await["total"],
@@ -3520,6 +3541,72 @@ async fn case_file_is_checked_against_its_run_report() {
     let m = meta_hashed(&f.router).await;
     assert_eq!(m["caseSha256Verified"], Value::Null);
     assert_eq!(m["caseSha256Expected"], Value::Null);
+}
+
+/// Composed columns (`p.*`) of the picture, audio and file tables carry the record's values.
+#[tokio::test]
+async fn csv_export_fills_composed_columns() {
+    let f = fixture();
+    // Some of the pictures with coordinates and dimensions, as the picture table expects them.
+    rusqlite::Connection::open(&f.demo.case)
+        .unwrap()
+        .execute(
+            "UPDATE artifacts SET data = json_set(data, '$.latitude', -0.5 - id / 1000.0, '$.longitude', 0.25, \
+             '$.width', 640, '$.height', 480) \
+             WHERE description_id = 'android/org.example.gallery/photos' AND id % 2 = 0",
+            [],
+        )
+        .unwrap();
+    let sel = "description=android/org.example.gallery/photos&sort=ts.asc";
+    let (s, _, csv) = call(
+        &f.router,
+        Request::get(format!(
+            "/api/artifacts/export.csv?{sel}&columns=id,p.place,p.pixels,p.audioName,p.audioSize"
+        ))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let csv = String::from_utf8(csv.to_vec()).unwrap();
+    let page = get_ok(&f.router, &format!("/api/artifacts?{sel}&limit=500")).await;
+    let rows = page["rows"].as_array().unwrap();
+    let lines: Vec<&str> = csv.trim_end().split("\r\n").skip(1).collect();
+    assert_eq!(lines.len(), rows.len());
+    let mut filled = [0; 4];
+    for (line, r) in lines.iter().zip(rows) {
+        let cells: Vec<&str> = line.split(';').collect();
+        assert_eq!(cells[0], r["id"].to_string());
+        let n = |k: &str| r["data"][k].as_f64();
+        let want = match (n("latitude"), n("longitude")) {
+            (Some(a), Some(b)) => format!("{a}, {b}"),
+            _ => String::new(),
+        };
+        assert_eq!(cells[1].trim_start_matches('\''), want, "{line}");
+        let want = match (n("width"), n("height")) {
+            (Some(a), Some(b)) => format!("{a} × {b}"),
+            _ => String::new(),
+        };
+        assert_eq!(cells[2], want, "{line}");
+        // No audio in this selection: the first medium, with the path of the record's own copy.
+        let m = &r["media"][0];
+        let path = m["path"].as_str().or(r["path"].as_str()).unwrap();
+        assert_eq!(cells[3], path.rsplit('/').next().unwrap(), "{line}");
+        assert_eq!(
+            cells[4],
+            m["size"]
+                .as_i64()
+                .map(|n| n.to_string())
+                .unwrap_or_default()
+        );
+        for i in 0..4 {
+            filled[i] += usize::from(!cells[i + 1].is_empty());
+        }
+    }
+    assert!(
+        filled.iter().all(|n| *n > 0) && filled[0] < rows.len(),
+        "{filled:?}\n{csv}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -4525,6 +4612,156 @@ ground_truth: [truth/x/t.jsonl]
     assert_eq!(sf["fnBtime"], 1_600_000_000_000_i64);
     assert_eq!(sf["hashNote"], "partial: implausible size");
     assert_eq!(sf["hashedBytes"], 4096);
+
+    // CSV: a local time without zone carries no `Z`, neither as record time nor as field.
+    let (s, _, csv) = call(
+        &router,
+        Request::get("/api/artifacts/export.csv?columns=ts,d.end")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let csv = String::from_utf8(csv.to_vec()).unwrap();
+    assert!(csv.contains("2026-02-25T20:43:35"), "{csv}");
+    assert!(
+        !csv.contains("20:43:35Z") && !csv.contains(".000Z"),
+        "{csv}"
+    );
+
+    // Report: the time is marked, and the partial hash says what it covers.
+    let (_, tag) = post(&router, "/api/tags", json!({ "name": "t" })).await;
+    let (s, _) = post(
+        &router,
+        "/api/tags",
+        json!({ "targets": [format!("a:{id}")], "tagId": tag["id"], "on": true }),
+    )
+    .await;
+    assert!(s.is_success(), "{s}");
+    let (s, rep) = post(
+        &router,
+        "/api/reports",
+        json!({ "tagIds": [tag["id"]], "formats": ["pdf"], "provenance": true }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{rep}");
+    let (_, _, pdf) = call(
+        &router,
+        Request::get(format!("/api/reports/{}/file?format=pdf", rep["id"]))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let text = support::pdf_text::pdf_text(&pdf)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("local time, zone unknown"), "{text}");
+    assert!(text.contains("covers only the first 4096 bytes"), "{text}");
+    assert!(text.contains("wall-clock times as recorded"), "{text}");
+}
+
+/// A malformed time filter is refused by every query, not ignored (which passes off everything as
+/// the filtered result).
+#[tokio::test]
+async fn malformed_time_filters_are_refused_everywhere() {
+    let f = fixture();
+    let t = get_ok(&f.router, "/api/threads?limit=1").await["rows"][0]["key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for uri in [
+        "/api/artifacts?limit=1".to_string(),
+        "/api/artifacts/histogram?buckets=5".into(),
+        "/api/artifacts/export.csv?columns=ts".into(),
+        "/api/tree?x=1".into(),
+        "/api/threads?limit=1".into(),
+        format!("/api/thread/messages?key={}&limit=1", enc(&t)),
+        "/api/timeline?x=1".into(),
+        "/api/timeline/events?limit=1".into(),
+        "/api/locations?x=1".into(),
+        "/api/relations?x=1".into(),
+        "/api/stacks?mode=identical".into(),
+    ] {
+        let status = |uri: String| {
+            let r = f.router.clone();
+            async move {
+                call(&r, Request::get(uri).body(Body::empty()).unwrap())
+                    .await
+                    .0
+            }
+        };
+        assert_eq!(status(uri.clone()).await, StatusCode::OK, "{uri}");
+        for bad in ["from=2026-01-01", "to=x", "f.ts=yesterday"] {
+            let uri = format!("{uri}&{bad}");
+            assert_eq!(status(uri.clone()).await, StatusCode::BAD_REQUEST, "{uri}");
+        }
+    }
+}
+
+/// A search word that is also a field name finds conversations by their values only, with the
+/// precomputed tables as without them.
+#[tokio::test]
+async fn thread_search_does_not_match_field_names() {
+    let f = fixture();
+    let live = fixture_with(|_, o| o.live = true);
+    let all = get_ok(&f.router, "/api/threads?limit=100").await["total"]
+        .as_i64()
+        .unwrap();
+    let mut fewer = false;
+    for q in ["body", "timestamp", "sender", "thread", "a", "Bergtour"] {
+        let records = get_ok(&f.router, &format!("/api/artifacts?limit=1000&q={q}")).await;
+        let any = records["total"].as_i64().unwrap() > 0;
+        for r in [&f.router, &live.router] {
+            let v = get_ok(r, &format!("/api/threads?limit=100&q={q}")).await;
+            let n = v["total"].as_i64().unwrap();
+            assert!(any || n == 0, "{q}: {v}");
+            fewer |= n < all && q != "Bergtour";
+        }
+        let of = |v: Value| v["total"].clone();
+        assert_eq!(
+            of(get_ok(&f.router, &format!("/api/threads?limit=100&q={q}")).await),
+            of(get_ok(&live.router, &format!("/api/threads?limit=100&q={q}")).await),
+            "{q}"
+        );
+    }
+    assert!(fewer, "field names still match");
+    let v = get_ok(&f.router, "/api/threads?limit=100&q=Bergtour").await;
+    assert!(v["total"].as_i64().unwrap() > 0, "{v}");
+}
+
+/// Entries replaced right after a match started: in the end the new ones are matched.
+#[tokio::test(flavor = "multi_thread")]
+async fn replaced_list_entries_are_always_matched() {
+    let f = fixture();
+    let (s, v) = post(
+        &f.router,
+        "/api/lists",
+        json!({ "name": "L", "kind": "keyword", "policy": "alert", "raw": "nordtor\n" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let id = v["list"]["id"].as_i64().unwrap();
+    for i in 0..12 {
+        let word = if i % 2 == 0 { "Bergtour" } else { "nordtor" };
+        let (s, v) = post(
+            &f.router,
+            &format!("/api/lists/{id}/entries"),
+            json!({ "raw": format!("{word}\n") }),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        if i % 3 != 0 {
+            continue;
+        }
+        let l = wait_lists(&f.router).await;
+        assert_eq!(l["lists"][0]["status"], "ready", "{l}");
+        let m = get_ok(&f.router, &format!("/api/lists/{id}/matches")).await;
+        assert!(!m["matches"].as_array().unwrap().is_empty(), "{m}");
+        for x in m["matches"].as_array().unwrap() {
+            assert_eq!(x["value"], word, "{m}");
+        }
+    }
 }
 
 /// Opening a record and its conversation is in the activity log, with the stable record key

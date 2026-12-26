@@ -409,8 +409,15 @@ pub(crate) fn assemble(dev: &Arc<dyn BlockDevice>, _head: &[u8]) -> Result<Optio
                     continue;
                 }
                 match plex(dev, &ph, c, &mut ps, vol.size) {
-                    Ok(v) => {
-                        built = Some(v);
+                    Ok((m, start)) => {
+                        let beyond = m.beyond_end();
+                        if beyond > 0 {
+                            warnings.push(format!(
+                                "LDM volume \"{}\" ({label}): {beyond} bytes lie beyond the end of the image (truncated) and read as zeros",
+                                vol.name
+                            ));
+                        }
+                        built = Some((m, start));
                         break;
                     }
                     Err(e) => why.push(e),
@@ -423,7 +430,7 @@ pub(crate) fn assemble(dev: &Arc<dyn BlockDevice>, _head: &[u8]) -> Result<Optio
         match built {
             Some((d, start)) => volumes.push(Volume {
                 name: label,
-                dev: d,
+                dev: Arc::new(d),
                 start,
             }),
             None => warnings.push(format!(
@@ -448,7 +455,7 @@ pub(crate) fn assemble(dev: &Arc<dyn BlockDevice>, _head: &[u8]) -> Result<Optio
     }))
 }
 
-type Plex = (Arc<dyn BlockDevice>, Option<u64>);
+type Plex = (MapDevice, Option<u64>);
 
 /// Builds a plex whose partitions all lie on this disk.
 fn plex(
@@ -487,7 +494,7 @@ fn plex(
             }],
             size,
         );
-        return Ok((Arc::new(m), None));
+        return Ok((m, None));
     }
     ps.sort_by_key(|p| p.vol_off);
     let mut segs = Vec::new();
@@ -513,7 +520,7 @@ fn plex(
     }
     let m = MapDevice::new(segs, size);
     let start = m.contiguous_on(dev);
-    Ok((Arc::new(m), start))
+    Ok((m, start))
 }
 
 /// Test disk built after the specification (also rebuilt for `tests/volmgr.rs`).

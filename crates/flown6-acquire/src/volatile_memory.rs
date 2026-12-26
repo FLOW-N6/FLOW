@@ -191,10 +191,20 @@ impl MemoryReport {
         let json = PathBuf::from(json);
         let mut txt = base.as_os_str().to_os_string();
         txt.push(".acquire.txt");
+        // Never over the report of another acquisition with the same base name.
+        let write_new = |p: &Path, b: &[u8]| -> io::Result<()> {
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(p)
+                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", p.display())))?;
+            f.write_all(b)?;
+            f.sync_all()
+        };
         self.report_file = Some(json.display().to_string());
         crate::report::apply_seal(self, None, &[])?;
         let body = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        std::fs::write(&json, body)?;
+        write_new(&json, &body)?;
         let mut text = self.text();
         if let Some(seal) = &self.seal {
             text.push_str(&format!(
@@ -202,7 +212,7 @@ impl MemoryReport {
                 seal.report
             ));
         }
-        std::fs::write(PathBuf::from(txt), text)?;
+        write_new(Path::new(&txt), text.as_bytes())?;
         Ok(json)
     }
 }
@@ -235,6 +245,30 @@ pub fn acquire_memory(
             },
         )))
     }
+}
+
+/// Files next to the image that a memory acquisition writes; an existing one belongs to
+/// another acquisition (`ram.raw` next to `ram.lime` or `ram.E01`).
+#[cfg(any(target_os = "linux", windows, test))]
+fn refuse_side_files(target: &Path) -> Result<()> {
+    let base = target.with_extension("");
+    let found: Vec<String> = [".acquire.json", ".acquire.txt", ".winpmem.log"]
+        .iter()
+        .map(|s| {
+            let mut p = base.as_os_str().to_os_string();
+            p.push(s);
+            PathBuf::from(p)
+        })
+        .filter(|p| p.exists())
+        .map(|p| p.display().to_string())
+        .collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    Err(AcquireError::Input(format!(
+        "{} already exists and belongs to another acquisition; it will not be overwritten – choose another target",
+        found.join(", ")
+    )))
 }
 
 /// Create a new target file (never overwrite).
@@ -634,6 +668,7 @@ mod linux {
             ));
         }
         let live = LiveInfo::collect(false, Vec::new(), None);
+        refuse_side_files(&target)?;
         let file = create_target(&target)?;
         let mut out = io::BufWriter::with_capacity(BLOCK, file);
         let mut hasher = MultiHasher::new(HashSet::default());
@@ -782,6 +817,42 @@ mod windows {
         Ok(crate::hash::hex(&h.finalize()))
     }
 
+    /// Hashes the image WinPmem wrote.
+    pub(super) fn hash_image(
+        target: &Path,
+        size: u64,
+        on: &mut dyn FnMut(Event),
+        cancel: &AtomicBool,
+    ) -> Result<Digests> {
+        use std::io::Read;
+        let mut hasher = MultiHasher::new(HashSet::default());
+        let mut f = std::fs::File::open(target)?;
+        let mut buf = vec![0u8; BLOCK];
+        let mut done = 0u64;
+        let t1 = Instant::now();
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(AcquireError::Cancelled);
+            }
+            let n = f.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+            done += n as u64;
+            let secs = t1.elapsed().as_secs_f64();
+            on(Event::Progress {
+                phase: "hash".into(),
+                done,
+                total: size,
+                bad_bytes: 0,
+                level: 0,
+                rate: if secs > 0.0 { done as f64 / secs } else { 0.0 },
+            });
+        }
+        Ok(hasher.finish())
+    }
+
     pub fn acquire(
         target: &Path,
         format: MemFormat,
@@ -803,6 +874,7 @@ mod windows {
             ));
         }
         let target = memory_target(target, format);
+        refuse_side_files(&target)?;
         // Reserve the target (never overwrite), then release it again for WinPmem.
         drop(create_target(&target)?);
         let _ = std::fs::remove_file(&target);
@@ -902,31 +974,14 @@ mod windows {
             phase: "hash".into(),
             label: "Hash image".into(),
         });
-        let mut hasher = MultiHasher::new(HashSet::default());
-        let mut f = std::fs::File::open(&target)?;
-        let mut buf = vec![0u8; BLOCK];
-        let mut done = 0u64;
-        let t1 = Instant::now();
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(AcquireError::Cancelled);
+        let hashes = match hash_image(&target, size, on, cancel) {
+            Ok(h) => h,
+            Err(e) => {
+                // Without hashes and report the image is not left behind.
+                let _ = std::fs::remove_file(&target);
+                return Err(e);
             }
-            let n = f.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buf[..n]);
-            done += n as u64;
-            let secs = t1.elapsed().as_secs_f64();
-            on(Event::Progress {
-                phase: "hash".into(),
-                done,
-                total: size,
-                bad_bytes: 0,
-                level: 0,
-                rate: if secs > 0.0 { done as f64 / secs } else { 0.0 },
-            });
-        }
+        };
         warnings.push(format!(
             "Read with WinPmem; its output is in {}",
             log_path.display()
@@ -947,7 +1002,7 @@ mod windows {
             image_bytes: size,
             unreadable_bytes: 0,
             ranges: Vec::new(),
-            hashes: hasher.finish(),
+            hashes,
             live,
             helper: Some(helper),
             warnings,
@@ -967,6 +1022,20 @@ mod windows {
 mod tests {
     use super::*;
     use crate::hash::HashSet;
+
+    /// The report or log of another acquisition under the same base name is never overwritten.
+    #[test]
+    fn side_files_of_another_acquisition_are_refused() {
+        let d = tempfile::tempdir().expect("tmp");
+        let target = d.path().join("ram.raw");
+        assert!(refuse_side_files(&target).is_ok());
+        let json = d.path().join("ram.acquire.json");
+        std::fs::write(&json, b"old").expect("write");
+        let e = refuse_side_files(&target).expect_err("exists");
+        assert!(e.to_string().contains("ram.acquire.json"), "{e}");
+        assert!(MemoryReport::default().save(&target).is_err());
+        assert_eq!(std::fs::read(&json).expect("read"), b"old");
+    }
 
     #[test]
     fn iomem_ranges() {

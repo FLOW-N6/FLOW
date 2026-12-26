@@ -15,7 +15,7 @@ import { Breadcrumb, MoreMenu, WorkspaceToolbar } from "../components/Toolbar";
 import { ViewerLayout } from "../components/ViewerLayout";
 import { cachedListing, folderLabel, inUnassigned, isUnassigned, listDir, splitUnassigned, useFilesEpoch, useFolderMenu } from "../components/DirTree";
 import { ViewerHeader } from "../components/RecordViewer";
-import { MediaStage } from "../components/Media";
+import { EyeButton, MediaStage } from "../components/Media";
 import { mediaDownload } from "../components/viewers/media-kind";
 import { HexView } from "../components/viewers/HexView";
 import { IworkPane } from "../components/viewers/lazy";
@@ -27,9 +27,10 @@ import { ONENOTE_EXTENSIONS, OneNotePreview } from "../components/viewers/onenot
 import { looksLikeSqliteFile } from "../components/viewers/sqlite/sqlite-detect";
 import { SqlitePane } from "../components/viewers/lazy";
 import { Hl } from "../components/Highlight";
-import { FsTime, wallClock } from "../components/DetailSections";
+import { FsTime, sourceUnknownText, wallClock } from "../components/DetailSections";
 import { t, tn } from "../i18n";
 import { isAbort } from "../hooks";
+import { sourceUnknown } from "../versions";
 import { DownloadSmall, FolderIcon, Icon } from "../icons";
 import { PlistView } from "../components/viewers/plist/PlistView";
 
@@ -57,11 +58,13 @@ const PLIST_MIME = /^application\/(x-)?(bplist|plist)/i;
 type Tab = "preview" | "iwork" | "mail" | "onenote" | "plist" | "text" | "sqlite" | "hex" | "info";
 
 function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollapse: () => void; onPrev?: () => void; onNext?: () => void }) {
-  const { setNav, setView, meta, setPendingFilter } = useApp();
+  const { setNav, setView, meta, setPendingFilter, isUnblurred } = useApp();
   const url = api.fileContentUrl(f.path);
   const media: MediaRef | null = f.media
     ? { sha256: f.media, md5: f.md5 ?? null, field: "file", mime: f.mime ?? null, size: f.size, hasThumb: f.hasThumb ?? true, path: f.path, blocked: false, available: meta.image.available ? "image" : "store", match: "exact", candidates: 1, lists: [], stack: null, frames: [] }
     : null;
+  /** The file as the blur setting knows it. */
+  const asRef = { sha256: f.sha256 ?? "", blocked: false } as MediaRef;
   const sqlite = looksLikeSqliteFile(f.name);
   const iwork = IWORK_EXTENSIONS.test(f.name) && f.kind === "file";
   const plist = f.kind === "file" && (PLIST_EXT.test(f.name) || PLIST_MIME.test(f.mime ?? ""));
@@ -97,7 +100,7 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
     ) : null;
   return (
     <div className="viewer-frame">
-      <ViewerHeader title={f.name} subtitle={`${formatBytes(f.size)} · ${f.path}`} onPrev={onPrev} onNext={onNext} navLabel={t("Previous/next file")} onCollapse={onCollapse} actions={download} />
+      <ViewerHeader title={f.name} subtitle={`${sourceUnknownText(f.path, f.sha256) ?? formatBytes(f.size)} · ${f.path}`} onPrev={onPrev} onNext={onNext} navLabel={t("Previous/next file")} onCollapse={onCollapse} actions={download} />
       <div className="viewer-tab-bar" role="tablist" aria-label={t("Viewer tabs")}>
         {tabs.map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "viewer-tab viewer-tab--active" : "viewer-tab"} onClick={() => setTab(k)}>
@@ -111,7 +114,8 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
         ) : tab === "preview" && media ? (
           <MediaStage m={media} />
         ) : tab === "iwork" ? (
-          <IworkPane url={url} />
+          // Pages of a document are pictures too; without a hash only the switch for all applies.
+          <IworkPane url={url} blurred={!isUnblurred(asRef)} eye={f.sha256 ? <EyeButton m={asRef} on={isUnblurred(asRef)} doc /> : null} />
         ) : tab === "mail" ? (
           <MailPreview url={url} size={f.size} fallback={<HexView url={url} size={f.size} />} />
         ) : tab === "onenote" ? (
@@ -132,7 +136,7 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
                 <code>{f.path}</code>
               </dd>
               <dt>{t("Size")}</dt>
-              <dd>{formatBytesExact(f.size)}</dd>
+              <dd>{sourceUnknownText(f.path, f.sha256) ? "–" : formatBytesExact(f.size)}</dd>
               {f.recordedSize != null && (
                 <>
                   <dt>{t("Size in the file system record")}</dt>
@@ -156,7 +160,7 @@ function FileViewer({ f, onCollapse, onPrev, onNext }: { f: FileEntry; onCollaps
                 <FsTime v={f.btime} local={f.localTimes?.includes("btime")} />
               </dd>
               <dt>SHA-256</dt>
-              <dd title={f.contentUnknown ? t("Only the name is known or the content was overwritten: there is no hash, the file is not counted as an empty file.") : undefined}>
+              <dd title={sourceUnknownText(f.path, f.sha256) ?? (f.contentUnknown ? t("Only the name is known or the content was overwritten: there is no hash, the file is not counted as an empty file.") : undefined)}>
                 {f.sha256 ? <code>{f.sha256}</code> : f.contentUnknown ? t("content unknown") : t("not in the case")}
               </dd>
               {f.md5 ? (
@@ -222,6 +226,8 @@ function compareLabel(c: FileVersionRow["compare"] | undefined): string {
 
 export function contentState(r: { kind: string; path: string; state?: string; snapshot?: number; deleted?: boolean; recordedSize?: number; size: number }): string {
   if (r.kind === "dir") return r.deleted && !inUnassigned(r.path) ? t("no file in it today") : "";
+  // Placeholder of a lost source file: whether that file exists today is not known (ADR 0065).
+  if (r.size === 0 && sourceUnknown(r.path, null)) return t("unknown");
   switch (r.state) {
     case undefined:
     case "current":
@@ -259,7 +265,7 @@ export function FilesView() {
   // Selected subfolder row (highlight only; double click or Enter opens it).
   const [selectedDir, setSelectedDir] = useState<string | null>(null);
   // Expanded versions per original path.
-  const [expanded, setExpanded] = useState<Record<string, FileVersionRow[] | "loading">>({});
+  const [expanded, setExpanded] = useState<Record<string, FileVersionRow[] | "loading" | "error">>({});
   // Order of the folder's files, asked from the server per folder (files-04); null = by name.
   const [sort, setSort] = useState<Sort>(null);
   // Switches of the "…" menu: show the earlier versions below every file; only those that differ.
@@ -274,9 +280,11 @@ export function FilesView() {
     setExpanded({});
     setSort(null);
   }, [dir, recursive]);
-  const toggleVersions = (r: FileEntry) => {
+  /** `auto`: opened by "Earlier versions below the file"; a failure then stands in the row only. */
+  const toggleVersions = (r: FileEntry, auto = false) => {
     const orig = r.orig ?? r.path;
-    if (expanded[orig]) {
+    // After a failed load the click tries again.
+    if (expanded[orig] && expanded[orig] !== "error") {
       setExpanded((e) => {
         const n = { ...e };
         delete n[orig];
@@ -289,12 +297,9 @@ export function FilesView() {
       .fileVersions(orig)
       .then((v) => setExpanded((e) => (e[orig] ? { ...e, [orig]: v.versions } : e)))
       .catch((err: Error) => {
-        toast(err.message);
-        setExpanded((e) => {
-          const n = { ...e };
-          delete n[orig];
-          return n;
-        });
+        if (!auto) toast(err.message);
+        // Kept as failed: without the entry the switch for all files would ask again without end.
+        setExpanded((e) => (e[orig] ? { ...e, [orig]: "error" } : e));
       });
   };
 
@@ -344,7 +349,7 @@ export function FilesView() {
     (offset: number, limit: number, signal: AbortSignal) => api.files(dir, flat ? query || undefined : undefined, { recursive: flat ? recursive : false, offset, limit, sort: sortParam }, signal),
     [dir, flat, query, recursive, sortParam]
   );
-  const source = useFileSource(data, dirRows, `${dir}|${query}|${recursive}|${sortParam ?? ""}|${epoch}`, fetchFiles, expanded, differingOnly, toast);
+  const source = useFileSource(data, dirRows, `${dir}|${query}|${recursive}|${sortParam ?? ""}|${epoch}`, fetchFiles, expanded, differingOnly, (msg, run) => toast(msg, { label: t("Try again"), run }));
   const rows: Row[] = source.loaded;
   // "Earlier versions below the file": open the stacks of the loaded files, a few at a time.
   useEffect(() => {
@@ -352,8 +357,9 @@ export function FilesView() {
     const loadingNow = Object.values(expanded).filter((v) => v === "loading").length;
     if (loadingNow >= 6 || Object.keys(expanded).length >= AUTO_VERSIONS) return;
     const next = rows.filter((f) => f.kind === "file" && !f.versionOf && f.versions && !expanded[f.orig ?? f.path]).slice(0, 6 - loadingNow);
-    next.forEach(toggleVersions);
+    next.forEach((f) => toggleVersions(f, true));
   }, [allVersions, rows, expanded]);
+  const versionsCapped = allVersions && Object.keys(expanded).length >= AUTO_VERSIONS && rows.some((f) => f.kind === "file" && !f.versionOf && f.versions && !expanded[f.orig ?? f.path]);
   const withVersions = rows.some((f) => f.kind === "file" && !f.versionOf && f.versions);
   const parts = dir ? dir.split("/") : [];
   const largest = rows.reduce((n, r) => Math.max(n, r.size ?? 0), 0);
@@ -399,14 +405,14 @@ export function FilesView() {
               <button
                 type="button"
                 className="files__stack-toggle"
-                aria-expanded={!!expanded[r.orig ?? r.path]}
-                title={t("More versions of this file – expand to view")}
+                aria-expanded={Array.isArray(expanded[r.orig ?? r.path])}
+                title={expanded[r.orig ?? r.path] === "error" ? t("The versions could not be loaded; click to try again.") : t("More versions of this file – expand to view")}
                 onClick={(e) => {
                   e.stopPropagation();
                   toggleVersions(r);
                 }}
               >
-                {expanded[r.orig ?? r.path] ? "▾ " : "▸ "}
+                {expanded[r.orig ?? r.path] === "error" ? "⚠ " : expanded[r.orig ?? r.path] ? "▾ " : "▸ "}
                 {tn(r.versions, "+1 version", "+{n} versions", { n: r.versions })}
                 {r.differs ? ` · ${tn(r.differs, "1 differs", "{n} differ", { n: r.differs })}` : ""}
               </button>
@@ -421,7 +427,7 @@ export function FilesView() {
       kind: "compact",
       className: "table-cell--num",
       display: flat,
-      value: (r) => formatBytes(r.size),
+      value: (r) => (sourceUnknownText(r.path, r.sha256) ? "–" : formatBytes(r.size)),
       // A fine bar under the size: share of the largest entry in this listing.
       render: (r) => (
         <span
@@ -429,7 +435,7 @@ export function FilesView() {
           style={{ "--share": r.size && largest ? `${Math.max(2, Math.round((r.size / largest) * 100))}%` : "0%" } as CSSProperties}
           title={r.recordedSize != null ? `${t("Size in the file system record")}: ${formatBytes(r.recordedSize)}` : undefined}
         >
-          {formatBytes(r.size)}
+          {sourceUnknownText(r.path, r.sha256) ? "–" : formatBytes(r.size)}
           {r.recordedSize != null && <span className="muted"> ({formatBytes(r.recordedSize)})</span>}
         </span>
       )
@@ -512,6 +518,11 @@ export function FilesView() {
       {data?.pending ? (
         <p className="files__notice" role="status">
           {t("The image is still being read: shown so far are the files known from the case. The view completes itself.")}
+        </p>
+      ) : null}
+      {versionsCapped ? (
+        <p className="files__notice" role="status">
+          {t("Earlier versions are open for the first {n} files; open those of the others in the “State” column.", { n: formatCount(AUTO_VERSIONS) })}
         </p>
       ) : null}
       {data?.source === "case" ? (

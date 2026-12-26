@@ -240,3 +240,36 @@ A logical acquisition could not be checked again after copying or transport. Now
   hashes, damage fails) as a job of the acquisition list: `POST /api/launcher/image/verify
   {image, report?}`, progress, log and cancel like an acquisition, the result (`verify`) in the
   job status. In network mode it needs the role Imager and paths inside the shares.
+
+## Addendum 2026-12-26: alternate data streams and empty folders of live folders
+
+Reading via the operating system left out alternate data streams and empty folders; the report only
+said so. Now they are acquired.
+
+- **Streams (Windows).** Every file and folder is asked for its named streams
+  (`GetFileInformationByHandleEx`, `FileStreamInfo`, handle with attribute access only). Each is
+  acquired like a file as `<path>:<stream>`, the form raw NTFS reading already uses, with size, hashes
+  and the times of its file. `Zone.Identifier` is a stream like any other. AFF4-L records the name as
+  `flown6:stream`, the CSV list in the new last column `stream`; the readers return it as
+  `Entry.stream`. A selected file takes its streams along; one stream can be selected as
+  `<path>:<stream>`. A stream that cannot be listed or read is reported under "Not acquired".
+  File systems without streams have none.
+- **Empty folders (all systems).** AFF4-L: an `aff4:Folder` object with name, times and attributes (the
+  class pyaff4 uses); zip: an ordinary directory entry. In the hash list and the overall hash an empty
+  folder is the line `<path>/` with the SHA-256 of zero bytes, so a missing one is found by
+  verification. A folder with anything in it is not listed, even if its content could not be acquired
+  (that is reported). FLOW returns them through `ImageSource::empty_folders`, not as files; browsing
+  shows them, a case lists only files and gets a note.
+- **Containers from before** open and verify unchanged. Earlier versions of FLOW open new containers,
+  but report an empty folder as missing when verifying, and do not open an AFF4-L container that holds
+  nothing but empty folders.
+- **Other tools** (checked on Windows): `tar`, 7-Zip and Python unpack all files and streams of both
+  containers; a stream becomes `<file>_<stream>` (zip) or `<file>%3A<stream>` (AFF4-L). Empty folders
+  are created from the zip; in AFF4-L they exist only in `information.turtle`. `Expand-Archive` of
+  PowerShell 5.1 refuses names with `:` in the zip container and unpacks the rest; this already
+  applied to zip containers from raw NTFS reading. AFF4-L is not affected. Not checked with pyaff4.
+- **Still missing** when reading via the operating system: extended attributes, and the times and
+  attributes of folders that are not empty.
+
+Tests: `logical::tests::alternate_data_streams_are_acquired` (NTFS folder), `empty_folders_are_acquired`,
+`ads::tests`.

@@ -133,15 +133,36 @@ function transferDecode(body: string, encoding: string): string {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", zwnj: "", shy: "" };
 
+/** Without the ranges from each match of `open` to the next match of `close(match)`. An opening
+ *  without an end stays as text. Linear: once an end is missing it is not searched for again (a
+ *  regular expression would scan to the end of the text from every opening). */
+function without(html: string, open: RegExp, close: (m: RegExpExecArray) => RegExp): string {
+  const missing = new Set<string>();
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const end = close(m);
+    if (missing.has(end.source)) continue;
+    end.lastIndex = open.lastIndex;
+    if (!end.exec(html)) {
+      missing.add(end.source);
+      continue;
+    }
+    out += html.slice(from, m.index);
+    from = open.lastIndex = end.lastIndex;
+  }
+  return out + html.slice(from);
+}
+
 /** Readable text from HTML source: no tags, no scripts/styles, block ends as line breaks. Never rendered. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
+  // Browsers and mail programs also end a comment at `--!>`; what follows is visible text.
+  const visible = without(without(html, /<!--/g, () => /--!?>/g), /<(script|style|head|title)\b/gi, (m) => new RegExp(`</${m[1]!.toLowerCase()}\\s*>`, "gi"));
+  const lines = visible
     .replace(/\s+/g, " ")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)\s*>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
+    .replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)\s*>/gi, "\n");
+  return without(lines, /</g, () => />/g)
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
       if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? all;
       const code = e[1]!.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);

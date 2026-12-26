@@ -236,7 +236,7 @@ fn classify(e: ExportError, out: &Path) -> CliError {
 }
 
 /// A case folder with exhibits (ADR 0033) exports its case index, as long as it is up to date.
-fn fall_index(dir: &Path, format: &str) -> Result<PathBuf, CliError> {
+fn fall_index(dir: &Path, format: &str, annotations: bool) -> Result<PathBuf, CliError> {
     use flown6_case::fall::{Fall, IndexPlan};
     if format == "html" {
         return Err(input(anyhow::anyhow!(
@@ -245,6 +245,9 @@ fn fall_index(dir: &Path, format: &str) -> Result<PathBuf, CliError> {
         )));
     }
     let f = Fall::open(dir).map_err(input)?;
+    if annotations {
+        super::settle_annotations(&f)?;
+    }
     match f.index_plan() {
         IndexPlan::Fresh if !f.manifest.exhibits.is_empty() => Ok(f.current_index()),
         IndexPlan::Fresh => Err(input(anyhow::anyhow!(
@@ -271,7 +274,7 @@ pub fn run(mut a: Args, json: bool) -> CliResult {
     }
     let fall_dir = flown6_case::fall::is_fall(&a.case).then(|| a.case.clone());
     if fall_dir.is_some() {
-        a.case = fall_index(&a.case, &a.format)?;
+        a.case = fall_index(&a.case, &a.format, a.annotations)?;
     }
     let sidecar = sidecar_of(&a.case, fall_dir.as_deref());
     if !a.case.is_file() {

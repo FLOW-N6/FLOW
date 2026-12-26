@@ -126,6 +126,16 @@ fn known_damaged(case: &Path) -> bool {
         .any(|p| p == case)
 }
 
+/// Marks the lost source files in the salvaged copy `db`; number of records kept by it.
+fn keep_without_source(db: &Path) -> flown6_case::Result<usize> {
+    let c = rusqlite::Connection::open(db)?;
+    flown6_case::untrusted_schema(&c)?;
+    let tx = c.unchecked_transaction()?;
+    let n = flown6_case::derived::keep_without_source(&tx)?;
+    tx.commit()?;
+    Ok(n)
+}
+
 /// Checks the case file and salvages it into a temporary copy if needed. Returns the path that
 /// is read from, the copy (keeps it alive) and the findings. Not readable (no SQLite,
 /// nothing to salvage): error as before.
@@ -168,6 +178,19 @@ fn prepare_case_db(
             h.degraded = true;
             h.salvaged = true;
             h.notes.insert(0, format!("Salvage: {}.", rep.summary()));
+            // Records whose source file is lost stay visible (ADR 0065).
+            match keep_without_source(&out) {
+                Ok(0) => {}
+                Ok(n) => h
+                    .notes
+                    .insert(1, format!("Kept without source file: {n} records.")),
+                Err(e) => h.notes.insert(
+                    1,
+                    format!(
+                        "Records whose source file is lost could not be kept and are missing: {e}"
+                    ),
+                ),
+            }
             Ok((out, Some(tmp), h))
         }
         Err(e) => {
@@ -232,16 +255,31 @@ pub struct FallWatch {
     /// The index file opened and its identity.
     index: PathBuf,
     index_id: Option<(u64, u64)>,
+    /// State of the opened index, the sidecar, and whether the annotations had moved on from this
+    /// state before ([`flown6_case::notes::keys_moved_from`]).
+    index_state: Option<String>,
+    sidecar: PathBuf,
+    moved_before: Option<String>,
     /// A background build of this program writes the next state beside the open index: that is
     /// no change by another program (its banner offers to load it).
     pub own_build: AtomicBool,
+    /// The index file that build has finished ([`FallWatch::built`]).
+    own_next: Mutex<Option<(u64, u64)>>,
     /// Last check (checks are cheap but may hit a slow drive) and its finding, which sticks.
     last: Mutex<(Option<std::time::Instant>, Option<String>)>,
 }
 
 impl FallWatch {
     fn new(f: &flown6_case::fall::Fall, index: &Path) -> FallWatch {
+        let index_state = f.index_state(index);
+        let sidecar = f.notes_path();
         FallWatch {
+            moved_before: index_state
+                .as_deref()
+                .and_then(|s| flown6_case::notes::keys_moved_from(&sidecar, s)),
+            index_state,
+            sidecar,
+            own_next: Mutex::new(None),
             manifest_stamp: file_stamp(&f.dir.join(flown6_case::fall::MANIFEST)),
             exhibits: f
                 .manifest
@@ -254,6 +292,21 @@ impl FallWatch {
             own_build: AtomicBool::new(false),
             last: Mutex::new((None, None)),
         }
+    }
+
+    /// The background build of this program is done: `index` is its next state. Any other index is
+    /// from now on again a change by another program.
+    pub fn built(&self, index: &Path) {
+        *self.own_next.lock().unwrap_or_else(|e| e.into_inner()) = file_identity(index);
+        self.own_build.store(false, Ordering::Relaxed);
+    }
+
+    /// Have the annotations moved to the record keys of another index? One written from this view
+    /// now would keep a key that means nothing there, or another record.
+    fn keys_moved(&self) -> bool {
+        self.index_state.as_deref().is_some_and(|s| {
+            flown6_case::notes::keys_moved_from(&self.sidecar, s) != self.moved_before
+        })
     }
 
     /// `Some(reason)` once the case on disk differs from the opened one.
@@ -286,9 +339,15 @@ impl FallWatch {
             let current = flown6_case::fall::Fall::open(dir)
                 .map(|f| f.current_index())
                 .unwrap_or_else(|_| self.index.clone());
-            if current != self.index || file_identity(&current) != self.index_id {
+            let id = file_identity(&current);
+            let own = *self.own_next.lock().unwrap_or_else(|e| e.into_inner());
+            if (current != self.index || id != self.index_id) && (own.is_none() || id != own) {
                 why = Some("its case index was replaced".to_string());
             }
+        }
+        // Also when it is this program's own next state, once it was taken over.
+        if why.is_none() && self.keys_moved() {
+            why = Some("its case index was replaced".to_string());
         }
         last.1 = why.clone();
         why
@@ -1408,7 +1467,100 @@ pub fn load_hashsets(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::in_handover_package;
+    use super::{FallWatch, in_handover_package};
+    use flown6_case::fall::{BuildOptions, Fall};
+    use std::path::Path;
+    use std::sync::atomic::Ordering;
+
+    /// Case file with one record at `source_ref`.
+    fn case_file(path: &Path, source_ref: &str) {
+        const YAML: &str = r#"
+schema: 1
+id: android/com.example.chat/messages
+version: 1
+app: { package: com.example.chat, versions: [] }
+platform: android
+category: messaging
+source: { kind: sqlite, path_glob: "a.db", query: "SELECT 1 AS id, 2 AS ts" }
+fields:
+  id: { from: id, type: string, key: true }
+  timestamp: { from: ts, type: datetime, format: unix_ms, tz: utc }
+fixtures: [fixtures/x/a.db]
+ground_truth: [truth/x/t.jsonl]
+"#;
+        let d = flown6_catalog::parse_yaml(YAML).unwrap();
+        let _ = std::fs::remove_file(path);
+        let w = flown6_case::CaseWriter::create(path).unwrap();
+        w.add_description(&d.id, 1, "abc", YAML).unwrap();
+        let sf = w
+            .add_source_file(&flown6_case::SourceFileRow {
+                path: "data/a.db".into(),
+                size: 1,
+                sha256: "s".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        w.add_artifact(&flown6_case::ArtifactRow {
+            description_id: d.id.clone(),
+            source_file_id: sf,
+            source_ref: source_ref.into(),
+            data: r#"{"id":"1"}"#.into(),
+            ..Default::default()
+        })
+        .unwrap();
+        w.finish(&[&d]).unwrap();
+    }
+
+    /// The own background build does not lock the open view: annotations stay possible until its
+    /// index is taken over and their record keys have moved. An index of another program does.
+    #[test]
+    fn open_view_accepts_annotations_until_their_keys_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let case = dir.path().join("a.db");
+        case_file(&case, "row:0");
+        let mut f = Fall::create(&dir.path().join("fall"), "t", None).unwrap();
+        f.add_exhibit("A", "A", &case, None, "ann").unwrap();
+        f.build_index(&mut |_| {}).unwrap();
+        let key = |index: &Path| -> String {
+            flown6_case::open_read_only(index)
+                .unwrap()
+                .query_row("SELECT 'r:' || record_key FROM artifacts", [], |r| r.get(0))
+                .unwrap()
+        };
+        f.notes()
+            .unwrap()
+            .add_note(&key(&f.index_path()), "x", "ann")
+            .unwrap();
+        // Two views of the same state: one of the program that builds, one of another.
+        let (own, other) = (
+            FallWatch::new(&f, &f.index_path()),
+            FallWatch::new(&f, &f.index_path()),
+        );
+        // Without the pause between two checks.
+        let check = |w: &FallWatch| {
+            w.last.lock().unwrap().0 = None;
+            w.check(&f.dir)
+        };
+        assert_eq!((check(&own), check(&other)), (None, None));
+
+        own.own_build.store(true, Ordering::Relaxed);
+        case_file(&case, "rowid:7");
+        let opts = BuildOptions {
+            beside: true,
+            ..Default::default()
+        };
+        f.build_index_opts(&mut |_| {}, &opts).unwrap();
+        assert_eq!(check(&own), None, "while the build ends");
+        own.built(&f.current_index());
+        assert_eq!(check(&own), None, "the own next state waits");
+        assert!(check(&other).is_some());
+
+        let now = f.take_next_index();
+        assert!(check(&own).is_some(), "the keys have moved");
+        let reopened = FallWatch::new(&f, &now);
+        assert_eq!(check(&reopened), None);
+        assert_eq!(f.notes().unwrap().notes(&key(&now)).unwrap().len(), 1);
+    }
 
     #[test]
     fn a_sidecar_is_in_a_package_only_when_the_checksums_list_its_case() {

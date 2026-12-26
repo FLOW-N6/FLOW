@@ -5,8 +5,9 @@
 //   node scripts/compare.mjs 'http://127.0.0.1:7791/?t=<token>' /tmp/demo/html/index.html
 // (the address the viewer printed, with its access token, ADR 0086)
 //
-// Needs playwright-core (devDependency) and a Chrome/Chromium (CHROME=…, default /usr/bin/google-chrome).
+// Needs playwright-core (devDependency) and a Chrome/Chromium (CHROME=…, else found by browser.mjs).
 import { chromium } from "playwright-core";
+import { findChrome } from "./browser.mjs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -181,7 +182,7 @@ function normalize(v) {
   return v;
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--allow-file-access-from-files", "--no-sandbox"] });
+const browser = await chromium.launch({ executablePath: findChrome(), args: ["--allow-file-access-from-files", "--no-sandbox"] });
 const ctx = await browser.newContext();
 const pages = {};
 for (const [name, url] of [

@@ -3,6 +3,9 @@
 //! device tree; inside it key = virtual block, value = `(data block << 24) | time`.
 //! Format knowledge: kernel documentation `Documentation/admin-guide/device-mapper/thin-provisioning.rst`
 //! and the public description of the persistent-data structures (thin-provisioning-tools).
+//!
+//! A damaged node only costs the virtual blocks below it. They are returned as lost, so that
+//! they are not mistaken for blocks never written (which read as zeros).
 
 use crate::fs::util::{le32, le64};
 use crate::{BlockDevice, ImageError, Result};
@@ -18,6 +21,17 @@ const MAX_TREE_DEPTH: usize = 16;
 pub(crate) struct ThinMap {
     pub block_sectors: u64,
     pub mappings: Vec<(u64, u64)>,
+    /// Virtual blocks (from, to) whose mapping could not be read, ascending.
+    pub lost: Vec<(u64, u64)>,
+}
+
+/// Leaf entries below a node and the key ranges (from, to) of unreadable subtrees.
+#[derive(Default)]
+struct Found {
+    entries: Vec<(u64, u64)>,
+    lost: Vec<(u64, u64)>,
+    /// Why the first of them was lost.
+    why: Option<ImageError>,
 }
 
 fn corrupt(d: impl Into<String>) -> ImageError {
@@ -48,7 +62,9 @@ pub(crate) fn read(meta: &dyn BlockDevice, dev_id: u64, limit: usize) -> Result<
         return Err(corrupt("data block size 0"));
     }
     let mut seen = HashSet::new();
-    let mut top = Vec::new();
+    let mut top = Found::default();
+    let all = (0, u64::MAX);
+    let want = Some(dev_id);
     walk(
         meta,
         mapping_root,
@@ -56,35 +72,47 @@ pub(crate) fn read(meta: &dyn BlockDevice, dev_id: u64, limit: usize) -> Result<
         &mut seen,
         &mut top,
         1 << 20,
-        Some(dev_id),
+        want,
+        all,
     )?;
-    let Some(&(_, root)) = top.iter().find(|(k, _)| *k == dev_id) else {
+    let Some(&(_, root)) = top.entries.iter().find(|(k, _)| *k == dev_id) else {
+        // Only subtrees that could hold the device were visited.
+        if let Some(e) = top.why {
+            return Err(e);
+        }
         return Ok(ThinMap {
             block_sectors,
             mappings: Vec::new(),
+            lost: Vec::new(),
         });
     };
-    let mut leaves = Vec::new();
-    walk(meta, root, 0, &mut seen, &mut leaves, limit, None)?;
-    let mut mappings: Vec<(u64, u64)> = leaves.into_iter().map(|(k, v)| (k, v >> 24)).collect();
+    let mut found = Found::default();
+    walk(meta, root, 0, &mut seen, &mut found, limit, None, all)?;
+    let entries = found.entries.into_iter();
+    let mut mappings: Vec<(u64, u64)> = entries.map(|(k, v)| (k, v >> 24)).collect();
     mappings.sort_unstable();
     mappings.dedup_by_key(|m| m.0);
+    found.lost.sort_unstable();
     Ok(ThinMap {
         block_sectors,
         mappings,
+        lost: found.lost,
     })
 }
 
-/// Collects (key, value) of all leaves under `nr`. Values are 64 bits; `want` restricts
-/// the search at the top level to one key.
+/// Collects (key, value) of all leaves under `nr`, which holds the keys `lo..hi`. Values are 64
+/// bits; `want` restricts the search at the top level to one key. An error means that `nr`
+/// itself is unusable (or `limit` is reached); unusable subtrees end up in `out.lost`.
+#[allow(clippy::too_many_arguments)]
 fn walk(
     meta: &dyn BlockDevice,
     nr: u64,
     depth: usize,
     seen: &mut HashSet<u64>,
-    out: &mut Vec<(u64, u64)>,
+    out: &mut Found,
     limit: usize,
     want: Option<u64>,
+    (lo, hi): (u64, u64),
 ) -> Result<()> {
     if depth > MAX_TREE_DEPTH {
         return Err(corrupt("B-tree too deep"));
@@ -102,13 +130,16 @@ fn walk(
     }
     let key = |i: usize| le64(&b, 32 + 8 * i);
     let val = |i: usize| le64(&b, 32 + 8 * max + 8 * i);
+    if (1..n).any(|i| key(i - 1) >= key(i)) {
+        return Err(corrupt(format!("keys of B-tree node {nr} not ascending")));
+    }
     if flags & LEAF != 0 {
         for i in 0..n {
             if want.is_none_or(|w| w == key(i)) {
-                if out.len() >= limit {
+                if out.entries.len() >= limit {
                     return Err(corrupt("too many thin mappings"));
                 }
-                out.push((key(i), val(i)));
+                out.entries.push((key(i), val(i)));
             }
         }
     } else if flags & INTERNAL != 0 {
@@ -119,7 +150,17 @@ fn walk(
             {
                 continue;
             }
-            walk(meta, val(i), depth + 1, seen, out, limit, want)?;
+            let from = if i == 0 { lo } else { key(i).max(lo) };
+            let to = if i + 1 < n { key(i + 1).min(hi) } else { hi };
+            if let Err(e) = walk(meta, val(i), depth + 1, seen, out, limit, want, (from, to)) {
+                if out.entries.len() >= limit {
+                    return Err(e);
+                }
+                if from < to {
+                    out.lost.push((from, to));
+                }
+                out.why.get_or_insert(e);
+            }
         }
     } else {
         return Err(corrupt(format!("node {nr} without type")));
@@ -166,6 +207,7 @@ pub(crate) mod tests {
         let m = read(&MemDevice(sample(128)), 1, 100).unwrap();
         assert_eq!(m.block_sectors, 128);
         assert_eq!(m.mappings, vec![(0, 5), (2, 6)]);
+        assert_eq!(m.lost, []);
         assert!(
             read(&MemDevice(sample(128)), 9, 100)
                 .unwrap()
@@ -179,7 +221,19 @@ pub(crate) mod tests {
         let mut m = sample(128);
         // Leaf 4 becomes an inner node pointing to block 2.
         m[4 * BLOCK..5 * BLOCK].copy_from_slice(&node(4, false, &[(2, 2)]));
-        assert!(read(&MemDevice(m), 1, 100).is_err());
+        let got = read(&MemDevice(m), 1, 100).unwrap();
+        assert_eq!(got.mappings, [(0, 5)]);
+        assert_eq!(got.lost, [(2, u64::MAX)]);
+        // Unreadable first leaf; unreadable root of the device or of the top level.
+        let mut m = sample(128);
+        m[3 * BLOCK..4 * BLOCK].fill(0);
+        let got = read(&MemDevice(m), 1, 100).unwrap();
+        assert_eq!((got.mappings, got.lost), (vec![(2, 6)], vec![(0, 2)]));
+        for block in [1, 2] {
+            let mut m = sample(128);
+            m[block * BLOCK..(block + 1) * BLOCK].fill(0);
+            assert!(read(&MemDevice(m), 1, 100).is_err());
+        }
         let s = sample(128);
         for cut in (0..s.len()).step_by(1001) {
             let _ = read(&MemDevice(s[..cut].to_vec()), 1, 100);

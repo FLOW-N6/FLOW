@@ -619,13 +619,25 @@ fn sig_key_expiry(body: &[u8]) -> Option<i64> {
     let sub = body.get(6..6 + hc)?;
     let mut p = 0;
     while p < sub.len() {
-        let l = sub[p] as usize;
-        if l == 0 || p + 1 + l > sub.len() {
+        // Length: 1, 2 or 5 bytes (RFC 4880 §5.2.3.1).
+        let (l, head) = match sub[p] {
+            n @ 0..192 => (usize::from(n), 1),
+            n @ 192..255 => (
+                ((usize::from(n) - 192) << 8) + usize::from(*sub.get(p + 1)?) + 192,
+                2,
+            ),
+            255 => {
+                let b = sub.get(p + 1..p + 5)?;
+                (u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize, 5)
+            }
+        };
+        let sp = sub.get(p + head..(p + head).checked_add(l)?)?;
+        if l == 0 {
             break;
         }
-        let sp = &sub[p + 1..p + 1 + l];
-        p += 1 + l;
-        if sp.first() == Some(&9) && sp.len() >= 5 {
+        p += head + l;
+        // Bit 7 of the type: critical.
+        if sp[0] & 0x7f == 9 && sp.len() >= 5 {
             return Some(u32::from_be_bytes([sp[1], sp[2], sp[3], sp[4]]) as i64);
         }
     }
@@ -742,6 +754,22 @@ fn decode_text(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Expiration marked critical, behind a subpacket with a two-byte length.
+    #[test]
+    fn key_expiry_critical_and_after_long_subpackets() {
+        let mut sub = vec![192, 8]; // 200 bytes
+        sub.extend([20; 200]);
+        sub.extend([5, 0x89, 0, 1, 0x51, 0x80]);
+        let mut body = vec![4, 0x13, 1, 8];
+        body.extend((sub.len() as u16).to_be_bytes());
+        body.extend(&sub);
+        assert_eq!(sig_key_expiry(&body), Some(86_400));
+        // A length beyond the packet ends the search.
+        let n = body.len();
+        body[6] = 255;
+        assert_eq!(sig_key_expiry(&body[..n]), None);
+    }
 
     #[test]
     fn unknown_algorithm_is_english() {

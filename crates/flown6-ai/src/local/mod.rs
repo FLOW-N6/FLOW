@@ -135,6 +135,9 @@ pub fn unload_all() {
     }
 }
 
+// The loaders below check every model file against its manifest before loading (once per
+// process): the transcript names the model by that hash, so a file changed after the
+// installation must not be used under it.
 fn installed(models_dir: &Path, id: &str) -> Result<(std::path::PathBuf, Manifest)> {
     models::installed(models_dir, id).ok_or_else(|| {
         AiError::Model(format!(
@@ -174,6 +177,7 @@ pub fn whisper(
             if let Some(Loaded::WhisperCpp(w)) = map.get(&key) {
                 return Ok((WhisperModel::Cpp(w.clone()), man));
             }
+            models::verify(&dir, &man)?;
             let w = Arc::new(Mutex::new(whisper_cpp::WhisperCpp::start(&file, cpu)?));
             map.insert(key, Loaded::WhisperCpp(w.clone()));
             Ok((WhisperModel::Cpp(w), man))
@@ -193,6 +197,7 @@ fn whisper_candle(
     if let Some(Loaded::Whisper(w)) = map.get(&key) {
         return Ok((w.clone(), man));
     }
+    models::verify(dir, &man)?;
     let w = Arc::new(Mutex::new(whisper::Whisper::load(dir, &man, dev)?));
     map.insert(key, Loaded::Whisper(w.clone()));
     Ok((w, man))
@@ -214,6 +219,7 @@ pub fn t5(
     if let Some(Loaded::T5(w)) = map.get(&key) {
         return Ok((w.clone(), man));
     }
+    models::verify(&dir, &man)?;
     let w = Arc::new(Mutex::new(t5::T5::load(&dir, &man, dev)?));
     map.insert(key, Loaded::T5(w.clone()));
     Ok((w, man))
@@ -314,5 +320,33 @@ impl crate::Translator for LocalTranslator {
             service: Some("local".into()),
             params: serde_json::json!({"decoding": "greedy", "segmentation": "sentence, clause", "device": self.device}),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::catalog::Engine;
+
+    /// A model file changed after the installation is not loaded: the provenance would name the
+    /// hash of the original.
+    #[test]
+    fn changed_model_files_are_not_loaded() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        for f in ["config.json", "tokenizer.json", "model.safetensors"] {
+            std::fs::write(src.join(f), b"{}").unwrap();
+        }
+        let models = d.path().join("models");
+        for (id, engine) in [("w", Engine::Whisper), ("t", Engine::T5)] {
+            models::import_own(&models, &src, id, engine).unwrap();
+            std::fs::write(models.join(id).join("config.json"), b"[]").unwrap();
+        }
+        let e = whisper(&models, "w", "cpu").err().unwrap().to_string();
+        assert!(e.contains("does not match the manifest"), "{e}");
+        let e = t5(&models, "t", "cpu").err().unwrap().to_string();
+        assert!(e.contains("does not match the manifest"), "{e}");
     }
 }

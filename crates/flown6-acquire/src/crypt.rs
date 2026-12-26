@@ -50,7 +50,12 @@ pub struct DecryptedSource {
     info: SourceInfo,
     inner: Arc<SourceDevice>,
     view: DecryptedDisk,
+    /// Decrypted volumes (start, end) on the source.
+    volumes: Vec<(u64, u64)>,
 }
+
+/// Marks a note about unreadable ranges inside a decrypted volume.
+pub(crate) const DAMAGE_IN_VOLUME: &str = "inside a decrypted volume";
 
 impl DecryptedSource {
     pub fn set_path(&mut self, path: String) {
@@ -73,6 +78,45 @@ impl Source for DecryptedSource {
 
     fn set_direct(&mut self, direct: bool) {
         self.inner.with(|s| s.set_direct(direct));
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        let mut w = self.inner.with(|s| s.warnings());
+        let hit = |(o, l): &&(u64, u64)| {
+            self.volumes
+                .iter()
+                .any(|(s, e)| *o < *e && o.saturating_add(*l) > *s)
+        };
+        let ranges = self.inner.with(|s| s.damaged_ranges());
+        let n = ranges.iter().filter(hit).count();
+        if n > 0 {
+            w.push(format!(
+                "{n} unreadable range(s) of the source lie {DAMAGE_IN_VOLUME}: the data there is meaningless, not zeros"
+            ));
+        }
+        w
+    }
+
+    /// Only ranges outside the decrypted volumes: inside, offsets and content differ from the
+    /// source (see [`DecryptedSource::warnings`]).
+    fn damaged_ranges(&self) -> Vec<crate::util::BadRange> {
+        let mut out = Vec::new();
+        for (o, l) in self.inner.with(|s| s.damaged_ranges()) {
+            let (mut pos, end) = (o, o.saturating_add(l));
+            for (s, e) in &self.volumes {
+                if *s >= end || *e <= pos {
+                    continue;
+                }
+                if *s > pos {
+                    out.push((pos, s - pos));
+                }
+                pos = pos.max(*e);
+            }
+            if pos < end {
+                out.push((pos, end - pos));
+            }
+        }
+        out
     }
 }
 
@@ -115,9 +159,63 @@ pub fn decrypted_source(dev: Arc<SourceDevice>, found: &[Found]) -> Option<Decry
     }
     let mut info = dev.info();
     info.path = format!("{} (decrypted)", info.path);
+    let mut volumes: Vec<(u64, u64)> = found
+        .iter()
+        .filter(|f| f.device.is_some())
+        .map(|f| (f.volume.start, f.volume.start.saturating_add(f.volume.len)))
+        .collect();
+    volumes.sort_unstable();
     Some(DecryptedSource {
         info,
         inner: dev,
         view,
+        volumes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Damaged(SourceInfo);
+
+    impl Source for Damaged {
+        fn info(&self) -> &SourceInfo {
+            &self.0
+        }
+        fn read_at(&mut self, _offset: u64, buf: &mut [u8]) -> io::Result<()> {
+            buf.fill(0);
+            Ok(())
+        }
+        fn warnings(&self) -> Vec<String> {
+            vec!["chunk missing".into()]
+        }
+        fn damaged_ranges(&self) -> Vec<crate::util::BadRange> {
+            vec![(0, 512), (3584, 1024), (9000, 100)]
+        }
+    }
+
+    /// Damage of the source reaches the report of the decrypted image; inside a decrypted
+    /// volume it is not called zeros.
+    #[test]
+    fn damage_of_the_source_is_passed_on() {
+        let inner = Arc::new(SourceDevice::new(Box::new(Damaged(SourceInfo {
+            size: 16384,
+            sector_size: 512,
+            ..SourceInfo::default()
+        }))));
+        let base: Arc<dyn BlockDevice> = inner.clone();
+        let mut d = DecryptedSource {
+            info: inner.info(),
+            inner,
+            view: DecryptedDisk::new(base, &[]),
+            volumes: vec![(4096, 8192)],
+        };
+        assert_eq!(d.damaged_ranges(), [(0, 512), (3584, 512), (9000, 100)]);
+        let w = d.warnings();
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert!(w[1].contains(DAMAGE_IN_VOLUME));
+        d.volumes.clear();
+        assert_eq!(d.warnings(), ["chunk missing"]);
+    }
 }

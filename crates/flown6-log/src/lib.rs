@@ -37,7 +37,7 @@ pub use code::{EventCode, Level, codes};
 pub use console::{Console, say, say_out};
 pub use diag::{Diagnostic, Probe, ReportDiag, ReportNone, report};
 pub use file::{DEBUG_UNTIL, DiagFile, FileOptions, enable_debug};
-pub use panic::{install_panic_hook, panic_location, record_panic};
+pub use panic::{install_panic_hook, panic_caught, panic_location, record_panic};
 pub use ring::{Ring, ring_snapshot};
 pub use span::{Span, SpanGuard, SpanRec, current_spans, enter_spans};
 pub use time::{now_ms, rfc3339_ms};

@@ -175,9 +175,9 @@ pub fn ansi(b: &[u8]) -> String {
     s.replace('\u{000B}', "\n")
 }
 
-/// Seconds since 1980-01-01 (Time32, MS-ONE 2.3.1) as Unix seconds.
-pub fn time32(v: u32) -> i64 {
-    i64::from(v) + 315_532_800
+/// Seconds since 1980-01-01 (Time32, MS-ONE 2.3.1) as Unix seconds; `None` for 0 (not set).
+pub fn time32(v: u32) -> Option<i64> {
+    (v != 0).then(|| i64::from(v) + 315_532_800)
 }
 
 /// FILETIME (100 ns since 1601) as Unix seconds; `None` for 0 and implausible values.
@@ -222,7 +222,8 @@ mod tests {
     fn text_and_times() {
         assert_eq!(utf16(b"A\0b\0\0\0x\0"), "Ab");
         assert_eq!(ansi(b"Gr\xfcn\0x"), "Grün");
-        assert_eq!(time32(0), 315_532_800);
+        assert_eq!(time32(0), None);
+        assert_eq!(time32(1), Some(315_532_801));
         assert_eq!(filetime(0), None);
         assert_eq!(
             filetime(116_444_736_000_000_000 + 400_000_000 * 10_000_000),

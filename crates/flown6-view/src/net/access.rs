@@ -95,6 +95,7 @@ fn rule(method: &Method, path: &str) -> Option<Rule> {
         "/api/launcher/fall/remove"
         | "/api/launcher/fall/index"
         | "/api/launcher/fall/content-index"
+        | "/api/launcher/fall/fts-fold"
             if post =>
         {
             r(&[], &["fall"])
@@ -519,13 +520,33 @@ fn refuse(status: StatusCode, msg: &str, code: &str) -> Response {
     (status, Json(json!({ "error": msg, "code": code }))).into_response()
 }
 
-/// FLOW Identify session in the path (`/api/launcher/analyse/<id>[/…]`).
+/// FLOW Identify session in the path (`/api/launcher/analyse/<id>[/…]`). Percent-decoded like
+/// the router's path parameter: `%31` addresses session 1 there, so it must do so here too.
 fn session_id(path: &str) -> Option<u64> {
-    path.strip_prefix("/api/launcher/analyse/")?
+    let seg = path
+        .strip_prefix("/api/launcher/analyse/")?
         .split('/')
-        .next()?
-        .parse()
-        .ok()
+        .next()?;
+    let raw = seg.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let hex = (raw[i] == b'%')
+            .then(|| seg.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(b) => {
+                out.push(b);
+                i += 3;
+            }
+            None => {
+                out.push(raw[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).ok()?.parse().ok()
 }
 
 /// Enforces the restrictions for a request of the paired orchestrator `fingerprint`.
@@ -544,6 +565,26 @@ pub(crate) async fn enforce(h: HubRef, fingerprint: String, req: Request, next: 
     let status = path == "/api/launcher/status" && method == Method::GET;
     let session_start = method == Method::POST
         && (path == "/api/launcher/analyse" || path == "/api/launcher/analyse/share");
+    // The catalog typed in a form: like the catalog of a run, never any other folder of the node.
+    if status && let Some(c) = query_map(req.uri()).remove("catalog") {
+        let hub = h.clone();
+        let ok = tokio::task::spawn_blocking(move || {
+            let own = hub
+                .catalog_root(None)
+                .and_then(|c| std::fs::canonicalize(c).ok());
+            check_catalogs(
+                &roots(&hub),
+                own.as_deref(),
+                &json!({ "catalog": c }),
+                &["catalog"],
+            )
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+        if let Err(e) = ok {
+            return refuse(StatusCode::FORBIDDEN, &e, "outside_shares");
+        }
+    }
     let Some(rule) = rule(&method, &path) else {
         let resp = next.run(req).await;
         if status {
@@ -726,6 +767,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn session_id_is_read_like_the_router_does() {
+        assert_eq!(session_id("/api/launcher/analyse/12"), Some(12));
+        assert_eq!(session_id("/api/launcher/analyse/12/answer"), Some(12));
+        assert_eq!(session_id("/api/launcher/analyse/%31"), Some(1));
+        assert_eq!(session_id("/api/launcher/analyse/%31%32/cancel"), Some(12));
+        for other in ["case", "share", "%", "%3", "%zz", "%+1", "%c3%28", ""] {
+            assert_eq!(
+                session_id(&format!("/api/launcher/analyse/{other}")),
+                None,
+                "{other}"
+            );
+        }
+        assert_eq!(session_id("/api/launcher/run"), None);
+    }
+
+    #[test]
     fn paths_must_stay_inside_the_shares() {
         let tmp = tempfile::tempdir().unwrap();
         let share = tmp.path().join("share");
@@ -802,6 +859,7 @@ mod tests {
             ("/api/launcher/fall/remove", "fall"),
             ("/api/launcher/fall/index", "fall"),
             ("/api/launcher/fall/content-index", "fall"),
+            ("/api/launcher/fall/fts-fold", "fall"),
             ("/api/launcher/live/volatile", "outDir"),
             ("/api/launcher/live/memory", "target"),
             ("/api/ai/models/import", "path"),

@@ -75,10 +75,13 @@ impl Extractor for ShellbagsExtractor {
                 },
             );
         };
-        hive.walk_where(&mut want, collect);
+        let damage = hive.walk_where(&mut want, collect);
+        super::registry::note_damage(ctx, damage);
 
         // Reconstruct the path for every node below BagMRU.
         let mut idx = 0usize;
+        // Folders whose own name or a level above it could not be decoded.
+        let (mut incomplete, mut unnamed) = (0usize, 0usize);
         // Deterministic order.
         let mut keys: Vec<&String> = nodes.keys().collect();
         keys.sort();
@@ -110,8 +113,10 @@ impl Extractor for ShellbagsExtractor {
                 ok = false;
             }
             if !ok {
+                unnamed += 1;
                 continue;
             }
+            incomplete += usize::from(comps.iter().any(String::is_empty));
             let node = &nodes[kp];
             let path = comps
                 .iter()
@@ -133,6 +138,11 @@ impl Extractor for ShellbagsExtractor {
                 index: Some(idx),
             })?;
             idx += 1;
+        }
+        if incomplete + unnamed > 0 {
+            ctx.report.borrow_mut().note(format!(
+                "ShellBags: {incomplete} folder(s) with path levels of an unknown kind (missing in `path`), {unnamed} folder(s) without any readable name not listed"
+            ));
         }
         Ok(())
     }

@@ -38,8 +38,7 @@ pub fn walk(reader: Box<dyn ReadSeek>, on_item: &mut dyn FnMut(Item) -> bool) ->
     let mut items = Vec::new();
     read_item(&mut c, "", 32, "msg", "", None, 0, &mut items, &mut sum)?;
     for it in items {
-        sum.items += 1;
-        if !on_item(it) {
+        if !crate::deliver(on_item, it, &mut sum) {
             break;
         }
     }

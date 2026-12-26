@@ -10,20 +10,15 @@
 //
 // Needs playwright-core and Chromium (CHROME=…; default: Playwright cache, else google-chrome).
 import { chromium } from "playwright-core";
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { findChrome } from "./browser.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
 
 const [base = "http://127.0.0.1:7811/", out = "audit", maxArg] = process.argv.slice(2);
 const MAX = Number(maxArg ?? 400);
 mkdirSync(out, { recursive: true });
 
-const candidates = [
-  process.env.CHROME,
-  join(homedir(), ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome"),
-  "/usr/bin/google-chrome",
-].filter(Boolean);
-const executablePath = candidates.find((p) => existsSync(p));
+const executablePath = findChrome();
 
 // Access token of the viewer (ADR 0086): `Bearer` for the API, `?t=` for the browser.
 const token = new URL(base).searchParams.get("t");

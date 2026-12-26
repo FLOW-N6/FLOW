@@ -11,9 +11,9 @@
     "uco-observable:OperatingSystem": ["uco-observable:Software"]
   },
   "objects": {
-    "account": { "class": "uco-observable:ApplicationAccount", "facet": "uco-observable:AccountFacet", "property": "uco-observable:accountIdentifier" },
+    "account": { "class": "uco-observable:ApplicationAccount", "facet": "uco-observable:AccountFacet", "property": "uco-observable:accountIdentifier", "account": true },
     "url": { "class": "uco-observable:URL", "facet": "uco-observable:URLFacet", "property": "uco-observable:fullValue" },
-    "phone_account": { "class": "uco-observable:PhoneAccount", "facet": "uco-observable:PhoneAccountFacet", "property": "uco-observable:phoneNumber" }
+    "phone_account": { "class": "uco-observable:PhoneAccount", "facet": "uco-observable:PhoneAccountFacet", "property": "uco-observable:phoneNumber", "account": true }
   },
   "classes": {
     "uco-observable:Message": {

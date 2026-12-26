@@ -257,6 +257,7 @@ pub(crate) fn is_wsl() -> bool {
     })
 }
 
+/// Opens the default browser on `url`. With a code for one use, never the access token itself.
 pub(crate) fn open_browser(url: &str) {
     let cmd: Option<(&str, Vec<&str>)> = if cfg!(target_os = "windows") {
         Some(("cmd", vec!["/C", "start", "", url]))
@@ -405,6 +406,11 @@ pub fn serve_with(opts: ViewOptions, on_ready: impl FnOnce(&str)) -> Result<(), 
     // The URL carries the access token once (ADR 0086); the server swaps it for a cookie.
     let token = hub.restrict_hosts(addr.port());
     let url = format!("http://{addr}/?t={token}");
+    // The browser gets a code for one use instead: its command line is visible to other users.
+    let browser_url = match hub.one_time_code() {
+        Some(c) => format!("http://{addr}/?once={c}"),
+        None => url.clone(),
+    };
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -415,11 +421,12 @@ pub fn serve_with(opts: ViewOptions, on_ready: impl FnOnce(&str)) -> Result<(), 
         let listener = tokio::net::TcpListener::from_std(listener)?;
         on_ready(&url);
         if !opts.no_open {
-            open_browser(&url);
+            open_browser(&browser_url);
         }
         axum::serve(listener, hub_router(hub))
             .with_graceful_shutdown(shutdown_signal())
             .await?;
+        let _ = tokio::task::spawn_blocking(finish_logs).await;
         // The sidecars back to one plain file (no tags left in `*-wal` only).
         let _ = tokio::task::spawn_blocking(|| {
             state::settle_for_exit(std::time::Duration::from_secs(5))
@@ -427,6 +434,13 @@ pub fn serve_with(opts: ViewOptions, on_ready: impl FnOnce(&str)) -> Result<(), 
         .await;
         Ok::<(), ViewError>(())
     })
+}
+
+/// Before the program ends in an orderly way: writes what is only counted so far into the logs
+/// (repeated refusals in the audit log of a node).
+pub fn finish_logs() {
+    #[cfg(feature = "flow")]
+    net::refusals::flush_all();
 }
 
 /// Ctrl+C, or SIGTERM (service stop, `kill`, logout) on Unix: both end the program in an orderly

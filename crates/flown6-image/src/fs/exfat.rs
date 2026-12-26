@@ -15,8 +15,8 @@
 
 use super::fat::dos_time;
 use super::util::{
-    ChainSeen, Index, MAX_DEPTH, RunList, RunReader, check_count, join, le16, le32, le64, read_vec,
-    u8_at, valid_name,
+    ChainSeen, Index, MAX_DEPTH, RunList, RunReader, check_count, component, gaps, join, le16,
+    le32, le64, mapping_losses, mapping_lost, path_name, read_vec, u8_at, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -61,6 +61,9 @@ impl Bitmap {
 pub(crate) fn detect(b: &[u8]) -> bool {
     b.get(3..11) == Some(b"EXFAT   ")
 }
+
+/// FAT entry of the last cluster of a chain.
+const END_OF_CHAIN: u32 = 0xFFFF_FFFF;
 
 /// Window in which the FAT is read while following a chain.
 const FAT_WINDOW: u64 = 64 * 1024;
@@ -193,9 +196,14 @@ impl ExFat {
             i += 1;
             // Unreadable FAT: the chain ends here (the rest reads zeros).
             let Some(next) = self.fat_next(&mut win, c) else {
-                break;
+                mapping_lost();
+                return Ok(rl);
             };
             c = next;
+        }
+        // Loop, or a chain that ends in a free or invalid cluster.
+        if i < max && c != END_OF_CHAIN {
+            mapping_lost();
         }
         Ok(rl)
     }
@@ -302,7 +310,14 @@ impl ExFat {
 
     /// Reads a directory into memory.
     fn read_stream(&self, s: Stream) -> Result<Vec<u8>> {
+        let before = mapping_losses();
         let rl = self.runs(s)?;
+        if mapping_losses() != before {
+            self.warnings.note(
+                "directories with a damaged cluster chain, files may be missing",
+                || format!("cluster {}", s.first),
+            );
+        }
         let runs = rl.finish(s.len.min(MAX_DIR_BYTES));
         let size = runs.last().map_or(0, |r| r.logical + r.len);
         if size > self.dev.size() {
@@ -339,8 +354,17 @@ impl ExFat {
                     let Some((stream, path, depth, gone)) = stack.pop() else {
                         break;
                     };
-                    let Ok(data) = self.read_stream(stream) else {
-                        continue;
+                    let data = match self.read_stream(stream) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            if !gone {
+                                self.warnings.note(
+                                    "directory not readable, the files in it are missing",
+                                    || format!("/{path}: {e}"),
+                                );
+                            }
+                            continue;
+                        }
                     };
                     (data, path, depth, gone)
                 }
@@ -512,9 +536,14 @@ fn parse_dir(data: &[u8], deleted: bool) -> Vec<FileSet> {
             continue;
         }
         let name = String::from_utf16_lossy(&units[..name_len]);
-        if !valid_name(&name) {
+        let name = if deleted {
+            component(name)
+        } else {
+            path_name(name)
+        };
+        let Some(name) = name else {
             continue;
-        }
+        };
         let len = le64(s, 24);
         out.push(FileSet {
             name,
@@ -606,7 +635,10 @@ impl FileSystem for ExFat {
         }
         // Bytes beyond ValidDataLength read as zeros.
         let runs = self.runs(s)?.finish(s.valid);
-        Ok(Box::new(RunReader::new(self.dev.clone(), runs, s.len)))
+        // Up to there exFAT has no holes: a chain that is too short means a damaged FAT.
+        let lost = gaps(&runs, s.valid);
+        let r = RunReader::new(self.dev.clone(), runs, s.len);
+        Ok(with_lost(Box::new(r), "exfat", lost))
     }
 
     /// Only for deleted files whose content can be recovered (ADR 0028).

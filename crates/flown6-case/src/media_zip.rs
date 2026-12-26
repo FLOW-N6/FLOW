@@ -443,110 +443,339 @@ fn scan_local_headers(path: &Path, zip_len: u64) -> Option<HashMap<[u8; 32], (u6
 
 /// Result of [`scan_resume`].
 struct ResumeScan {
-    /// Complete entries whose data matches name (SHA-256) and CRC-32.
+    /// Complete entries whose data matches name (SHA-256) and CRC-32, and entries the index or
+    /// central directory lists although they are damaged.
     entries: Vec<Entry>,
-    /// End of the last complete entry: everything behind it is cut off.
+    /// End of the last kept entry: everything behind it is cut off.
     end: u64,
     /// SHA-256 over the bytes `0..end`.
     sha: Sha256,
 }
 
+impl ResumeScan {
+    fn damaged(&self) -> bool {
+        self.entries.iter().any(|e| e.damaged)
+    }
+}
+
+fn foreign(path: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!(
+            "{}: not a media ZIP written by FLOW, not continued",
+            path.display()
+        ),
+    )
+}
+
+/// Entries of the central directory of a finished ZIP. `None` without a complete one that belongs
+/// to this file from its first byte on (killed pack; a torn tail may end with a medium that is a
+/// ZIP itself). An error if it lists anything this writer never produces.
+fn listed_in_directory(f: &File, len: u64, path: &Path) -> io::Result<Option<Vec<Entry>>> {
+    let Some(eocd) = len.checked_sub(22) else {
+        return Ok(None);
+    };
+    let mut h = [0u8; 22];
+    read_at(f, &mut h, eocd)?;
+    if u32_at(&h, 0) != EOCD_SIG || u16_at(&h, 20) != 0 {
+        return Ok(None);
+    }
+    let mut size = u64::from(u32_at(&h, 12));
+    let mut start = u64::from(u32_at(&h, 16));
+    let mut end = eocd;
+    if (size == FOUR_GB || start == FOUR_GB || u16_at(&h, 10) == 0xFFFF)
+        && let Some(loc) = eocd.checked_sub(20)
+    {
+        let mut l = [0u8; 20];
+        read_at(f, &mut l, loc)?;
+        let at = u64_at(&l, 8);
+        if u32_at(&l, 0) == EOCD64_LOC_SIG && at.checked_add(56).is_some_and(|e| e <= loc) {
+            let mut e = [0u8; 56];
+            read_at(f, &mut e, at)?;
+            if u32_at(&e, 0) == EOCD64_SIG {
+                (size, start, end) = (u64_at(&e, 40), u64_at(&e, 48), at);
+            }
+        }
+    }
+    if start.checked_add(size) != Some(end) {
+        return Ok(None);
+    }
+    let mut cd = vec![0u8; size as usize];
+    read_at(f, &mut cd, start)?;
+    let mut out = vec![];
+    let mut i = 0usize;
+    while i < cd.len() {
+        let Some(c) = cd.get(i..i + 46).filter(|c| u32_at(c, 0) == CENTRAL_SIG) else {
+            // Damaged directory: what was read so far still counts.
+            break;
+        };
+        let (nl, xl) = (u16_at(c, 28) as usize, u16_at(c, 30) as usize);
+        let next = i + 46 + nl + xl + u16_at(c, 32) as usize;
+        let Some(ne) = cd.get(i + 46..i + 46 + nl + xl) else {
+            break;
+        };
+        let (name, extra) = ne.split_at(nl);
+        let Some(key) = entry_key(name).filter(|_| u16_at(c, 8) & 1 == 0 && u16_at(c, 10) == 0)
+        else {
+            return Err(foreign(path));
+        };
+        let (mut esize, mut header) = (u64::from(u32_at(c, 24)), u64::from(u32_at(c, 42)));
+        let mut k = 0usize;
+        while k + 4 <= extra.len() {
+            let l = u16_at(extra, k + 2) as usize;
+            if u16_at(extra, k) == 1 {
+                // Only the values that do not fit into 32 bits, in this order.
+                let mut p = k + 4;
+                if esize == FOUR_GB {
+                    esize = u64_at(extra, p);
+                    p += 8;
+                }
+                if u32_at(c, 20) == u32::MAX {
+                    p += 8;
+                }
+                if header == FOUR_GB {
+                    header = u64_at(extra, p);
+                }
+            }
+            k += 4 + l;
+        }
+        out.push(Entry {
+            key,
+            header,
+            size: esize,
+            crc: u32_at(c, 16),
+            damaged: true,
+        });
+        i = next;
+    }
+    Ok(Some(out))
+}
+
+/// Entries of the index file, whatever ZIP size it names (an interrupted [`MediaZipWriter::resume`]
+/// of a damaged ZIP keeps the index of the ZIP before). With another size it only counts if one of
+/// its entries is where it says: otherwise it belongs to another ZIP.
+fn listed_in_index(idx: &Path, f: &File, len: u64) -> Vec<Entry> {
+    let read = || -> Option<(u64, Vec<Entry>)> {
+        let b = std::fs::read(idx).ok()?;
+        let (h, rows) = b.split_at_checked(IDX_HEADER as usize)?;
+        if &h[..8] != IDX_MAGIC || u32_at(h, 8) != IDX_VERSION {
+            return None;
+        }
+        let (rows, rest) = rows.as_chunks::<{ IDX_RECORD as usize }>();
+        if rows.len() as u64 != u64_at(h, 16) || !rest.is_empty() {
+            return None;
+        }
+        let list = rows
+            .iter()
+            .map(|r| {
+                let mut key = [0u8; 32];
+                key.copy_from_slice(&r[..32]);
+                Entry {
+                    key,
+                    header: u64_at(r, 32),
+                    size: u64_at(r, 40),
+                    crc: 0,
+                    damaged: true,
+                }
+            })
+            .collect();
+        Some((u64_at(h, 24), list))
+    };
+    match read() {
+        Some((zip_len, list))
+            if zip_len == len
+                || list
+                    .iter()
+                    .any(|e| check_local_header(f, e.header, &hex(&e.key)).is_some()) =>
+        {
+            list
+        }
+        _ => vec![],
+    }
+}
+
+/// SHA-256 of an entry name as this writer writes it (`<aa>/<sha256>`).
+fn entry_key(name: &[u8]) -> Option<[u8; 32]> {
+    let n = std::str::from_utf8(name).ok()?;
+    sha_bytes(n.get(3..)?).filter(|_| entry_name(&n[3..]) == n)
+}
+
+/// A local header read by [`local_entry`].
+enum Local {
+    /// Key, CRC-32, offset and size of the data, which lies entirely in the file.
+    Entry([u8; 32], u32, u64, u64),
+    /// No entry starts here, or it is torn; with the signature found.
+    End(u32),
+    /// An entry this writer never produces.
+    Foreign,
+}
+
+fn local_entry(f: &File, off: u64, len: u64) -> io::Result<Local> {
+    let mut h = [0u8; 30];
+    if off.saturating_add(30) > len {
+        return Ok(Local::End(0));
+    }
+    read_at(f, &mut h, off)?;
+    let sig = u32_at(&h, 0);
+    if sig != LOCAL_SIG {
+        return Ok(Local::End(sig));
+    }
+    let name_len = usize::from(u16_at(&h, 26));
+    let mut ne = vec![0u8; name_len + usize::from(u16_at(&h, 28))];
+    let data = off + 30 + ne.len() as u64;
+    if data > len {
+        return Ok(Local::End(sig));
+    }
+    read_at(f, &mut ne, off + 30)?;
+    let (name, extra) = ne.split_at(name_len);
+    let Some(key) = entry_key(name) else {
+        return Ok(Local::Foreign);
+    };
+    if u16_at(&h, 6) & ((1 << 3) | 1) != 0 || u16_at(&h, 8) != 0 {
+        return Ok(Local::Foreign);
+    }
+    let mut size = u64::from(u32_at(&h, 18));
+    if size == FOUR_GB {
+        let mut i = 0usize;
+        let mut found = None;
+        while i + 4 <= extra.len() {
+            let l = u16_at(extra, i + 2) as usize;
+            if u16_at(extra, i) == 1
+                && let Some(b) = extra.get(i + 4..i + 4 + l)
+                && b.len() >= 16
+            {
+                found = Some(u64_at(b, 8));
+            }
+            i += 4 + l;
+        }
+        let Some(v) = found else {
+            return Ok(Local::Foreign);
+        };
+        size = v;
+    }
+    Ok(match data.checked_add(size) {
+        Some(end) if end <= len => Local::Entry(key, u32_at(&h, 14), data, size),
+        _ => Local::End(sig),
+    })
+}
+
 /// Walks the local headers of a ZIP written by [`MediaZipWriter`] from the front, in one
-/// sequential pass. Stops at the central directory, at a torn tail or at the end. Entries
-/// whose data does not match their name or CRC stay as dead bytes (their source, if still
-/// there, is packed again). Anything this writer never produces is an error.
-fn scan_resume(f: &File, path: &Path) -> io::Result<ResumeScan> {
-    let foreign = || {
-        io::Error::new(
+/// sequential pass. Stops at the central directory, at a torn tail or at the end, but never
+/// before the last entry that the index or the central directory lists: a damaged header would
+/// otherwise cut off every medium behind it. A listed entry whose header or data is damaged stays
+/// listed, so that the verification of the media store still reports it; one that nothing lists
+/// stays as dead bytes (its source, if still there, is packed again). Anything this writer never
+/// produces is an error.
+fn scan_resume(f: &File, path: &Path, idx: &Path) -> io::Result<ResumeScan> {
+    let len = f.metadata()?.len();
+    // Headers over a handle of their own: under Windows reading at an offset moves the position
+    // of the file, and the data is read sequentially through `f`.
+    let heads = &File::open(path)?;
+    let mut listed: std::collections::BTreeMap<u64, Entry> = listed_in_index(idx, heads, len)
+        .into_iter()
+        .map(|e| (e.header, e))
+        .collect();
+    // The central directory wins: it has the CRC-32 too.
+    listed.extend(
+        listed_in_directory(heads, len, path)?
+            .into_iter()
+            .flatten()
+            .map(|e| (e.header, e)),
+    );
+    if listed.values().any(|e| {
+        e.header
+            .saturating_add(30 + NAME_LEN as u64)
+            .saturating_add(e.size)
+            > len
+    }) {
+        return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!(
-                "{}: not a media ZIP written by FLOW, not continued",
+                "{}: shorter than its index says, not continued",
                 path.display()
             ),
-        )
-    };
-    let len = f.metadata()?.len();
+        ));
+    }
     let mut r = io::BufReader::with_capacity(1 << 20, f);
     io::Seek::seek(&mut r, io::SeekFrom::Start(0))?;
     let mut sha = Sha256::new();
-    let mut entries = vec![];
+    let mut entries: Vec<Entry> = vec![];
     let mut seen = std::collections::HashSet::new();
     let mut off = 0u64;
     let mut buf = vec![0u8; 1 << 20];
-    while off.saturating_add(30) <= len {
-        let mut h = [0u8; 30];
-        r.read_exact(&mut h)?;
-        let sig = u32_at(&h, 0);
-        if sig != LOCAL_SIG {
-            // Central directory / end of a finished ZIP, or a torn tail.
-            if off == 0 && sig != CENTRAL_SIG && sig != EOCD_SIG {
-                return Err(foreign());
+    loop {
+        let known = listed.remove(&off);
+        let next = listed.range(off..).next().map(|(o, _)| *o);
+        // The entry here, as far as its header agrees with the listing.
+        let here = match local_entry(heads, off, len)? {
+            Local::Entry(key, crc, data, size)
+                if known
+                    .as_ref()
+                    .is_none_or(|k| k.key == key && k.size == size)
+                    && next.is_none_or(|n| data + size <= n) =>
+            {
+                Some((key, crc, data, size))
             }
-            break;
-        }
-        let flags = u16_at(&h, 6);
-        let name_len = u64::from(u16_at(&h, 26));
-        let extra_len = u64::from(u16_at(&h, 28));
-        let data = off + 30 + name_len + extra_len;
-        if data > len {
-            break;
-        }
-        let mut ne = vec![0u8; (name_len + extra_len) as usize];
-        r.read_exact(&mut ne)?;
-        let (name, extra) = ne.split_at(name_len as usize);
-        let key = std::str::from_utf8(name).ok().and_then(|n| {
-            let s = n.get(3..)?;
-            sha_bytes(s).filter(|_| entry_name(s) == n)
-        });
-        let Some(key) = key else {
-            return Err(foreign());
-        };
-        if flags & ((1 << 3) | 1) != 0 || u16_at(&h, 8) != 0 {
-            return Err(foreign());
-        }
-        let mut size = u64::from(u32_at(&h, 18));
-        if size == FOUR_GB {
-            let mut i = 0usize;
-            let mut found = None;
-            while i + 4 <= extra.len() {
-                let l = u16_at(extra, i + 2) as usize;
-                if u16_at(extra, i) == 1
-                    && let Some(b) = extra.get(i + 4..i + 4 + l)
-                    && b.len() >= 16
-                {
-                    found = Some(u64_at(b, 8));
-                }
-                i += 4 + l;
+            Local::Foreign if known.is_none() && next.is_none() => return Err(foreign(path)),
+            Local::End(sig)
+                if off == 0
+                    && known.is_none()
+                    && next.is_none()
+                    && len >= 30
+                    && ![LOCAL_SIG, CENTRAL_SIG, EOCD_SIG].contains(&sig) =>
+            {
+                return Err(foreign(path));
             }
-            size = found.ok_or_else(foreign)?;
-        }
-        let Some(end) = data.checked_add(size).filter(|e| *e <= len) else {
-            break;
+            _ => None,
         };
-        sha.update(h);
-        sha.update(&ne);
+        // Where the next entry starts: behind this one, or where the listing says.
+        let end = match (&here, &known, next) {
+            (Some((_, _, data, size)), _, _) => data + size,
+            (None, _, Some(n)) => n,
+            (None, Some(k), None) => {
+                let zip64 = if k.size >= FOUR_GB { 20 } else { 0 };
+                (off + 30 + NAME_LEN as u64 + zip64 + k.size).min(len)
+            }
+            (None, None, None) => break,
+        };
+        let data = here.as_ref().map_or(end, |(_, _, d, _)| *d);
         let mut esha = Sha256::new();
         let mut crc = crc32fast::Hasher::new();
-        let mut left = size;
-        while left > 0 {
-            let want = left.min(buf.len() as u64) as usize;
+        let mut at = off;
+        while at < end {
+            // The header and the data in separate steps.
+            let stop = if at < data { data } else { end };
+            let want = (stop - at).min(buf.len() as u64) as usize;
             r.read_exact(&mut buf[..want])?;
             sha.update(&buf[..want]);
-            esha.update(&buf[..want]);
-            crc.update(&buf[..want]);
-            left -= want as u64;
+            if at >= data {
+                esha.update(&buf[..want]);
+                crc.update(&buf[..want]);
+            }
+            at += want as u64;
         }
         let crc = crc.finalize();
-        if <[u8; 32]>::from(esha.finalize()) == key && crc == u32_at(&h, 14) && seen.insert(key) {
-            entries.push(Entry {
-                key,
-                header: off,
-                size,
-                crc,
-            });
+        let esha = <[u8; 32]>::from(esha.finalize());
+        match (here, known) {
+            (Some((key, hcrc, _, size)), _) if esha == key && crc == hcrc => {
+                if seen.insert(key) {
+                    entries.push(Entry {
+                        key,
+                        header: off,
+                        size,
+                        crc,
+                        damaged: false,
+                    });
+                }
+            }
+            (_, Some(k)) => entries.push(k),
+            _ => {}
         }
         off = end;
     }
+    // Once per medium: an intact copy, otherwise the first damaged one.
+    let mut kept = std::collections::HashSet::new();
+    entries.retain(|e| !e.damaged || (!seen.contains(&e.key) && kept.insert(e.key)));
     Ok(ResumeScan {
         entries,
         end: off,
@@ -591,6 +820,8 @@ struct Entry {
     header: u64,
     size: u64,
     crc: u32,
+    /// Listed in the ZIP that is continued, but its header or data is damaged.
+    damaged: bool,
 }
 
 /// Result of [`MediaZipWriter::finish`].
@@ -622,7 +853,10 @@ pub struct MediaZipWriter {
     zip_path: PathBuf,
     idx_path: PathBuf,
     entries: Vec<Entry>,
+    /// Intact media in the ZIP.
     seen: std::collections::HashSet<[u8; 32]>,
+    /// Media listed as damaged ([`Entry::damaged`]).
+    damaged: std::collections::HashSet<[u8; 32]>,
 }
 
 impl MediaZipWriter {
@@ -636,14 +870,10 @@ impl MediaZipWriter {
         // An index without a ZIP is a leftover (ZIP deleted by hand, cancelled run): remove it,
         // otherwise `finish` would fail only at the very end, after all media have been written.
         let idx_path = index_path(store);
-        match std::fs::remove_file(&idx_path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => {
-                drop(f);
-                let _ = std::fs::remove_file(&zip_path);
-                return Err(e);
-            }
+        if let Err(e) = remove_index(&idx_path) {
+            drop(f);
+            let _ = std::fs::remove_file(&zip_path);
+            return Err(e);
         }
         Ok(MediaZipWriter {
             out: Counting {
@@ -655,6 +885,7 @@ impl MediaZipWriter {
             idx_path,
             entries: vec![],
             seen: Default::default(),
+            damaged: Default::default(),
         })
     }
 
@@ -663,22 +894,34 @@ impl MediaZipWriter {
     /// the tail after the last complete entry (half-written entry or the old central
     /// directory) is cut off, and new media are appended behind it. A ZIP with entries this
     /// writer never produces (compressed, other names, data descriptors) is left untouched
-    /// and is an error, so a foreign archive is never truncated.
+    /// and is an error, so a foreign archive is never truncated. Nothing is cut off that the
+    /// index or the central directory lists; damaged entries stay listed until an intact copy is
+    /// added ([`scan_resume`]).
     pub fn resume(store: &Path) -> io::Result<Self> {
         let zip_path = zip_path(store);
         let f = File::options().read(true).write(true).open(&zip_path)?;
-        let scan = scan_resume(&f, &zip_path)?;
         let idx_path = index_path(store);
-        // The index describes the old ZIP: remove it before the ZIP changes.
-        match std::fs::remove_file(&idx_path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+        let scan = scan_resume(&f, &zip_path, &idx_path)?;
+        if scan.damaged() {
+            // Only a listing leads past the damaged entries. The central directory is cut off now,
+            // so the listing must be in the index until `finish` writes the new one: a killed
+            // process would otherwise leave the media behind the damage unreachable. (Readers
+            // ignore it, it names another ZIP size.)
+            let new = with_suffix(&idx_path, ".new");
+            write_index(&new, &scan.entries, f.metadata()?.len())?;
+            std::fs::rename(&new, &idx_path)?;
+        } else {
+            // The index describes the old ZIP: remove it before the ZIP changes.
+            remove_index(&idx_path)?;
         }
         f.set_len(scan.end)?;
         let mut f = f;
         io::Seek::seek(&mut f, io::SeekFrom::Start(scan.end))?;
-        let seen = scan.entries.iter().map(|e| e.key).collect();
+        let keys = |damaged: bool| {
+            let of = scan.entries.iter().filter(|e| e.damaged == damaged);
+            of.map(|e| e.key).collect()
+        };
+        let (seen, damaged) = (keys(false), keys(true));
         Ok(MediaZipWriter {
             out: Counting {
                 inner: BufWriter::with_capacity(1 << 20, f),
@@ -689,6 +932,7 @@ impl MediaZipWriter {
             idx_path,
             entries: scan.entries,
             seen,
+            damaged,
         })
     }
 
@@ -710,6 +954,15 @@ impl MediaZipWriter {
         let path = self.zip_path.clone();
         drop(self);
         std::fs::remove_file(path)
+    }
+
+    /// Everything written so far to the disk.
+    fn sync(&mut self) -> io::Result<()> {
+        self.out.flush()?;
+        self.out.inner.get_ref().sync_data()?;
+        #[cfg(test)]
+        tests::SYNCED.set(self.out.pos);
+        Ok(())
     }
 
     /// Bytes written so far.
@@ -789,7 +1042,12 @@ impl MediaZipWriter {
             header,
             size,
             crc,
+            damaged: false,
         });
+        // The intact copy replaces a damaged one in the listing.
+        if self.damaged.remove(&key) {
+            self.entries.retain(|e| !(e.damaged && e.key == key));
+        }
         Ok(Added::Added(size))
     }
 
@@ -821,7 +1079,7 @@ impl MediaZipWriter {
     /// Write central directory and end, then the index; both files to disk.
     pub fn finish(mut self) -> io::Result<ZipSummary> {
         let cd_start = self.out.pos;
-        let mut entries = std::mem::take(&mut self.entries);
+        let entries = std::mem::take(&mut self.entries);
         for e in &entries {
             let name = entry_name(&hex(&e.key));
             let big_size = e.size >= FOUR_GB;
@@ -913,32 +1171,9 @@ impl MediaZipWriter {
         f.sync_all()?;
         drop(f);
 
-        // Index
-        entries.sort_unstable_by_key(|e| e.key);
-        let f = File::options()
-            .write(true)
-            .create_new(true)
-            .open(&self.idx_path)?;
-        let mut w = Counting {
-            inner: BufWriter::with_capacity(1 << 20, f),
-            pos: 0,
-            sha: Sha256::new(),
-        };
-        w.write_all(IDX_MAGIC)?;
-        w.write_all(&IDX_VERSION.to_le_bytes())?;
-        w.write_all(&0u32.to_le_bytes())?;
-        w.write_all(&n.to_le_bytes())?;
-        w.write_all(&zip_bytes.to_le_bytes())?;
-        for e in &entries {
-            w.write_all(&e.key)?;
-            w.write_all(&e.header.to_le_bytes())?;
-            w.write_all(&e.size.to_le_bytes())?;
-        }
-        w.flush()?;
-        let index_bytes = w.pos;
-        let index_sha256 = hex(&w.sha.clone().finalize());
-        let f = w.inner.into_inner().map_err(|e| e.into_error())?;
-        f.sync_all()?;
+        // Index (one may still be there from a damaged ZIP that was continued).
+        remove_index(&self.idx_path)?;
+        let (index_bytes, index_sha256) = write_index(&self.idx_path, &entries, zip_bytes)?;
         Ok(ZipSummary {
             entries: n,
             zip: self.zip_path,
@@ -949,6 +1184,40 @@ impl MediaZipWriter {
             index_sha256,
         })
     }
+}
+
+fn remove_index(idx: &Path) -> io::Result<()> {
+    match std::fs::remove_file(idx) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Writes the index of a ZIP of `zip_bytes` bytes to disk. Returns its size and SHA-256.
+fn write_index(path: &Path, entries: &[Entry], zip_bytes: u64) -> io::Result<(u64, String)> {
+    let mut sorted: Vec<&Entry> = entries.iter().collect();
+    sorted.sort_by_key(|e| e.key);
+    let f = File::create(path)?;
+    let mut w = Counting {
+        inner: BufWriter::with_capacity(1 << 20, f),
+        pos: 0,
+        sha: Sha256::new(),
+    };
+    w.write_all(IDX_MAGIC)?;
+    w.write_all(&IDX_VERSION.to_le_bytes())?;
+    w.write_all(&0u32.to_le_bytes())?;
+    w.write_all(&(sorted.len() as u64).to_le_bytes())?;
+    w.write_all(&zip_bytes.to_le_bytes())?;
+    for e in &sorted {
+        w.write_all(&e.key)?;
+        w.write_all(&e.header.to_le_bytes())?;
+        w.write_all(&e.size.to_le_bytes())?;
+    }
+    w.flush()?;
+    let (bytes, sha) = (w.pos, hex(&w.sha.clone().finalize()));
+    let f = w.inner.into_inner().map_err(|e| e.into_error())?;
+    f.sync_all()?;
+    Ok((bytes, sha))
 }
 
 fn check_cancel(cancel: Option<&AtomicBool>) -> io::Result<()> {
@@ -989,12 +1258,26 @@ fn digest(
 }
 
 /// Packs a media store folder into `<store>.zip` + `<store>.idx` and then deletes the folder.
-/// Every file is re-hashed in the process (one that does not match its name is an error) and
-/// deleted right after being added: space is thus needed only once plus one file. An existing
+/// Every file is re-hashed in the process (one that does not match its name is an error). The
+/// files are deleted in batches ([`BATCH`]), each only after its copy in the ZIP is on the disk: a
+/// power failure never costs a medium, and space is needed only once plus one batch. An existing
 /// `<store>.zip` (killed pack, or media added to a packed case) is continued, see
 /// [`MediaZipWriter::resume`].
 pub fn pack_dir(
     store: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> io::Result<ZipSummary> {
+    pack_dir_with(store, BATCH, cancel, progress)
+}
+
+/// Bytes packed between two syncs of the ZIP: one sync per file would cost minutes with many
+/// thousand small media.
+const BATCH: u64 = 256 * 1024 * 1024;
+
+fn pack_dir_with(
+    store: &Path,
+    batch: u64,
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(u64, u64),
 ) -> io::Result<ZipSummary> {
@@ -1022,15 +1305,21 @@ pub fn pack_dir(
     };
     let total = files.len() as u64;
     let mut run = || -> io::Result<()> {
+        // Files in the ZIP, but perhaps not on the disk yet.
+        let mut packed: Vec<&Path> = vec![];
+        let mut synced = w.position();
         for (i, (sha, p)) in files.iter().enumerate() {
             progress(i as u64, total);
             match w.add_file(p, sha, cancel)? {
                 Added::Added(_) | Added::Duplicate => {
-                    // The bytes leave the write buffer before their only other copy is
-                    // deleted: a killed process leaves them readable in the half ZIP
-                    // (`scan_local_headers`), not lost with the buffer.
-                    w.out.flush()?;
-                    std::fs::remove_file(p)?
+                    packed.push(p);
+                    if w.position() - synced >= batch {
+                        w.sync()?;
+                        synced = w.position();
+                        for p in packed.drain(..) {
+                            std::fs::remove_file(p)?;
+                        }
+                    }
                 }
                 Added::Mismatch => {
                     return Err(io::Error::other(format!(
@@ -1043,8 +1332,13 @@ pub fn pack_dir(
         Ok(())
     };
     if let Err(e) = run() {
-        // Files already packed go back into the folder, then the half ZIP is removed.
-        let back = w.restore(store);
+        // Files already packed go back into the folder, then the half ZIP is removed. Damaged
+        // media cannot go back: then the ZIP is completed with what it has and stays.
+        let back = if w.damaged.is_empty() {
+            w.restore(store)
+        } else {
+            w.finish().map(|_| ())
+        };
         return Err(match back {
             Ok(()) => e,
             Err(b) => io::Error::other(format!(
@@ -1053,6 +1347,7 @@ pub fn pack_dir(
             )),
         });
     }
+    // The remaining files go with the folder, after `finish` has synced the ZIP.
     let s = w.finish()?;
     std::fs::remove_dir_all(store)?;
     Ok(s)
@@ -1103,8 +1398,144 @@ impl MediaZipWriter {
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// Position of the last sync of a ZIP on this thread.
+        pub(super) static SYNCED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
     fn sha(d: &[u8]) -> String {
         hex(&Sha256::digest(d))
+    }
+
+    fn put(store: &Path, d: &[u8]) -> String {
+        let h = sha(d);
+        std::fs::create_dir_all(store.join(&h[..2])).unwrap();
+        std::fs::write(store.join(&h[..2]).join(&h), d).unwrap();
+        h
+    }
+
+    /// A file is deleted only once its copy in the ZIP is on the disk.
+    #[test]
+    fn pack_dir_deletes_only_synced_media() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("case.media");
+        let mut all: Vec<String> = (0..20u8).map(|i| put(&store, &[i; 1000])).collect();
+        all.sort();
+        SYNCED.set(0);
+        let mut deleted_early = 0;
+        pack_dir_with(&store, 3000, None, &mut |_, _| {
+            let gone = all.iter().filter(|h| !store.join(&h[..2]).join(h).exists());
+            let gone = gone.count() as u64;
+            deleted_early = deleted_early.max(gone);
+            assert!(
+                gone * (30 + NAME_LEN as u64 + 1000) <= SYNCED.get(),
+                "{gone} deleted"
+            );
+        })
+        .unwrap();
+        assert!(deleted_early > 0, "deleted in batches, not only at the end");
+        let z = ZipStore::new(&store);
+        assert!(all.iter().all(|h| z.locate(h).is_some()));
+    }
+
+    /// Continuing a ZIP with a damaged header or damaged data in the middle keeps every medium
+    /// behind it, and the damaged one stays listed until an intact copy is added. The same if
+    /// only the central directory or only the index is left, and after a kill in between.
+    #[test]
+    fn pack_dir_never_cuts_off_listed_media() {
+        let media: Vec<Vec<u8>> = (0..6u8).map(|i| vec![i; 500 + usize::from(i)]).collect();
+        let mut sorted: Vec<(String, &Vec<u8>)> = media.iter().map(|d| (sha(d), d)).collect();
+        sorted.sort();
+        let entry = |i: usize| -> usize { (0..i).map(|k| 30 + NAME_LEN + sorted[k].1.len()).sum() };
+        // Signature, size, name and data of the third entry.
+        for (what, at) in [
+            ("sig", 0),
+            ("size", 18),
+            ("name", 35),
+            ("data", 30 + NAME_LEN + 7),
+        ] {
+            for left in ["both", "directory", "index", "killed"] {
+                let t = tempfile::tempdir().unwrap();
+                let store = t.path().join("case.media");
+                for d in &media {
+                    put(&store, d);
+                }
+                pack_dir(&store, None, &mut |_, _| {}).unwrap();
+                let mut zip = std::fs::read(zip_path(&store)).unwrap();
+                zip[entry(2) + at] ^= 0x41;
+                match left {
+                    "directory" => std::fs::remove_file(index_path(&store)).unwrap(),
+                    // The end record destroyed: no central directory.
+                    "index" => {
+                        let n = zip.len();
+                        zip[n - 22] ^= 0xff;
+                    }
+                    _ => {}
+                }
+                std::fs::write(zip_path(&store), &zip).unwrap();
+                if left == "killed" {
+                    // Resumed, then killed before `finish`.
+                    drop(MediaZipWriter::resume(&store).unwrap());
+                    assert!(std::fs::metadata(zip_path(&store)).unwrap().len() < zip.len() as u64);
+                }
+                let new = put(&store, b"added later");
+                let s = pack_dir(&store, None, &mut |_, _| {}).unwrap();
+                assert_eq!(s.entries, 7, "{what} {left}");
+                let bytes = std::fs::read(&s.zip).unwrap();
+                assert_eq!(sha(&bytes), s.zip_sha256);
+                let z = ZipStore::new(&store);
+                let list = z.list().unwrap();
+                assert!(list.contains(&sorted[2].0), "{what} {left}: still listed");
+                for (i, (h, d)) in sorted.iter().enumerate() {
+                    if i != 2 {
+                        let (o, l) = z.locate(h).unwrap();
+                        assert_eq!(&bytes[o as usize..(o + l) as usize], &d[..]);
+                    }
+                }
+                assert!(z.locate(&new).is_some());
+                // An intact copy replaces the damaged one.
+                put(&store, sorted[2].1);
+                assert_eq!(pack_dir(&store, None, &mut |_, _| {}).unwrap().entries, 7);
+                let bytes = std::fs::read(zip_path(&store)).unwrap();
+                let (o, l) = ZipStore::new(&store).locate(&sorted[2].0).unwrap();
+                assert_eq!(&bytes[o as usize..(o + l) as usize], &sorted[2].1[..]);
+            }
+        }
+    }
+
+    /// An error while continuing a damaged ZIP keeps the ZIP: the damaged medium cannot go back
+    /// into the folder under its SHA-256.
+    #[test]
+    fn pack_dir_error_keeps_a_damaged_zip() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("case.media");
+        let (a, b) = (put(&store, b"first"), put(&store, b"second"));
+        pack_dir(&store, None, &mut |_, _| {}).unwrap();
+        let mut zip = std::fs::read(zip_path(&store)).unwrap();
+        zip[30 + NAME_LEN] ^= 0xff;
+        std::fs::write(zip_path(&store), &zip).unwrap();
+        std::fs::create_dir_all(store.join("ff")).unwrap();
+        std::fs::write(store.join("ff").join("f".repeat(64)), b"wrong").unwrap();
+        assert!(pack_dir(&store, None, &mut |_, _| {}).is_err());
+        let list = ZipStore::new(&store).list().unwrap();
+        assert!(list.contains(&a) && list.contains(&b), "{list:?}");
+    }
+
+    /// A ZIP shorter than its index says (aborted copy) is left alone.
+    #[test]
+    fn pack_dir_refuses_a_short_zip() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("case.media");
+        for i in 0..4u8 {
+            put(&store, &[i; 300]);
+        }
+        pack_dir(&store, None, &mut |_, _| {}).unwrap();
+        let zip = std::fs::read(zip_path(&store)).unwrap();
+        std::fs::write(zip_path(&store), &zip[..900]).unwrap();
+        put(&store, b"later");
+        assert!(pack_dir(&store, None, &mut |_, _| {}).is_err());
+        assert_eq!(std::fs::read(zip_path(&store)).unwrap(), &zip[..900]);
+        assert!(index_path(&store).exists());
     }
 
     #[test]

@@ -29,6 +29,9 @@ pub struct ObjectSpec {
     pub class: String,
     pub facet: String,
     pub property: String,
+    /// The value identifies an account: deduplicated by the rules of `case/identity.rs`.
+    #[serde(default)]
+    pub account: bool,
 }
 
 #[derive(Debug, Deserialize)]

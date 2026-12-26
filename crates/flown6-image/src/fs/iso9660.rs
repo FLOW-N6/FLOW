@@ -15,6 +15,7 @@
 //! - Multisession: session starts from the container (`BlockDevice::session_starts`) or searched
 //!   for (see [`find_sessions`]). Main tree = last session; files of earlier sessions
 //!   whose extent+size no longer occurs in the last one, as `[deleted]/session-<n>/…`.
+//! - Damaged primary volume descriptor: the Joliet tree is used, with a note.
 //! - Interleave (file unit size/gap) is read; multi-extent files are assembled.
 
 mod boot;
@@ -49,7 +50,9 @@ pub(crate) fn probe(
     dev: &Arc<dyn BlockDevice>,
     head: &[u8],
 ) -> Result<Option<Box<dyn FileSystem>>> {
-    let at_start = head.get(32769..32774) == Some(b"CD001");
+    // Sector 17: the first volume descriptor may be damaged ([`read_vds`]).
+    let at_start =
+        head.get(32769..32774) == Some(b"CD001") || head.get(34816..34822) == Some(b"\x02CD001");
     // If the container knows sessions, the first may also start elsewhere.
     let elsewhere = !at_start
         && dev
@@ -180,6 +183,8 @@ struct Session {
     joliet: Option<Vd>,
     evd: Option<Vd>,
     catalog: Option<u64>,
+    /// The PVD is damaged; `pvd` is the Joliet descriptor.
+    pvd_lost: bool,
 }
 
 fn parse_vd(b: &[u8]) -> Option<Vd> {
@@ -200,44 +205,52 @@ fn parse_vd(b: &[u8]) -> Option<Vd> {
     })
 }
 
-/// Reads the volume descriptor set from sector `start + 16`; `None` without a valid PVD.
+/// Reads the volume descriptor set from sector `start + 16`; `None` without a valid PVD or, in
+/// its place, a Joliet descriptor.
 fn read_vds(dev: &dyn BlockDevice, start: u64) -> Option<Session> {
     let mut pvd = None;
     let mut vss = 0;
+    let mut joliet_vss = 0;
     let mut joliet = None;
     let mut evd = None;
     let mut catalog = None;
     for i in 0..MAX_VDS {
         let off = start.checked_add(16 + i)?.checked_mul(SECTOR)?;
-        let Ok(b) = read_vec(dev, off, SECTOR as usize, FMT) else {
-            break;
+        let b = match read_vec(dev, off, SECTOR as usize, FMT) {
+            Ok(b) if &b[1..6] == b"CD001" => b,
+            // The PVD comes first; the others may be intact.
+            _ if i == 0 => continue,
+            _ => break,
         };
-        if &b[1..6] != b"CD001" {
-            break;
-        }
+        let space = le32(&b, 80) as u64 * le16(&b, 128) as u64 / SECTOR;
         match b[0] {
             0 if sub(&b, 7, 23) == b"EL TORITO SPECIFICATION" => {
                 catalog.get_or_insert(le32(&b, 0x47) as u64);
             }
             1 if pvd.is_none() => {
                 pvd = parse_vd(&b);
-                vss = le32(&b, 80) as u64 * le16(&b, 128) as u64 / SECTOR;
+                vss = space;
             }
             2 if b[6] == 2 => evd = evd.or(parse_vd(&b)),
             2 if b[88] == b'%' && b[89] == b'/' && matches!(b[90], b'@' | b'C' | b'E') => {
-                joliet = joliet.or(parse_vd(&b));
+                if joliet.is_none() {
+                    joliet = parse_vd(&b);
+                    joliet_vss = space;
+                }
             }
             255 => break,
             _ => {}
         }
     }
+    let pvd_lost = pvd.is_none();
     Some(Session {
         start,
-        pvd: pvd?,
-        vss,
+        pvd: pvd.or(joliet)?,
+        vss: if pvd_lost { joliet_vss } else { vss },
         joliet,
         evd,
         catalog,
+        pvd_lost,
     })
 }
 
@@ -252,15 +265,22 @@ fn plausible(s: &Session) -> bool {
 /// 2. forward from the last session found: another VD set in a window
 ///    of [`SESSION_GAP`] sectors after its end (volume space size absolute or relative to the
 ///    session start), only with a root extent inside the new session;
-/// 3. duplicates (same root extent) count once, the later copy applies.
-fn find_sessions(dev: &dyn BlockDevice) -> Vec<Session> {
+/// 3. duplicates (same root extent) count once, the later copy applies;
+/// 4. if the session sector 16 is a copy of was not found (2. ended earlier), it still is the
+///    newest one: its root extent lies behind that of the last session found.
+fn find_sessions(dev: &dyn BlockDevice, damage: &Damage) -> Vec<Session> {
     let mut out: Vec<Session> = Vec::new();
     for &s in dev.session_starts().iter().take(MAX_SESSIONS) {
         if let Some(v) = read_vds(dev, s) {
             out.push(v);
+        } else if let Some(off) = s.checked_add(16).and_then(|x| x.checked_mul(SECTOR))
+            && let Err(e) = read_vec(dev, off, SECTOR as usize, FMT)
+        {
+            damage.note("session unreadable", || format!("sector {s}: {e}"));
         }
     }
-    if out.is_empty() {
+    let searched = out.is_empty();
+    if searched {
         out.extend(read_vds(dev, 0));
         if let Some(v) = read_vds(dev, 32).filter(plausible) {
             out.push(v);
@@ -270,7 +290,7 @@ fn find_sessions(dev: &dyn BlockDevice) -> Vec<Session> {
             if out.len() >= MAX_SESSIONS {
                 break;
             }
-            if let Some(n) = scan_after(dev, &s) {
+            if let Some(n) = scan_after(dev, &s, damage) {
                 out.push(n.clone());
                 cur = Some(n);
             }
@@ -286,38 +306,68 @@ fn find_sessions(dev: &dyn BlockDevice) -> Vec<Session> {
         }
     }
     keep.reverse();
+    if searched
+        && let [first, .., last] = keep.as_slice()
+        && first.start == 0
+        && first.pvd.root_off > last.pvd.root_off
+    {
+        keep.rotate_left(1);
+    }
     keep
 }
 
 /// Searches for the VD set of the next session after the end of `s`: windows after the absolute
 /// and after the relative end (volume space size is one or the other depending on the burning program).
-fn scan_after(dev: &dyn BlockDevice, s: &Session) -> Option<Session> {
+fn scan_after(dev: &dyn BlockDevice, s: &Session, damage: &Damage) -> Option<Session> {
     let rel_end = s.start.saturating_add(s.vss);
     let mut windows = vec![rel_end];
     if s.vss > s.start + 16 && s.vss < rel_end {
         windows.insert(0, s.vss);
     }
     let mut done = 0u64;
+    let mut bad = 0u64;
     for lo in windows {
         let lo = lo.max(done);
         let hi = lo.saturating_add(SESSION_GAP);
-        if let Some(v) = scan(dev, lo, hi) {
+        // Unreadable sectors before a session found are the lead-out and lead-in.
+        if let Some(v) = scan(dev, lo, hi, &mut bad) {
             return Some(v);
         }
         done = hi;
     }
+    if bad > 0 {
+        damage.plain(format!(
+            "ISO 9660: {bad} sectors not readable while searching for later sessions, one may be missing"
+        ));
+    }
     None
 }
 
-/// Searches for a plausible VD set starting in `lo..hi` (sectors).
-fn scan(dev: &dyn BlockDevice, lo: u64, hi: u64) -> Option<Session> {
+/// Searches for a plausible VD set starting in `lo..hi` (sectors); counts unreadable sectors in
+/// `bad`.
+fn scan(dev: &dyn BlockDevice, lo: u64, hi: u64, bad: &mut u64) -> Option<Session> {
     const CHUNK: u64 = 256;
+    /// Sectors per read where a chunk is unreadable. The volume descriptors follow 16 sectors
+    /// of the system area, so a gap in front of a session never shares a read with them.
+    const PART: usize = 16;
     let sectors = dev.size() / SECTOR;
     let end = hi.saturating_add(16).min(sectors);
     let mut sec = lo.saturating_add(16);
     while sec < end {
         let n = CHUNK.min(end - sec);
-        let buf = read_vec(dev, sec * SECTOR, (n * SECTOR) as usize, FMT).ok()?;
+        let len = (n * SECTOR) as usize;
+        let buf = read_vec(dev, sec * SECTOR, len, FMT).unwrap_or_else(|_| {
+            let mut b = vec![0u8; len];
+            let mut at = sec * SECTOR;
+            for part in b.chunks_mut(PART * SECTOR as usize) {
+                if dev.read_exact_at(at, part).is_err() {
+                    part.fill(0);
+                    *bad += part.len() as u64 / SECTOR;
+                }
+                at += part.len() as u64;
+            }
+            b
+        });
         for k in 0..n {
             let b = sub(&buf, (k * SECTOR) as usize, 6);
             if b.len() == 6
@@ -342,7 +392,13 @@ fn trees(
     damage: &Damage,
 ) -> Result<Vec<(&'static str, Tree)>> {
     let mut cands: Vec<(&'static str, Vd, Ns)> = Vec::new();
-    let rr = dir::susp_skip(dev, &s.pvd);
+    let rr = dir::susp_skip(dev, &s.pvd).filter(|_| !s.pvd_lost);
+    if s.pvd_lost {
+        damage.plain(
+            "ISO 9660: primary volume descriptor damaged, only the Joliet directory tree is shown"
+                .to_string(),
+        );
+    }
     if let Some(skip) = rr {
         cands.push(("", s.pvd, Ns::RockRidge(skip)));
     }
@@ -351,7 +407,7 @@ fn trees(
     }
     if let Some(e) = s.evd {
         cands.push(("[iso9660]", e, Ns::Plain));
-    } else if rr.is_none() {
+    } else if rr.is_none() && !s.pvd_lost {
         // With Rock Ridge the plain ISO tree is the same tree.
         cands.push(("[iso9660]", s.pvd, Ns::Plain));
     }
@@ -407,14 +463,14 @@ pub(crate) struct Iso {
 
 impl Iso {
     fn open(dev: Arc<dyn BlockDevice>) -> Result<Iso> {
-        let sessions = find_sessions(dev.as_ref());
+        let damage = Damage::default();
+        let sessions = find_sessions(dev.as_ref(), &damage);
         let Some(last) = sessions.last() else {
             return Err(ImageError::corrupt(
                 FMT,
                 "no valid primary volume descriptor",
             ));
         };
-        let damage = Damage::default();
         let cur = trees(dev.as_ref(), last, false, &damage)?;
         let mut items: Vec<(Entry, Loc)> = Vec::new();
 

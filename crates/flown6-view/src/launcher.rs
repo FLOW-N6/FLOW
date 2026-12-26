@@ -13,13 +13,6 @@
 //! cases can be addressed that way at the same time, each with one state shared by everyone who
 //! has it open. Without a case `/api/*` and `/media/*` answer with 409 `no_case`.
 
-#[cfg(any(
-    feature = "viewer",
-    feature = "processing",
-    feature = "analyse",
-    feature = "flow",
-    feature = "imager"
-))]
 use crate::App;
 use crate::api::{ApiError, ApiResult, AppRef};
 use crate::{ViewError, ViewOptions, assets};
@@ -35,9 +28,9 @@ use serde::Deserialize;
 use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
 use std::path::{Path as FsPath, PathBuf};
-use std::sync::{Arc, OnceLock};
 #[cfg(feature = "viewer")]
-use std::sync::{Mutex, RwLock};
+use std::sync::RwLock;
+use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(feature = "viewer")]
 use tower::ServiceExt;
 
@@ -132,12 +125,23 @@ struct LocalToken {
     value: String,
     /// `flow_t_<port>`: cookies are not separated by port, every program has its own.
     cookie: String,
+    /// Open one-time codes ([`Hub::one_time_code`]).
+    once: Mutex<Vec<String>>,
 }
 
 /// Environment variable with a fixed token for scripts and development (at least
 /// [`MIN_TOKEN_LEN`] characters of `A-Z a-z 0-9 - _`); otherwise a random one per start.
 pub const LOCAL_TOKEN_ENV: &str = "FLOWN6_LOCAL_TOKEN";
 const MIN_TOKEN_LEN: usize = 32;
+
+fn random_hex() -> String {
+    let mut b = [0u8; 32];
+    // Without system randomness a predictable token would be worse than not starting.
+    if getrandom::fill(&mut b).is_err() {
+        panic!("No system random number generator available");
+    }
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
 
 fn new_local_token() -> String {
     if let Ok(t) = std::env::var(LOCAL_TOKEN_ENV) {
@@ -154,12 +158,7 @@ fn new_local_token() -> String {
             "Warning: {LOCAL_TOKEN_ENV} ignored (at least {MIN_TOKEN_LEN} characters A-Z a-z 0-9 - _); using a random token."
         ));
     }
-    let mut b = [0u8; 32];
-    // Without system randomness a predictable token would be worse than not starting.
-    if getrandom::fill(&mut b).is_err() {
-        panic!("No system random number generator available");
-    }
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    random_hex()
 }
 
 /// Compares without an early exit, so the response time reveals nothing about the token.
@@ -320,8 +319,24 @@ impl Hub {
         let t = self.token.get_or_init(|| LocalToken {
             value: new_local_token(),
             cookie: format!("flow_t_{port}"),
+            once: Mutex::default(),
         });
         t.value.clone()
+    }
+
+    /// A code that signs in one browser once (`?once=<code>`), for addresses that go to another
+    /// program as an argument: other users of the machine can read command lines (`ps`), and a
+    /// browser keeps its own for as long as it runs. `None` without a token.
+    pub fn one_time_code(&self) -> Option<String> {
+        let t = self.token.get()?;
+        let code = random_hex();
+        let mut g = t.once.lock().unwrap_or_else(|e| e.into_inner());
+        // Never fetched ones (no browser found) do not pile up.
+        if g.len() >= 16 {
+            g.remove(0);
+        }
+        g.push(code.clone());
+        Some(code)
     }
 
     /// Access token of the local listener (ADR 0086); `None` in-process (desktop program, tests).
@@ -494,6 +509,7 @@ pub fn router(hub: HubRef) -> Router {
         .route("/api/launcher/settings", post(save_settings))
         .route("/api/launcher/settings/defaults", post(save_defaults))
         .route("/api/launcher/about", get(about))
+        .route("/api/launcher/one-time-code", post(one_time_code))
         .route("/api/launcher/licenses", get(third_party_licenses))
         // Errors of the user interface for the diagnostic log (ADR 0090): class and location only.
         .route("/api/diag", post(crate::diag::frontend))
@@ -549,6 +565,12 @@ pub fn router(hub: HubRef) -> Router {
     #[cfg(feature = "viewer")]
     let _ = hub.own_router.set(r.clone());
     r
+}
+
+/// For the program that started this one and opens the browser on it again
+/// ([`Hub::one_time_code`]); asked with the access token.
+async fn one_time_code(State(h): State<HubRef>) -> Json<J> {
+    Json(json!({ "code": h.one_time_code() }))
 }
 
 async fn guard(State(h): State<HubRef>, req: Request, next: Next) -> Response {
@@ -623,19 +645,31 @@ fn same_origin_only(mut res: Response) -> Response {
 /// (so the token stays out of the history and of `Referer`).
 fn check_token(t: &LocalToken, req: &Request) -> Option<Response> {
     let query = req.uri().query().unwrap_or("");
-    let given = query
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("t="))
-        .map(str::to_owned);
-    if let Some(given) = given {
-        if !same_secret(&given, &t.value)
-            || !(req.method() == Method::GET || req.method() == Method::HEAD)
-        {
+    let param = |name: &str| {
+        query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='))
+    };
+    let given = param("t")
+        .map(|v| {
+            (req.method() == Method::GET || req.method() == Method::HEAD)
+                && same_secret(v, &t.value)
+        })
+        .or_else(|| {
+            // Used up by the request that brings it, so only `GET` counts.
+            param("once").map(|v| {
+                let mut g = t.once.lock().unwrap_or_else(|e| e.into_inner());
+                let at = g.iter().position(|c| same_secret(v, c));
+                req.method() == Method::GET && at.map(|i| g.remove(i)).is_some()
+            })
+        });
+    if let Some(ok) = given {
+        if !ok {
             return Some(token_refused(req.uri().path()));
         }
         let rest: Vec<&str> = query
             .split('&')
-            .filter(|kv| !kv.is_empty() && !kv.starts_with("t="))
+            .filter(|kv| !kv.is_empty() && !kv.starts_with("t=") && !kv.starts_with("once="))
             .collect();
         let path = req.uri().path();
         // Only an absolute path of this server (`//host` would be another one).

@@ -29,8 +29,8 @@
 //! Unallocated space ([`FileSystem::unallocated`]): the cluster bitmap `$Bitmap` (MFT record 6).
 
 use super::util::{
-    Index, MAX_DEPTH, RunList, RunReader, check_count, filetime, le16, le32, le64, read_vec,
-    seek_pos, sub, u8_at, utf16le, valid_name,
+    Index, MAX_DEPTH, RunList, RunReader, check_count, component, filetime, gaps, le16, le32, le64,
+    path_name, read_vec, seek_pos, stream_component, sub, u8_at, utf16le, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, FN_NONE, ImageError, ReadSeek, Result};
@@ -58,6 +58,8 @@ const SLACK_STATE: &str = "mft-slack";
 const SLACK_MIN_TEXT: usize = 12;
 /// Directory for deleted files without a resolvable parent path.
 const ORPHAN: &str = "[orphan]";
+/// First MFT record that is not reserved for system files.
+const FIRST_USER: u64 = 24;
 /// Upper limit for the number of unallocated ranges (heavily fragmented free space).
 const MAX_FREE_RANGES: usize = 16_000_000;
 const AT_STANDARD_INFORMATION: u32 = 0x10;
@@ -433,10 +435,22 @@ impl Ntfs {
     /// Adds the attributes from its attribute list to those of a base record. With
     /// `free_only` (deleted files) only free extension records count: an allocated one now
     /// belongs to another file.
-    fn with_list(&self, base: u64, mut attrs: Vec<Attr>, free_only: bool) -> Result<Vec<Attr>> {
+    fn with_list(&self, base: u64, attrs: Vec<Attr>, free_only: bool) -> Result<Vec<Attr>> {
+        Ok(self.with_list_counted(base, attrs, free_only)?.0)
+    }
+
+    /// Like [`Ntfs::with_list`], also with the number of extension records that are missing
+    /// (unreadable or no longer belonging to `base`).
+    fn with_list_counted(
+        &self,
+        base: u64,
+        mut attrs: Vec<Attr>,
+        free_only: bool,
+    ) -> Result<(Vec<Attr>, usize)> {
         let Some(list) = attrs.iter().find(|a| a.ty == AT_ATTRIBUTE_LIST).cloned() else {
-            return Ok(attrs);
+            return Ok((attrs, 0));
         };
+        let mut missing = 0;
         let data = match &list.resident {
             Some(v) => v.clone(),
             None => {
@@ -468,8 +482,12 @@ impl Ntfs {
             p += len;
         }
         for rec in refs {
-            let Ok(r) = self.record(rec) else { continue };
+            let Ok(r) = self.record(rec) else {
+                missing += 1;
+                continue;
+            };
             if le64(&r, 0x20) & REF_MASK != base || (free_only && le16(&r, 0x16) & 1 != 0) {
+                missing += 1;
                 continue;
             }
             attrs.extend(
@@ -478,7 +496,7 @@ impl Ntfs {
                     .filter(|a| a.ty != AT_ATTRIBUTE_LIST),
             );
         }
-        Ok(attrs)
+        Ok((attrs, missing))
     }
 
     /// Combine the run lists of all extents of a non-resident attribute.
@@ -616,10 +634,18 @@ impl Ntfs {
                 // Unreadable attribute list: the attributes of the base record (name, times)
                 // remain.
                 let attrs = if attrs.iter().any(|a| a.ty == AT_ATTRIBUTE_LIST) {
-                    match self.with_list(rec_no, attrs.clone(), free) {
-                        Ok(full) => full,
-                        Err(_) => attrs,
+                    let (full, missing) = match self.with_list_counted(rec_no, attrs.clone(), free)
+                    {
+                        Ok((full, missing)) => (full, missing > 0),
+                        Err(_) => (attrs, true),
+                    };
+                    if missing && !free {
+                        self.warnings.note(
+                            "allocated file with unreadable extension records, names, streams or parts of the content are missing",
+                            || format!("MFT record {rec_no}"),
+                        );
                     }
+                    full
                 } else {
                     attrs
                 };
@@ -677,13 +703,20 @@ impl Ntfs {
         recs.sort();
         for &rec in recs {
             let Some(nd) = nodes.get(&rec) else { continue };
-            live_entries(rec, nd, &nodes, &mut dir_paths, &mut |e, loc| {
-                if out.len() == out.capacity() {
-                    out.reserve_exact(out.len() / 8 + 1024);
-                }
-                out.push((e, loc));
-                check_count(out.len(), FMT)
-            })?;
+            live_entries(
+                rec,
+                nd,
+                &nodes,
+                &mut dir_paths,
+                &self.warnings,
+                &mut |e, loc| {
+                    if out.len() == out.capacity() {
+                        out.reserve_exact(out.len() / 8 + 1024);
+                    }
+                    out.push((e, loc));
+                    check_count(out.len(), FMT)
+                },
+            )?;
         }
         out.reserve_exact(dead.len() + slack_recs.len());
         for (rec, len) in slack_recs {
@@ -766,9 +799,11 @@ impl Ntfs {
         };
         // Directories only deliver their named streams.
         for (&rec, nd) in &dirs {
-            live_entries(rec, nd, &dirs, &mut dir_paths, &mut emit)?;
+            live_entries(rec, nd, &dirs, &mut dir_paths, &self.warnings, &mut emit)?;
         }
-        files.for_each(|rec, nd| live_entries(rec, &nd, &dirs, &mut dir_paths, &mut emit))?;
+        files.for_each(|rec, nd| {
+            live_entries(rec, &nd, &dirs, &mut dir_paths, &self.warnings, &mut emit)
+        })?;
         hashes.sort_unstable();
         let unique = hashes.windows(2).all(|w| w[0] != w[1]);
         Ok((kept, unique))
@@ -821,13 +856,13 @@ impl Ntfs {
                 }
                 taken.insert(slot, rec);
                 for ((stream, size), st) in nd.streams.iter().zip(state) {
-                    if !stream.is_empty() && !valid_name(stream) {
-                        continue;
-                    }
                     let path = match (stream.is_empty(), nd.is_dir) {
                         (true, true) => continue,
                         (true, false) => p.clone(),
-                        (false, _) => format!("{p}:{stream}"),
+                        (false, _) => match stream_component(stream.clone()) {
+                            Some(s) => format!("{p}:{s}"),
+                            None => continue,
+                        },
                     };
                     let mut e = Entry::deleted_in(
                         STATE,
@@ -911,18 +946,33 @@ impl Ntfs {
                 return Err(ImageError::corrupt(FMT, "invalid compression unit"));
             }
             let runs = self.cluster_runs(&ext)?;
-            return Ok(Box::new(Compressed {
+            let init = first.init_size.min(first.data_size);
+            // Holes are runs without LCN; a gap in the run list is a missing extension record.
+            let mut covered = RunList::new();
+            for &(vcn, len, _) in &runs {
+                covered.push(
+                    vcn.saturating_mul(self.cluster),
+                    len.saturating_mul(self.cluster),
+                    None,
+                );
+            }
+            let lost = gaps(&covered.finish(init), init);
+            let r = Compressed {
                 dev: self.dev.clone(),
                 runs,
                 cluster: self.cluster,
                 unit_clusters: 1 << first.comp_unit,
                 size: first.data_size,
-                init: first.init_size.min(first.data_size),
+                init,
                 pos: 0,
                 cache: None,
-            }));
+            };
+            return Ok(with_lost(Box::new(r), "ntfs", lost));
         }
-        Ok(Box::new(self.nonresident(&ext)?))
+        let r = self.nonresident(&ext)?;
+        // As above; behind the initialized length zeros are the content.
+        let lost = gaps(r.runs(), first.init_size.min(first.data_size));
+        Ok(with_lost(Box::new(r), "ntfs", lost))
     }
 }
 
@@ -1204,11 +1254,16 @@ fn node(rec: &[u8], attrs: &[Attr]) -> Node {
                 let len = u8_at(v, 0x40) as usize;
                 let ns = u8_at(v, 0x41);
                 let name = utf16le(sub(v, 0x42, len * 2));
+                let name = if le16(rec, 0x16) & 1 != 0 {
+                    path_name(name)
+                } else {
+                    component(name)
+                };
                 // `.` (name of the root directory) is dropped too: the root is recognised by its
                 // record number, and another record named `.` would yield the path `.`.
-                if !valid_name(&name) {
+                let Some(name) = name else {
                     continue;
-                }
+                };
                 if v.len() >= 0x28 && (nd.fn_get().is_none() || (fn_dos && ns != 2)) {
                     nd.fn_set(Some([8, 0x10, 0x18, 0x20].map(|o| filetime_ms(le64(v, o)))));
                     fn_dos = ns == 2;
@@ -1306,12 +1361,14 @@ fn set_times(e: &mut Entry, nd: &Node) {
 
 /// Entries of the allocated file `rec`: one per name and data stream (directories only with
 /// their named streams). `dirs` must contain all allocated directories; other records in it
-/// do no harm.
+/// do no harm. A file none of whose folders can be resolved (folder record destroyed) is still
+/// allocated: it is listed under [`ORPHAN`] and noted in `damage`.
 fn live_entries(
     rec: u64,
     nd: &Node,
     dirs: &HashMap<u64, Node>,
     dir_paths: &mut HashMap<u64, Option<(String, usize)>>,
+    damage: &super::util::Damage,
     emit: &mut dyn FnMut(Entry, Loc) -> Result<()>,
 ) -> Result<()> {
     if nd.skip {
@@ -1326,18 +1383,31 @@ fn live_entries(
                 paths.push(super::util::join(&pp, name));
             }
         }
+        // The reserved records below 24 have no name on a healthy volume.
+        let listed = |(s, _): &(String, u64)| !nd.is_dir || !s.is_empty();
+        if paths.is_empty()
+            && (rec >= FIRST_USER || !nd.names.is_empty())
+            && nd.streams.iter().any(listed)
+        {
+            let p = orphan_path(rec, nd, dirs);
+            damage.note(
+                "allocated file whose folder is lost, listed under [orphan]/",
+                || p.clone(),
+            );
+            paths.push(p);
+        }
     }
     for p in paths {
         for (stream, size) in &nd.streams {
-            // Stream names come from the image: `/`, `\` or `..` in them would yield path segments.
-            if !stream.is_empty() && !valid_name(stream) {
-                continue;
-            }
+            // Stream names come from the image: `/` or `..` in them would yield path segments.
+            // Streams of the root directory have no name in front (`:stream`).
             let path = match (stream.is_empty(), nd.is_dir) {
                 (true, true) => continue,
                 (true, false) => p.clone(),
-                (false, _) if p.is_empty() => continue,
-                (false, _) => format!("{p}:{stream}"),
+                (false, _) => match stream_component(stream.clone()) {
+                    Some(s) => format!("{p}:{s}"),
+                    None => continue,
+                },
             };
             let mut e = Entry::new(path, *size);
             set_times(&mut e, nd);
@@ -1571,6 +1641,34 @@ fn dir_path(
         memo.insert(rec, path.clone());
     }
     path.map(|(p, _)| p)
+}
+
+/// Path of an allocated file (or directory with streams) whose folder cannot be resolved:
+/// `[orphan]/inode-<record>/…` with the record number of the lost folder and the folders known
+/// below it, or `[orphan]/inode-<record>` with its own number if it has no name.
+fn orphan_path(rec: u64, nd: &Node, dirs: &HashMap<u64, Node>) -> String {
+    let Some((parent, pseq, name)) = nd.names.first() else {
+        return format!("{ORPHAN}/inode-{rec}");
+    };
+    let mut parts = vec![name.as_str()];
+    let mut cur = (*parent, *pseq);
+    let mut seen = HashSet::from([rec]);
+    while parts.len() < MAX_DEPTH && seen.insert(cur.0) {
+        let known = dirs
+            .get(&cur.0)
+            .filter(|d| d.seq == cur.1 && d.is_dir && !d.skip)
+            .and_then(|d| d.names.first());
+        let Some((parent, pseq, name)) = known else {
+            break;
+        };
+        parts.push(name);
+        cur = (*parent, *pseq);
+    }
+    let mut path = format!("{ORPHAN}/inode-{}", cur.0);
+    for p in parts.iter().rev() {
+        path = super::util::join(&path, p);
+    }
+    path
 }
 
 /// Original path of a directory for deleted files. Allocated directories go through
@@ -2054,6 +2152,43 @@ mod tests {
         // cycle
         let cyc = HashMap::from([(7, dir(1, 8, 1, "a")), (8, dir(1, 7, 1, "b"))]);
         assert_eq!(dir_path(&cyc, &mut memo(), 7, 1), None);
+    }
+
+    /// Allocated files whose folder record is destroyed stay listed, siblings together.
+    #[test]
+    fn live_file_without_folder_is_an_orphan() {
+        let mut file = dir(1, 100, 1, "a.txt");
+        file.is_dir = false;
+        file.streams = vec![(String::new(), 5)];
+        let mut reserved = dir(1, 100, 1, "x");
+        reserved.names.clear();
+        reserved.streams = vec![(":s".into(), 0)];
+        // Folder 100 is known, its parent 90 is not.
+        let dirs = HashMap::from([(100, dir(1, 90, 1, "sub"))]);
+        let damage = super::super::util::Damage::default();
+        let list = |rec, nd: &Node, dirs: &HashMap<u64, Node>| {
+            let mut got = Vec::new();
+            live_entries(rec, nd, dirs, &mut memo(), &damage, &mut |e, _| {
+                got.push(e.path);
+                Ok(())
+            })
+            .unwrap();
+            got
+        };
+        assert_eq!(list(50, &file, &dirs), ["[orphan]/inode-90/sub/a.txt"]);
+        let none = HashMap::new();
+        assert_eq!(list(50, &file, &none), ["[orphan]/inode-100/a.txt"]);
+        assert_eq!(damage.list().len(), 1, "{:?}", damage.list());
+        assert!(damage.list()[0].starts_with("2× "));
+        // Nameless reserved records are normal; a resolvable folder is unchanged.
+        assert!(list(13, &reserved, &none).is_empty());
+        let ok = HashMap::from([(100, dir(1, ROOT, 5, "sub"))]);
+        assert_eq!(list(50, &file, &ok), ["sub/a.txt"]);
+        // Streams of the root directory.
+        let mut root = dir(5, ROOT, 5, ".");
+        root.streams = vec![("note".into(), 3)];
+        assert_eq!(list(ROOT, &root, &none), [":note"]);
+        assert!(damage.list()[0].starts_with("2× "));
     }
 
     #[test]

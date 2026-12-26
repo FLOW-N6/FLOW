@@ -11,7 +11,8 @@ import { DataTable, type Sort } from "../components/DataTable";
 import { OriginBlock, RecordDetails, ViewerHeader } from "../components/RecordViewer";
 import { ExportMenu, FilterToggle, WorkspaceToolbar } from "../components/Toolbar";
 import { ViewerLayout } from "../components/ViewerLayout";
-import { LoadError } from "../components/Busy";
+import { LoadError, useDelayed } from "../components/Busy";
+import { NoHits } from "../components/NoHits";
 import { locale, t, tn } from "../i18n";
 import { formatDuration } from "../readable";
 
@@ -78,8 +79,10 @@ function ticks(from: number, to: number): Array<{ t: number; label: string }> {
   return out;
 }
 
-function LanesPlot({ data, window, range, rangeCount, onRange }: {
+function LanesPlot({ data, loading, window, range, rangeCount, onRange }: {
   data: Lanes | null;
+  /** The tracks of the shown span are on the way: `data` still belongs to another one. */
+  loading: boolean;
   window: { from: number; to: number };
   /** Period chosen for the table: drawn as a band over the tracks. */
   range: { from: number; to: number } | null;
@@ -88,6 +91,10 @@ function LanesPlot({ data, window, range, rangeCount, onRange }: {
   onRange: (r: { from: number; to: number }) => void;
 }) {
   const { meta } = useApp();
+  // Numbers of the previous span go only when the answer takes longer; without any data at once
+  // ("0 events" would read as a result).
+  const slow = useDelayed(loading);
+  const unknown = loading && (slow || !data);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(780);
   const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
@@ -139,7 +146,8 @@ function LanesPlot({ data, window, range, rangeCount, onRange }: {
 
   return (
     <div
-      className="tl-lanes__plot"
+      className={loading ? "tl-lanes__plot tl-lanes__plot--loading" : "tl-lanes__plot"}
+      aria-busy={loading}
       role="img"
       aria-label={t("Timeline")}
       ref={box}
@@ -170,7 +178,7 @@ function LanesPlot({ data, window, range, rangeCount, onRange }: {
           <text className="tl-lanes__device" x={24} y={top + 17}>
             {scopeLabel(meta)}
             <tspan className="tl-lanes__device-sub" dx={8}>
-              {tn(sum, "{n} event in view", "{n} events in view", { n: formatCount(sum) })}
+              {unknown ? t("Loading …") : tn(sum, "{n} event in view", "{n} events in view", { n: formatCount(sum) })}
             </tspan>
           </text>
           {lanes.map((g, li) => {
@@ -193,7 +201,7 @@ function LanesPlot({ data, window, range, rangeCount, onRange }: {
                 <line className="tl-lanes__base" x1={left} x2={right} y1={base} y2={base} />
                 {d ? <path className="tl-lanes__bars" data-group={g.key} d={d} /> : null}
                 <text className={laneSum ? "tl-lanes__lane tl-lanes__lane-count" : "tl-lanes__lane tl-lanes__lane-count tl-lanes__lane-count--zero"} textAnchor="end" x={width - 12} y={base - 1}>
-                  {formatCount(laneSum)}
+                  {unknown ? "–" : formatCount(laneSum)}
                 </text>
               </g>
             );
@@ -228,6 +236,8 @@ type LanesState = { view: { from: number; to: number }; zoom: Zoom; hidden: { be
 function LanesViewer({ range, rangeCount, onRange, onCollapse, saved }: { range: { from: number; to: number } | null; rangeCount: number | null; onRange: (r: { from: number; to: number } | null) => void; onCollapse: () => void; saved: { current: LanesState | null } }) {
   const { meta, baseQuery, countVersion } = useApp();
   const [data, setData] = useState<Lanes | null>(() => saved.current?.data?.lanes ?? null);
+  /** Request the shown tracks belong to. */
+  const [dataKey, setDataKey] = useState(() => saved.current?.data?.key ?? "");
   const [lanesError, setLanesError] = useState<string | null>(null);
   /** Bumped by "Try again" after a failed load of the tracks. */
   const [lanesAttempt, setLanesAttempt] = useState(0);
@@ -245,9 +255,24 @@ function LanesViewer({ range, rangeCount, onRange, onCollapse, saved }: { range:
     saved.current = { ...saved.current, view, zoom, hidden };
   }, [view, zoom, hidden]);
 
+  // Other filters, other events: what was left out before is counted anew.
+  const filterKey = JSON.stringify(baseQuery);
+  const lastFilter = useRef(filterKey);
   useEffect(() => {
-    const q = { ...baseQuery, from: Math.floor(view.from), to: Math.ceil(view.to), buckets: 140 };
-    const key = `${JSON.stringify(q)}|${countVersion}`;
+    if (lastFilter.current === filterKey) return;
+    lastFilter.current = filterKey;
+    // The axis stays; the numbers of the events outside it belong to the previous filters.
+    if (!hidden) return;
+    setHidden(null);
+    trim.current = { on: true, rounds: 0 };
+    setView({ from: min, to: max });
+  }, [filterKey]);
+
+  const lanesQuery = { ...baseQuery, from: Math.floor(view.from), to: Math.ceil(view.to), buckets: 140 };
+  const lanesKey = `${JSON.stringify(lanesQuery)}|${countVersion}`;
+  useEffect(() => {
+    const q = lanesQuery;
+    const key = lanesKey;
     // Back from an entry's details with the same window: the tracks are still current.
     if (saved.current?.data?.key === key) return;
     let alive = true;
@@ -260,6 +285,7 @@ function LanesViewer({ range, rangeCount, onRange, onCollapse, saved }: { range:
     }).then((d) => {
       if (!alive || !d) return;
       setData(d);
+      setDataKey(key);
       if (saved.current) saved.current.data = { lanes: d, key };
       // On first load set to the actual range of all timeline fields.
       if (first.current && d.min !== null && d.max !== null && (d.min < view.from || d.max >= view.to)) {
@@ -332,6 +358,10 @@ function LanesViewer({ range, rangeCount, onRange, onCollapse, saved }: { range:
               <span className="st-mono tl-bar__window" title={t("Shown time span")}>
                 {formatDate(view.from)} – {formatDate(view.to)}
               </span>
+              {/* The same as dragging over the whole plot, for the keyboard. */}
+              <button type="button" className="st-btn" title={t("Limits the table to the shown time span; zoom and move it with the buttons before.")} onClick={() => onRange({ from: view.from, to: view.to })}>
+                {t("Use as period")}
+              </button>
               {range ? (
                 <>
                   <span className="tl-bar__divider" aria-hidden="true" />
@@ -349,7 +379,7 @@ function LanesViewer({ range, rangeCount, onRange, onCollapse, saved }: { range:
               {lanesError ? (
                 <LoadError variant="block" message={lanesError} onRetry={() => setLanesAttempt((n) => n + 1)} />
               ) : (
-                <LanesPlot data={data} window={view} range={range} rangeCount={rangeCount} onRange={onRange} />
+                <LanesPlot data={data} loading={dataKey !== lanesKey} window={view} range={range} rangeCount={rangeCount} onRange={onRange} />
               )}
               <div className="tl-lanes__legend">
                 <span className="tl-lanes__legend-note">{t("Drag to select the table’s period.")}</span>
@@ -502,6 +532,12 @@ export function TimelineView() {
       .catch((e: Error) => toast(e.message));
   };
 
+  const own = [
+    ...Object.entries(filters)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => `${columns.find((c) => c.key === k)?.label ?? k} “${v.trim()}”`),
+    ...(range ? [t("Period {from} – {to}", { from: formatDate(range.from), to: formatDate(range.to) })] : [])
+  ];
   const main = (
     <>
       <WorkspaceToolbar
@@ -526,7 +562,7 @@ export function TimelineView() {
             : t("{shown} of {total} events", { shown: formatCount(rows.length), total: formatCount(total) })
         }
       >
-        <FilterToggle on={showFilters} onToggle={() => setShowFilters(!showFilters)} />
+        <FilterToggle on={showFilters} active={own.length} onToggle={() => setShowFilters(!showFilters)} />
         <ExportMenu label={exportLabel} onExport={exportCsv} />
       </WorkspaceToolbar>
       <div className="timeline-grid-wrapper">
@@ -535,6 +571,18 @@ export function TimelineView() {
           rows={rows}
           total={total}
           loading={loading}
+          noHits={
+            eventsError ? null : (
+              <NoHits
+                title={t("No events match.")}
+                own={own}
+                onClearOwn={() => {
+                  setFilters({});
+                  setRange(null);
+                }}
+              />
+            )
+          }
           columns={tableColumns}
           rowKey={key}
           rowMark={(r) => {

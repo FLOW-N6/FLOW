@@ -145,8 +145,9 @@ export function AgentSetup({ config, onDone, onClose }: { config: AgentConfig; o
           <>
             <label htmlFor="agent-base">{t("Base URL")}</label>
             <div className="agent-settings__row">
-              <input id="agent-base" type="url" placeholder={config.env.localHost ?? LOCAL_URL} value={baseUrl} onInput={(e) => setBaseUrl(e.currentTarget.value)} spellcheck={false} autoComplete="off" />
+              <input id="agent-base" className="wb-input" type="url" placeholder={config.env.localHost ?? LOCAL_URL} value={baseUrl} onInput={(e) => setBaseUrl(e.currentTarget.value)} spellcheck={false} autoComplete="off" />
               <select
+                className="wb-input wb-input--select agent-setup__preset"
                 aria-label={t("Preset")}
                 value=""
                 onChange={(e) => {
@@ -168,7 +169,7 @@ export function AgentSetup({ config, onDone, onClose }: { config: AgentConfig; o
           {cloud ? <span className="wb-field__opt">{t("optional")}</span> : null}
         </label>
         <div className="agent-settings__row">
-          <input id="agent-model" list="agent-models" placeholder={defaultModel ?? ""} value={model} onInput={(e) => setModel(e.currentTarget.value)} spellcheck={false} autoComplete="off" />
+          <input id="agent-model" className="wb-input" list="agent-models" placeholder={defaultModel ?? ""} value={model} onInput={(e) => setModel(e.currentTarget.value)} spellcheck={false} autoComplete="off" />
           <datalist id="agent-models">
             {models.map((m) => (
               <option key={m} value={m} />
@@ -180,7 +181,7 @@ export function AgentSetup({ config, onDone, onClose }: { config: AgentConfig; o
           {!cloud || envKey ? <span className="wb-field__opt">{t("optional")}</span> : null}
         </label>
         <div className="agent-settings__row">
-          <input id="agent-key" type="password" name="flown6-model-key" autoComplete="off" spellcheck={false} value={apiKey} onInput={(e) => setApiKey(e.currentTarget.value)} />
+          <input id="agent-key" className="wb-input" type="password" name="flown6-model-key" autoComplete="off" spellcheck={false} value={apiKey} onInput={(e) => setApiKey(e.currentTarget.value)} />
         </div>
         {!apiKey.trim() && (savedKey || sessionKey || (envKey && cloud)) ? (
           <>
@@ -263,7 +264,7 @@ export function AgentSetup({ config, onDone, onClose }: { config: AgentConfig; o
       <div className="agent-settings__grid">
         <label htmlFor="agent-steps">{t("Max. steps")}</label>
         <div className="agent-settings__row">
-          <input id="agent-steps" type="number" min={1} max={50} value={maxSteps} onInput={(e) => setMaxSteps(Math.max(1, Math.min(50, Number(e.currentTarget.value) || 12)))} style={{ width: 80 }} />
+          <input id="agent-steps" className="wb-input agent-setup__steps" type="number" min={1} max={50} value={maxSteps} onInput={(e) => setMaxSteps(Math.max(1, Math.min(50, Number(e.currentTarget.value) || 12)))} />
           <span className="agent-settings__note">{t("tool rounds per question")}</span>
         </div>
       </div>

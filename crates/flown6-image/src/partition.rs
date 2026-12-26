@@ -89,14 +89,41 @@ pub fn read_table(dev: &dyn BlockDevice) -> Result<Option<(Scheme, Vec<Partition
 /// Like [`read_table`]; anomalies (GPT checksums, fallback to the backup copy,
 /// partitions past the end of the device, loops in the chain of extended partitions) end up in
 /// `warnings`. A damaged table yields what is readable.
+///
+/// A GPT only counts if the MBR points to it (entry 0xEE, also in a hybrid MBR), or if the MBR
+/// is empty or invalid and no file system starts in sector 0. Otherwise it is left over from an
+/// earlier use of the medium (the copy in the last sector survives writing a smaller MBR image
+/// or formatting the whole device): the current MBR or file system is read and the ignored GPT
+/// is named in a note.
 pub fn read_table_warn(
     dev: &dyn BlockDevice,
     warnings: &mut Vec<String>,
 ) -> Option<(Scheme, Vec<Partition>)> {
     for sector in [512u64, 4096] {
-        if let Some(parts) = read_gpt(dev, sector, warnings) {
+        let mut notes = Vec::new();
+        let Some(parts) = read_gpt(dev, sector, &mut notes) else {
+            warnings.append(&mut notes);
+            continue;
+        };
+        let Some(instead) = stale_gpt(dev) else {
+            warnings.append(&mut notes);
             return Some((Scheme::Gpt, parts));
-        }
+        };
+        let list: Vec<String> = parts
+            .iter()
+            .take(8)
+            .map(|p| {
+                let name = p.name.as_deref().unwrap_or("-");
+                format!("{} \"{name}\" from sector {}", p.index, p.start / sector)
+            })
+            .collect();
+        warnings.push(format!(
+            "GPT ignored: the MBR has no protective entry (0xEE) and {instead}; the GPT is left over from an earlier layout with {} partition(s): {}{}",
+            parts.len(),
+            list.join(", "),
+            if parts.len() > list.len() { ", …" } else { "" }
+        ));
+        break;
     }
     if let Some(p) = read_mbr(dev, warnings) {
         return Some((Scheme::Mbr, p));
@@ -111,6 +138,20 @@ pub fn read_table_warn(
 /// 0xA5/0xA6/0xA9).
 pub fn read_bsd(dev: &dyn BlockDevice) -> Option<Vec<Partition>> {
     bsd::read(dev)
+}
+
+/// Is a GPT found on `dev` out of date? Then what describes the medium instead (for the note).
+/// `None`: the GPT applies.
+fn stale_gpt(dev: &dyn BlockDevice) -> Option<&'static str> {
+    let s = read(dev, 0, 512)?;
+    let mbr = s[510] == 0x55 && s[511] == 0xAA && !looks_like_vbr(&s);
+    if mbr && (0..4).any(|i| s[446 + i * 16 + 4] == 0xEE) {
+        return None;
+    }
+    if read_mbr(dev, &mut Vec::new()).is_some() {
+        return Some("lists its own partitions");
+    }
+    crate::fs::has_signature(dev).then_some("a file system starts in sector 0")
 }
 
 /// GPT header at `at` (bytes) if signature and checksum match.
@@ -166,6 +207,10 @@ fn read_gpt(
                     if primary.is_none() && read(dev, sector, 8).is_some_and(|s| s == b"EFI PART") {
                         warnings.push(
                             "GPT: primary header damaged, backup copy at the end used".into(),
+                        );
+                    } else if primary.is_none() {
+                        warnings.push(
+                            "GPT: primary header missing, backup copy at the end used".into(),
                         );
                     } else if primary.is_some() {
                         warnings.push(
@@ -271,12 +316,69 @@ fn looks_like_vbr(s: &[u8]) -> bool {
         || s.get(0x52..0x57) == Some(b"FAT32")
 }
 
+/// MBR with its logical partitions. The table counts in logical sectors but does not say how
+/// large they are: 512 bytes, unless no partition starts with a known signature that way and the
+/// table fits a medium with 4096-byte sectors (4Kn disks, some USB bridges, VHDX), where one
+/// does.
 fn read_mbr(dev: &dyn BlockDevice, warnings: &mut Vec<String>) -> Option<Vec<Partition>> {
+    let mut notes = Vec::new();
+    let small = read_mbr_sectors(dev, 512, &mut notes);
+    let known = |parts: &[Partition]| {
+        parts.iter().any(|p| {
+            let slice = Region {
+                dev,
+                start: p.start,
+                len: p.len,
+            };
+            crate::fs::has_signature(&slice)
+        })
+    };
+    if small.as_ref().is_some_and(|p| !known(p)) {
+        let mut large_notes = Vec::new();
+        // Notes mean here: partitions reach past the end, so the sector size does not fit.
+        if let Some(large) = read_mbr_sectors(dev, 4096, &mut large_notes)
+            && large_notes.is_empty()
+            && known(&large)
+        {
+            warnings.push("MBR: the table counts in sectors of 4096 bytes".into());
+            return Some(large);
+        }
+    }
+    warnings.append(&mut notes);
+    small
+}
+
+/// Range of a borrowed device (signature check of a partition).
+struct Region<'a> {
+    dev: &'a dyn BlockDevice,
+    start: u64,
+    len: u64,
+}
+
+impl BlockDevice for Region<'_> {
+    fn size(&self) -> u64 {
+        self.len
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.len.saturating_sub(offset);
+        let n = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+        self.dev
+            .read_at(self.start.saturating_add(offset), &mut buf[..n])
+    }
+}
+
+/// [`read_mbr`] with logical sectors of `sector` bytes.
+fn read_mbr_sectors(
+    dev: &dyn BlockDevice,
+    sector: u64,
+    warnings: &mut Vec<String>,
+) -> Option<Vec<Partition>> {
     let s = read(dev, 0, 512)?;
     if s[510] != 0x55 || s[511] != 0xAA || looks_like_vbr(&s) {
         return None;
     }
-    let total = dev.size() / 512;
+    let total = dev.size() / sector;
     let mut out = Vec::new();
     let mut ext = None;
     let mut any = false;
@@ -313,8 +415,8 @@ fn read_mbr(dev: &dyn BlockDevice, warnings: &mut Vec<String>) -> Option<Vec<Par
         }
         out.push(Partition {
             index: i as u32 + 1,
-            start: start * 512,
-            len: len.min(total - start) * 512,
+            start: start * sector,
+            len: len.min(total - start) * sector,
             name: None,
             type_guid: None,
             mbr_type: Some(ptype),
@@ -346,7 +448,7 @@ fn read_mbr(dev: &dyn BlockDevice, warnings: &mut Vec<String>) -> Option<Vec<Par
                 ));
                 break;
             }
-            let Some(b) = read(dev, ebr.saturating_mul(512), 512) else {
+            let Some(b) = read(dev, ebr.saturating_mul(sector), 512) else {
                 if ebr >= total {
                     warnings.push(format!(
                         "MBR: extended partition at sector {ebr} lies past the end of the image"
@@ -371,8 +473,8 @@ fn read_mbr(dev: &dyn BlockDevice, warnings: &mut Vec<String>) -> Option<Vec<Par
                 if start < total {
                     out.push(Partition {
                         index,
-                        start: start * 512,
-                        len: l1.min(total - start) * 512,
+                        start: start * sector,
+                        len: l1.min(total - start) * sector,
                         name: None,
                         type_guid: None,
                         mbr_type: Some(t1),
@@ -502,6 +604,36 @@ mod tests {
         let dev = MemDevice(img);
         let (_, parts) = read_table(&dev).unwrap().unwrap();
         assert_eq!(parts.len(), 1);
+    }
+
+    /// Table in sectors of 4096 bytes: recognised by the file systems at the scaled starts,
+    /// also for a logical partition; with 512-byte sectors nothing changes.
+    #[test]
+    fn mbr_with_4096_byte_sectors() {
+        let table = |scale: usize| {
+            let mut img = vec![0u8; 4096 * 100];
+            img[510] = 0x55;
+            img[511] = 0xAA;
+            mbr_entry(&mut img, 0, 0x83, 10, 20);
+            mbr_entry(&mut img, 1, 0x05, 40, 50);
+            let e = 40 * scale;
+            img[e + 510] = 0x55;
+            img[e + 511] = 0xAA;
+            mbr_entry(&mut img[e..], 0, 0x83, 5, 10);
+            for at in [10 * scale, 45 * scale] {
+                img[at..at + 4].copy_from_slice(b"XFSB");
+            }
+            img
+        };
+        for scale in [4096usize, 512] {
+            let mut w = Vec::new();
+            let (s, parts) = read_table_warn(&MemDevice(table(scale)), &mut w).unwrap();
+            assert_eq!(s, Scheme::Mbr);
+            let got: Vec<_> = parts.iter().map(|p| (p.index, p.start, p.len)).collect();
+            let sc = scale as u64;
+            assert_eq!(got, vec![(1, 10 * sc, 20 * sc), (5, 45 * sc, 10 * sc)]);
+            assert_eq!(w.len(), usize::from(scale == 4096), "{w:?}");
+        }
     }
 
     #[test]

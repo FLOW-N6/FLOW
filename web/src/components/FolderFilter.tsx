@@ -5,7 +5,7 @@ import { formatCount } from "../format";
 import { ChevronRight, Icon } from "../icons";
 import { navQuery } from "../model";
 import { NO_FOLDERS, useApp, type FolderFilter } from "../state";
-import { listDir, useFilesEpoch } from "./DirTree";
+import { CHILD_STEP, listDir, useFilesEpoch } from "./DirTree";
 import { t, tn } from "../i18n";
 
 /** Counts from this many on are shown as "100 000+" (like the filtered counts of the canonical
@@ -41,7 +41,8 @@ function useOtherFilters(): { query: Query; active: boolean } {
   }, [baseQuery, nav, meta]);
 }
 
-type Counts = { key: string; data: FolderCounts | null; loading: boolean };
+type Counts = { key: string; data: FolderCounts | null; /** Rows of `data` by path. */ byPath: Map<string, FolderCounts["folders"][number]>; loading: boolean; error: string | null };
+const NO_COUNTS: Counts["byPath"] = new Map();
 
 /** Matching records per subfolder of `parent` under the other filters; loaded in the background,
  *  aborted when the filters change. The previous numbers stay visible (greyed out) meanwhile. */
@@ -54,13 +55,13 @@ function useFolderCounts(parent: string, open: boolean): Counts | null {
   useEffect(() => {
     if (!open || !active) return;
     const ac = new AbortController();
-    setState((s) => ({ key, data: s?.data ?? null, loading: true }));
+    setState((s) => ({ key, data: s?.data ?? null, byPath: s?.byPath ?? NO_COUNTS, loading: true, error: null }));
     api
       .folderCounts(parent, query, ac.signal)
-      .then((data) => setState({ key, data, loading: false }))
+      .then((data) => setState({ key, data, byPath: data.complete ? new Map(data.folders.map((f) => [f.path, f])) : NO_COUNTS, loading: false, error: null }))
       .catch((e: Error) => {
         if (e.name === "AbortError" || ac.signal.aborted) return;
-        setState({ key, data: null, loading: false });
+        setState({ key, data: null, byPath: NO_COUNTS, loading: false, error: e.message });
       });
     return () => ac.abort();
   }, [key, open, active]);
@@ -76,7 +77,13 @@ function CountBadge({ entry, counts }: { entry: FileEntry; counts: Counts | null
       </span>
     );
   }
-  const row = counts.data?.complete ? counts.data.folders.find((f) => f.path === entry.path) : undefined;
+  const row = counts.byPath.get(entry.path);
+  if (!row && counts.error !== null)
+    return (
+      <span className="folder-filter__count folder-filter__count--pending" title={`${t("Could not load the data.")} ${counts.error}`}>
+        –
+      </span>
+    );
   if (!row) {
     const slow = counts.data && !counts.data.complete && !counts.loading;
     return (
@@ -116,7 +123,7 @@ function Node({ entry, depth, open, onToggle, counts }: { entry: FileEntry; dept
   }, [isOpen, entry.path, epoch]);
   const childCounts = useFolderCounts(entry.path, isOpen);
   const selected = folderFilter.paths.includes(entry.path);
-  const row = counts?.data?.complete ? counts.data.folders.find((f) => f.path === entry.path) : undefined;
+  const row = counts?.byPath.get(entry.path);
   const empty = !!row && row.n === 0;
   const toggle = (on: boolean) =>
     setFolderFilter({ ...folderFilter, paths: on ? [...folderFilter.paths, entry.path].sort() : folderFilter.paths.filter((p) => p !== entry.path) });
@@ -165,13 +172,37 @@ function Node({ entry, depth, open, onToggle, counts }: { entry: FileEntry; dept
           </p>
         ) : dirs.length ? (
           <ul role="group">
-            {dirs.map((d) => (
-              <Node key={d.path} entry={d} depth={depth + 1} open={open} onToggle={onToggle} counts={childCounts} />
-            ))}
+            <Children entries={dirs} depth={depth + 1} open={open} onToggle={onToggle} counts={childCounts} />
           </ul>
         ) : null
       ) : null}
     </li>
+  );
+}
+
+/** The subfolders of one level in steps of `CHILD_STEP` (as in the tree of the file system);
+ *  chosen folders and the way to them are always drawn. */
+function Children({ entries, depth, open, onToggle, counts }: { entries: FileEntry[]; depth: number; open: Set<string>; onToggle: (p: string) => void; counts: Counts | null }) {
+  const { folderFilter } = useApp();
+  const [limit, setLimit] = useState(CHILD_STEP);
+  const chosen = (e: FileEntry) => folderFilter.paths.some((p) => p === e.path || p.startsWith(e.path + "/"));
+  const shown = entries.length <= limit ? entries : entries.filter((e, i) => i < limit || (folderFilter.paths.length > 0 && chosen(e)));
+  const rest = entries.length - shown.length;
+  return (
+    <>
+      {shown.map((d) => (
+        <Node key={d.path} entry={d} depth={depth} open={open} onToggle={onToggle} counts={counts} />
+      ))}
+      {rest > 0 ? (
+        <li role="none" className="dir-tree__more">
+          <p className="dir-tree__note" style={{ paddingLeft: 24 + Math.max(0, depth - 1) * 14 }}>
+            <button type="button" className="im-link" onClick={() => setLimit(limit + CHILD_STEP)}>
+              {t("Show {n} more entries", { n: Math.min(CHILD_STEP, rest) })}
+            </button>
+          </p>
+        </li>
+      ) : null}
+    </>
   );
 }
 
@@ -194,7 +225,11 @@ export function FolderFilterControl() {
   useEffect(() => {
     let alive = true;
     listDir("")
-      .then((l) => alive && setRoots(l.dirs))
+      .then((l) => {
+        if (!alive) return;
+        setFailed(false);
+        setRoots(l.dirs);
+      })
       .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
@@ -236,9 +271,7 @@ export function FolderFilterControl() {
           <p className="dir-tree__note">{t("No folders in this case.")}</p>
         ) : (
           <ul role="group">
-            {roots.map((d) => (
-              <Node key={d.path} entry={d} depth={0} open={open} onToggle={toggle} counts={rootCounts} />
-            ))}
+            <Children entries={roots} depth={0} open={open} onToggle={toggle} counts={rootCounts} />
           </ul>
         )}
       </div>

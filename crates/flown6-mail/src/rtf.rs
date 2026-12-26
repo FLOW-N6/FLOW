@@ -137,7 +137,9 @@ pub fn to_text(rtf: &str) -> String {
 
 /// The HTML encapsulated in an RTF body (`\fromhtml1`); `None` for ordinary RTF.
 pub fn html_from_rtf(rtf: &str) -> Option<String> {
-    if !rtf[..rtf.len().min(1024)].contains("\\fromhtml") {
+    // In the bytes: position 1024 may lie inside a character.
+    let head = &rtf.as_bytes()[..rtf.len().min(1024)];
+    if !head.windows(9).any(|w| w == b"\\fromhtml") {
         return None;
     }
     let html = walk(rtf, Mode::Html);
@@ -159,6 +161,7 @@ fn walk(rtf: &str, mode: Mode) -> String {
     let mut htmlrtf = false;
     let mut pending_skip = 0usize; // characters to skip after \uN
     let mut group_start = false; // right after '{'
+    let mut high: Option<u32> = None; // first half of a surrogate pair (`\uN\uM`)
     let mut i = 0;
 
     let flush = |bytes: &mut Vec<u8>, out: &mut String| {
@@ -225,8 +228,17 @@ fn walk(rtf: &str, mode: Mode) -> String {
                             flush(&mut bytes, &mut out);
                             if let Some(v) = param {
                                 let v = if v < 0 { v + 65536 } else { v };
-                                if emit(&st, htmlrtf)
-                                    && let Some(ch) = u32::try_from(v).ok().and_then(char::from_u32)
+                                // Characters beyond U+FFFF (emoji) come as two halves.
+                                let v = match (u32::try_from(v).ok(), high.take()) {
+                                    (Some(lo @ 0xDC00..=0xDFFF), Some(hi)) => {
+                                        Some(0x1_0000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
+                                    }
+                                    (v, _) => v,
+                                };
+                                if let Some(hi @ 0xD800..=0xDBFF) = v {
+                                    high = Some(hi);
+                                } else if emit(&st, htmlrtf)
+                                    && let Some(ch) = v.and_then(char::from_u32)
                                 {
                                     out.push(ch);
                                 }
@@ -308,6 +320,7 @@ fn walk(rtf: &str, mode: Mode) -> String {
                 if emit(&st, htmlrtf) {
                     flush(&mut bytes, &mut out);
                     out.push_str(&rtf[i..next]);
+                    high = None;
                 }
                 i = next;
             }
@@ -380,6 +393,22 @@ mod tests {
     fn text() {
         let rtf = "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}}{\\*\\generator x;}\\pard Gr\\'fc\\'dfe\\par \\u8364?uro\\tab x\\par}";
         assert_eq!(to_text(rtf), "Grüße\n€uro\tx");
+    }
+
+    /// Emoji are written as two halves, each with a fallback character.
+    #[test]
+    fn surrogate_pairs() {
+        assert_eq!(to_text("{\\rtf1 a\\u-10179?\\u-8704?b}"), "a\u{1F600}b");
+        // Halves without their partner: dropped, the text around them stays.
+        assert_eq!(to_text("{\\rtf1 a\\u-10179?b\\u-8704?c\\u228?}"), "abcä");
+    }
+
+    /// Byte 1024 may lie inside a character.
+    #[test]
+    fn html_marker_in_multibyte_text() {
+        let rtf = format!("{{\\rtf1 {}", "äü".repeat(600));
+        assert_eq!(html_from_rtf(&rtf), None);
+        assert_eq!(html_from_rtf(&format!("x{rtf}")), None);
     }
 
     #[test]

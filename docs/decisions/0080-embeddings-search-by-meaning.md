@@ -142,3 +142,24 @@ models (`/api/ai/config`, `/consent`, `/test`, `/models…`) like FLOW and FLOW 
 the AI service for other machines (`/api/ai/service/v1/…`); the browser access of the server mode
 does not reach them. Where a server does not offer them (a build without AI), the panel names
 FLOW instead of linking. After the settings close, the state is asked again.
+
+## Addendum 2026-12-26: consent per case for a cloud service
+
+Embeddings used only the consent in the settings (ADR 0071). They send the texts of all records, the
+thumbnails of all images and every search text, so each case now needs its own consent as well, like
+the enrichment and the agent search:
+
+- Sidecar table `ai_embed_consent(host, author, granted_at)`, granted and revoked with an entry
+  `ai.consent` ("search by meaning") in the activity log. It is separate from `ai_consent`: an
+  approval of transcription and translation named voice messages and texts, not images, and does not
+  cover embeddings even at the same host. The consent is for exactly the host; another one asks again.
+- `flown6_ai::embed::run` and `query_vector` refuse before any connection, so Processing, FLOW
+  Explore, the agent's `semantic_search` and the command line are all covered. "Similar content"
+  needs no service and stays available. Local services need no consent, as before.
+- **FLOW Explore:** the panel "By meaning" shows what would be sent and where, with **Approve for
+  this case** and **revoke** (`POST /api/embed/consent {on}`, administrators only in server mode).
+- **FLOW Process:** a checkbox under the option; the run request carries the approved hosts
+  (`embedCloudHosts`), and the run records the consent for the exhibit and for the case.
+- **CLI:** `--approve-cloud` for `flowN6 embed` (also `--query`) and `flowN6 run --embed`. Without it
+  they fail and name the option; `run --embed` does so before the run starts.
+- Cases with embeddings from a cloud service keep them; search by text asks for the consent once.

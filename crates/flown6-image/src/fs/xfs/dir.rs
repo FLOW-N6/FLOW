@@ -4,7 +4,7 @@
 
 use super::deleted::Names;
 use super::{FMT, FMT_BTREE, FMT_EXTENTS, FMT_LOCAL, Inode, Xfs};
-use crate::fs::util::{RunReader, be16, be32, be64, sub, u8_at, valid_name};
+use crate::fs::util::{RunReader, be16, be32, be64, escaped, path_name, sub, u8_at, valid_name};
 use crate::{ImageError, Result};
 
 pub(super) const FT_REG: u8 = 1;
@@ -30,19 +30,17 @@ pub(super) struct DirEnt {
 }
 
 /// Reads all entries of a directory inode into `out`; names of deleted entries from
-/// free areas end up in `names` (with `path` as the parent path).
+/// free areas end up in `names` (with `path` as the parent path). `false` if a part of the
+/// directory was unreadable or damaged (entries missing).
 pub(super) fn read(
     fs: &Xfs,
     dir: &Inode,
     out: &mut Vec<DirEnt>,
     names: &mut Names,
     path: &str,
-) -> Result<()> {
+) -> Result<bool> {
     match dir.format {
-        FMT_LOCAL => {
-            shortform(dir.fork(), fs.g.ftype, out);
-            Ok(())
-        }
+        FMT_LOCAL => Ok(shortform(dir.fork(), fs.g.ftype, out)),
         FMT_EXTENTS | FMT_BTREE => {
             let exts = fs.extents(dir)?;
             let dbs = fs.g.dirblksize;
@@ -71,15 +69,17 @@ pub(super) fn read(
             let runs = fs.runs(&exts, LEAF_OFFSET)?.finish(LEAF_OFFSET);
             let r = RunReader::new(fs.dev.clone(), runs, LEAF_OFFSET);
             let mut buf = vec![0u8; dbs as usize];
+            let mut complete = true;
             for b in blocks {
                 if r.read_exact_at(b * dbs, &mut buf).is_err() {
+                    complete = false;
                     continue;
                 }
-                data_block(&buf, fs.g.ftype, out, &mut |q, name| {
+                complete &= data_block(&buf, fs.g.ftype, out, &mut |q, name| {
                     names.add(q, path, name)
                 });
             }
-            Ok(())
+            Ok(complete)
         }
         f => Err(ImageError::corrupt(
             FMT,
@@ -89,8 +89,8 @@ pub(super) fn read(
 }
 
 /// Shortform directory: header (count, i8count, parent inode 4/8 bytes), then entries
-/// (namelen, offset 2 bytes, name, [ftype], inode 4/8 bytes).
-pub(super) fn shortform(d: &[u8], ftype: bool, out: &mut Vec<DirEnt>) {
+/// (namelen, offset 2 bytes, name, [ftype], inode 4/8 bytes). `false` if it is damaged.
+pub(super) fn shortform(d: &[u8], ftype: bool, out: &mut Vec<DirEnt>) -> bool {
     let count = u8_at(d, 0) as usize;
     let i8count = u8_at(d, 1) as usize;
     let isz = if i8count > 0 { 8 } else { 4 };
@@ -101,7 +101,7 @@ pub(super) fn shortform(d: &[u8], ftype: bool, out: &mut Vec<DirEnt>) {
         let name_at = p + 3;
         let ino_at = name_at + namelen + usize::from(ftype);
         if namelen == 0 || ino_at + isz > d.len() {
-            break;
+            return false;
         }
         let ft = if ftype {
             u8_at(d, name_at + namelen)
@@ -116,11 +116,13 @@ pub(super) fn shortform(d: &[u8], ftype: bool, out: &mut Vec<DirEnt>) {
         push(out, sub(d, name_at, namelen), ino, ft);
         p = ino_at + isz;
     }
+    true
 }
 
 fn push(out: &mut Vec<DirEnt>, name: &[u8], ino: u64, ftype: u8) {
-    let name = String::from_utf8_lossy(name).into_owned();
-    if ino != 0 && valid_name(&name) {
+    if ino != 0
+        && let Some(name) = path_name(String::from_utf8_lossy(name).into_owned())
+    {
         out.push(DirEnt { name, ino, ftype });
     }
 }
@@ -131,19 +133,20 @@ fn entsize(namelen: usize, ftype: bool) -> usize {
 }
 
 /// Parses a data or block directory block. `deleted` receives (low 32 bits of the
-/// inode number, name) of deleted entries in free areas.
+/// inode number, name) of deleted entries in free areas. `false` if the block is damaged: the
+/// entries from the damaged spot on are missing.
 pub(super) fn data_block(
     b: &[u8],
     ftype: bool,
     out: &mut Vec<DirEnt>,
     deleted: &mut dyn FnMut(u32, String),
-) {
+) -> bool {
     let (hdr, block_form) = match be32(b, 0) {
         XD2B => (16, true),
         XD2D => (16, false),
         XDB3 => (64, true),
         XDD3 => (64, false),
-        _ => return,
+        _ => return false,
     };
     let mut end = b.len();
     if block_form {
@@ -154,7 +157,7 @@ pub(super) fn data_block(
             .and_then(|l| b.len().checked_sub(8 + l))
         {
             Some(e) if e >= hdr => e,
-            _ => return,
+            _ => return false,
         };
     }
     let mut p = hdr;
@@ -162,7 +165,7 @@ pub(super) fn data_block(
         if be16(b, p) == FREE_TAG {
             let len = be16(b, p + 2) as usize;
             if len < 8 || !len.is_multiple_of(8) || p + len > end {
-                return;
+                return false;
             }
             free_region(b, p, p + len, hdr, ftype, deleted);
             p += len;
@@ -171,12 +174,13 @@ pub(super) fn data_block(
         let namelen = u8_at(b, p + 8) as usize;
         let size = entsize(namelen, ftype);
         if namelen == 0 || p + size > end {
-            return;
+            return false;
         }
         let ft = if ftype { u8_at(b, p + 9 + namelen) } else { 0 };
         push(out, sub(b, p + 9, namelen), be64(b, p), ft);
         p += size;
     }
+    true
 }
 
 /// Searches a free area for remains of deleted entries. When freeing,
@@ -207,7 +211,7 @@ fn free_region(
                 && valid_name(name)
                 && !name.chars().any(char::is_control)
             {
-                deleted(lo, name.to_string());
+                deleted(lo, escaped(name.to_string()));
                 q += size;
                 continue;
             }

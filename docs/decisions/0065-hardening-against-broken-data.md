@@ -207,7 +207,8 @@ evidence fills the temp disk and stops the run and everything else on that disk.
   folder.
 - **Container leases**: unpacking the exhibit the examiner chose (top-level `.gz`/`.tar.gz`, ADB
   backup, nested zip, iTunes backup in an archive, `Manifest.db` copy) and the per-worker bounded
-  media copies for thumbnails (≤ 4 GiB each). Their size is legitimately that of the evidence, so
+  media copies for thumbnails (≤ 4 GiB each; larger videos one at a time and only with room to spare,
+  addendum 2026-12-26 of ADR 0029). Their size is legitimately that of the evidence, so
   they do not count against the budget.
 - Both kinds stop when the free space of the temp folder would drop below a reserve:
   `FLOWN6_TEMP_RESERVE`, default 2 GiB (queried at most every 64 MiB per lease).
@@ -347,3 +348,32 @@ Tests: `damage::tests`, `container::util::damage_tests::damage_ranges_merge`,
 `archive::tests::{tar_unsafe_entries_kept, zip_recovered_unsafe_name_kept,
 link_targets_leaving_the_archive}`, `containers::{tar_and_tgz, zip_archive, adb_backups}`,
 `lib::tests::unsafe_paths_never_climb`.
+
+## Addendum 2026-12-26: records without source file are kept
+
+Until now a rescue deleted readable records whose row in `source_files` was lost, and only counted
+them. They are now kept:
+
+- **Placeholder**: each lost source file gets one row under its old ID with the path
+  `[source file unknown]/<ID>`, size 0, no hashes, no times, and `hash_note` "source file unknown: its
+  entry was lost through damage to the case file" (`derived::keep_without_source`). One per lost file
+  and not one per exhibit: records of one file stay together, and records of two files with the same
+  `source_ref` do not get the same key. The path states a fact about the damage, not a place in the evidence.
+  `is_unknown_source` recognises it by path **and** missing hash, so that a real, hashed file of that name
+  is none. The schema does not change; older readers show the path.
+- **Where**: rescue of an exhibit for the case index, the rescued copy the viewer opens, merging
+  (which read such records and skipped them without a word), the exporters and the HTML export
+  (placeholder in memory only; the exported case file stays byte-identical).
+- **Shown**: path in lists and CSV; detail, source tab, file view and report name the reason and show
+  neither size nor hash; JSONL has `source_file_unknown`; CASE has a file without facets whose IRI
+  includes the exhibit, so that the same placeholder in two cases is not taken for one file. In a
+  duplicate group a copy with a known source file represents the group.
+- **Keys**: in the exhibit itself the stored `record_key` is kept. In a case index and a merged case it is
+  computed from the placeholder path: stable for every rebuild from the same case file, but not the
+  key from before the damage. Annotations made in the case before stay in the sidecar under the
+  old key and are reported as not matched; they are not assigned by guessing.
+- **Still removed and counted**: records whose description is lost or whose reference to a source
+  file is not a number, and links between records and media of which one side is lost. Media lose the
+  reference to a lost source file.
+- The note of the exhibit says "Kept without source file: n records". Such a rescue does not count as
+  lossless. Existing case indexes change only when they are rebuilt.

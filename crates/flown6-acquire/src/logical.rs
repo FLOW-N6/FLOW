@@ -270,8 +270,9 @@ pub(crate) fn part_names_for(parts: &[&Part]) -> Vec<String> {
     names
 }
 
-/// An acquired file.
+/// An acquired file or empty folder (`meta.dir`).
 struct Done {
+    /// Path in the container; an empty folder ends in `/` (as in the hash list).
     path: String,
     meta: FileMeta,
     size: u64,
@@ -281,6 +282,13 @@ struct Done {
     stream: bool,
     /// Original path (raw bytes) if the stored one is escaped or renamed (see [`stored_path`]).
     orig: Option<Vec<u8>>,
+}
+
+impl Done {
+    /// Path without the `/` of a folder.
+    fn name(&self) -> &str {
+        self.path.strip_suffix('/').unwrap_or(&self.path)
+    }
 }
 
 /// Path under which a file is stored, and its original raw bytes if they differ.
@@ -293,15 +301,24 @@ fn stored_path(meta: &FileMeta) -> (String, Option<Vec<u8>>) {
     if let Some(raw) = &meta.raw_path {
         return (meta.path.clone(), Some(raw.clone()));
     }
+    // A real file or folder `[deleted]`, written `[[deleted]]` by the reader of the file system.
+    let source = flown6_image::versions::source_path(&meta.path).map(String::into_bytes);
     if !meta.path.contains('\\') {
-        return (meta.path.clone(), None);
+        return (meta.path.clone(), source);
     }
     let esc: Vec<String> = meta
         .path
         .split('/')
-        .map(|seg| crate::browse::escape_name(std::ffi::OsStr::new(seg)).0)
+        .map(|seg| {
+            if seg.contains('\\') {
+                crate::browse::escape_name(std::ffi::OsStr::new(seg)).0
+            } else {
+                seg.to_string()
+            }
+        })
         .collect();
-    (esc.join("/"), Some(meta.path.as_bytes().to_vec()))
+    let path = meta.path.as_bytes().to_vec();
+    (esc.join("/"), Some(source.unwrap_or(path)))
 }
 
 /// Report line for a file stored under an escaped or changed name: the original name visibly marked.
@@ -490,6 +507,8 @@ pub fn acquire_logical(
     })?;
     phase(on, "open", "Opening the sources");
     let mut snapshots: Vec<Snapshot> = Vec::new();
+    // Notes of the sources, for the log and the report.
+    let mut notes: Vec<String> = Vec::new();
     let mut opened: Vec<(Arc<Browser>, &Part)> = Vec::new();
     for p in o.parts.iter().filter(|p| !p.paths.is_empty()) {
         let b = if o.snapshot && is_device(&p.source) {
@@ -508,7 +527,9 @@ pub fn acquire_logical(
             open(p).map_err(|e| AcquireError::Input(format!("{}: {e}", p.source.display())))?
         };
         for w in &b.warnings {
-            log(on, format!("{}: {w}", p.source.display()));
+            let w = format!("{}: {w}", p.source.display());
+            log(on, w.clone());
+            notes.push(w);
         }
         opened.push((b, p));
     }
@@ -541,7 +562,9 @@ pub fn acquire_logical(
                 ),
             );
             for e in st.errors {
-                log(on, format!("{}: {e}", p.source.display()));
+                let w = format!("{}: {e}", p.source.display());
+                log(on, w.clone());
+                notes.push(w);
             }
         }
         let mut sk = Vec::new();
@@ -556,7 +579,14 @@ pub fn acquire_logical(
     let total: u64 = work.iter().map(|(_, f)| f.size).sum();
     log(
         on,
-        format!("{} files, {} bytes selected", work.len(), total),
+        match work.iter().filter(|(_, f)| f.dir).count() {
+            0 => format!("{} files, {} bytes selected", work.len(), total),
+            n => format!(
+                "{} files, {} bytes and {n} empty folders selected",
+                work.len() - n,
+                total
+            ),
+        },
     );
     // Selected paths that do not exist on the source: named, never dropped silently.
     let not_found: Vec<String> = skipped
@@ -596,20 +626,27 @@ pub fn acquire_logical(
         .filter(|p| is_device(&p.source) || p.source.is_dir())
         .collect();
     let live = (!live_parts.is_empty()).then(|| {
-        LiveInfo::collect(
+        let (mut mounted, mut unknown) = (Vec::new(), false);
+        for p in &live_parts {
+            if let Some(m) = &p.mount {
+                mounted.push(m.display().to_string());
+            } else if p.source.is_dir() {
+                // A folder of this computer is in use like a mounted volume.
+                mounted.push(p.source.display().to_string());
+            } else {
+                match crate::live::mounts_of(&p.source) {
+                    Some(m) => mounted.extend(m),
+                    None => unknown = true,
+                }
+            }
+        }
+        let mut l = LiveInfo::collect(
             live_parts.iter().any(|p| on_system_disk(&p.source)),
-            // A folder of this computer is in use like a mounted volume.
-            live_parts
-                .iter()
-                .filter_map(|p| {
-                    p.mount
-                        .as_ref()
-                        .map(|m| m.display().to_string())
-                        .or_else(|| p.source.is_dir().then(|| p.source.display().to_string()))
-                })
-                .collect(),
+            mounted,
             snapshots.first().map(|s| s.device.display().to_string()),
-        )
+        );
+        l.mounted_unknown = unknown;
+        l
     });
     let mut report = Report {
         version: 1,
@@ -632,6 +669,10 @@ pub fn acquire_logical(
     };
     report.repair.mode = "logical".into();
     report.warnings.extend(same_disk);
+    report.warnings.append(&mut notes);
+    if opened.iter().any(|(b, _)| b.mode == Mode::Host) {
+        report.warnings.push(HOST_LIMITS.into());
+    }
 
     // Write.
     phase(on, "acquire", "Acquiring files");
@@ -684,6 +725,9 @@ pub fn acquire_logical(
     let mut changed = 0u64;
     let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut escaped: Vec<String> = Vec::new();
+    // Files read from damaged parts of a source image.
+    let mut damaged: Vec<String> = Vec::new();
+    let (mut damaged_total, mut zeroed) = (0u64, 0u64);
     for (i, meta) in &work {
         if cancel.load(Ordering::Relaxed) {
             return Err(fail(zip, AcquireError::Cancelled));
@@ -706,7 +750,43 @@ pub fn acquire_logical(
             in_container = format!("{base}~{k}");
             orig.get_or_insert_with(|| meta.path.as_bytes().to_vec());
         }
-        let mut r = match b.open_meta(meta) {
+        if meta.dir {
+            // A folder is no data: in a zip an ordinary directory entry, in AFF4-L only described
+            // in the turtle (`aff4:Folder`). In the hash list it has the hash of zero bytes.
+            if o.container == Container::Zip {
+                let mut opts = stored;
+                if let Some(t) = zip_time(meta.mtime) {
+                    opts = opts.last_modified_time(t);
+                }
+                if let Err(e) = zip.add_directory(format!("{in_container}/"), opts) {
+                    return Err(fail(zip, werr(e)));
+                }
+            }
+            if let Some(raw) = &orig {
+                let l = escaped_line(&in_container, raw);
+                log(on, format!("Name escaped: {l}"));
+                escaped.push(l);
+            }
+            used.insert(in_container.clone());
+            let name = if AFF4_RESERVED.contains(&in_container.as_str()) {
+                format!("{RESERVED_PREFIX}{}", encode_path(&in_container))
+            } else {
+                encode_path(&in_container)
+            };
+            done.push(Done {
+                urn: format!("{vol}/{name}"),
+                path: format!("{in_container}/"),
+                meta: meta.clone(),
+                size: 0,
+                digests: MultiHasher::new(o.hashes).finish(),
+                stream: false,
+                orig,
+            });
+            continue;
+        }
+        // Which damaged parts of the image this file comes from (also its metadata).
+        let (r, mut damage) = flown6_image::damage::track(|| b.open_meta(meta));
+        let mut r = match r {
             Ok(r) => r,
             Err(e) => {
                 skipped.push(format!("{in_container}: {e}"));
@@ -762,7 +842,9 @@ pub fn acquire_logical(
             if cancel.load(Ordering::Relaxed) {
                 return Err(fail(zip, AcquireError::Cancelled));
             }
-            let k = match r.read(&mut buf) {
+            let (got, d) = flown6_image::damage::track(|| r.read(&mut buf));
+            add_damage(&mut damage, d);
+            let k = match got {
                 Ok(0) => break,
                 Ok(k) => k,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -849,6 +931,15 @@ pub fn acquire_logical(
             log(on, format!("Name escaped: {l}"));
             escaped.push(l);
         }
+        if !damage.is_empty() {
+            damaged_total += 1;
+            zeroed = zeroed.saturating_add(damage.zeroed_bytes.min(n));
+            let l = format!("{in_container}: {}", damage.message());
+            if damaged.len() < MAX_SKIPPED {
+                log(on, l.clone());
+                damaged.push(l);
+            }
+        }
         used.insert(in_container.clone());
         done.push(Done {
             urn: format!("{vol}/{name}"),
@@ -882,6 +973,8 @@ pub fn acquire_logical(
         list_hasher.line(&d.path, &d.digests.sha256);
     }
     let list_hash = list_hasher.finish();
+    let folders = done.iter().filter(|d| d.meta.dir).count();
+    let files = done.len() - folders;
     let sources: Vec<String> = opened
         .iter()
         .enumerate()
@@ -917,7 +1010,7 @@ pub fn acquire_logical(
         created = iso(started),
         ended = iso(finished),
         tool = lit(crate::TOOL),
-        count = done.len(),
+        count = files,
         lh = lit(&list_hash),
         cn = lit(&m.case_number),
         en = lit(&m.evidence_number),
@@ -963,15 +1056,18 @@ pub fn acquire_logical(
             return Err(werr(e));
         }
     };
-    let f = w.into_inner().map_err(|e| AcquireError::Write {
-        path: first.clone(),
-        source: e.into_error(),
-    })?;
-    f.sync_all().map_err(|e| AcquireError::Write {
-        path: first.clone(),
-        source: e,
-    })?;
-    drop(f);
+    // Target full only now: a container without its end is not left behind either.
+    let synced = w
+        .into_inner()
+        .map_err(|e| e.into_error())
+        .and_then(|f| f.sync_all());
+    if let Err(e) = synced {
+        let _ = std::fs::remove_file(&first);
+        return Err(AcquireError::Write {
+            path: first.clone(),
+            source: e,
+        });
+    }
     drop(snapshots);
 
     // Hash list.
@@ -981,7 +1077,17 @@ pub fn acquire_logical(
         s.push(".files.csv");
         PathBuf::from(s)
     };
-    let _ = write_csv(&csv, &done);
+    let listed = write_csv(&csv, &done);
+    if let Err(e) = &listed {
+        // Half a list would look like missing files on a later verification.
+        let _ = std::fs::remove_file(&csv);
+        let w = format!(
+            "The hash list {} could not be written: {e}; the hashes of the files are in the container",
+            csv.display()
+        );
+        log(on, w.clone());
+        report.warnings.push(w);
+    }
 
     report.target.files = vec![first.display().to_string()];
     report.target.stored_bytes = std::fs::metadata(&first).map(|m| m.len()).unwrap_or(0);
@@ -1055,17 +1161,40 @@ pub fn acquire_logical(
                 })
             })
             .collect(),
-        files: done.len() as u64,
+        files: files as u64,
+        streams: done.iter().filter(|d| d.meta.stream.is_some()).count() as u64,
+        empty_folders: folders as u64,
         bytes: done.iter().map(|d| d.size).sum(),
         skipped: skipped.into_iter().take(MAX_SKIPPED).collect(),
         skipped_total,
         escaped_total: escaped.len() as u64,
         escaped: escaped.iter().take(MAX_SKIPPED).cloned().collect(),
-        file_list: csv.exists().then(|| csv.display().to_string()),
+        damaged_total,
+        damaged,
+        file_list: listed.is_ok().then(|| csv.display().to_string()),
     });
     report.warnings.push(
         "Overall hash = SHA-256 over the sorted lines \"path SHA-256\" of all acquired files; the hashes of every file are in the container and in the hash list.".into(),
     );
+    for (b, p) in &opened {
+        for w in b.late_warnings() {
+            let w = format!("{}: {w}", p.source.display());
+            log(on, w.clone());
+            probs.add(flown6_guard::problems::Problem::new(
+                "acquire",
+                "source-damage",
+                w.clone(),
+            ));
+            report.warnings.push(w);
+        }
+    }
+    if damaged_total > 0 {
+        // Like unreadable sectors of a disk image (`--strict`).
+        report.repair.damaged_bytes = zeroed;
+        report.warnings.push(format!(
+            "{damaged_total} file(s) were read from damaged parts of the source image; their content is incomplete or altered (see \"Damaged files\")."
+        ));
+    }
     if changed > 0 {
         report.warnings.push(format!(
             "{changed} file(s) changed their size during the acquisition (running system)."
@@ -1073,7 +1202,7 @@ pub fn acquire_logical(
     }
     if !escaped.is_empty() {
         report.warnings.push(format!(
-            "{} file name(s) contain a backslash or bytes that are not valid UTF-8 (or collide with such a name); they are stored percent-escaped, the original name and its bytes are in the container metadata, the hash list and under \"Escaped names\".",
+            "{} file name(s) contain a backslash or bytes that are not valid UTF-8, or are called [deleted] like FLOW's folder of deleted files (or collide with such a name); they are stored percent-escaped or as [[deleted]], the original name and its bytes are in the container metadata, the hash list and under \"Escaped names\".",
             escaped.len()
         ));
     }
@@ -1168,12 +1297,59 @@ pub fn acquire_logical(
     Ok(report)
 }
 
+/// What reading via the operating system does not deliver, stated in the report.
+#[cfg(windows)]
+const HOST_LIMITS: &str = "Read via the operating system (mounted): extended attributes and the timestamps and attributes of folders that are not empty are not included in the container.";
+#[cfg(not(windows))]
+const HOST_LIMITS: &str = "Read via the operating system (mounted): alternate data streams, extended attributes and the timestamps and attributes of folders that are not empty are not included in the container.";
+
+/// Adds the damage of a further read of the same file.
+fn add_damage(all: &mut flown6_image::damage::FileDamage, d: flown6_image::damage::FileDamage) {
+    if d.is_empty() {
+        return;
+    }
+    let (mut zeroed, mut checksum) = (d.zeroed_bytes, d.checksum_bytes);
+    for r in d.ranges {
+        if all.ranges.contains(&r) {
+            // Read again (metadata): count once.
+            match r.kind {
+                flown6_image::damage::DamageKind::Zeroed => zeroed = zeroed.saturating_sub(r.len),
+                flown6_image::damage::DamageKind::Checksum => {
+                    checksum = checksum.saturating_sub(r.len);
+                }
+            }
+            continue;
+        }
+        // Consecutive reads of one damaged range: one entry.
+        if let Some(l) = all.ranges.last_mut()
+            && l.device == r.device
+            && l.kind == r.kind
+            && l.offset.saturating_add(l.len) == r.offset
+        {
+            l.len += r.len;
+        } else if all.ranges.len() < flown6_image::damage::RANGES_PER_FILE {
+            all.ranges.push(r);
+        } else {
+            all.more += 1;
+        }
+    }
+    all.more += d.more;
+    all.zeroed_bytes = all.zeroed_bytes.saturating_add(zeroed);
+    all.checksum_bytes = all.checksum_bytes.saturating_add(checksum);
+}
+
 fn xsd_time(t: i64) -> String {
     format!("\"{}\"^^xsd:dateTime", iso(t))
 }
 
 fn file_turtle(d: &Done, vol: &str) -> String {
-    let mut s = if d.stream {
+    let mut s = if d.meta.dir {
+        format!(
+            "<{}>\n    a aff4:Folder ;\n    aff4:originalFileName {}^^xsd:string ;\n",
+            d.urn,
+            lit(d.name())
+        )
+    } else if d.stream {
         format!(
             "<{}>\n    a aff4:FileImage, aff4:Image, aff4:ImageStream ;\n    aff4:originalFileName {}^^xsd:string ;\n    aff4:size \"{}\"^^xsd:long ;\n    aff4:chunkSize \"{STREAM_CHUNK}\"^^xsd:int ;\n    aff4:chunksInSegment \"{STREAM_PER_BEVY}\"^^xsd:int ;\n    aff4:compressionMethod <http://code.google.com/p/snappy/> ;\n",
             d.urn,
@@ -1198,15 +1374,20 @@ fn file_turtle(d: &Done, vol: &str) -> String {
             s.push_str(&format!("    aff4:{k} {} ;\n", xsd_time(v)));
         }
     }
-    let mut hashes = Vec::new();
-    if let Some(m) = &d.digests.md5 {
-        hashes.push(format!("{}^^aff4:MD5", lit(m)));
+    if !d.meta.dir {
+        let mut hashes = Vec::new();
+        if let Some(m) = &d.digests.md5 {
+            hashes.push(format!("{}^^aff4:MD5", lit(m)));
+        }
+        if let Some(m) = &d.digests.sha1 {
+            hashes.push(format!("{}^^aff4:SHA1", lit(m)));
+        }
+        hashes.push(format!("{}^^aff4:SHA256", lit(&d.digests.sha256)));
+        s.push_str(&format!("    aff4:hash {} ;\n", hashes.join(", ")));
     }
-    if let Some(m) = &d.digests.sha1 {
-        hashes.push(format!("{}^^aff4:SHA1", lit(m)));
+    if let Some(n) = &d.meta.stream {
+        s.push_str(&format!("    flown6:stream {} ;\n", lit(n)));
     }
-    hashes.push(format!("{}^^aff4:SHA256", lit(&d.digests.sha256)));
-    s.push_str(&format!("    aff4:hash {} ;\n", hashes.join(", ")));
     if let Some(del) = &d.meta.deleted {
         s.push_str(&format!("    flown6:deleted {} ;\n", lit(del)));
         // Version (ADR 0064): kind of state and original path.
@@ -1225,7 +1406,7 @@ fn file_turtle(d: &Done, vol: &str) -> String {
     if let Some(n) = d.meta.recorded_size {
         s.push_str(&format!("    flown6:recordedSize \"{n}\"^^xsd:long ;\n"));
     }
-    if d.meta.path != d.path {
+    if d.meta.path != d.name() {
         s.push_str(&format!("    flown6:sourcePath {} ;\n", lit(&d.meta.path)));
     }
     if let Some(raw) = &d.orig {
@@ -1275,13 +1456,13 @@ fn write_csv(path: &Path, done: &[Done]) -> io::Result<()> {
 fn write_csv_to(w: &mut impl Write, done: &[Done]) -> io::Result<()> {
     writeln!(
         w,
-        "path,size,modified_utc,md5,sha1,sha256,deleted,state,original_path,escaped_from_hex,escaped_from"
+        "path,size,modified_utc,md5,sha1,sha256,deleted,state,original_path,escaped_from_hex,escaped_from,stream"
     )?;
     for d in done {
         let (kind, orig) = version_of(&d.path, d.meta.deleted.as_deref(), d.size);
         writeln!(
             w,
-            "{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{}",
             csv_field(&d.path),
             d.size,
             d.meta.mtime.map(iso).unwrap_or_default(),
@@ -1297,7 +1478,8 @@ fn write_csv_to(w: &mut impl Write, done: &[Done]) -> io::Result<()> {
                     .as_deref()
                     .map(String::from_utf8_lossy)
                     .unwrap_or_default()
-            )
+            ),
+            csv_field(d.meta.stream.as_deref().unwrap_or(""))
         )?;
     }
     Ok(())
@@ -1354,6 +1536,20 @@ fn verify_logical(
         if cancel.load(Ordering::Relaxed) {
             return Err(AcquireError::Cancelled);
         }
+        if d.meta.dir {
+            let f = img.empty_folders();
+            if f.binary_search_by(|e| e.path.as_str().cmp(d.name()))
+                .is_ok()
+            {
+                list.line(&d.path, &d.digests.sha256);
+            } else {
+                bad += 1;
+                if notes.len() < 100 {
+                    notes.push(format!("Empty folder missing: {}", d.path));
+                }
+            }
+            continue;
+        }
         let sha = (|| -> io::Result<String> {
             use sha2::Digest;
             let mut r = img
@@ -1400,11 +1596,11 @@ fn verify_logical(
             }
         }
     }
-    if img.entries().len() != done.len() + extra {
+    let files = done.iter().filter(|d| !d.meta.dir).count();
+    if img.entries().len() != files + extra {
         notes.push(format!(
-            "The container holds {} files, {} were acquired",
-            img.entries().len(),
-            done.len()
+            "The container holds {} files, {files} were acquired",
+            img.entries().len()
         ));
         bad += 1;
     }
@@ -1421,11 +1617,17 @@ fn verify_logical(
     })
 }
 
+/// SHA-256 of zero bytes: the line of an empty folder in the hash list.
+const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
 /// Result of re-verifying a finished logical container ([`verify_logical_container`]).
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct LogicalCheck {
     /// Files in the container (without the embedded hash list `$FLOW/files.csv`).
     pub files: usize,
+    /// Empty folders in the container.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub empty_folders: usize,
     /// Where the expected per-file hashes came from (`<name>.files.csv`, the hash list in the
     /// container); `None` if there is none (then only the overall hash can be compared).
     pub list: Option<String>,
@@ -1450,6 +1652,10 @@ pub struct LogicalCheck {
     pub stored_checked: Option<usize>,
     /// Files whose content differs from the hash stored for them inside the container.
     pub stored_mismatched: Vec<String>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 impl LogicalCheck {
@@ -1567,10 +1773,12 @@ pub fn verify_logical_container(
     // AFF4-L: per-file hashes inside the container. They travel with it, so a container whose
     // `.files.csv` stayed behind can still be checked file by file.
     let stored = flown6_image::stored_file_hashes(first);
+    let mut stored_list = false;
     if let Some(st) = &stored {
         check.stored_checked = Some(0);
         if expected.is_none() {
             check.list = Some("aff4:hash in the container".into());
+            stored_list = true;
             // Every file with a stored hash is expected; a file without is "not listed".
             expected = Some(
                 st.iter()
@@ -1587,10 +1795,66 @@ pub fn verify_logical_container(
             }
         }
     }
+    // The overall hash and the hash list hold the names of the container: one from before
+    // 2026-12-26 has a real folder `[deleted]` under its bare name, listed here as `[[deleted]]`.
+    let names = if paths
+        .iter()
+        .any(|p| flown6_image::versions::source_path(p).is_some())
+    {
+        flown6_image::stored_file_names(first)
+    } else {
+        Default::default()
+    };
+    let mut files: Vec<(String, &str)> = paths
+        .into_iter()
+        .map(|p| {
+            let listed = |n: &str| expected.as_ref().is_some_and(|e| e.contains_key(n));
+            let name = match names.get(p) {
+                Some(n) => n.clone(),
+                None if listed(p) => p.to_string(),
+                None => flown6_image::versions::source_path(p)
+                    .filter(|n| listed(n))
+                    .unwrap_or_else(|| p.to_string()),
+            };
+            (name, p)
+        })
+        .collect();
+    // An empty folder is a line `path/` with the hash of zero bytes.
+    let folders: Vec<String> = img
+        .empty_folders()
+        .iter()
+        .map(|f| format!("{}/", f.path))
+        .collect();
+    check.empty_folders = folders.len();
+    files.extend(folders.iter().map(|f| (f.clone(), f.as_str())));
+    files.sort_unstable();
+    // From the hashes in the container the list has the paths of the entries.
+    if stored_list && let Some(exp) = expected.as_mut() {
+        for (name, p) in &files {
+            if name != p
+                && let Some(h) = exp.remove(*p)
+            {
+                exp.insert(name.clone(), h);
+            }
+        }
+    }
     let mut list = sha2_list();
     let mut buf = vec![0u8; 1 << 20];
     let mut pace = Pace::new();
-    for path in paths {
+    for (name, path) in &files {
+        let (name, path) = (name.as_str(), *path);
+        if path.ends_with('/') {
+            list.line(name, EMPTY_SHA256);
+            // The hashes stored in the container do not cover folders.
+            if let Some(exp) = expected.as_mut().filter(|_| !stored_list) {
+                match exp.remove(name) {
+                    Some(h) if h == EMPTY_SHA256 => {}
+                    Some(_) => check.mismatched.push(path.to_string()),
+                    None => check.unlisted.push(path.to_string()),
+                }
+            }
+            continue;
+        }
         if cancel.load(Ordering::Relaxed) {
             return Err(AcquireError::Cancelled);
         }
@@ -1639,15 +1903,15 @@ pub fn verify_logical_container(
             Ok(s) => s,
             Err(e) => {
                 check.unreadable.push(format!("{path}: {e}"));
-                list.line(path, "");
+                list.line(name, "");
                 // Listed but unreadable: not also "missing".
                 if let Some(exp) = expected.as_mut() {
-                    exp.remove(path);
+                    exp.remove(name);
                 }
                 continue;
             }
         };
-        list.line(path, &sha);
+        list.line(name, &sha);
         // Against the hashes stored for this file inside the container (every algorithm present).
         let stored_ok = want.map(|w| {
             [
@@ -1670,7 +1934,7 @@ pub fn verify_logical_container(
             }
         }
         if let Some(exp) = expected.as_mut() {
-            match exp.remove(path) {
+            match exp.remove(name) {
                 // Only MD5/SHA-1 stored (no SHA-256 to list): decided by the stored hashes.
                 Some(want) if want.is_empty() => {
                     if stored_ok == Some(true) {
@@ -1702,6 +1966,69 @@ mod tests {
         assert_eq!(encode_path("Users/a b/ä.txt"), "Users/a%20b/%C3%A4.txt");
         assert_eq!(encode_path("x:stream"), "x%3Astream");
         assert_eq!(encode_path("[deleted]/f"), "%5Bdeleted%5D/f");
+    }
+
+    /// Damage of the source image found while reading a file is in the report, with the file.
+    #[test]
+    fn damage_while_reading_is_reported() {
+        let d = tempfile::tempdir().expect("tmp");
+        let img = crate::browse::tests::fixture("ext4", d.path());
+        let b = Browser::open(&img, None, None, &Default::default()).expect("open");
+        let mut sk = Vec::new();
+        let file = b
+            .collect_with(&[String::new()], &mut sk, false)
+            .into_iter()
+            // Not the sparse file of the image (gigabytes of zeros).
+            .filter(|f| f.size < 1 << 20)
+            .max_by_key(|f| f.size)
+            .expect("file");
+        let mut content = Vec::new();
+        b.open_file(&file.path)
+            .expect("open file")
+            .read_to_end(&mut content)
+            .expect("read");
+        let no = AtomicBool::new(false);
+        let mut o = crate::Options::new(img, d.path().join("a"), crate::Format::E01);
+        o.compression = crate::Compression::None;
+        let r = crate::acquire(&o, &mut |_| {}, &no).expect("e01");
+        let e01 = PathBuf::from(&r.target.files[0]);
+        // Flip one byte of the file inside the E01: the chunk fails its checksum.
+        let mut raw = std::fs::read(&e01).expect("read");
+        let probe = &content[..content.len().min(512)];
+        let at = raw
+            .windows(probe.len())
+            .position(|w| w == probe)
+            .expect("content in the image");
+        raw[at] ^= 0xff;
+        std::fs::write(&e01, raw).expect("write");
+        let lo = LogicalOptions::new(
+            vec![Part {
+                source: e01,
+                paths: vec![file.path.clone()],
+                ..Part::default()
+            }],
+            d.path().join("l"),
+        );
+        let r = acquire_logical(
+            &lo,
+            &mut |p| Browser::open(&p.source, None, None, &Default::default()).map(Arc::new),
+            &mut |_| {},
+            &no,
+        )
+        .expect("logical");
+        let l = r.logical.as_ref().expect("logical info");
+        assert!(l.damaged_total > 0, "{:?}", r.warnings);
+        assert!(
+            l.damaged.iter().any(|x| x.starts_with(&file.path)),
+            "{:?}",
+            l.damaged
+        );
+        assert!(
+            r.warnings.iter().any(|w| w.contains("stored checksum")),
+            "{:?}",
+            r.warnings
+        );
+        assert!(r.text().contains("Damaged files:"));
     }
 
     #[test]
@@ -2043,6 +2370,353 @@ mod tests {
         assert!(c.list.as_deref().is_some_and(|l| l.contains(ZIP_FILE_LIST)));
     }
 
+    /// Empty folders of a folder read via the operating system: in the container, the hash list and
+    /// the verification, and still there when acquired again from the container. A folder that only
+    /// holds an empty one is not empty itself.
+    #[test]
+    fn empty_folders_are_acquired() {
+        let d = tempfile::tempdir().expect("tmp");
+        let src = d.path().join("q");
+        std::fs::create_dir_all(src.join("a/leer")).expect("mkdir");
+        std::fs::create_dir_all(src.join("[deleted]")).expect("mkdir");
+        std::fs::write(src.join("b.txt"), b"b").expect("w");
+        let want = ["[[deleted]]", "a/leer"];
+        for (c, ext) in [(Container::Aff4l, "aff4"), (Container::Zip, "zip")] {
+            let mut from = src.clone();
+            for round in 0..2 {
+                let base = d.path().join(format!("z{round}/{ext}"));
+                let mut o = LogicalOptions::new(
+                    vec![Part {
+                        source: from.clone(),
+                        paths: vec!["".into()],
+                        ..Part::default()
+                    }],
+                    base.clone(),
+                );
+                o.container = c;
+                let r = run(&o);
+                assert_eq!(r.verification.ok, Some(true), "{:?}", r.verification.notes);
+                let l = r.logical.as_ref().expect("logical");
+                // Acquired again from a zip: its hash list is reported as left out.
+                let list = u64::from(round == 1 && c == Container::Zip);
+                assert_eq!((l.files, l.empty_folders, l.skipped_total), (1, 2, list));
+                assert!(r.text().contains("Empty folders:"));
+                let file = base.with_extension(ext);
+                let img = flown6_image::open_image(&file).expect("open");
+                let names = |v: &[flown6_image::Entry]| -> Vec<String> {
+                    v.iter().map(|e| e.path.clone()).collect()
+                };
+                assert_eq!(names(img.empty_folders()), want);
+                assert!(img.empty_folders()[1].mtime.is_some());
+                assert!(!names(img.entries()).iter().any(|p| p.contains("leer")));
+                assert!(
+                    img.warnings()
+                        .iter()
+                        .any(|w| w.contains("2 empty folder(s)"))
+                );
+                let b = Browser::open(&file, None, None, &Default::default()).expect("browser");
+                assert!(
+                    b.list("a")
+                        .expect("list")
+                        .iter()
+                        .any(|n| n.dir && n.name == "leer")
+                );
+
+                let verify = || {
+                    verify_logical_container(&file, &mut |_| {}, &AtomicBool::new(false))
+                        .expect("verify")
+                };
+                let c = verify();
+                assert!(
+                    c.ok() && c.empty_folders == 2 && c.files == c.matched,
+                    "{c:?}"
+                );
+                assert_eq!(Some(&c.list_sha256), r.hashes.as_ref().map(|h| &h.sha256));
+                // Without the list next to it; and with one that names a folder more.
+                let csv = base.with_extension("files.csv");
+                let text = std::fs::read_to_string(&csv).expect("csv");
+                std::fs::remove_file(&csv).expect("rm");
+                assert!(verify().ok());
+                std::fs::write(&csv, format!("{text}a/weg/,0,,,,{EMPTY_SHA256},,,,,,\n"))
+                    .expect("csv");
+                assert_eq!(verify().missing, ["a/weg/"]);
+                from = file;
+            }
+        }
+        // Nothing but an empty folder selected.
+        let r = run(&LogicalOptions::new(
+            vec![Part {
+                source: src.clone(),
+                paths: vec!["a".into()],
+                ..Part::default()
+            }],
+            d.path().join("nur"),
+        ));
+        assert_eq!(r.verification.ok, Some(true), "{:?}", r.verification.notes);
+        assert!(flown6_image::open_image(&d.path().join("nur.aff4")).is_ok());
+    }
+
+    /// Alternate data streams on a real NTFS folder: content, name and hash like other files; a
+    /// stream that cannot be read is reported; one stream can be selected.
+    #[cfg(windows)]
+    #[test]
+    fn alternate_data_streams_are_acquired() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().expect("tmp");
+        let src = d.path().join("q");
+        std::fs::create_dir_all(src.join("dir")).expect("mkdir");
+        std::fs::write(src.join("a.txt"), b"main").expect("w");
+        let put = |p: &str, v: &[u8]| {
+            std::fs::write(format!("{}{p}", src.display()), v).expect("stream");
+        };
+        put("\\a.txt:Zone.Identifier", b"[ZoneTransfer]\r\nZoneId=3\r\n");
+        put("\\a.txt:gr\u{f6}\u{df}e, 1", &vec![7u8; 3 << 20]);
+        put("\\a.txt:leer", b"");
+        put("\\dir:am Ordner", b"folder stream");
+        put(":an der Wurzel", b"root stream");
+        let want = [
+            ":an der Wurzel",
+            "a.txt",
+            "a.txt:Zone.Identifier",
+            "a.txt:gr\u{f6}\u{df}e, 1",
+            "a.txt:leer",
+            "dir:am Ordner",
+        ];
+        let opts = |from: &Path, sel: &str, base: &Path, c: Container| {
+            let mut o = LogicalOptions::new(
+                vec![Part {
+                    source: from.to_path_buf(),
+                    paths: vec![sel.into()],
+                    ..Part::default()
+                }],
+                base.to_path_buf(),
+            );
+            o.container = c;
+            o
+        };
+        for (c, ext) in [(Container::Aff4l, "aff4"), (Container::Zip, "zip")] {
+            let mut from = src.clone();
+            for round in 0..2 {
+                let base = d.path().join(format!("z{round}/{ext}"));
+                let r = run(&opts(&from, "", &base, c));
+                assert_eq!(r.verification.ok, Some(true), "{:?}", r.verification.notes);
+                let l = r.logical.as_ref().expect("logical");
+                assert_eq!((l.files, l.streams, l.empty_folders), (6, 5, 1), "{l:?}");
+                let list = usize::from(round == 1 && c == Container::Zip);
+                assert_eq!(l.skipped.len(), list, "{:?}", l.skipped);
+                assert!(!r.warnings.iter().any(|w| w.contains("alternate")));
+                let file = base.with_extension(ext);
+                let img = flown6_image::open_image(&file).expect("open");
+                let got: Vec<&str> = img
+                    .entries()
+                    .iter()
+                    .map(|e| e.path.as_str())
+                    .filter(|p| *p != ZIP_FILE_LIST)
+                    .collect();
+                assert_eq!(got, want);
+                for (p, stream, size) in [
+                    ("a.txt:Zone.Identifier", Some("Zone.Identifier"), 26),
+                    ("dir:am Ordner", Some("am Ordner"), 13),
+                    ("a.txt", None, 4),
+                ] {
+                    let e = img.entry(p).expect("entry");
+                    assert_eq!((e.stream.as_deref(), e.size), (stream, size), "{p}");
+                }
+                let mut s = String::new();
+                img.open("a.txt:Zone.Identifier")
+                    .expect("open")
+                    .read_to_string(&mut s)
+                    .expect("read");
+                assert!(s.contains("ZoneId=3"));
+                let v = verify_logical_container(&file, &mut |_| {}, &AtomicBool::new(false))
+                    .expect("verify");
+                assert!(v.ok() && v.matched == 6, "{v:?}");
+                from = file;
+            }
+        }
+        // One file takes its streams along; a stream alone; one that does not exist.
+        for (sel, n) in [("a.txt", 4), ("dir:am Ordner", 1), (":an der Wurzel", 1)] {
+            let base = d.path().join(format!("sel{n}{}", sel.len()));
+            let r = run(&opts(&src, sel, &base, Container::Aff4l));
+            assert_eq!(r.logical.map(|l| l.files), Some(n), "{sel}");
+        }
+        let b = Browser::open(&src, None, None, &Default::default()).expect("browser");
+        let mut sk = Vec::new();
+        assert!(b.collect(&["a.txt:fehlt".into()], &mut sk).is_empty());
+        assert_eq!(sk, [format!("a.txt:fehlt: {}", crate::browse::NOT_FOUND)]);
+
+        // Held open without sharing: reported, everything else is there.
+        let hold = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(format!("{}\\a.txt:Zone.Identifier", src.display()))
+            .expect("hold");
+        let r = run(&opts(&src, "", &d.path().join("zu"), Container::Aff4l));
+        drop(hold);
+        let l = r.logical.as_ref().expect("logical");
+        assert_eq!((l.files, l.skipped_total), (5, 1));
+        assert!(
+            l.skipped[0].starts_with("a.txt:Zone.Identifier: "),
+            "{:?}",
+            l.skipped
+        );
+        assert_eq!(r.verification.ok, Some(true));
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("could not be acquired"))
+        );
+
+        // Preview: the streams are readable without a container.
+        let part = Part {
+            source: src.clone(),
+            paths: vec!["".into()],
+            ..Part::default()
+        };
+        let pv = crate::preview::PreviewSource::new(&[part], &mut |p| {
+            Browser::open(&p.source, None, None, &Default::default()).map(Arc::new)
+        })
+        .expect("preview");
+        use flown6_image::ImageSource;
+        for p in want {
+            let mut v = Vec::new();
+            pv.open(p).expect(p).read_to_end(&mut v).expect("read");
+            assert_eq!(v.len() as u64, pv.entry(p).expect(p).size, "{p}");
+        }
+        assert!(
+            pv.warnings()
+                .iter()
+                .any(|w| w.contains("dir: empty folder"))
+        );
+    }
+
+    /// A live folder called `[deleted]` is acquired as `[[deleted]]` with its original name
+    /// recorded, reads back as current files, and can be acquired again from the container.
+    #[test]
+    fn live_folder_called_deleted_is_no_deleted_file() {
+        let d = tempfile::tempdir().expect("tmp");
+        let src = d.path().join("q");
+        std::fs::create_dir_all(src.join("[deleted]/mft")).expect("mkdir");
+        std::fs::write(src.join("[deleted]/mft/a.txt"), b"alive").expect("w");
+        std::fs::write(src.join("b.txt"), b"b").expect("w");
+        let b = Browser::open(&src, None, None, &Default::default()).expect("browser");
+        let root = b.list("").expect("list");
+        assert!(root.iter().any(|n| n.path == "[[deleted]]" && !n.deleted));
+        assert_eq!(b.list("[[deleted]]/mft").expect("list").len(), 1);
+
+        let part = |source: &Path, paths: &[&str]| Part {
+            source: source.to_path_buf(),
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            ..Part::default()
+        };
+        let check = |file: &Path, r: &Report| {
+            assert_eq!(r.verification.ok, Some(true), "{:?}", r.verification.notes);
+            let l = r.logical.as_ref().expect("logical");
+            assert_eq!(l.escaped_total, 1, "{:?}", l.escaped);
+            assert!(l.escaped[0].contains("ORIGINAL NAME \"[deleted]/mft/a.txt\""));
+            let img = flown6_image::open_image(file).expect("open");
+            let e = img.entry("[[deleted]]/mft/a.txt").expect("entry");
+            assert_eq!(e.deleted, None);
+            assert_eq!(
+                flown6_image::versions::locate(e).0,
+                flown6_image::versions::StateKind::Current
+            );
+            let c = verify_logical_container(file, &mut |_| {}, &AtomicBool::new(false))
+                .expect("verify");
+            assert!(c.ok(), "{c:?}");
+            assert_eq!(Some(&c.list_sha256), r.hashes.as_ref().map(|h| &h.sha256));
+        };
+        for (c, ext) in [(Container::Aff4l, "aff4"), (Container::Zip, "zip")] {
+            // Chosen as shown and as typed by hand.
+            for (i, sel) in ["[[deleted]]", "[deleted]"].iter().enumerate() {
+                let base = d.path().join(format!("z{i}/{ext}"));
+                let mut o = LogicalOptions::new(vec![part(&src, &[sel])], base.clone());
+                o.container = c;
+                check(&base.with_extension(ext), &run(&o));
+            }
+            let first = d.path().join(format!("z0/{ext}.{ext}"));
+            let base = d.path().join(format!("again/{ext}"));
+            let mut o = LogicalOptions::new(vec![part(&first, &["[[deleted]]"])], base.clone());
+            o.container = c;
+            check(&base.with_extension(ext), &run(&o));
+        }
+    }
+
+    /// Containers from before 2026-12-26 hold a live `[deleted]` under its bare name next to
+    /// FLOW's deleted files: they open, tell both apart, and still verify against their hash list
+    /// and overall hash.
+    #[test]
+    fn older_container_with_a_live_deleted_folder_still_verifies() {
+        use sha2::Digest;
+        let d = tempfile::tempdir().expect("tmp");
+        let sha = |b: &[u8]| crate::hash::hex(&sha2::Sha256::digest(b));
+        // (path, deleted, content)
+        let files = [
+            ("[deleted]/mft/gone.txt", "mft", &b"gone"[..]),
+            ("[deleted]/notes/live.txt", "", b"live"),
+            ("b.txt", "", b"b"),
+        ];
+        let mut list = sha2_list();
+        let mut csv = String::from("path,size,modified_utc,md5,sha1,sha256,deleted,state\n");
+        let mut ttl = String::from(
+            "@prefix aff4: <http://aff4.org/Schema#> .\n@prefix flown6: <https://flow-n6.github.io/ns/flow#> .\n<aff4://v> a aff4:ZipVolume .\n",
+        );
+        for (p, del, data) in files {
+            list.line(p, &sha(data));
+            csv.push_str(&format!("{p},{},,,,{},{del},\n", data.len(), sha(data)));
+            let prop = if del.is_empty() {
+                String::new()
+            } else {
+                format!("flown6:deleted \"{del}\" ; ")
+            };
+            ttl.push_str(&format!(
+                "<aff4://v/{}> a aff4:FileImage, aff4:ZipSegment ; aff4:originalFileName \"{p}\" ; {prop}aff4:hash \"{}\"^^aff4:SHA256 ; aff4:stored <aff4://v> .\n",
+                encode_path(p),
+                sha(data)
+            ));
+        }
+        let overall = list.finish();
+        let write = |file: &Path, aff4: bool| {
+            let mut z = zip::ZipWriter::new(File::create(file).expect("zip"));
+            let mut add = |n: &str, data: &[u8]| {
+                z.start_file(n, SimpleFileOptions::default())
+                    .expect("start");
+                z.write_all(data).expect("w");
+            };
+            for (p, _, data) in files {
+                add(&if aff4 { encode_path(p) } else { p.into() }, data);
+            }
+            if aff4 {
+                add("information.turtle", ttl.as_bytes());
+            } else {
+                add(ZIP_FILE_LIST, csv.as_bytes());
+            }
+            z.finish().expect("finish");
+        };
+        let (aff4, zip) = (d.path().join("a.aff4"), d.path().join("z.zip"));
+        write(&aff4, true);
+        write(&zip, false);
+        for with_list in [false, true] {
+            if with_list {
+                std::fs::write(d.path().join("a.files.csv"), &csv).expect("csv");
+            }
+            for f in [&aff4, &zip] {
+                let img = flown6_image::open_image(f).expect("open");
+                assert!(img.entry("[deleted]/mft/gone.txt").is_some());
+                assert_eq!(
+                    img.entry("[deleted]/notes/live.txt")
+                        .expect("old path")
+                        .path,
+                    "[[deleted]]/notes/live.txt"
+                );
+                let c = verify_logical_container(f, &mut |_| {}, &AtomicBool::new(false))
+                    .expect("verify");
+                assert!(c.ok() && c.matched == 3, "{}: {c:?}", f.display());
+                assert_eq!(c.list_sha256, overall, "{}", f.display());
+            }
+        }
+    }
+
     /// IMG-5: an AFF4-L container is re-verified against the hashes stored inside it (also
     /// without its `.files.csv`); with a hash list, missing and extra files are named.
     #[test]
@@ -2176,8 +2850,11 @@ mod tests {
             }
             let csv = std::fs::read_to_string(Path::new(&target).with_extension("files.csv"))
                 .expect("csv");
-            assert!(csv.contains(",626164ff2e747874,bad\u{FFFD}.txt\n"), "{csv}");
-            assert!(csv.contains(",615c622e747874,a\\b.txt\n"), "{csv}");
+            assert!(
+                csv.contains(",626164ff2e747874,bad\u{FFFD}.txt,\n"),
+                "{csv}"
+            );
+            assert!(csv.contains(",615c622e747874,a\\b.txt,\n"), "{csv}");
             assert!(
                 csv.lines()
                     .any(|x| x.starts_with("normal 100%.txt,") && x.ends_with(",,"))

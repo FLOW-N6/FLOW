@@ -77,6 +77,16 @@ pub fn stored_file_hashes(
     Some(src.file_hashes()).filter(|m| !m.is_empty())
 }
 
+/// Paths of a logical AFF4 container that are listed under another name than the container holds
+/// ([`aff4::Aff4LogicalSource::renamed`]): path of the entry → path in the container. Empty for
+/// everything else.
+pub fn stored_file_names(path: &Path) -> std::collections::HashMap<String, String> {
+    match aff4::open_if_logical(path) {
+        Ok(Some(src)) => src.renamed().clone(),
+        _ => Default::default(),
+    }
+}
+
 /// Note when an encrypted iTunes backup is read as an archive without a password.
 const ITUNES_LOCKED: &str = "encrypted iTunes/Finder backup – contents not readable without a \
      password; only unencrypted parts (Info.plist, Status.plist, Manifest.plist) and raw names";
@@ -185,21 +195,23 @@ fn open_container_inner(path: &Path, locked_as_files: bool) -> Result<Container>
     }
     if head.starts_with(b"\x1f\x8b") {
         let f = std::fs::File::open(path)?;
-        let tmp = archive::decompress_to_temp(flate2::read::MultiGzDecoder::new(
+        let (tmp, note) = archive::decompress_to_temp(flate2::read::MultiGzDecoder::new(
             std::io::BufReader::new(f),
         ))?;
         let mut first = vec![0u8; 512];
         let n = util::pread(&tmp, 0, &mut first)?;
         if archive::looks_like_tar(&first[..n]) {
-            return Ok(Container::Files(Box::new(archive::TarSource::from_temp(
-                tmp, "tar.gz", path,
-            )?)));
+            let mut tar = archive::TarSource::from_temp(tmp, "tar.gz", path)?;
+            if let Some(n) = note {
+                tar.push_warning(n);
+            }
+            return archive_or_backup(tar, path, locked_as_files, archive::TarSource::push_warning);
         }
-        return block(
-            raw::HandleDevice::new(tmp)?,
-            "gzip",
-            vec![path.to_path_buf()],
-        );
+        let mut dev = raw::HandleDevice::new(tmp)?;
+        if let Some(n) = note {
+            dev.note(n);
+        }
+        return block(dev, "gzip", vec![path.to_path_buf()]);
     }
     if adb::is_adb(&head) {
         return Ok(Container::Files(Box::new(adb::AdbSource::open(path)?)));
@@ -354,8 +366,10 @@ pub fn open_image_opts(
             device, &kind, files, opts, progress,
         )?),
     };
-    if opts.skip_nested {
-        return Ok(src);
-    }
-    Ok(crate::nested::open_nested(src, opts, progress))
+    let src = if opts.skip_nested {
+        src
+    } else {
+        crate::nested::open_nested(src, opts, progress)
+    };
+    Ok(crate::realnames::wrap(src))
 }

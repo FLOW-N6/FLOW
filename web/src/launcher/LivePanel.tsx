@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "../format";
 import { t } from "../i18n";
 import { useLauncher } from "./api";
+import { usePaused } from "./area";
 import { poll } from "./usePoll";
 import { ts } from "../i18n/server";
 
@@ -35,9 +36,14 @@ export function LivePanel({ targetDir, name, sep, windows }: { targetDir: string
     []
   );
 
-  const follow = (kind: string, id: number) =>
-    poll({
-      live: () => alive.current,
+  const paused = usePaused();
+  /** Followed job per kind: only the latest one writes into the display. */
+  const following = useRef<Record<string, number>>({});
+  const follow = (kind: string, id: number) => {
+    following.current[kind] = id;
+    return poll({
+      live: () => alive.current && following.current[kind] === id,
+      paused,
       fetch: () => launcher.liveJob(id),
       onData: (j) => {
         setJobs((x) => ({ ...x, [kind]: j }));
@@ -52,6 +58,28 @@ export function LivePanel({ targetDir, name, sep, windows }: { targetDir: string
       interval: 800,
       retry: 2000
     });
+  };
+
+  // Show the acquisitions again after a reload or a change of the area: they go on in the server,
+  // and without this a running one could no longer be cancelled here.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    launcher
+      .liveJobs()
+      .then((r) => {
+        if (!alive.current) return;
+        for (const kind of ["volatile", "memory"]) {
+          // Newest first; one started meanwhile takes precedence.
+          const last = r.rows.find((x) => x.kind === kind);
+          if (!last || following.current[kind] !== undefined) continue;
+          setJobs((x) => ({ ...x, [kind]: last }));
+          if (last.status === "running") setOpen(true);
+          void follow(kind, last.id);
+        }
+      })
+      // An older node does not have the list.
+      .catch(() => undefined);
+  }, []);
 
   const base = `${targetDir}${sep}${name || "live"}`;
   // Blocked between click and response: otherwise a double click starts two acquisitions into the same target.
@@ -121,7 +149,7 @@ export function LivePanel({ targetDir, name, sep, windows }: { targetDir: string
   };
 
   return (
-    <details className="wb-more im-live">
+    <details className="wb-more im-live" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         {t("Running system: volatile data and memory")}
         <span className="reports-hint"> · {t("acquire before the disk")}</span>

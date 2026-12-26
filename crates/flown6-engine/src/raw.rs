@@ -182,7 +182,8 @@ fn raw_source_inner(
                     .as_deref()
                     .and_then(primary_table)
                     .is_some();
-            if let (Some(rowid), true) = (rowid, may_have_table) {
+            // An encrypted database needs the key; the extractor below reads its row.
+            if let (Some(rowid), true, None) = (rowid, may_have_table, &desc.source.cipher) {
                 let make = || -> Result<sqlite::HeldCopy, String> {
                     let mut file = image.open(path).map_err(|e| e.to_string())?;
                     sqlite::HeldCopy::create(image, path, &mut *file).map_err(|e| e.to_string())
@@ -384,6 +385,29 @@ mod tests {
             hex_dump(b"AB", 0)[0],
             format!("00000000  {:<47}  |AB|", "41 42")
         );
+    }
+
+    /// The source panel opens an encrypted database with the key from the image's keychain.
+    #[test]
+    fn row_of_an_encrypted_database() {
+        let cat = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        let desc = flown6_catalog::load_file(
+            &cat.join("descriptions/ios/org.whispersystems.signal/messages.yaml"),
+        )
+        .expect("description")
+        .desc;
+        let image = flown6_image::open_image(&cat.join("fixtures/org.whispersystems.signal/7.88"))
+            .expect("image");
+        let db = image
+            .entries()
+            .iter()
+            .find(|e| e.path.ends_with("grdb/signal.sqlite"))
+            .expect("database")
+            .path
+            .clone();
+        let raw = raw_source(image.as_ref(), &cat, &desc, &db, "rowid:1");
+        assert_eq!(raw["available"], true, "{raw}");
+        assert_eq!(raw["query_row"]["id"], 1, "{raw}");
     }
 
     #[test]

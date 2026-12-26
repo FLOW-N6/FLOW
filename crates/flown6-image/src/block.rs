@@ -49,6 +49,18 @@ pub trait BlockDevice: Send + Sync {
         }
     }
 
+    /// Ranges the acquiring tool could not read on the original medium (E01 `error2`), as
+    /// (offset, length), ascending. Not damage of the image itself: it holds filler (usually
+    /// zeros) there and its hashes match, so [`BlockDevice::damaged_ranges`] does not list them.
+    fn recorded_errors(&self) -> Vec<(u64, u64)> {
+        Vec::new()
+    }
+
+    /// Sector size of the imaged medium, if the container records it (E01).
+    fn sector_size(&self) -> Option<u32> {
+        None
+    }
+
     /// Reads exactly `buf.len()` bytes or returns `UnexpectedEof`.
     fn read_exact_at(&self, mut offset: u64, mut buf: &mut [u8]) -> io::Result<()> {
         while !buf.is_empty() {

@@ -61,6 +61,10 @@ impl PreviewSource {
                 } else {
                     f.path.clone()
                 };
+                if f.dir {
+                    all_skipped.push(format!("{path}: empty folder"));
+                    continue;
+                }
                 let mut e = Entry::new(path, f.size);
                 e.mtime = f.mtime;
                 e.atime = f.atime;
@@ -68,6 +72,7 @@ impl PreviewSource {
                 e.btime = f.btime;
                 e.deleted = f.deleted.clone();
                 e.attributes = f.attributes;
+                e.stream = f.stream.clone();
                 items.push((e, (i, f.path)));
             }
         }

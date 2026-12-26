@@ -5,7 +5,8 @@
 //! engine version changes how a description references its rows (positional `row:<n>` became
 //! `rowid:<n>` or `key:<value>`; the rowid of a 1:N join comes from the table of the `key: true`
 //! column instead of the first table) or how a path is written (a further deleted file with the
-//! same path keeps it and carries its discriminator in the state, `[deleted]/mft#81/…`), the
+//! same path keeps it and carries its discriminator in the state, `[deleted]/mft#81/…`; a real
+//! folder `[deleted]` is written `[[deleted]]`), the
 //! same record gets a different key in the re-processed case, and annotations on the old key
 //! would be lost or, worse, land on a different record.
 //!
@@ -28,7 +29,10 @@
 //! at the new key are dropped with a log entry naming them (`tag.migrate.drop`, …), as for the
 //! conversion of `a:` targets. Applying happens in one transaction of the sidecar; the plan is
 //! made first (both case files are only read), so a failed replacement of the case file changes
-//! nothing. A marker in `meta` (`key_migration:<from>`) keeps the move from running twice for
+//! nothing. The plan is also kept in the sidecar (`meta`, [`PENDING`]) before the case file is
+//! replaced: if the program ends between the replacement and the move, or if the new case index
+//! only waits beside the open one, the move is made up for as soon as the new file is opened
+//! ([`Notes::resume_key_moves`]). A marker in `meta` (`key_migration:<from>`) keeps the move from running twice for
 //! the same old case file: its keys could otherwise be taken for keys of the old case again.
 
 use super::{Notes, now_ms, record_key_of, record_target};
@@ -70,6 +74,135 @@ pub struct KeyPlan {
     pub unmatched: Vec<String>,
     /// The move had run for this old case before.
     pub already: bool,
+}
+
+/// Key in `meta` of a plan decided but not applied yet (JSON, [`KeyPlan::to_json`]).
+const PENDING: &str = "key_moves_pending";
+
+/// Prefix in `meta`, followed by the [`case_state`] of the old case file: its annotations have
+/// moved on to the keys of another one. A view that still shows the old one must not write any.
+const MOVED_FROM: &str = "key_moved_from:";
+
+impl KeyPlan {
+    fn is_empty(&self) -> bool {
+        self.moves.is_empty() && self.kept.is_empty() && self.unmatched.is_empty()
+    }
+
+    fn to_json(&self, old_state: &str, new_state: &str) -> String {
+        serde_json::json!({
+            "from": self.from,
+            "oldState": old_state,
+            "newState": new_state,
+            "moves": self.moves.iter().map(|(o, (n, how))| (o, n, how)).collect::<Vec<_>>(),
+            "checked": self.checked,
+            "unchanged": self.unchanged,
+            "kept": self.kept,
+            "unmatched": self.unmatched,
+        })
+        .to_string()
+    }
+}
+
+/// A plan read back from the sidecar with the states of both case files.
+struct Pending {
+    plan: KeyPlan,
+    old_state: String,
+    new_state: String,
+}
+
+impl Pending {
+    fn parse(text: &str) -> Option<Pending> {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Stored {
+            from: String,
+            old_state: String,
+            new_state: String,
+            moves: Vec<(String, String, String)>,
+            checked: usize,
+            unchanged: usize,
+            kept: Vec<String>,
+            unmatched: Vec<String>,
+        }
+        let s: Stored = serde_json::from_str(text).ok()?;
+        let how = |h: &str| if h == "path" { "path" } else { "content" };
+        Some(Pending {
+            plan: KeyPlan {
+                from: s.from,
+                moves: s
+                    .moves
+                    .into_iter()
+                    .map(|(o, n, h)| (o, (n, how(&h))))
+                    .collect(),
+                checked: s.checked,
+                unchanged: s.unchanged,
+                kept: s.kept,
+                unmatched: s.unmatched,
+                already: false,
+            },
+            old_state: s.old_state,
+            new_state: s.new_state,
+        })
+    }
+}
+
+/// Identifies the content of a case file or case index without hashing gigabytes: its meta data
+/// (of a case index the exhibits with the SHA-256 of their case files; its other values change
+/// without its records changing), the highest record and file number and the first and last record
+/// key.
+pub(crate) fn case_state(c: &Connection) -> String {
+    let mut h = Sha256::new();
+    let mut feed = |s: &str| {
+        h.update((s.len() as u64).to_le_bytes());
+        h.update(s.as_bytes());
+    };
+    if crate::meta(c, "fall").is_some() {
+        let raw = crate::meta(c, "sources").unwrap_or_default();
+        let list: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap_or_default();
+        for s in &list {
+            feed(s["prefix"].as_str().unwrap_or_default());
+            feed(s["caseSha256"].as_str().unwrap_or_default());
+        }
+    } else if let Ok(mut st) = c.prepare("SELECT key || '=' || value FROM meta ORDER BY key")
+        && let Ok(rows) = st.query_map([], |r| r.get::<_, String>(0))
+    {
+        for v in rows.flatten() {
+            feed(&v);
+        }
+    }
+    for sql in [
+        "SELECT coalesce(max(id), 0) || '' FROM artifacts",
+        "SELECT coalesce(max(id), 0) || '' FROM source_files",
+        "SELECT min(record_key) FROM artifacts",
+        "SELECT max(record_key) FROM artifacts",
+    ] {
+        let v: Option<String> = c.query_row(sql, [], |r| r.get(0)).ok().flatten();
+        feed(v.as_deref().unwrap_or("-"));
+    }
+    flown6_catalog::hex(&h.finalize())
+}
+
+/// Have the annotations of this sidecar moved on from the case file in `state`
+/// ([`crate::fall::Fall::index_state`]) to the keys of another one? The value changes with every such move, so
+/// a view compares it with the one from when it was opened.
+pub fn keys_moved_from(sidecar: &std::path::Path, state: &str) -> Option<String> {
+    let c =
+        Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    crate::untrusted_schema(&c).ok()?;
+    c.query_row(
+        "SELECT value FROM meta WHERE key = ?1",
+        [format!("{MOVED_FROM}{state}")],
+        |r| r.get(0),
+    )
+    .optional()
+    .ok()?
+}
+
+/// Is a move decided but not applied yet? Looks only, changes nothing in the sidecar.
+pub(crate) fn has_pending(sidecar: &std::path::Path) -> bool {
+    Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|c| c.query_row("SELECT 1 FROM meta WHERE key = ?1", [PENDING], |_| Ok(())))
+        .is_ok()
 }
 
 /// Prefix of a relation entity of a contact record (`kontakt:<record_key>`, relations).
@@ -120,6 +253,13 @@ fn lookup(c: &Connection, key: &str) -> Result<Option<Rec>> {
             })
         })
         .optional()?)
+}
+
+fn has_file(c: &Connection, path: &str) -> Result<bool> {
+    Ok(
+        c.prepare_cached("SELECT 1 FROM source_files WHERE path = ?1")?
+            .exists([path])?,
+    )
 }
 
 /// Records of one description in one file, in ID order: (key, `source_ref`, content).
@@ -198,10 +338,48 @@ pub fn reencode_legacy_dup(path: &str) -> Option<String> {
     ))
 }
 
+/// The paths a run from 2026-12-26 on may write for a path of an older run with a real file or
+/// folder called `[deleted]`: that name in one more pair of brackets, `[[deleted]]`, because
+/// `[deleted]/<state>/` is the tree of deleted files. Each name `[deleted]` in the path may be
+/// the real one: first all of them, then all but the first (a deleted file in such a folder).
+/// The same rule as `flown6_image::versions::real_path` (checked against it in the engine's tests).
+pub fn real_deleted_names(path: &str) -> Vec<String> {
+    let reserved = |seg: &str| {
+        let name = seg.split(':').next().unwrap_or_default();
+        let inner = name.trim_start_matches('[');
+        let open = name.len() - inner.len();
+        let word = inner.trim_end_matches(']');
+        (open > 0 && inner.len() - word.len() == open && word == "deleted").then_some(name.len())
+    };
+    let write = |keep: usize| {
+        let mut seen = 0;
+        let mut changed = false;
+        let segs: Vec<String> = path
+            .split('/')
+            .map(|seg| match reserved(seg) {
+                Some(n) => {
+                    seen += 1;
+                    if seen <= keep {
+                        return seg.to_string();
+                    }
+                    changed = true;
+                    format!("[{}]{}", &seg[..n], &seg[n..])
+                }
+                None => seg.to_string(),
+            })
+            .collect();
+        changed.then(|| segs.join("/"))
+    };
+    [write(0), write(1)].into_iter().flatten().collect()
+}
+
 /// Decides the moves for all annotated keys of `notes` from the old case file `old` to the new
 /// one `new` (both only read). `from`: identifier of the old case file for the run-once marker.
 /// `only`: if given, only keys whose old record lies under one of these path prefixes are looked
 /// at (a case index: the exhibits whose case file changed).
+///
+/// The plan is stored in the sidecar until it is applied. One stored earlier whose new case file
+/// is `old` (the program ended before applying it) is applied first.
 pub fn plan_key_moves(
     notes: &Notes,
     old: &Connection,
@@ -209,6 +387,7 @@ pub fn plan_key_moves(
     from: &str,
     only: Option<&[String]>,
 ) -> Result<KeyPlan> {
+    notes.resume_key_moves(old)?;
     let mut plan = KeyPlan {
         from: from.to_string(),
         ..Default::default()
@@ -245,13 +424,18 @@ pub fn plan_key_moves(
     let mut taken: HashSet<String> = HashSet::new();
     for ((description, path), wanted) in pending {
         let olds = records_of(old, &description, &path)?;
-        let renamed = reencode_legacy_dup(&path);
+        let mut renamed: Vec<String> = reencode_legacy_dup(&path).into_iter().collect();
+        // Under its old path the new case may have a deleted file instead: then the old record
+        // is taken for that one, never for the real folder.
+        if !has_file(new, &path)? {
+            renamed.extend(real_deleted_names(&path));
+        }
         let mut news = records_of(new, &description, &path)?;
         let mut renamed_news = vec![];
-        if let Some(p) = &renamed {
-            renamed_news = records_of(new, &description, p)?;
-            news.extend(renamed_news.iter().cloned());
+        for p in &renamed {
+            renamed_news.extend(records_of(new, &description, p)?);
         }
+        news.extend(renamed_news.iter().cloned());
         let mut old_by: HashMap<[u8; 16], Vec<&str>> = HashMap::new();
         for (k, _, h) in &olds {
             old_by.entry(*h).or_default().push(k);
@@ -287,10 +471,85 @@ pub fn plan_key_moves(
             }
         }
     }
+    // For a single case file also without moves: the sidecar must be bound to the new one.
+    if plan.is_empty() && !is_sha256(from) {
+        notes.forget_pending()?;
+    } else {
+        notes.conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?1, ?2)",
+            params![PENDING, plan.to_json(&case_state(old), &case_state(new))],
+        )?;
+    }
     Ok(plan)
 }
 
+/// Is this identifier the SHA-256 of a case file (and not the state of a case index)?
+fn is_sha256(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 impl Notes {
+    fn pending(&self) -> Result<Option<Pending>> {
+        let text: Option<String> = self
+            .conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", [PENDING], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(text.as_deref().and_then(Pending::parse))
+    }
+
+    fn forget_pending(&self) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM meta WHERE key = ?1", [PENDING])?;
+        Ok(())
+    }
+
+    /// Makes up for a move that was decided but not applied, if `current` (the case file or index
+    /// now in place) is the new one of that plan. `None` if nothing is open or it belongs to
+    /// another case file (the new one is not in place yet).
+    pub fn resume_key_moves(&self, current: &Connection) -> Result<Option<KeyMigration>> {
+        let Some(p) = self.pending()? else {
+            return Ok(None);
+        };
+        if case_state(current) != p.new_state || (p.old_state == p.new_state && !p.plan.is_empty())
+        {
+            return Ok(None);
+        }
+        let to = match current.path().filter(|_| is_sha256(&p.plan.from)) {
+            Some(path) => crate::file_sha256(std::path::Path::new(path))?,
+            None => format!("state:{}", p.new_state),
+        };
+        self.apply_key_moves(&p.plan, &to).map(Some)
+    }
+
+    /// [`Notes::resume_key_moves`] when a sidecar is opened, against the case file or case index
+    /// next to it. Costs one lookup if nothing is open; an error leaves the plan for the next time.
+    pub(super) fn resume_beside(&self) {
+        let Ok(Some(_)) = self.pending() else {
+            return;
+        };
+        let name = self.path.file_name().and_then(|n| n.to_str());
+        let case = match name {
+            Some(crate::fall::NOTES) => self.path.with_file_name(crate::fall::INDEX),
+            Some(n) => match n.strip_suffix(".notes.db") {
+                Some(stem) => self.path.with_file_name(format!("{stem}.db")),
+                None => return,
+            },
+            None => return,
+        };
+        if case.is_file()
+            && let Ok(c) = crate::open_read_only(&case)
+        {
+            let _ = self.resume_key_moves(&c);
+        }
+    }
+
+    /// The old and new state of the plan still open, for deciding it anew.
+    pub(crate) fn pending_states(&self) -> Result<Option<(String, String)>> {
+        Ok(self.pending()?.map(|p| (p.old_state, p.new_state)))
+    }
+
     /// Did the key move from the old case `from` run already?
     pub fn key_migration_done(&self, from: &str) -> Result<bool> {
         Ok(self
@@ -355,7 +614,8 @@ impl Notes {
     }
 
     /// Applies a plan ([`plan_key_moves`]) in one transaction, logs every move and what stays,
-    /// and marks the old case as done. `to`: identifier of the new case file (log only).
+    /// and marks the old case as done. `to`: identifier of the new case file. If both are single
+    /// case files (SHA-256), the sidecar is bound to the new one in the same transaction.
     pub fn apply_key_moves(&self, plan: &KeyPlan, to: &str) -> Result<KeyMigration> {
         let mut out = KeyMigration {
             checked: plan.checked,
@@ -365,16 +625,39 @@ impl Notes {
             already: plan.already,
             ..Default::default()
         };
+        // The write lock first: two programs opening the case at once must not both move (a key
+        // could be the old one of another record).
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        let rebind = |tx: rusqlite::Transaction<'_>| -> Result<()> {
+            if is_sha256(&plan.from)
+                && is_sha256(to)
+                && self.bound_case().as_deref() == Some(&plan.from)
+            {
+                self.rebind(to)?;
+            }
+            self.forget_pending()?;
+            Ok(tx.commit()?)
+        };
         if plan.already || self.key_migration_done(&plan.from)? {
             out.already = true;
+            rebind(tx)?;
             return Ok(out);
         }
         // Every key the same: nothing to move, nothing to log (the plan is the same next time).
-        if plan.moves.is_empty() && plan.kept.is_empty() && plan.unmatched.is_empty() {
+        if plan.is_empty() {
+            rebind(tx)?;
             return Ok(out);
         }
         let at = now_ms();
-        let tx = self.conn.unchecked_transaction()?;
+        if let Some((old_state, _)) = self.pending_states()? {
+            tx.execute(
+                "INSERT OR REPLACE INTO meta(key, value) VALUES (?1, ?2)",
+                params![format!("{MOVED_FROM}{old_state}"), format!("{at} {to}")],
+            )?;
+        }
         let log = |action: &str, target: &str, detail: &str| -> Result<()> {
             tx.prepare_cached(
                 "INSERT INTO activity(at, author, action, target, detail) VALUES (?1, 'Migration', ?2, ?3, ?4)",
@@ -569,7 +852,7 @@ impl Notes {
             "INSERT OR REPLACE INTO meta(key, value) VALUES (?1, ?2)",
             params![format!("key_migration:{}", plan.from), to],
         )?;
-        tx.commit()?;
+        rebind(tx)?;
         Ok(out)
     }
 }
@@ -832,6 +1115,43 @@ mod tests {
         assert_eq!(plan.moves[&olds[2]], (news[2].clone(), "path"));
         assert_eq!(plan.kept, [olds[3].clone()]);
         assert_eq!(olds[3], news[3]);
+    }
+
+    /// A real folder `[deleted]` is written `[[deleted]]` in the new case: the annotation follows,
+    /// but never from a deleted file that is still under its old path.
+    #[test]
+    fn real_deleted_folder_keeps_its_annotations() {
+        const F: &str = "filesystem/timestamps";
+        let old = case(&[
+            (F, "[deleted]/mft/live.txt", "", r#"{"path":"old"}"#),
+            (F, "E1/d/[deleted]/x.txt", "", r#"{"path":"old2"}"#),
+            (F, "[deleted]/mft/gone.txt", "", r#"{"size":1}"#),
+        ]);
+        let new = case(&[
+            (F, "[[deleted]]/mft/live.txt", "", r#"{"path":"new"}"#),
+            (F, "E1/d/[[deleted]]/x.txt", "", r#"{"path":"new2"}"#),
+            (F, "[deleted]/mft/gone.txt", "", r#"{"size":2}"#),
+            (F, "[[deleted]]/mft/gone.txt", "", r#"{"size":1}"#),
+        ]);
+        let dir = tempfile::tempdir().expect("tmp");
+        let n = Notes::open(&dir.path().join("case.notes.db"), "old").expect("notes");
+        let tag = n.create_tag("t", "#e11", "ann").expect("tag");
+        let keys = |c: &Connection| -> Vec<String> {
+            c.prepare("SELECT record_key FROM artifacts ORDER BY id")
+                .expect("q")
+                .query_map([], |r| r.get(0))
+                .expect("rows")
+                .collect::<std::result::Result<_, _>>()
+                .expect("keys")
+        };
+        let (olds, news) = (keys(&old), keys(&new));
+        let targets: Vec<String> = olds.iter().map(|k| record_target(k)).collect();
+        n.set_tag(&targets, tag.id, true, "ann").expect("tag");
+        let plan = plan_key_moves(&n, &old, &new, "old", None).expect("plan");
+        assert_eq!(plan.moves.len(), 2, "{plan:?}");
+        assert_eq!(plan.moves[&olds[0]], (news[0].clone(), "path"));
+        assert_eq!(plan.moves[&olds[1]], (news[1].clone(), "path"));
+        assert_eq!(plan.kept, [olds[2].clone()]);
     }
 
     #[test]

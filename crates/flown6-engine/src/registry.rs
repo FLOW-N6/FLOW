@@ -76,6 +76,15 @@ pub fn type_name(ty: u32) -> &'static str {
     }
 }
 
+/// What a walk ([`Hive::walk_where`]) could not read although the hive refers to it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Damage {
+    /// Keys or lists of subkeys: with them everything below is missing.
+    pub keys: usize,
+    /// Values of the keys asked for.
+    pub values: usize,
+}
+
 pub struct Hive<'a> {
     b: &'a [u8],
     root: u32,
@@ -214,16 +223,20 @@ impl<'a> Hive<'a> {
     }
 
     /// Visits all keys (depth-first, subkeys in list order).
-    pub fn walk(&self, f: &mut dyn FnMut(&RegKey)) {
-        self.walk_where(&mut |_| true, f);
+    pub fn walk(&self, f: &mut dyn FnMut(&RegKey)) -> Damage {
+        self.walk_where(&mut |_| true, f)
     }
 
     /// Like [`Hive::walk`], but `f` only sees keys whose path `want` accepts – and values are read
     /// only for those. Most consumers want a handful of keys; decoding the values of all others
     /// (hundreds of thousands in the SOFTWARE hive) just to discard them was most of the work.
     /// Accordingly, the value-byte budget only counts values that were read.
-    pub fn walk_where(&self, want: &mut dyn FnMut(&str) -> bool, f: &mut dyn FnMut(&RegKey)) {
-        self.walk_from(MAX_DEPTH, want, f);
+    pub fn walk_where(
+        &self,
+        want: &mut dyn FnMut(&str) -> bool,
+        f: &mut dyn FnMut(&RegKey),
+    ) -> Damage {
+        self.walk_from(MAX_DEPTH, want, f)
     }
 
     fn walk_from(
@@ -231,7 +244,7 @@ impl<'a> Hive<'a> {
         max_depth: usize,
         want: &mut dyn FnMut(&str) -> bool,
         f: &mut dyn FnMut(&RegKey),
-    ) {
+    ) -> Damage {
         // Visited keys and total value-byte budget: many references to the same large cell must not
         // cost a multiple of the hive in memory and time.
         let budget = self.b.len().saturating_mul(4).saturating_add(64 << 20);
@@ -240,8 +253,10 @@ impl<'a> Hive<'a> {
             budget,
             max_depth,
             want,
+            damage: Damage::default(),
         };
         self.walk_key(self.root, String::new(), true, 0, &mut st, f);
+        st.damage
     }
 
     fn walk_key(
@@ -256,10 +271,10 @@ impl<'a> Hive<'a> {
         if depth > st.max_depth || !st.seen.insert(off) {
             return;
         }
-        let Some(c) = self.cell(off) else { return };
-        if c.get(..2) != Some(b"nk") {
+        let Some(c) = self.cell(off).filter(|c| c.starts_with(b"nk")) else {
+            st.damage.keys += 1;
             return;
-        }
+        };
         let flags = le16(c, 2).unwrap_or(0);
         let last_written = le64(c, 4).unwrap_or(0);
         let n_sub = le32(c, 20).unwrap_or(0);
@@ -284,20 +299,22 @@ impl<'a> Hive<'a> {
         };
         let wanted = !is_root && (st.want)(&path);
         let mut values = Vec::new();
-        if wanted
-            && n_val > 0
-            && n_val < 1 << 20
-            && let Some(vl) = self.cell(val_list)
-        {
-            for i in 0..n_val {
+        if wanted && n_val > 0 {
+            let list = self.cell(val_list).filter(|_| n_val < 1 << 20);
+            for i in 0..list.map_or(0, |_| n_val) {
                 if st.budget == 0 {
                     break;
                 }
-                if let Some(v) = le32(vl, 4 * i).and_then(|o| self.value(o)) {
+                if let Some(v) = list
+                    .and_then(|vl| le32(vl, 4 * i))
+                    .and_then(|o| self.value(o))
+                {
                     st.budget = st.budget.saturating_sub(v.raw.len().max(1));
                     values.push(v);
                 }
             }
+            // A count of a million is itself the damage.
+            st.damage.values += n_val.min(1 << 20) - values.len();
         }
         if wanted {
             let class_name = (clen > 0 && class_off != u32::MAX)
@@ -314,6 +331,7 @@ impl<'a> Hive<'a> {
         if n_sub > 0 && depth < st.max_depth {
             let mut subs = Vec::new();
             self.subkeys(sub_list, &mut subs, 0, &mut HashSet::new());
+            st.damage.keys += usize::from(subs.is_empty());
             for s in subs {
                 self.walk_key(s, path.clone(), false, depth + 1, st, f);
             }
@@ -345,6 +363,7 @@ struct Walk<'w> {
     /// Remaining value bytes.
     budget: usize,
     max_depth: usize,
+    damage: Damage,
     want: &'w mut dyn FnMut(&str) -> bool,
 }
 
@@ -507,6 +526,40 @@ mod tests {
         if let Some(h) = Hive::open(&d) {
             h.walk(&mut |_| {});
         }
+    }
+
+    /// A key and a value that cannot be read are counted; the rest of the hive still comes.
+    #[test]
+    fn unreadable_cells_are_counted() {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../catalog/fixtures/Microsoft.Windows.Registry/seed/Users/quorvin/NTUSER.DAT",
+        );
+        let d = std::fs::read(p).expect("fixture");
+        let count = |d: &[u8]| {
+            let (mut keys, mut values) = (0, 0);
+            let damage = Hive::open(d).expect("hive").walk(&mut |k| {
+                keys += 1;
+                values += k.values.len();
+            });
+            (keys, values, damage)
+        };
+        let (keys, values, damage) = count(&d);
+        assert_eq!(damage, Damage::default());
+        let find = |sig: &[u8], nth: usize| {
+            (BASE + 32..d.len() - 8)
+                .step_by(8)
+                .filter(|&i| d[i + 4..].starts_with(sig) && (le32(&d, i).unwrap_or(0) as i32) < 0)
+                .nth(nth)
+                .expect("cell")
+        };
+        let mut v = d.clone();
+        v[find(b"vk", 0) + 4] = 0;
+        assert_eq!(count(&v), (keys, values - 1, Damage { keys: 0, values: 1 }));
+        let mut k = d.clone();
+        k[find(b"nk", 1) + 4] = 0;
+        let (n, _, damage) = count(&k);
+        assert!(n < keys);
+        assert_eq!(damage.keys, 1);
     }
 
     /// `walk_where` yields the same keys with the same values as `walk` with the filter in the

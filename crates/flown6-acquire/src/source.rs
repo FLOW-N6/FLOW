@@ -62,6 +62,23 @@ pub struct SourceInfo {
     pub members: Vec<String>,
 }
 
+/// Note in the report of a physical disk: FLOW takes the size from the operating system and does
+/// not look for areas the disk hides from it (ATA Host Protected Area, Device Configuration
+/// Overlay).
+pub const HIDDEN_AREAS_NOTE: &str = "The size of the disk is the one the operating system reports. Hidden areas of the disk (HPA, DCO) were not checked; if there are any, they are not in the image.";
+
+impl SourceInfo {
+    /// A whole physical disk – not a partition, volume, file or image, and not a device the
+    /// system only assembles (Linux loop, device mapper, MD-RAID, RAM and network block devices).
+    pub fn is_physical_disk(&self) -> bool {
+        const VIRTUAL: [&str; 6] = ["loop", "dm-", "md", "ram", "zram", "nbd"];
+        self.kind == "disk"
+            && !self.path.strip_prefix("/dev/").is_some_and(|n| {
+                n.starts_with("mapper/") || VIRTUAL.iter().any(|v| n.starts_with(v))
+            })
+    }
+}
+
 /// A readable source. `read_at` returns exactly `buf.len()` bytes or an error.
 pub trait Source: Send {
     fn info(&self) -> &SourceInfo;
@@ -94,6 +111,22 @@ pub trait Source: Send {
     fn damaged_ranges(&self) -> Vec<crate::util::BadRange> {
         Vec::new()
     }
+}
+
+/// The path now leads to another medium than the one opened at the start.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct OtherMedium(String);
+
+/// Error of [`Source::reopen`] when the path now leads to another medium: reading on would mix
+/// two disks in one image, so waiting or retrying is no use. Kind `NotConnected`, like a disk
+/// that is gone for good.
+pub(crate) fn other_medium(msg: String) -> io::Error {
+    io::Error::new(io::ErrorKind::NotConnected, OtherMedium(msg))
+}
+
+pub(crate) fn is_other_medium(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|r| r.is::<OtherMedium>())
 }
 
 /// Largest assumed sector size.
@@ -218,7 +251,11 @@ impl Source for FileSource {
     }
 
     fn reopen(&mut self) -> io::Result<()> {
-        self.file = open_read(&self.path)?;
+        let file = open_read(&self.path)?;
+        // After a reconnect the same path can lead to another disk (`/dev/sdb`,
+        // `\\.\PhysicalDrive1` are given out anew).
+        same_medium(&self.info, &probe(&self.path, &file)?)?;
+        self.file = file;
         #[cfg(target_os = "linux")]
         if self.direct.is_some() {
             self.direct = DirectReader::open(&self.path, self.info.sector_size).ok();
@@ -238,6 +275,40 @@ impl Source for FileSource {
         #[cfg(not(target_os = "linux"))]
         let _ = direct;
     }
+}
+
+/// Is `now` (after reopening) the medium opened at the start? Compared by size and, where both
+/// are known, serial number and model.
+fn same_medium(was: &SourceInfo, now: &SourceInfo) -> io::Result<()> {
+    if now.size == 0 {
+        // Card reader without card, disk still starting: not there (yet).
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{}: no medium", was.path),
+        ));
+    }
+    let mut diff = Vec::new();
+    if was.size != now.size {
+        diff.push(format!("size {} instead of {} bytes", now.size, was.size));
+    }
+    let other = |a: &Option<String>, b: &Option<String>| -> Option<(String, String)> {
+        let (a, b) = (a.as_deref()?.trim(), b.as_deref()?.trim());
+        (a != b).then(|| (b.to_string(), a.to_string()))
+    };
+    if let Some((now, was)) = other(&was.serial, &now.serial) {
+        diff.push(format!("serial number {now} instead of {was}"));
+    }
+    if let Some((now, was)) = other(&was.model, &now.model) {
+        diff.push(format!("model {now} instead of {was}"));
+    }
+    if diff.is_empty() {
+        return Ok(());
+    }
+    Err(other_medium(format!(
+        "{} now leads to another medium ({}); reading stopped",
+        was.path,
+        diff.join(", ")
+    )))
 }
 
 #[cfg(unix)]
@@ -377,7 +448,11 @@ impl ImageFileSource {
                 kind: "image".into(),
                 container: Some(kind),
                 size: device.size(),
-                sector_size: 512,
+                // As recorded in the image (E01 of a disk with 4096-byte sectors).
+                sector_size: device
+                    .sector_size()
+                    .filter(|s| (512..=MAX_SECTOR).contains(s) && s.is_power_of_two())
+                    .unwrap_or(512),
                 ..SourceInfo::default()
             },
             dev: device,
@@ -395,11 +470,22 @@ impl Source for ImageFileSource {
     }
 
     fn warnings(&self) -> Vec<String> {
-        self.dev.warnings()
+        let mut w = self.dev.warnings();
+        let rec = self.dev.recorded_errors();
+        if !rec.is_empty() {
+            w.push(format!(
+                "{} range(s) ({} bytes) were already recorded as unreadable when this image was made (error2)",
+                rec.len(),
+                rec.iter().map(|r| r.1).fold(0, u64::saturating_add)
+            ));
+        }
+        w
     }
 
     fn damaged_ranges(&self) -> Vec<crate::util::BadRange> {
-        self.dev.damaged_ranges()
+        let mut v = self.dev.damaged_ranges();
+        v.extend(self.dev.recorded_errors());
+        v
     }
 }
 
@@ -415,7 +501,7 @@ pub fn open_source(path: &Path) -> io::Result<Box<dyn Source>> {
             io::Error::new(e.kind(), format!("{shown}: {e}"))
         }
     };
-    if !is_device_path(path) && path.is_file() && is_container(path) {
+    if !is_device_path(path) && path.is_file() && is_container(path).map_err(named)? {
         return Ok(Box::new(ImageFileSource::open(path).map_err(named)?));
     }
     Ok(Box::new(FileSource::open(path).map_err(named)?))
@@ -423,11 +509,44 @@ pub fn open_source(path: &Path) -> io::Result<Box<dyn Source>> {
 
 /// Detect the container format (everything except raw); raw files are read 1:1. A raw image in
 /// segments (`.001`, `.002`, …) counts as a container: otherwise only the first segment would be read.
-fn is_container(path: &Path) -> bool {
+/// A file that is a disk image by signature or extension but cannot be opened is an error: read
+/// 1:1, the container file itself would be acquired in place of the disk in it.
+fn is_container(path: &Path) -> io::Result<bool> {
     match flown6_image::open_container(path) {
-        Ok(flown6_image::Container::Block { kind, files, .. }) => kind != "raw" || files.len() > 1,
-        _ => false,
+        Ok(flown6_image::Container::Block { kind, files, .. }) => {
+            Ok(kind != "raw" || files.len() > 1)
+        }
+        Err(e) if is_disk_image(path) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} is a disk image that cannot be opened: {e}",
+                path.display()
+            ),
+        )),
+        _ => Ok(false),
     }
+}
+
+/// Disk image formats by signature or, with a destroyed header, by extension.
+fn is_disk_image(path: &Path) -> bool {
+    use std::io::Read;
+    const EXTS: &[&str] = &[
+        "e01", "ex01", "s01", "aff4", "aff", "vmdk", "vhd", "vhdx", "qcow2", "vdi",
+    ];
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+    {
+        return true;
+    }
+    let mut head = Vec::new();
+    let read = File::open(path).and_then(|f| f.take(8).read_to_end(&mut head));
+    read.is_ok()
+        && (flown6_image::container::ewf::is_ewf(&head)
+            || head.starts_with(b"KDMV")
+            || head.starts_with(b"vhdxfile")
+            || head.starts_with(b"QFI\xfb"))
 }
 
 /// `\\.\PhysicalDrive1`, `\\.\D:`, `\\?\GLOBALROOT\…`, `\\?\Volume{…}` (Windows device names).
@@ -924,22 +1043,28 @@ mod platform {
         Some((v, out))
     }
 
-    /// IOCTL without output: only success or failure (e.g. `IOCTL_DISK_IS_WRITABLE`).
-    fn ioctl_ok(file: &File, code: u32) -> bool {
+    /// Does Windows report write protection? `None` if the query fails for another reason (e.g.
+    /// missing rights): then nothing is known, and the report must not say "write-protected".
+    fn write_protected(file: &File) -> Option<bool> {
+        const ERROR_WRITE_PROTECT: i32 = 19;
         let mut got = 0u32;
         // SAFETY: the handle belongs to `file`; no buffers.
-        unsafe {
+        let ok = unsafe {
             DeviceIoControl(
                 file.as_raw_handle() as _,
-                code,
+                IOCTL_DISK_IS_WRITABLE,
                 std::ptr::null(),
                 0,
                 std::ptr::null_mut(),
                 0,
                 &mut got,
                 std::ptr::null_mut(),
-            ) != 0
+            )
+        };
+        if ok != 0 {
+            return Some(false);
         }
+        (io::Error::last_os_error().raw_os_error() == Some(ERROR_WRITE_PROTECT)).then_some(true)
     }
 
     const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
@@ -1195,7 +1320,7 @@ mod platform {
                 ),
                 None => (None, None, None, false, None),
             };
-        let writable = ioctl_ok(file, IOCTL_DISK_IS_WRITABLE);
+        let read_only = write_protected(file);
         Ok(SourceInfo {
             path: path.display().to_string(),
             kind: if path
@@ -1217,7 +1342,7 @@ mod platform {
             serial,
             bus,
             removable,
-            read_only: Some(!writable),
+            read_only,
             unlocked: None,
             ..SourceInfo::default()
         })
@@ -1410,6 +1535,95 @@ mod platform {
             ],
             ..Storage::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod reopen_tests {
+    use super::*;
+
+    fn disk(size: u64, serial: Option<&str>) -> SourceInfo {
+        SourceInfo {
+            path: "disk".into(),
+            size,
+            serial: serial.map(Into::into),
+            ..SourceInfo::default()
+        }
+    }
+
+    /// Only a whole disk can have an HPA/DCO; the note must not appear for anything else.
+    #[test]
+    fn physical_disks_only() {
+        let info = |path: &str, kind: &str| SourceInfo {
+            path: path.into(),
+            kind: kind.into(),
+            ..SourceInfo::default()
+        };
+        for p in [
+            r"\\.\PhysicalDrive1",
+            "/dev/sda",
+            "/dev/nvme0n1",
+            "/dev/disk4",
+        ] {
+            assert!(info(p, "disk").is_physical_disk(), "{p}");
+        }
+        for (p, k) in [
+            (r"\\.\D:", "partition"),
+            ("/dev/sda1", "partition"),
+            ("/dev/disk4s1", "volume"),
+            ("a.bin", "file"),
+            ("a.E01", "image"),
+            ("folder", "folder"),
+            ("/dev/loop0", "disk"),
+            ("/dev/dm-0", "disk"),
+            ("/dev/mapper/x", "disk"),
+            ("/dev/md127", "disk"),
+        ] {
+            assert!(!info(p, k).is_physical_disk(), "{p}");
+        }
+    }
+
+    #[test]
+    fn another_disk_under_the_same_path_is_detected() {
+        let was = disk(1000, Some("A1 "));
+        assert!(same_medium(&was, &disk(1000, Some("A1"))).is_ok());
+        // Unknown serial number: only the size can be compared.
+        assert!(same_medium(&was, &disk(1000, None)).is_ok());
+        for now in [disk(1000, Some("B2")), disk(2000, Some("A1"))] {
+            let e = same_medium(&was, &now).expect_err("other disk");
+            assert!(is_other_medium(&e), "{e}");
+        }
+        // No medium is not another medium: waiting can help.
+        let e = same_medium(&was, &disk(0, None)).expect_err("no medium");
+        assert!(!is_other_medium(&e));
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn file_source_does_not_continue_with_a_replaced_file() {
+        let d = tempfile::tempdir().expect("tmp");
+        let p = d.path().join("a.bin");
+        std::fs::write(&p, vec![1u8; 4096]).expect("write");
+        let mut s = FileSource::open(&p).expect("open");
+        s.reopen().expect("unchanged");
+        std::fs::write(&p, vec![2u8; 8192]).expect("write");
+        assert!(is_other_medium(&s.reopen().expect_err("replaced")));
+    }
+
+    /// A broken E01 must not be acquired as if the container file were the disk.
+    #[test]
+    fn unreadable_disk_image_is_an_error() {
+        let d = tempfile::tempdir().expect("tmp");
+        let p = d.path().join("a.E01");
+        let mut b = flown6_image::container::ewf::SIG_EWF1.to_vec();
+        b.extend_from_slice(&[0xffu8; 2000]);
+        std::fs::write(&p, &b).expect("write");
+        let e = open_source(&p).err().expect("error");
+        assert!(e.to_string().contains("cannot be opened"), "{e}");
+        // Any other file is still read 1:1.
+        let p = d.path().join("a.bin");
+        std::fs::write(&p, &b[8..]).expect("write");
+        assert_eq!(open_source(&p).expect("open").info().kind, "file");
     }
 }
 

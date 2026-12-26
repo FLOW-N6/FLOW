@@ -849,3 +849,244 @@ fn per_description_rows_are_complete_for_contiguous_and_interleaved_ids() {
         }
     }
 }
+
+/// Case file with one chat message per sender under `app` and one call with `number`.
+fn identity_case(path: &Path, image_hash: &str, senders: &[(&str, &str)], number: &str) {
+    let w = CaseWriter::create(path).expect("create");
+    w.set_meta("image_hash", image_hash).expect("meta");
+    w.set_meta("created_at", "2026-10-28T10:00:00Z")
+        .expect("meta");
+    let mut parsed = vec![];
+    for app in ["chat", "other"] {
+        let y = CHAT.replace("com.example.chat", &format!("com.example.{app}"));
+        let d = flown6_catalog::parse_yaml(&y).expect("yaml");
+        w.add_description(&d.id, 1, &flown6_catalog::sha256_hex(y.as_bytes()), &y)
+            .expect("desc");
+        parsed.push(d);
+    }
+    let y = CALLS;
+    let d = flown6_catalog::parse_yaml(y).expect("yaml");
+    w.add_description(&d.id, 1, &flown6_catalog::sha256_hex(y.as_bytes()), y)
+        .expect("desc");
+    parsed.push(d);
+    let f = w.add_source_file(&sf("data/x.db", 'a', 'b')).expect("sf");
+    for (i, (app, sender)) in senders.iter().enumerate() {
+        let data = serde_json::json!({ "id": i.to_string(), "sender": sender, "body": "x" });
+        w.add_artifact(&art(
+            &format!("android/com.example.{app}/messages"),
+            f,
+            &format!("rowid:{i}"),
+            None,
+            &data.to_string(),
+            None,
+        ))
+        .expect("a");
+    }
+    let data = serde_json::json!({ "id": "c", "number": number });
+    w.add_artifact(&art(
+        "android/com.example.dialer/calls",
+        f,
+        "rowid:c",
+        None,
+        &data.to_string(),
+        None,
+    ))
+    .expect("a");
+    let refs: Vec<&flown6_catalog::Description> = parsed.iter().collect();
+    w.finish(&refs).expect("finish");
+}
+
+const CALLS: &str = r#"
+schema: 1
+id: android/com.example.dialer/calls
+version: 1
+app: { package: com.example.dialer, versions: ["1"] }
+platform: android
+category: calls
+source: { kind: sqlite, path_glob: "calls.db", query: "SELECT id, number FROM c" }
+fields:
+  id:     { from: id, type: string, key: true }
+  number: { from: number, type: string }
+maps_to: { case: uco-observable:Call }
+fixtures: [fixtures/com.example.dialer/1/calls.db]
+ground_truth: [truth/com.example.dialer/1/truth.jsonl]
+"#;
+
+/// (IRI, identifier) of all accounts of an export.
+fn accounts(doc: &Value) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = nodes_of(doc, "uco-observable:ApplicationAccount")
+        .into_iter()
+        .chain(nodes_of(doc, "uco-observable:PhoneAccount"))
+        .map(|n| {
+            let f = &n["uco-core:hasFacet"][0];
+            let value = f["uco-observable:accountIdentifier"]
+                .as_str()
+                .or(f["uco-observable:phoneNumber"].as_str())
+                .expect("identifier");
+            (n["@id"].as_str().expect("id").into(), value.into())
+        })
+        .collect();
+    v.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    v
+}
+
+/// Only phone numbers in international form and e-mail addresses are one account across apps and
+/// exhibits; any other identifier is one account per app and exhibit.
+#[test]
+fn case_accounts_are_identical_only_by_phone_number_or_address() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let one = dir.path().join("one.db");
+    let two = dir.path().join("two.db");
+    identity_case(
+        &one,
+        "1111",
+        &[
+            ("chat", "4711"),
+            ("chat", "4711"),
+            ("other", "4711"),
+            ("chat", "Anna@Example.org"),
+            ("other", "Anna <Anna@example.ORG>"),
+            ("chat", "+999 5550-1234"),
+            ("other", "0555 1234"),
+        ],
+        "+99955501234",
+    );
+    let (doc, _) = export_case_value(&one).expect("value");
+    assert!(validate_case_light(&doc).is_empty());
+    let single = accounts(&doc);
+    let names: Vec<&str> = single.iter().map(|a| a.1.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "+99955501234",
+            "0555 1234",
+            "4711",
+            "4711",
+            "Anna@example.org"
+        ],
+        "one per app for 4711, one for the number of a message and a call"
+    );
+
+    identity_case(
+        &two,
+        "2222",
+        &[
+            ("chat", "4711"),
+            ("chat", "Anna@example.org"),
+            ("other", "0555 1234"),
+        ],
+        "+999 5550 1234",
+    );
+    let both = dir.path().join("both.db");
+    let src = |name: &str, case: &Path| flown6_case::merge::Source {
+        name: name.into(),
+        case: case.into(),
+    };
+    flown6_case::merge::merge(&[src("A1", &one), src("A2", &two)], &both, &mut |_| {})
+        .expect("merge");
+    let (doc, _) = export_case_value(&both).expect("value");
+    let issues = validate_case_light(&doc);
+    assert!(issues.is_empty(), "{issues:#?}");
+    let merged = accounts(&doc);
+    let count = |v: &str| merged.iter().filter(|a| a.1 == v).count();
+    assert_eq!(count("+99955501234"), 1);
+    assert_eq!(count("Anna@example.org"), 1);
+    assert_eq!(count("4711"), 3, "two apps in A1, one in A2");
+    assert_eq!(count("0555 1234"), 2, "national number: per exhibit");
+    // The same exhibit exported alone or in a case: the same accounts.
+    for a in &single {
+        assert!(merged.contains(a), "{a:?}");
+    }
+    // Which app and exhibit an identifier belongs to is stated on the account.
+    assert!(
+        nodes_of(&doc, "uco-observable:ApplicationAccount")
+            .iter()
+            .any(|n| n["uco-core:description"]
+                == "identifier valid only within: app=android/com.example.other; exhibit=A1")
+    );
+    let (again, _) = export_case_value(&both).expect("value");
+    assert_eq!(doc, again);
+}
+
+/// A record whose source file row was lost through damage (ADR 0065) is exported with a file that
+/// is marked as unknown; the unknown files of two exhibits are never taken for the same one.
+#[test]
+fn records_without_source_file_are_marked() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let lost = |name: &str, image: &str| {
+        let case = dir.path().join(name);
+        identity_case(&case, image, &[("chat", "4711")], "+99955501234");
+        let c = rusqlite::Connection::open(&case).expect("open");
+        c.execute_batch("PRAGMA foreign_keys = OFF; DELETE FROM source_files;")
+            .expect("delete");
+        case
+    };
+    let src = |case: &Path| flown6_case::merge::Source {
+        name: case
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .expect("name")
+            .into(),
+        case: case.into(),
+    };
+    let merged = |out: &str, a: &Path, b: &Path| {
+        let out = dir.path().join(out);
+        flown6_case::merge::merge(&[src(a), src(b)], &out, &mut |_| {}).expect("merge");
+        out
+    };
+    let (a, b, c) = (lost("a.db", "1"), lost("b.db", "2"), lost("c.db", "3"));
+    let both = merged("both.db", &a, &b);
+
+    let out = dir.path().join("out.jsonl");
+    export(&both, Format::Jsonl, &out).expect("export");
+    let text = std::fs::read_to_string(&out).expect("read");
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).expect("json"))
+        .filter(|l| l["provenance"].is_object())
+        .collect();
+    assert_eq!(lines.len(), 4);
+    for l in &lines {
+        let p = &l["provenance"];
+        assert_eq!(p["source_file_unknown"], true, "{p}");
+        assert!(
+            p["path"]
+                .as_str()
+                .expect("path")
+                .contains("/[source file unknown]/"),
+            "{p}"
+        );
+        assert_eq!(p["sha256"], "");
+    }
+
+    let files = |case: &Path| -> std::collections::BTreeSet<String> {
+        let (doc, _) = export_case_value(case).expect("value");
+        let issues = validate_case_light(&doc);
+        assert!(issues.is_empty(), "{issues:#?}");
+        nodes_of(&doc, "uco-observable:File")
+            .into_iter()
+            .map(|f| {
+                assert!(f["uco-core:hasFacet"].is_null(), "{f}");
+                assert!(
+                    f["uco-core:description"]
+                        .as_str()
+                        .expect("description")
+                        .starts_with("Source file unknown"),
+                    "{f}"
+                );
+                f["@id"].as_str().expect("id").to_string()
+            })
+            .collect()
+    };
+    let first = files(&both);
+    assert_eq!(first.len(), 2);
+    assert_eq!(first, files(&both));
+    // The damaged case file itself, without placeholders of its own.
+    assert_eq!(files(&b).len(), 1);
+    // Another exhibit under the same name in another case: another file.
+    std::fs::rename(&c, dir.path().join("c0.db")).expect("rename");
+    std::fs::rename(&a, dir.path().join("a0.db")).expect("rename");
+    std::fs::rename(dir.path().join("c0.db"), &a).expect("rename");
+    let other = files(&merged("other.db", &a, &b));
+    assert_eq!(first.intersection(&other).count(), 1, "only the one of b");
+}

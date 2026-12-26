@@ -1,6 +1,6 @@
 //! raw/dd and split raw. Segments are found via the file extension – the only place
-//! where FLOW evaluates extensions: `.000`/`.001`/`.1` → `.002`, … (same number of digits,
-//! counted up numerically) and `.aa` → `.ab`, … (letters, base 26).
+//! where FLOW evaluates extensions: `.000`/`.001`/`.1` → `.002`, … (counted up numerically with
+//! the same number of digits, after `.999` comes `.1000`) and `.aa` → `.ab`, … (letters, base 26).
 
 use crate::{FileDevice, Result};
 use std::path::{Path, PathBuf};
@@ -12,8 +12,7 @@ const MAX_SEGMENTS: usize = 100_000;
 pub(crate) fn next_ext(ext: &str) -> Option<String> {
     if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_digit()) {
         let n: u64 = ext.parse().ok()?;
-        let s = format!("{:0width$}", n.checked_add(1)?, width = ext.len());
-        return (s.len() == ext.len()).then_some(s);
+        return Some(format!("{:0width$}", n.checked_add(1)?, width = ext.len()));
     }
     if ext.len() >= 2
         && (ext.bytes().all(|b| b.is_ascii_lowercase())
@@ -107,16 +106,29 @@ pub fn open(path: &Path) -> Result<(FileDevice, Vec<PathBuf>)> {
 pub struct HandleDevice {
     file: std::fs::File,
     size: u64,
+    notes: Vec<String>,
 }
 
 impl HandleDevice {
     pub fn new(file: std::fs::File) -> Result<HandleDevice> {
         let size = file.metadata()?.len();
-        Ok(HandleDevice { file, size })
+        Ok(HandleDevice {
+            file,
+            size,
+            notes: Vec::new(),
+        })
+    }
+
+    /// Adds a note for [`crate::BlockDevice::warnings`].
+    pub fn note(&mut self, msg: String) {
+        self.notes.push(msg);
     }
 }
 
 impl crate::BlockDevice for HandleDevice {
+    fn warnings(&self) -> Vec<String> {
+        self.notes.clone()
+    }
     fn size(&self) -> u64 {
         self.size
     }
@@ -138,13 +150,24 @@ mod tests {
     fn ext_counter() {
         assert_eq!(next_ext("001").as_deref(), Some("002"));
         assert_eq!(next_ext("009").as_deref(), Some("010"));
-        assert_eq!(next_ext("999"), None);
+        assert_eq!(next_ext("999").as_deref(), Some("1000"));
         assert_eq!(next_ext("aa").as_deref(), Some("ab"));
         assert_eq!(next_ext("az").as_deref(), Some("ba"));
         assert_eq!(next_ext("zz"), None);
         assert_eq!(next_ext("AA").as_deref(), Some("AB"));
         assert_eq!(next_ext("img"), next_ext("img")); // not a first segment, not used
         assert!(!is_first_ext("img"));
+    }
+
+    #[test]
+    fn segments_continue_after_999() {
+        let d = tempfile::tempdir().unwrap();
+        for n in 1..=1002 {
+            std::fs::write(d.path().join(format!("x.{n:03}")), b"a").unwrap();
+        }
+        let s = segments(&d.path().join("x.001"));
+        assert_eq!(s.len(), 1002);
+        assert!(s[999].ends_with("x.1000"));
     }
 
     #[test]

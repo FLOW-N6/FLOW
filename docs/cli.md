@@ -70,7 +70,7 @@ renaming or removing increments `version`.
 
 ## Case operation
 
-### `flowN6 run --image <path> --catalog <dir> --out case.db [--overwrite] [--replace-different-image] [--verify-stored-hashes] [--only <id>…] [--platform <p>…] [--keystore <file>] [--keychain <file>] [--strict] [--hash <list>] [--threads <n>] [--carve | --carve-fragments] [--no-doc-previews] [--content-index on|off|auto] [--fts-fold] [--no-local-catalog] [--local-pending] [--config-dir <dir>] [--no-supervise] [--embed] [--json]`
+### `flowN6 run --image <path> --catalog <dir> --out case.db [--overwrite] [--replace-different-image] [--verify-stored-hashes] [--only <id>…] [--platform <p>…] [--keystore <file>] [--keychain <file>] [--strict] [--hash <list>] [--threads <n>] [--carve | --carve-fragments] [--no-doc-previews] [--content-index on|off|auto] [--fts-fold] [--no-local-catalog] [--local-pending] [--config-dir <dir>] [--no-supervise] [--embed [--approve-cloud]] [--json]`
 
 Runs the catalog against an image. Writes `case.db` and its run report `run.json` next to it; a
 case file with another name gets `<name>.run.json` and `<name>.errors.jsonl` (`a.db` →
@@ -167,7 +167,7 @@ extractor crashes on a file, this is reported as a file error and the run contin
 Thumbnails are created during the run and are stored in the case file: for pictures (JPEG, PNG, GIF, WebP, BMP, TIFF,
 ICO), embedded previews (EXIF in JPEG/TIFF/RAW, Office `docProps/thumbnail.*`, OpenDocument
 `Thumbnails/thumbnail.png`) and – via an external ffmpeg (`FLOWN6_FFMPEG` or `ffmpeg` in the
-`PATH`, sandboxed: file protocol only, one thread, 60 s time limit) – HEIC/HEIF and videos. If
+`PATH`, sandboxed: file protocol only, one thread, 120 s time limit per file) – HEIC/HEIF and videos. If
 ffmpeg is missing, there are no thumbnails for these (note in the run). Videos from 1920 × 1080 are
 decoded on the graphics card if there is a usable one (Windows D3D11VA/CUDA/DXVA2, Linux CUDA/VA-API/Vulkan,
 macOS VideoToolbox; AMD, Intel and NVIDIA), with fallback to the CPU and at most 4 calls on the card at a
@@ -219,9 +219,11 @@ readable. FLOW Processing takes the same setting (`ftsFold`).
 
 Error samples in `results[].files[].error_samples` contain only the field name and the reason, values at most
 24 characters. A preview image for which ffmpeg exceeds the time limit appears there as
-`thumbnail missing: ffmpeg time limit (60 s) exceeded: <path>`, for PDF rendering as
-`thumbnail missing: pdfium time limit (30 s) exceeded: <path>` (the medium stays, without a thumbnail;
-not a conversion error). `catalog_version` (= `meta.catalog_commit`) is the Git commit of the catalog,
+`thumbnail missing: ffmpeg time limit (120 s) exceeded: <path>`, for PDF rendering as
+`thumbnail missing: pdfium time limit (30 s) exceeded: <path>`, a video inside a container
+image for whose copy the temp folder has no room as `thumbnail missing: too little temp space to copy
+the file from the image (… MiB needed, … MiB available): <path>` (the
+medium stays, without a thumbnail; not a conversion error). `catalog_version` (= `meta.catalog_commit`) is the Git commit of the catalog,
 with the suffix `-dirty` if `git status` under the catalog shows uncommitted or new files; without Git
 `content:<sha256>`. `catalog_content_hash` covers the description files and the referenced `.ksy` files.
 
@@ -268,16 +270,21 @@ consent of this case (sidecar, activity log `ai.consent`). A result that is repl
 `--redo-failed`, discarding) stays in the sidecar as an earlier version with its provenance.
 JSON: `{"transcripts": {"ok", "empty", "failed", "unsupported", "kept", "missing", "skipped"}, "translations": {…, "same"}, "audioSeconds", "elapsedMs", "runId", "transcriber", "translator"}`.
 
-### `flowN6 embed <case.db | case folder> [--only text|images] [--redo] [--limit <n>] [--query <text> [--hits <n>]] [--config-dir <dir>] [--author <name>] [--json]`
+### `flowN6 embed <case.db | case folder> [--only text|images] [--redo] [--limit <n>] [--query <text> [--hits <n>]] [--approve-cloud] [--config-dir <dir>] [--author <name>] [--json]`
 
 Embeddings for search by meaning ([ADR 0080](decisions/0080-embeddings-search-by-meaning.md)):
 turns the texts of the records and the thumbnails of the images into vectors with the embedding
 service set in `<config>/ai.json` and stores them in `case.vectors` next to the case file. The
-case file and the sidecar stay unchanged (the run is noted in the activity log). A run continues
+case file stays unchanged; the sidecar gets only the entry in the activity log. A run continues
 where an earlier one stopped; `--redo` throws everything away first (needed after changing the
 model or the vector length). `flowN6 run --embed` does the same right after a run. For a case
 folder with several exhibits the vectors go next to its index (`fall.index.vectors`); what the
 exhibits already have is taken over instead of computed again.
+
+A cloud service needs the consent of the settings and of this case, for exactly its host; without
+it nothing is sent, not even the text of `--query` (exit 1). `--approve-cloud` records the consent
+of the case (sidecar, activity log `ai.consent`). `flowN6 run --embed` checks this before the run
+starts and takes the same option. Services in the own network need none.
 
 Setting up the service, e.g. vLLM with a multimodal embedding model:
 
@@ -369,7 +376,10 @@ is written – except with `--overwrite`.
   from an earlier state, `source_ref` starts with `recovered:`), `ts` (unix ns), `ts_iso`, `data`, `time_raw`,
   `fields` (field types), `timeline` (datetime fields of the timeline), `error`,
   `provenance{path, sha256, md5, source_ref, description_sha256, description_version,
-  description_status, engine_version, catalog_commit}`, `media[{field, sha256, md5, mime, size,
+  description_status, engine_version, catalog_commit}` (plus `source_file_unknown: true` if the entry
+  of the source file was lost through damage to the case file: `path` is then the placeholder
+  `[source file unknown]/<id>`, below the exhibit in a case, and there are no hashes; in `parquet` the same
+  placeholder path, in `case` a file without facets and with a description that says so), `media[{field, sha256, md5, mime, size,
   store_path, source_path}]`.
 - `parquet`: `artifacts.parquet` (all, `data` as a JSON string; always written) and `<view_name>.parquet` per
   description file with at least one record (`data` as a struct; datetime → timestamp[ns, UTC], blob → struct{len, sha256},
@@ -463,7 +473,11 @@ such (instead of showing an empty folder).
 
 CSV export in the viewer (`;`, UTF-8 with BOM for Excel): cells that start with `=`, `+`, `-`, `@`, tab or CR
 get a `'` prepended so that spreadsheet programs do not execute them as a formula; plain
-numbers like `-12.5` stay unchanged. The same applies to the static HTML export.
+numbers like `-12.5` stay unchanged. Times are UTC (`2026-06-17T14:00:21.123Z`); a local wall-clock time whose
+zone is unknown (ADR 0088, "local time, zone unknown" in the viewer) has no `Z`. Columns of the picture, audio and
+document tables that are put together from several fields (coordinates, dimensions, name, format, size) are exported
+with the stored values: coordinates as `latitude, longitude` without rounding, sizes in bytes. The same applies to the
+static HTML export.
 
 The server answers only requests with `Host: 127.0.0.1:<port>` or `localhost:<port>`, and
 writing requests only without an `Origin` or with its own `Origin` (protection against DNS rebinding and foreign
@@ -540,7 +554,8 @@ node takes changes over within seconds.
 | `--audit [n]` | show the newest entries of the audit log (default 50) |
 | `--test <name>` | try a sign-in and show groups and cases; password from `FLOWN6_TEST_PASSWORD` or asked for |
 
-Sign-ins and opened cases are recorded in `<config>/net/browser-audit.jsonl`.
+Sign-ins, opened cases and refused changes are recorded in `<config>/net/browser-audit.jsonl`. Repeats of a refused
+change within ten minutes are one entry with their number and period (`repeats`, `first`, `last`).
 
 With a service account (`--ldap-bind-dn`) a signed-in person is looked up in the directory again
 at most every 10 minutes (before a case opens after that time, otherwise beside the request): a
@@ -582,6 +597,11 @@ Logical acquisition of selected files and live system: [ADR 0061](decisions/0061
   all versions (deleted, existing shadow copies, earlier states; paths
   `[deleted]/<state>/…`, in AFF4-L with `flown6:state` and `flown6:originalPath`, in the CSV list
   columns `state` and `original_path`). `--only-current`: only the current state.
+  Options of a disk image that have no effect here are refused (exit 1): `--write-block`, `--resume`,
+  `--verify-source`, `--keep-rescue-image`, `--decrypt`, `--repair`, `--retries`, `--give-up`,
+  `--device-wait`, `--segment-size`, `--compression`; likewise `--mount`, `--read-mode` and
+  `--only-current` without `--select`. Files read from damaged parts of a source image are listed in
+  the report under "Damaged files" and count for `--strict`.
 - `create <source> --select <path> [--select …] -o <target> [--mount <path>] [--read-mode raw|host]
   [--snapshot] [--hash …] [--no-verify] [case data] [--then-run …] [--then-agent] [--json]`: logical
   acquisition: only the selected files and folders (path relative to the root, `/` = everything) into an
@@ -606,6 +626,12 @@ Logical acquisition of selected files and live system: [ADR 0061](decisions/0061
   `flown6:originalName` (text, U+FFFD for invalid bytes); CSV list columns `escaped_from_hex` and
   `escaped_from`; the report lists each such file under "Escaped names" as
   `<stored>  <- ORIGINAL NAME "<name>" (bytes hex …)`.
+- A real file or folder called `[deleted]` is shown and stored as `[[deleted]]`, because `[deleted]/`
+  holds the deleted files FLOW found (ADR 0064, addendum 2026-12-26); `--select` accepts `[[deleted]]`.
+- Live folders (ADR 0061, addendum 2026-12-26): alternate data streams (Windows) are acquired as
+  `<path>:<stream>` and empty folders as such; a selected file takes its streams along. In the CSV list
+  the last column `stream` names the stream, and an empty folder is a line `<path>/` with size 0. The
+  report counts both.
 - Target and source (ADR 0061): if the target lies on a storage medium that is acquired raw,
   `create` aborts (exit 1); for folders there is a note in the report. When acquiring from a device of this
   computer, the computer, user, privileges, mount points and program path are listed in the report
@@ -662,7 +688,10 @@ Logical acquisition of selected files and live system: [ADR 0061](decisions/0061
   (one file) `<target>.map`, always only for data already fsynced to the target. So after a killed
   process or a power failure `--resume` continues from the last checkpoint (data written after it is
   cut off, the saved part is read back and hashed again); segmented raw is not resumable. The
-  checkpoint is removed when the acquisition finishes. E01 can name unreadable sectors in its own
+  checkpoint is removed when the acquisition finishes. `--resume` is refused (exit 1) if the map or
+  the report names another serial number than the source has; if one of the two is unknown, the
+  report says that the disk could only be checked by its size. If a rescue gave up and the image was finished anyway, `--resume`
+  writes a new image: first move the finished one with all its segments to another folder. E01 can name unreadable sectors in its own
   list (`error2`) only below sector 2^32 (2 TiB with 512-byte sectors); if there are any beyond, a
   warning in the log, the report and the summary says how many and that the map file
   `<target>.map` and the report are authoritative for them (AFF4 has no such limit). Report:
@@ -674,7 +703,8 @@ Logical acquisition of selected files and live system: [ADR 0061](decisions/0061
   (`kind`: `image-run`, also when the run fails): `{"image": <acquisition report as with
   kind image>, "run": <the run's object without its flown6_json field, or null if the run
   produced none>}`; progress of both steps goes to stderr. Without `--then-run` the object is
-  the acquisition report itself (`kind`: `image`). Exit 2 on a verification mismatch or, with `--strict`, on
+  the acquisition report itself (`kind`: `image`). With `--then-agent` the object also has the result of
+  `flowN6 contribute` under `identify`. Exit 2 on a verification mismatch or, with `--strict`, on
   unreadable sectors, 3 on cancellation, 1 on all other errors (source or target, read errors with
   `--repair off`, write errors); a half-written target image is then removed, the report
   (and for a rescue the map and the raw intermediate image) stays. Ctrl+C (on Unix also SIGTERM) is such a
@@ -698,11 +728,14 @@ Logical acquisition of selected files and live system: [ADR 0061](decisions/0061
   "mismatches", "damaged", "bad_bytes", "ok", "report", "stored"}`; without a report and given values, `compared`
   is empty, `ok` is `false` and the exit code is 0 (2 if damaged). Ctrl+C (on Unix also SIGTERM)
   stops re-hashing at the next block and ends with exit 3 without a result (nothing is written).
+  An image that the acquisition report calls a raw image is re-hashed as raw bytes, even if its content
+  looks like another image or archive.
   A logical container (AFF4-L or zip from `create --select`, ADR 0061) is verified file by file: every
   file is re-hashed and compared with the hash list (`<name>.files.csv` next to the container, for zip
   otherwise `$FLOW/files.csv` inside), and the overall hash (SHA-256 over the sorted lines
   `path SHA-256`) with the report or `--sha256`; the output counts files that match, differ, are missing
-  in the container or are not listed. An AFF4-L container is also compared file by file with the
+  in the container or are not listed (an empty folder counts as `<path>/`; their number is
+  `empty_folders`). An AFF4-L container is also compared file by file with the
   hashes stored in it (`aff4:hash`, every algorithm present); without a `.files.csv` these are the
   hash list (`list`: `aff4:hash in the container`), so a container copied without its list can still
   be checked. Any difference is exit 2. JSON: `{"image", "logical": {"files",
@@ -751,7 +784,8 @@ on stderr (`--json`: events as JSONL as with `image create`), status file for FL
 - `memory -o <target> [--format lime|raw] [--json]`: RAM as LiME (default on Linux;
   a 32-byte header per range, readable with Volatility 3) or raw (offset = physical address, gaps
   filled with zeros). Without an extension, `.lime` or `.raw` is appended; an existing target is never
-  overwritten. MD5, SHA-1 and SHA-256 while writing; report `<target>.acquire.json`/`.txt`
+  overwritten, nor are `<target>.acquire.json`/`.txt` or `<target>.winpmem.log` of another
+  acquisition (exit 1). MD5, SHA-1 and SHA-256 while writing; report `<target>.acquire.json`/`.txt`
   with source, ranges and hashes. **Linux:** `/proc/kcore` restricted to "System RAM" from `/proc/iomem`
   (alternatively `/dev/crash`, `/dev/mem`), requires root (without root: exit 1 with a note).
   **Windows:** raw only, with WinPmem (`winpmem*.exe` next to `flowN6.exe`, in `tools\` next to it or via
@@ -922,6 +956,10 @@ stands for all description files below it (for a catalog root: below `descriptio
 
 A finding: `{"check", "at", "message"}`. Exit 2 if a file fails.
 
+The check `pii` reads fixtures by their content (compressed files, databases with WAL and blobs, UTF-16,
+EXIF …) and the values read from them. Parts it cannot read (encrypted, damaged, too large) do not fail it; they
+are listed as `"details": {"not_read": [{"location", "reason"}]}`.
+
 The schema check includes the catalog level (ADR 0078): `requires` must be exactly the level the
 file needs. `--fix-requires` first writes that level into each file (inserts, changes or removes
 the line `requires:` below `schema:`, nothing else) and then validates; with `--json` the line of
@@ -964,12 +1002,17 @@ Exit 1 if the file is not in the image.
 
 First N rows per table by `rowid` (max. 50). With `--redact` (always for the agent tool): texts
 replaced type-preservingly, numbers as `"<int>"`/`"<float>"` with `ranges` (`min`, `max`, `example`, `count`;
-coordinates shifted into the test rectangle), blobs as `{"blob_len", "head_hex"}` (8 bytes),
-`redactor_version`. Without `--redact` only for the human at the terminal.
+coordinates replaced by random points of the test rectangle; phone, SIM and device numbers stored as
+numbers, recognised by the name of the field, by numbers with the prefix 999, marked `test_numbers`), blobs as `{"blob_len", "head_hex"}` (8 bytes),
+`redactor_version`. The replacements depend on a random secret of the run that is never stored or
+output: equal values are replaced the same way within one call, two calls give different replacements.
+Without `--redact` only for the human at the terminal.
 
 ### `flowN6 synthesize --image <path> --file <path> --out <fixture> [--truth <truth.jsonl>] [--truth-out <path>] [--max-rows 10000] [--overwrite]`
 
 New file with an identical schema and generated contents (rule 4); `{"report": {...}, "truth_out": …}`.
+The contents depend on a random secret of the run, so a second call gives another file (and another
+`out_sha256`): keep the fixture and the ground truth of the same call together.
 `report.out_sha256` is never `report.source_sha256`. With `--truth` the ground truth is rewritten in the same
 step; `report.truth.unmapped` names only field names, never values. Exit 2 if the
 PII gate triggers on the output. If `--out` (or, with `--truth`, the ground truth target) already exists,

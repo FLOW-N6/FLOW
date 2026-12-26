@@ -3,9 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { api, type Copies, type MediaRef, type SimilarImage } from "../adapter";
-import { formatCount, formatTime, shortHash } from "../format";
+import { formatCount, recordTime, shortHash } from "../format";
 import { useApp, useIsUnblurred } from "../state";
 import { t, tn } from "../i18n";
+import { openRecordLink } from "../recordLink";
 
 function Thumb({ s }: { s: SimilarImage }) {
   const isUnblurred = useIsUnblurred();
@@ -46,7 +47,7 @@ function Similar({ items, note }: { items: SimilarImage[]; note: (s: SimilarImag
 }
 
 export function CopiesPanel({ sha256 }: { sha256: string }) {
-  const { toast } = useApp();
+  const { toast, meta } = useApp();
   const [c, setC] = useState<Copies | null>(null);
   useEffect(() => {
     let alive = true;
@@ -76,7 +77,7 @@ export function CopiesPanel({ sha256 }: { sha256: string }) {
                 <span className="list-match__muted">
                   {" "}
                   · {l.field}
-                  {l.ts ? ` · ${formatTime(l.ts)}` : ""}
+                  {l.ts !== null ? ` · ${recordTime(l, meta.descriptions.find((x) => x.id === l.descriptionId)?.primaryTime)}` : ""}
                   {l.deleted ? ` · ${t("deleted")}` : ""}
                 </span>
                 <div>
@@ -88,7 +89,7 @@ export function CopiesPanel({ sha256 }: { sha256: string }) {
               <li key={`${l.id}-${l.field}`}>
                 {/* Opens that record over the current view (record link, `#r=`). */}
                 {l.recordKey ? (
-                  <a className="wb-copies__open" href={`#r=${encodeURIComponent(l.recordKey)}`} title={t("Open record")}>
+                  <a className="wb-copies__open" href={`#r=${encodeURIComponent(l.recordKey)}`} title={t("Open record")} onClick={(e) => openRecordLink(e, l.recordKey!)}>
                     {body}
                   </a>
                 ) : (

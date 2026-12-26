@@ -24,7 +24,11 @@ pub struct Args {
 }
 
 pub fn run(a: Args, json: bool) -> CliResult {
-    let image = super::open_image(&a.image)?;
+    let mut image = super::open_image(&a.image)?;
+    // Encoded test files (ADR 0055) are only decoded in the fixture folders of a catalog.
+    if flown6_catalog::fixture::in_catalog_fixtures(&a.image) {
+        image = flown6_engine::fixture_image::with_decoded(image).map_err(input)?;
+    }
     let rep = flown6_engine::sample::sample_file(image.as_ref(), &a.file, a.n, a.redact)
         .map_err(input)?;
     if json {
@@ -58,6 +62,9 @@ pub fn run(a: Args, json: bool) -> CliResult {
                     s.min, s.max, s.example
                 );
             }
+        }
+        if let Some(e) = &t.error {
+            println!("  Table damaged: {e}");
         }
     }
     if let Some(t) = &rep.tree {

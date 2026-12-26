@@ -75,6 +75,7 @@ fn target(case: &Path) -> Result<(PathBuf, PathBuf), out::CliError> {
         return Ok((case.to_path_buf(), flown6_case::store::default_notes(case)));
     }
     let f = Fall::open(case).map_err(input)?;
+    super::settle_annotations(&f)?;
     match f.index_plan() {
         IndexPlan::Fresh if !f.manifest.exhibits.is_empty() => {
             Ok((f.current_index(), f.notes_path()))

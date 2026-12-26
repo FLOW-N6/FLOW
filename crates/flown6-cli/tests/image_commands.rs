@@ -12,6 +12,76 @@ fn flown6(args: &[&str]) -> Output {
         .unwrap()
 }
 
+/// Options without effect in the chosen kind of acquisition are refused, not ignored.
+#[test]
+fn create_refuses_options_without_effect() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("a.txt"), b"alpha").unwrap();
+    let file = src.join("a.txt");
+    let out = dir.path().join("x");
+    let run = |src: &std::path::Path, extra: &[&str]| {
+        let mut args = vec![
+            "image",
+            "create",
+            src.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+        ];
+        args.extend_from_slice(extra);
+        flown6(&args)
+    };
+    for extra in [
+        &["--write-block"][..],
+        &["--resume"],
+        &["--verify-source"],
+        &["--keep-rescue-image"],
+        &["--decrypt", "both"],
+        &["--repair", "off"],
+        &["--retries", "3"],
+        &["--give-up", "5"],
+        &["--device-wait", "5"],
+        &["--segment-size", "1G"],
+        &["--compression", "best"],
+    ] {
+        let mut args = vec!["--select", "a.txt"];
+        args.extend_from_slice(extra);
+        let o = run(&src, &args);
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert_eq!(o.status.code(), Some(1), "{extra:?}: {err}");
+        assert!(err.contains(extra[0]), "{extra:?}: {err}");
+    }
+    for extra in [
+        &["--only-current"][..],
+        &["--read-mode", "raw"],
+        &["--mount", "x"],
+    ] {
+        let o = run(&file, extra);
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert_eq!(o.status.code(), Some(1), "{extra:?}: {err}");
+        assert!(err.contains(extra[0]), "{extra:?}: {err}");
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    // The environment applies generally and is not an option of this call.
+    let o = Command::new(env!("CARGO_BIN_EXE_flowN6"))
+        .args([
+            "image",
+            "create",
+            src.to_str().unwrap(),
+            "--select",
+            "a.txt",
+        ])
+        .args(["-o", out.to_str().unwrap()])
+        .env("FLOWN6_CONFIG_DIR", env!("CARGO_TARGET_TMPDIR"))
+        .env("FLOWN6_NO_RUN_STATUS", "1")
+        .env("FLOWN6_GIVE_UP_SECS", "100")
+        .env("FLOWN6_DEVICE_WAIT_SECS", "5")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
 #[test]
 fn create_verify_and_detect_tampering() {
     let dir = tempfile::tempdir().unwrap();

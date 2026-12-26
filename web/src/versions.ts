@@ -32,11 +32,17 @@ export function stateKind(state: string | null, size: number): { kind: VersionSt
   return { kind: "deleted" };
 }
 
-/** Only the name is known (or the content was overwritten): no hash, never an empty file. Like
- *  `versions::content_unknown` in Rust; without image the size from the record is not known, so
- *  this sees the bare names only. */
+/** Is this the placeholder of a source file whose entry was lost through damage to the case file
+ *  (ADR 0065)? Its size and hashes are unknown. Like `flown6_case::is_unknown_source` in Rust. */
+export function sourceUnknown(path: string, sha256: string | null | undefined): boolean {
+  return !sha256 && /(^|\/)\[source file unknown\]\/[^/]*$/.test(path);
+}
+
+/** Only the name is known (or the content was overwritten), or not even that: no hash, never an
+ *  empty file. Like `content_unknown` in files.rs; without image the size from the record is not
+ *  known, so this sees the bare names only. */
 export function contentUnknown(path: string, size: number): boolean {
-  return size === 0 && stateKind(splitState(path)[0], 0).kind === "name-only";
+  return size === 0 && (stateKind(splitState(path)[0], 0).kind === "name-only" || sourceUnknown(path, null));
 }
 
 /** Original path and kind; carved files under `[carved]/`. */

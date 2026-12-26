@@ -967,7 +967,7 @@ async fn damaged_exhibit_is_salvaged_or_skipped() {
 async fn file_view_of_a_fall_enumerates_one_exhibit_at_a_time() {
     let s = setup();
     let img_a = s.root.join("img/a");
-    let img_b = s.root.join("img/b");
+    let img_b = s.root.join("img/b.zip");
     std::fs::create_dir_all(img_a.join("data/data/org.example.chat/databases")).unwrap();
     std::fs::write(
         img_a.join("data/data/org.example.chat/databases/chat.db"),
@@ -976,9 +976,22 @@ async fn file_view_of_a_fall_enumerates_one_exhibit_at_a_time() {
     .unwrap();
     std::fs::create_dir_all(img_a.join("extra")).unwrap();
     std::fs::write(img_a.join("extra/only-in-image.txt"), b"hallo").unwrap();
-    std::fs::create_dir_all(img_b.join("[deleted]/vss-1")).unwrap();
-    std::fs::write(img_b.join("readme.txt"), b"neu").unwrap();
-    std::fs::write(img_b.join("[deleted]/vss-1/readme.txt"), b"alt").unwrap();
+    // A container of FLOW: only there `[deleted]/<state>/` is a version, in a folder on disk it is
+    // a real name.
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&img_b).unwrap());
+    for (name, data) in [
+        ("readme.txt", "neu"),
+        ("[deleted]/vss-1/readme.txt", "alt"),
+        (
+            "$FLOW/files.csv",
+            "path,deleted\nreadme.txt,\n[deleted]/vss-1/readme.txt,vss-1\n",
+        ),
+    ] {
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut z, data.as_bytes()).unwrap();
+    }
+    z.finish().unwrap();
     let mut f = Fall::create(&s.root.join("fall"), "Testfall", None).unwrap();
     for (id, case, img) in [
         ("A1", &s.a, img_a.clone()),

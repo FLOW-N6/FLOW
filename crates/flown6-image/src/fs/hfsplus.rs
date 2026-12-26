@@ -53,7 +53,7 @@ use super::decmpfs;
 use super::hfs::common::{Child, add_map_bits, hfs_time, posix_name};
 use super::util::{
     Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, be16, be32, be64, check_count,
-    join, le32, le64, read_vec, sub, utf16be, valid_name,
+    component, gaps, join, le32, le64, path_name, read_vec, sub, utf16be, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result, SliceDevice};
@@ -481,8 +481,13 @@ impl HfsPlus {
         let mut decmp_sizes = HashMap::new();
         if attr_fork.size > 0 {
             // The attributes B-tree is optional; if it is broken, only the compression data is missing.
-            if let Ok(t) = fs.btree(&attr_fork, ATTRIBUTES_FILE_ID) {
-                let _ = t.leaves_slack(
+            let tree = fs.btree(&attr_fork, ATTRIBUTES_FILE_ID).map_err(|e| {
+                fs.warn(format!(
+                    "Attributes tree: {e} – compressed files are not readable"
+                ));
+            });
+            if let Ok(t) = tree {
+                let r = t.leaves_slack(
                     |r| {
                         if let Some(d) = inline_decmpfs(r)
                             && let Some((_, size)) = decmpfs::header(d)
@@ -493,6 +498,11 @@ impl HfsPlus {
                     },
                     |slack| found.scan(slack, STATE_CATALOG, Some(Tree::Attributes), false),
                 );
+                if let Some(why) = r.unwrap_or_else(|e| Some(e.to_string())) {
+                    fs.warn(format!(
+                        "Attributes tree: {why} – compressed files may have a wrong size or be unreadable"
+                    ));
+                }
                 fs.scan_free_nodes(&t, &mut found, Tree::Attributes);
                 maps.push(t.map(Tree::Attributes));
                 fs.attributes = Some(t);
@@ -642,7 +652,25 @@ impl HfsPlus {
         let mut seen = HashSet::new();
         let mut folders: HashMap<u32, String> = HashMap::new();
         let mut stack = vec![(ROOT_FOLDER_ID, String::new(), 0usize)];
-        while let Some((dir, path, depth)) = stack.pop() {
+        // Private metadata folders: their contents are listed through the links only.
+        let mut private: Vec<u32> = Vec::new();
+        // 0: from the root; then allocated files without a path to the root ([`lost_folders`]).
+        let mut round = 0;
+        let mut orphans: (usize, String) = (0, String::new());
+        let mut dead_links: (usize, String) = (0, String::new());
+        loop {
+            let Some((dir, path, depth)) = stack.pop() else {
+                if round == 2 {
+                    break;
+                }
+                round += 1;
+                let lost = lost_folders(&children, &mut seen, &private, round == 1);
+                stack.extend(
+                    lost.into_iter()
+                        .map(|id| (id, format!("{ORPHAN_DIR}/inode-{id}"), 1)),
+                );
+                continue;
+            };
             if depth > MAX_DEPTH || !seen.insert(dir) {
                 continue;
             }
@@ -656,10 +684,16 @@ impl HfsPlus {
                 }
                 let name = &posix_name(name);
                 // Private folders for hard links ("\0\0\0\0HFS+ Private Data", ".HFS+ Private Directory Data\r")
-                if !valid_name(name) || name.contains('\r') {
+                if name.contains(['\r', '\0']) {
+                    if let Child::Folder(fid) = child {
+                        private.push(*fid);
+                    }
                     continue;
                 }
-                let p = join(&path, name);
+                let Some(name) = path_name(name.clone()) else {
+                    continue;
+                };
+                let p = join(&path, &name);
                 let mut id = match child {
                     Child::Folder(fid) => {
                         stack.push((*fid, p, depth + 1));
@@ -678,7 +712,13 @@ impl HfsPlus {
                         .and_then(|t| Some((*t, files.get(*t)?)))
                     {
                         Some((t, r)) => (id, rec) = (t, r),
-                        None => continue,
+                        None => {
+                            dead_links.0 += 1;
+                            if dead_links.0 == 1 {
+                                dead_links.1 = p;
+                            }
+                            continue;
+                        }
                     }
                 }
                 let rec: &[u8] = &rec;
@@ -697,6 +737,12 @@ impl HfsPlus {
                     (true, Some(&s)) => s,
                     _ => data.size,
                 };
+                if round > 0 {
+                    orphans.0 += 1;
+                    if orphans.0 == 1 {
+                        orphans.1 = p.clone();
+                    }
+                }
                 let mut e = Entry::new(p, size);
                 e.btime = hfs_time(be32(rec, 12));
                 e.mtime = hfs_time(be32(rec, 16));
@@ -728,6 +774,18 @@ impl HfsPlus {
                 out.push((e, loc));
                 check_count(out.len(), FMT)?;
             }
+        }
+        if orphans.0 > 0 {
+            self.warn(format!(
+                "Catalog: {} allocated file(s) whose folder is lost, listed under {ORPHAN_DIR}/ (e.g. {})",
+                orphans.0, orphans.1
+            ));
+        }
+        if dead_links.0 > 0 {
+            self.warn(format!(
+                "Catalog: {} hard link(s) not listed, the linked file is missing (e.g. {})",
+                dead_links.0, dead_links.1
+            ));
         }
         // Deleted records: a broken remnant must never prevent reading the allocated
         // files, so read errors do not count here.
@@ -1751,7 +1809,7 @@ fn record_name(raw: &[u8]) -> Option<String> {
         return None;
     }
     let name = posix_name(&utf16be(raw));
-    (valid_name(&name) && !name.contains('\u{FFFD}')).then_some(name)
+    component(name).filter(|n| !n.contains('\u{FFFD}'))
 }
 
 /// Fork data of a deleted record: block count and size match each other, used
@@ -1859,6 +1917,46 @@ fn link_targets(children: &HashMap<u32, Vec<(String, Child)>>) -> HashMap<u32, u
     out
 }
 
+/// Folders with children that were not reached (not in `seen`), ascending from the end of the
+/// list, except those below the `private` metadata folders. With `roots` only those without a
+/// folder record of their own, i.e. the upper end of a detached subtree; otherwise all that are
+/// left (cycles, too deep).
+fn lost_folders(
+    children: &HashMap<u32, Vec<(String, Child)>>,
+    seen: &mut HashSet<u32>,
+    private: &[u32],
+    roots: bool,
+) -> Vec<u32> {
+    /// Parent of the root folder, holds only the volume name.
+    const ROOT_PARENT_ID: u32 = 1;
+    let sub = |id: &u32| {
+        children.get(id).into_iter().flatten().filter_map(|c| {
+            if let Child::Folder(f) = c.1 {
+                Some(f)
+            } else {
+                None
+            }
+        })
+    };
+    let mut todo = private.to_vec();
+    while let Some(id) = todo.pop() {
+        if seen.insert(id) {
+            todo.extend(sub(&id));
+        }
+    }
+    let mut lost: Vec<u32> = children
+        .keys()
+        .copied()
+        .filter(|id| *id != ROOT_PARENT_ID && !seen.contains(id))
+        .collect();
+    if roots {
+        let known: HashSet<u32> = children.keys().flat_map(sub).collect();
+        lost.retain(|id| !known.contains(id));
+    }
+    lost.sort_unstable_by_key(|id| std::cmp::Reverse(*id));
+    lost
+}
+
 impl FileSystem for HfsPlus {
     fn warnings(&self) -> Vec<String> {
         self.warnings.lock().map(|w| w.clone()).unwrap_or_default()
@@ -1892,7 +1990,18 @@ impl FileSystem for HfsPlus {
             };
             return decmpfs::open(&d, fork, FMT);
         }
-        Ok(Box::new(self.runs(&loc.data, loc.id, loc.fork_type)?))
+        // Without the attribute the content of a compressed file is not known: its data fork is
+        // empty.
+        if loc.rsrc.is_some() && loc.data.size == 0 {
+            return Err(ImageError::corrupt(
+                FMT,
+                "decmpfs attribute of the compressed file missing",
+            ));
+        }
+        let r = self.runs(&loc.data, loc.id, loc.fork_type)?;
+        // HFS+ has no sparse files: a gap means missing or invalid extents.
+        let lost = gaps(r.runs(), loc.data.size);
+        Ok(with_lost(Box::new(r), "hfsplus", lost))
     }
 
     fn data_offset(&self, path: &str) -> Option<u64> {
@@ -2012,6 +2121,6 @@ mod tests {
     #[test]
     fn slash_in_names_becomes_colon() {
         assert_eq!(posix_name("Notizen 12/24.txt"), "Notizen 12:24.txt");
-        assert!(valid_name(&posix_name("a/b")));
+        assert!(component(posix_name("a/b")).is_some());
     }
 }

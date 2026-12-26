@@ -7,8 +7,9 @@
 //! with a clear message. Extent files must be located relative to the descriptor.
 
 use crate::container::util::{
-    Backing, CHUNK_CACHE_SLOTS, ChunkCache, Damage, META_CACHE_SLOTS, inflate_zlib, invalid, le16,
-    le32, le64, pread, pread_avail, pread_exact, pread_vec, read_chunked, resolve_sibling,
+    Backing, CHUNK_CACHE_SLOTS, ChunkCache, Damage, META_CACHE_SLOTS, Window, inflate_zlib,
+    invalid, le16, le32, le64, pread, pread_avail, pread_exact, pread_vec, read_chunked_in,
+    resolve_sibling,
 };
 use crate::{BlockDevice, ImageError, Result};
 use std::io;
@@ -125,7 +126,7 @@ impl Sparse {
             return Ok(Vec::new()); // 0: not allocated, 1: zero grain
         }
         let off = sec as u64 * 512;
-        // Bytes of this grain inside the disk; less data is reported (read_chunked records the
+        // Bytes of this grain inside the disk; less data is reported (`read_chunked_in` records the
         // grain as damaged) instead of being padded with zeros unnoticed.
         let want = self
             .grain
@@ -157,10 +158,27 @@ impl Sparse {
         }
     }
 
-    fn read_at(&self, offset: u64, buf: &mut [u8], damage: &Damage) -> io::Result<usize> {
-        read_chunked(self.capacity, self.grain, offset, buf, Some(damage), |i| {
-            self.grain_cache.get_or(i, || self.load_grain(i))
-        })
+    /// `extent`: start and length of the extent in the device (for the damage offsets).
+    fn read_at(
+        &self,
+        offset: u64,
+        buf: &mut [u8],
+        damage: &Damage,
+        extent: (u64, u64),
+    ) -> io::Result<usize> {
+        let window = Window {
+            device: extent.0,
+            source: 0,
+            len: extent.1,
+        };
+        read_chunked_in(
+            self.capacity,
+            self.grain,
+            offset,
+            buf,
+            Some((damage, window)),
+            |i| self.grain_cache.get_or(i, || self.load_grain(i)),
+        )
     }
 }
 
@@ -386,6 +404,7 @@ impl BlockDevice for VmdkDevice {
             }
             Extent::Missing => {
                 dst.fill(0);
+                self.damage.bad(*start, *len, &"extent file missing");
                 Ok(n)
             }
             Extent::Flat { file, offset } => {
@@ -408,7 +427,7 @@ impl BlockDevice for VmdkDevice {
                 Ok(n)
             }
             Extent::Sparse(s) => {
-                let got = s.read_at(rel, dst, &self.damage)?;
+                let got = s.read_at(rel, dst, &self.damage, (*start, *len))?;
                 dst[got..].fill(0); // extent larger than the sparse capacity: the rest is empty
                 Ok(n)
             }

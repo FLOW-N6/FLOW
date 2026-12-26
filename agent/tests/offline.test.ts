@@ -62,6 +62,13 @@ test("prompt selection per step", () => {
 test("StepResult from model text", () => {
   assert.deepEqual(parseStepResult('bla\n```json\n{"ok": true, "summary": "s", "data": {"x": 1}}\n```'), { ok: true, summary: "s", data: { x: 1 } });
   assert.equal(parseStepResult("no json"), null);
+  // Fences inside a string of the answer (a yaml block in `pr_text`) do not end the block.
+  const data = { pr_text: "## Test\n```yaml\nid: x\n```\nand ```json\n{\"data\": 1}\n``` end" };
+  const answer = JSON.stringify({ ok: true, summary: "s", data });
+  assert.deepEqual(parseStepResult("draft\n```yaml\na: 1\n```\n```json\n" + answer + "\n```\ndone"), { ok: true, summary: "s", data });
+  assert.deepEqual(parseStepResult(answer), { ok: true, summary: "s", data });
+  // Several blocks: the last one with a result counts.
+  assert.equal(parseStepResult('```json\n{"ok": false, "summary": "old", "data": {}}\n```\n```json\n{"ok": true, "summary": "new", "data": {}}\n```')?.summary, "new");
 });
 
 test("request check rejects foreign tools and unknown steps", () => {
@@ -181,7 +188,7 @@ test("transcript fixtures are complete (one fixture per step)", () => {
 
 // Against the real MCP server, if a built `flowN6` exists (FLOWN6_BIN or target/debug).
 test("real `flowN6 mcp` reports exactly the tools from tools.json", async (t) => {
-  const candidates = [process.env.FLOWN6_BIN, join(AGENT_DIR, "..", "target", "debug", "flowN6")];
+  const candidates = [process.env.FLOWN6_BIN, join(AGENT_DIR, "..", "target", "debug", process.platform === "win32" ? "flowN6.exe" : "flowN6")];
   const bin = candidates.find((c) => c && existsSync(c));
   if (!bin) return t.skip("no flown6 binary built");
   const dir = mkdtempSync(join(tmpdir(), "flown6-mcp-"));
@@ -189,13 +196,15 @@ test("real `flowN6 mcp` reports exactly the tools from tools.json", async (t) =>
   const catalog = join(AGENT_DIR, "..", "catalog");
   const { McpClient } = await import("../runner/mcp-client.ts");
   const c = new McpClient({ command: bin, args: ["mcp", "--image", image, "--catalog", catalog, "--staging", join(dir, "staging")] });
+  let names: string[];
   try {
     await c.initialize();
-    const names = (await c.listTools()).map((x) => x.name).sort();
-    assert.deepEqual(names, [...FLOWN6_TOOLS].sort());
+    names = (await c.listTools()).map((x) => x.name).sort();
   } catch (e) {
-    t.skip(`flowN6 mcp not available: ${(e as Error).message}`);
+    return t.skip(`flowN6 mcp not available: ${(e as Error).message}`);
   } finally {
     c.close();
   }
+  // Outside the `try`: a difference is a failure, not a reason to skip.
+  assert.deepEqual(names, [...FLOWN6_TOOLS].sort());
 });

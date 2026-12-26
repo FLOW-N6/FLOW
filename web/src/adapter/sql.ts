@@ -7,7 +7,10 @@
 // - Milliseconds are bound as `CAST(? AS INTEGER) * 1000000` because JS numbers cannot
 //   represent nanoseconds exactly.
 
-import type { DescriptionInfo } from "./types";
+import type { CaseMeta, DescriptionInfo } from "./types";
+// With extension: scripts/adapter-check.ts runs this file without a bundler.
+import { callDirection, callOutcome } from "../calls.ts";
+import { contactName, durationOf } from "../fields.ts";
 
 export type Params = Record<string, string>;
 export type Bind = string | number | null;
@@ -19,6 +22,16 @@ const push = (w: Sql, clause: string, values: Bind[] = []) => {
   w.values.push(...values);
 };
 export const sqlOf = (w: Sql) => (w.clauses.length ? w.clauses.join(" AND ") : "1=1");
+
+/** Records whose source file row was lost through damage to the case file (ADR 0065) get one marked
+ *  placeholder per lost file, in memory, so that no view drops them. Like
+ *  `flown6_case::derived::keep_without_source`; needs the schema 12 columns. */
+export const KEEP_WITHOUT_SOURCE = `UPDATE media SET source_file_id = NULL WHERE source_file_id NOT IN (SELECT id FROM source_files);
+INSERT INTO source_files(id, path, size, sha256, md5, hash_note)
+  SELECT l.id, '[source file unknown]/' || l.id || CASE WHEN EXISTS (SELECT 1 FROM source_files x WHERE x.path = '[source file unknown]/' || l.id) THEN '.2' ELSE '' END,
+    0, '', '', 'source file unknown: its entry was lost through damage to the case file'
+  FROM (SELECT DISTINCT source_file_id AS id FROM artifacts WHERE typeof(source_file_id) = 'integer' AND source_file_id NOT IN (SELECT id FROM source_files)) l
+  ORDER BY l.id;`;
 
 export class Catalog {
   readonly descs: DescriptionInfo[];
@@ -620,7 +633,7 @@ export function artifactWhere(p: Params, cat: Catalog, o: Opts): Sql {
 }
 
 /** "Merge duplicates" with filters (ADR 0072): the best-ranked record of a group that matches
- *  stays; like `dedupe_per_filter` in query.rs. */
+ *  stays, also among the other views of a file (`fileOnce`); like `dedupe_per_filter` in query.rs. */
 function dedupePerFilter(w: Sql, sameInGroup: string[]) {
   const at = w.clauses.indexOf(DEDUPE);
   if (at < 0) return;
@@ -642,10 +655,18 @@ function dedupePerFilter(w: Sql, sameInGroup: string[]) {
     values.push(...w.values.slice(from, from + n));
   }
   const join = refsAlias(cond, "bs") ? " JOIN source_files bs ON bs.id = b.source_file_id" : "";
+  const clause = (alias: string) =>
+    `NOT EXISTS (SELECT 1 FROM dup_groups dg JOIN dup_groups dgb ON dgb.rep = dg.rep AND dgb.ord < dg.ord JOIN artifacts b ON b.id = dgb.artifact_id${join} WHERE dg.artifact_id = ${alias}.id${cond})`;
+  const plain = renameAlias(DEDUPE, "a", "fo");
+  const k = w.clauses.findIndex(isFileOnce);
+  const pos = k < 0 ? -1 : w.clauses[k].indexOf(plain);
+  if (pos >= 0) {
+    const c = w.clauses[k];
+    w.values.splice(slices[k][0] + (c.slice(0, pos).match(/\?/g) ?? []).length, 0, ...values);
+    w.clauses[k] = c.slice(0, pos) + clause("fo") + c.slice(pos + plain.length);
+  }
   w.clauses.splice(at, 1);
-  w.clauses.push(
-    `NOT EXISTS (SELECT 1 FROM dup_groups dg JOIN dup_groups dgb ON dgb.rep = dg.rep AND dgb.ord < dg.ord JOIN artifacts b ON b.id = dgb.artifact_id${join} WHERE dg.artifact_id = a.id${cond})`
-  );
+  w.clauses.push(clause("a"));
   w.values.push(...values);
 }
 
@@ -739,6 +760,81 @@ export function orderBy(p: Params, events: boolean, cat: Catalog): [string, Bind
   }
   // NULL sorts last in descending order anyway; this way the index serves the order.
   return events ? [`e.t DESC, ${tie}`, []] : [`a.ts DESC, ${tie}`, []];
+}
+
+/** Sources of a merged case from the meta table; empty for a case of one image. */
+export function sourcesFromMeta(meta: Record<string, string>): NonNullable<CaseMeta["sources"]> {
+  try {
+    const v: unknown = meta.sources ? JSON.parse(meta.sources) : [];
+    return Array.isArray(v) ? (v as NonNullable<CaseMeta["sources"]>) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** CSV text of a data column, like `cell_text` in the server: `d.<field>`, or the first non-empty
+ *  of several fields (`c.a|b`); other columns have no value in the record's data. */
+export function csvDataText(data: Record<string, unknown>, key: string): string {
+  const s = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v));
+  if (key.startsWith("d.")) return s(data[key.slice(2)]);
+  if (!key.startsWith("c.")) return "";
+  return s(key.slice(2).split("|").map((f) => data[f]).find((v) => v !== null && v !== undefined && v !== ""));
+}
+
+/** A number in plain decimal notation (no exponent), like `plain_number` in the server. */
+function plainNumber(v: number): string {
+  const s = String(v === 0 ? 0 : v);
+  const m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
+  if (!m) return s;
+  const digits = m[2]! + (m[3] ?? "");
+  const point = 1 + Number(m[4]);
+  if (point <= 0) return `${m[1]}0.${"0".repeat(-point)}${digits}`;
+  return point >= digits.length ? m[1] + digits.padEnd(point, "0") : `${m[1]}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+/** Columns put together from several fields or from the record's media (picture, audio and file
+ *  tables, calls, contacts), like `composed_text` in the server: stored values, coordinates not rounded, sizes in
+ *  bytes. Both are checked against crates/flown6-view/src/api/csv_composed.json. */
+export function csvComposed(key: string, row: { data: Record<string, unknown>; path: string; media: Array<{ mime?: string | null; path?: string | null; size?: number | null }> }): string {
+  const num = (k: string) => (typeof row.data[k] === "number" ? (row.data[k] as number) : null);
+  const leaf = () => row.path.split("/").pop() ?? "";
+  const audio = () => row.media.find((m) => m.mime?.startsWith("audio/")) ?? row.media[0];
+  const audioName = () => audio()?.path?.split(/[\\/]/).pop() || leaf();
+  const size = (m: { size?: number | null } | undefined) => (m?.size === null || m?.size === undefined ? "" : String(m.size));
+  switch (key) {
+    case "p.place": {
+      const [lat, lon] = [num("latitude"), num("longitude")];
+      return lat === null || lon === null ? "" : `${plainNumber(lat)}, ${plainNumber(lon)}`;
+    }
+    case "p.pixels": {
+      const [w, h] = [num("width"), num("height")];
+      return w && h ? `${plainNumber(w)} × ${plainNumber(h)}` : "";
+    }
+    case "p.fileName":
+      return (typeof row.data.name === "string" && row.data.name) || leaf();
+    case "p.fileSize": {
+      const n = num("size");
+      return n === null ? size(row.media[0]) : plainNumber(n);
+    }
+    case "p.audioName":
+      return audioName();
+    case "p.audioFormat":
+      return (/\.([a-z0-9]{1,5})$/i.exec(audioName())?.[1] ?? "").toUpperCase();
+    case "p.audioSize":
+      return size(audio());
+    case "p.callDirection": {
+      const dir = callDirection(row.data);
+      return [dir === "unknown" ? "" : dir, callOutcome(row.data) ?? ""].filter(Boolean).join(", ");
+    }
+    case "p.duration": {
+      const d = durationOf(row.data);
+      return d === null ? "" : plainNumber(d);
+    }
+    case "p.contactName":
+      return contactName(row.data);
+    default:
+      return "";
+  }
 }
 
 export function paging(p: Params, defaultLimit: number): [number, number] {

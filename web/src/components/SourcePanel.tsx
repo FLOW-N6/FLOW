@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { deletedLabel } from "../model";
 import { mediaMatch } from "./Media";
 import { SeedBadge } from "./RecordViewer";
-import { FsTime, fnTimeRows, hashNoteText } from "./DetailSections";
+import { FsTime, fnTimeRows, hashNoteText, sourceUnknownText } from "./DetailSections";
 import { HexView } from "./viewers/HexView";
 import { ts } from "../i18n/server";
 
@@ -17,6 +17,7 @@ export function SourceTab({ detail }: { detail: ArtifactDetail }) {
   const { meta } = useApp();
   const d = meta.descriptions.find((x) => x.id === detail.descriptionId);
   const sf = detail.sourceFile;
+  const unknown = sourceUnknownText(sf.path, sf.sha256);
   const source = (meta.sources ?? []).find((x) => detail.path === x.prefix || detail.path.startsWith(`${x.prefix}/`));
   const timeRaw = Object.entries(detail.timeRaw ?? {});
   // Case with exhibits: the raw data needs the exhibit's image, opened only when this tab is shown.
@@ -127,11 +128,12 @@ export function SourceTab({ detail }: { detail: ArtifactDetail }) {
           </div>
           <div className="wb-source__card">
             <h4>{t("Source file")}</h4>
+            {unknown ? <p className="wb-error">{unknown}</p> : null}
             <dl>
               <dt>{t("Path")}</dt>
               <dd title={sf.path}>{sf.path}</dd>
               <dt>{t("Size")}</dt>
-              <dd>{formatBytesExact(sf.size)}</dd>
+              <dd>{unknown ? "–" : formatBytesExact(sf.size)}</dd>
               <dt>SHA-256</dt>
               <dd>
                 <code>{sf.sha256 || "–"}</code>
@@ -144,7 +146,7 @@ export function SourceTab({ detail }: { detail: ArtifactDetail }) {
               ) : null}
               <dt>MD5</dt>
               <dd>
-                <code>{sf.md5}</code>
+                <code>{sf.md5 || "–"}</code>
               </dd>
               <dt>mtime</dt>
               <dd>

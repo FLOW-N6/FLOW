@@ -510,6 +510,10 @@ impl ImageSource for NestedSource {
             .unwrap_or_else(|| self.base.entries())
     }
 
+    fn empty_folders(&self) -> &[Entry] {
+        self.base.empty_folders()
+    }
+
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         match self.route(path) {
             Some((img, n)) => img.open(&path[n..]),

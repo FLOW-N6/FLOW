@@ -62,6 +62,9 @@ Case (existing, open or not) ─► Agent: catalog file + fixture, validate
   `contribute` registers the staging folder in `<config>/catalog-local.json` (list of catalog roots
   with status). Processing (CLI `run`, UI) loads the catalog plus these roots;
   `--no-local-catalog` switches this off.
+- **Format files count too (addendum, December 2026):** if a local description refers to `.ksy` files,
+  their hash is registered with it (`+ksy:…` appended to its `sha256`); a format file changed since
+  then is reported like a changed description. An older FLOW refuses such an entry.
 - **Official wins:** If an ID already exists in the catalog, the local one is dropped (note in the
   report).
 - **Labelling:** The case file records local descriptions in `meta.local_descriptions`
@@ -182,3 +185,15 @@ ID without comparing it to the registered hash.
   `registered_hash_follows_rewrites_and_refuses_later_edits` (flown6-contrib `case_mode`).
 - **`meta.local_descriptions`** now carries `status` as registered when the run loaded it
   (`[{id, version, sha256, status}]`), as this ADR specified.
+
+## Addendum 2026-12-26: a failed new round keeps the previous one
+
+- A new analysis round replaces the previous one only once it is `pending`: check passed, supplement
+  source attached, case index updated. If the check fails, the supplement source is not possible or
+  the user cancels, the previous round keeps its status, supplement source and local catalog entry.
+- The order makes this hold after a crash as well: supplement source, status `pending`, local catalog
+  entry (one per description ID, so it points to the previous round until then), and only then the
+  previous round is discarded. A failed round does not stay attached to the case.
+- The next analysis in the case finishes what an interruption left half done: it detaches the
+  supplement source of a round that was never recorded as `pending`, or completes the replacement. A
+  round another process is working on holds `round.lock` and is left alone.

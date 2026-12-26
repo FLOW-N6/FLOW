@@ -60,6 +60,8 @@ export function usePaged<R, P extends Page<R> = Page<R>>(fetchPage: (q: Query, s
     // keep the rows and reload as many as were loaded (up to the server cap), so that the
     // scroll position is preserved: only the first page would shrink the table under the user.
     let limit = pageSize;
+    /** Rows to have again after a reload; more than one request holds when the user scrolled far. */
+    let want = 0;
     if (previousQuery.current !== key) {
       previousQuery.current = key;
       const clear = () => {
@@ -78,10 +80,21 @@ export function usePaged<R, P extends Page<R> = Page<R>>(fetchPage: (q: Query, s
       }
       shownLayout.current = opts.layout;
     } else {
-      limit = Math.min(MAX_RELOAD, Math.max(pageSize, Math.ceil(loaded.current / pageSize) * pageSize));
+      want = loaded.current;
+      limit = Math.min(MAX_RELOAD, Math.max(pageSize, Math.ceil(want / pageSize) * pageSize));
     }
     const recount = counted.current?.key !== key || counted.current.version !== countVersion;
     fetchPage({ ...query, offset: 0, limit, ...(recount ? {} : { includeTotal: 0 }) }, ac.signal)
+      .then(async (r) => {
+        const out = [...r.rows];
+        let more = r.hasMore !== false && r.rows.length === limit;
+        while (more && out.length < want && gen === generation.current) {
+          const p = await fetchPage({ ...query, offset: out.length, limit: Math.min(MAX_RELOAD, want - out.length), includeTotal: 0 }, ac.signal);
+          for (const x of p.rows) out.push(x);
+          more = p.rows.length > 0 && p.hasMore !== false;
+        }
+        return out.length === r.rows.length ? r : { ...r, rows: out, hasMore: more };
+      })
       .then((r) => {
         if (gen !== generation.current) return;
         setStale(false);

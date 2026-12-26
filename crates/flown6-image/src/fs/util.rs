@@ -83,6 +83,62 @@ pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n != "." && n != ".." && !n.contains(['/', '\\', '\0'])
 }
 
+/// A name from a directory as a path component: a `\` in it (allowed on every Unix file system)
+/// would act as a separator further on, so such a name is percent-escaped as in ADR 0061
+/// (`\` → `%5C`, `%` → `%25`). All other names are taken unchanged, also with `%`. `None` if the
+/// name is not usable ([`valid_name`]).
+pub(crate) fn component(name: String) -> Option<String> {
+    let name = escaped(name);
+    valid_name(&name).then_some(name)
+}
+
+/// [`component`] for the name of an alternate data stream: it never stands alone in a path, so
+/// `[deleted]` is no reserved name there.
+pub(crate) fn stream_component(name: String) -> Option<String> {
+    let name = escaped_separator(name);
+    valid_name(&name).then_some(name)
+}
+
+/// The escaping of [`component`] without checking the name; a real `[deleted]` becomes
+/// `[[deleted]]` ([`crate::versions::real_name`]).
+pub(crate) fn escaped(name: String) -> String {
+    let name = escaped_separator(name);
+    crate::versions::real_name(&name).unwrap_or(name)
+}
+
+fn escaped_separator(name: String) -> String {
+    if name.contains('\\') {
+        name.replace('%', "%25").replace('\\', "%5C")
+    } else {
+        name
+    }
+}
+
+/// [`component`] for the name of an allocated entry: an unusable name (except empty, `.` and
+/// `..`) means that the entry is not listed and is counted for [`take_rejected_names`].
+pub(crate) fn path_name(name: String) -> Option<String> {
+    let bad = !matches!(name.as_str(), "" | "." | "..") && name.contains(['/', '\0']);
+    if bad {
+        REJECTED.with(|r| {
+            let mut r = r.borrow_mut();
+            r.0 += 1;
+            if r.1.is_none() {
+                r.1 = Some(name.escape_debug().to_string());
+            }
+        });
+    }
+    component(name)
+}
+
+/// Returns and resets the names rejected by [`path_name`] on this thread: count and first name.
+/// Reported per file system like [`take_dropped_duplicates`].
+pub(crate) fn take_rejected_names() -> Option<(usize, String)> {
+    REJECTED.with(|r| {
+        let (n, first) = std::mem::take(&mut *r.borrow_mut());
+        (n > 0).then(|| (n, first.unwrap_or_default()))
+    })
+}
+
 /// Appends a name to a parent path (`""` = root).
 pub(crate) fn join(parent: &str, name: &str) -> String {
     if parent.is_empty() {
@@ -171,6 +227,85 @@ impl RunList {
             out.push(r);
         }
         out
+    }
+}
+
+/// Ranges `(offset, length)` below `size` that no run covers (explicit holes count as covered);
+/// `runs` from [`RunList::finish`].
+pub(crate) fn gaps(runs: &[Run], size: u64) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let mut next = 0u64;
+    for r in runs.iter().filter(|r| r.logical < size) {
+        if r.logical > next {
+            out.push((next, r.logical - next));
+        }
+        next = next.max(r.logical.saturating_add(r.len));
+    }
+    if next < size {
+        out.push((next, size - next));
+    }
+    out
+}
+
+/// Counts a tree node or block of the block mapping that could not be read. Whoever builds the
+/// runs of a file compares [`mapping_losses`] before and after: if it grew, gaps in the runs are
+/// lost data, not holes.
+pub(crate) fn mapping_lost() {
+    LOSSES.with(|l| l.set(l.get().wrapping_add(1)));
+}
+
+/// Count of [`mapping_lost`] calls on this thread.
+pub(crate) fn mapping_losses() -> u64 {
+    LOSSES.with(std::cell::Cell::get)
+}
+
+/// File whose block mapping is partly lost (damaged metadata): the lost ranges read as zeros so
+/// that the rest stays usable, and every read of one is reported as damage of the file
+/// ([`crate::damage`]), so that the zeros are never taken for its content. Holes do not belong
+/// in `lost`.
+struct LostRanges<'a> {
+    inner: Box<dyn crate::ReadSeek + 'a>,
+    pos: u64,
+    /// File offset and length, ascending.
+    lost: Vec<(u64, u64)>,
+    label: Arc<str>,
+}
+
+/// Wraps `inner` if ranges of the file are `lost` (see [`LostRanges`]).
+pub(crate) fn with_lost<'a>(
+    inner: Box<dyn crate::ReadSeek + 'a>,
+    fmt: &str,
+    lost: Vec<(u64, u64)>,
+) -> Box<dyn crate::ReadSeek + 'a> {
+    if lost.is_empty() {
+        return inner;
+    }
+    Box::new(LostRanges {
+        inner,
+        pos: 0,
+        lost,
+        label: Arc::from(format!("{fmt} file (block mapping lost)")),
+    })
+}
+
+impl Read for LostRanges<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        let (start, end) = (self.pos, self.pos + n as u64);
+        let first = self.lost.partition_point(|&(o, l)| o + l <= start);
+        for &(o, l) in self.lost[first..].iter().take_while(|&&(o, _)| o < end) {
+            let (a, b) = (o.max(start), (o + l).min(end));
+            crate::damage::report(&self.label, crate::damage::DamageKind::Zeroed, a, b - a);
+        }
+        self.pos = end;
+        Ok(n)
+    }
+}
+
+impl Seek for LostRanges<'_> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.pos = self.inner.seek(pos)?;
+        Ok(self.pos)
     }
 }
 
@@ -328,6 +463,10 @@ impl RunReader {
         self.size
     }
 
+    pub fn runs(&self) -> &[Run] {
+        &self.runs
+    }
+
     fn read_one(&self, pos: u64, buf: &mut [u8]) -> io::Result<usize> {
         let remaining = self.size - pos;
         let want = (buf.len() as u64).min(remaining) as usize;
@@ -408,11 +547,16 @@ thread_local! {
     /// once, on this thread since the last [`take_dropped_duplicates`]: (count, first path).
     static DROPPED: std::cell::RefCell<(usize, Option<String>)> =
         const { std::cell::RefCell::new((0, None)) };
+    /// Names rejected by [`path_name`] since the last [`take_rejected_names`].
+    static REJECTED: std::cell::RefCell<(usize, Option<String>)> =
+        const { std::cell::RefCell::new((0, None)) };
+    /// See [`mapping_lost`].
+    static LOSSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Sorts `items` by path (stable) and drops later entries with the same path; counts them for
 /// [`take_dropped_duplicates`].
-fn sort_dedup_counted<L>(items: &mut Vec<(crate::Entry, L)>) {
+pub(crate) fn sort_dedup_counted<L>(items: &mut Vec<(crate::Entry, L)>) {
     items.sort_by(|a, b| a.0.path.cmp(&b.0.path));
     let before = items.len();
     let mut first: Option<String> = None;
@@ -648,6 +792,23 @@ pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backslash_in_a_name_is_escaped() {
+        let c = |s: &str| component(s.to_string());
+        assert_eq!(c("x\\y%z").as_deref(), Some("x%5Cy%25z"));
+        assert_eq!(c("100% sure").as_deref(), Some("100% sure"));
+        assert_eq!(c("\\").as_deref(), Some("%5C"));
+        for bad in ["", ".", "..", "a/b", "a\0"] {
+            assert_eq!(c(bad), None, "{bad:?}");
+        }
+        let _ = take_rejected_names();
+        assert_eq!(path_name("..".into()), None);
+        assert_eq!(take_rejected_names(), None);
+        assert_eq!(path_name("a/b".into()), None);
+        assert_eq!(path_name("c\0".into()), None);
+        assert_eq!(take_rejected_names(), Some((2, "a/b".into())));
+    }
     use crate::MemDevice;
 
     /// Duplicate paths: the first one stays, the dropped ones are counted (also via `merge`).

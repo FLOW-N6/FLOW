@@ -241,26 +241,29 @@ impl CdDevice {
     }
 
     /// Like [`CdDevice::build`]; tracks without sync pattern are read as zeros (image without
-    /// description: audio and data cannot be told apart).
+    /// description: audio and data cannot be told apart). Where the addresses in the sector
+    /// headers jump forward (further session, gap not in the image), a new part starts at its
+    /// own address.
     fn build_bare(path: &Path, sector_size: u32) -> Result<CdDevice> {
         let file = File::open(path)?;
         let len = file.metadata()?.len();
         let sectors = len / u64::from(sector_size);
-        let mut dev = CdDevice::build(
-            "bin",
-            vec![file],
-            vec![path.to_path_buf()],
-            &[Track {
-                session: 1,
+        let parts = bare_parts(&file, sectors, sector_size);
+        let tracks: Vec<Track> = parts
+            .iter()
+            .enumerate()
+            .map(|(i, &(first, shift))| Track {
+                session: i as u32 + 1,
                 audio: false,
-                lba: 0,
-                sectors,
+                lba: (first + shift) as i64,
+                sectors: parts.get(i + 1).map_or(sectors, |p| p.0) - first,
                 file: 0,
-                offset: 0,
+                offset: first * u64::from(sector_size),
                 sector_size,
                 mode2: false,
-            }],
-        )?;
+            })
+            .collect();
+        let mut dev = CdDevice::build("bin", vec![file], vec![path.to_path_buf()], &tracks)?;
         for e in &mut dev.extents {
             e.fallback = None;
         }
@@ -269,6 +272,37 @@ impl CdDevice {
 
     pub fn files(&self) -> Vec<PathBuf> {
         self.paths.clone()
+    }
+
+    /// Reads `out` from byte `pos` sector by sector after a failed read (`err`); what stays
+    /// unreadable becomes zeros and is reported.
+    fn read_sectors(&self, e: &Extent, pos: u64, out: &mut [u8], err: io::Error) {
+        let mut bad: Option<(u64, u64, io::Error)> = None;
+        let mut done = 0usize;
+        while done < out.len() {
+            let at = pos + done as u64;
+            let within = (at % 2048) as usize;
+            let n = (2048 - within).min(out.len() - done);
+            let dst = &mut out[done..done + n];
+            match self.read_extent(e, at / 2048, within, dst) {
+                Ok(()) => {
+                    if let Some((start, len, err)) = bad.take() {
+                        self.damage.bad(start, len, &err);
+                    }
+                }
+                Err(err) => {
+                    dst.fill(0);
+                    match &mut bad {
+                        Some((_, len, _)) => *len += n as u64,
+                        None => bad = Some((at, n as u64, err)),
+                    }
+                }
+            }
+            done += n;
+        }
+        if let Some((start, len, _)) = bad {
+            self.damage.bad(start, len, &err);
+        }
     }
 
     fn read_extent(&self, e: &Extent, lba: u64, within: usize, out: &mut [u8]) -> io::Result<()> {
@@ -360,9 +394,9 @@ impl BlockDevice for CdDevice {
                     let n = ((want - done) as u64).min(cap) as usize;
                     let dst = &mut buf[done..done + n];
                     if let Err(err) = self.read_extent(e, lba, within, dst) {
-                        // Truncated or unreadable track file: zeros, reported.
-                        dst.fill(0);
-                        self.damage.bad(pos, n as u64, &err);
+                        // Truncated or unreadable track file: only the sectors concerned are
+                        // zeros, reported.
+                        self.read_sectors(e, pos, dst, err);
                     }
                     done += n;
                 }
@@ -553,6 +587,43 @@ fn bare_sector_size(file: &File, len: u64) -> Option<u32> {
     None
 }
 
+/// Parts of a raw image without description: (first sector in the file, how far its address lies
+/// behind that position). Compares the addresses in the sector headers with the position at
+/// intervals; only a jump forward that two sectors in a row confirm starts a new part.
+fn bare_parts(file: &File, sectors: u64, sector_size: u32) -> Vec<(u64, u64)> {
+    /// Interval in sectors; a session is longer (at least one track of 4 seconds).
+    const STEP: u64 = 256;
+    /// More sessions than a CD can hold.
+    const MAX_PARTS: usize = 99;
+    let shift = |s: u64| {
+        let lba = header_lba(file, s.checked_mul(u64::from(sector_size))?)?;
+        u64::try_from(lba).ok()?.checked_sub(s)
+    };
+    let mut parts = vec![(0, 0)];
+    let Some(base) = shift(0).or_else(|| shift(16)) else {
+        return parts;
+    };
+    let (mut prev, mut cur) = (0u64, base);
+    let mut s = 0;
+    while s < sectors && parts.len() < MAX_PARTS {
+        s = (s + STEP).min(sectors);
+        let Some(new) = s.checked_sub(1).and_then(shift) else {
+            continue;
+        };
+        if new > cur && new - base + sectors <= MAX_LBA as u64 {
+            let first = (prev + 1..s).find(|&x| shift(x) == Some(new));
+            if let Some(first) = first
+                && (first + 1 == sectors || shift(first + 1) == Some(new))
+            {
+                parts.push((first, new - base));
+                cur = new;
+            }
+        }
+        prev = s - 1;
+    }
+    parts
+}
+
 fn ext_of(path: &Path) -> String {
     path.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -678,6 +749,65 @@ mod tests {
         let mut x = [0u8; 3];
         dev.read_exact_at(2047, &mut x).unwrap();
         assert_eq!(x, [1, 2, 2]);
+    }
+
+    #[test]
+    fn bare_bin_follows_a_jump_of_the_addresses() {
+        let d = tempfile::tempdir().unwrap();
+        let mut bin = Vec::new();
+        for i in 0..700u64 {
+            // Second session from sector 400 at LBA 11 800; one damaged header in between.
+            let lba = if i < 400 { i } else { i + 11_400 };
+            let lba = if i == 255 { 50_000 } else { lba };
+            bin.extend(mode1(lba, &[(i % 251) as u8; 2048]));
+        }
+        let p = write(d.path(), "x.bin", &bin);
+        let head = crate::container::util::head(&p, 4096).unwrap();
+        let (dev, _) = open(&p, &head).unwrap().unwrap();
+        assert_eq!(dev.session_starts(), [0, 11_800]);
+        assert_eq!(dev.size(), 12_100 * 2048);
+        let mut b = [0u8; 1];
+        for (lba, want) in [
+            (399u64, 148u8),
+            (400, 0),
+            (11_799, 0),
+            (11_800, 149),
+            (12_099, 197),
+        ] {
+            dev.read_exact_at(lba * 2048, &mut b).unwrap();
+            assert_eq!(b[0], want, "{lba}");
+        }
+    }
+
+    #[test]
+    fn truncated_track_keeps_its_readable_sectors() {
+        let d = tempfile::tempdir().unwrap();
+        for ss in [2048u32, 2352] {
+            let one = |i: u64| match ss {
+                2048 => vec![i as u8 + 1; 2048],
+                _ => mode1(i, &[i as u8 + 1; 2048]),
+            };
+            let mut bin: Vec<u8> = (0..3).flat_map(one).collect();
+            bin.truncate(bin.len() - 100);
+            let p = write(d.path(), "t.bin", &bin);
+            let track = Track {
+                session: 1,
+                audio: false,
+                lba: 0,
+                sectors: 5,
+                file: 0,
+                offset: 0,
+                sector_size: ss,
+                mode2: false,
+            };
+            let dev =
+                CdDevice::build("cue", vec![File::open(&p).unwrap()], vec![p], &[track]).unwrap();
+            let mut b = vec![0xAAu8; 5 * 2048];
+            dev.read_exact_at(0, &mut b).unwrap();
+            let want = [vec![1u8; 2048], vec![2; 2048], vec![0; 3 * 2048]].concat();
+            assert!(b == want, "{ss}");
+            assert_eq!(dev.damaged_ranges(), [(2 * 2048, 3 * 2048)]);
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { AGENT_DIR } from "./helpers.ts";
 import { allowed, isLoopback, policyFromEnv } from "../runner/net-guard.ts";
 
@@ -19,6 +20,9 @@ function probe(env: Record<string, string>, script = "net-guard-probe.ts"): { ou
   assert.equal(r.status, 0, r.stderr);
   return { out: JSON.parse(r.stdout.trim().split("\n").pop()!), stderr: r.stderr };
 }
+
+/** `--import` takes a module specifier: a Windows path (`C:\…`) would be read as a URL with scheme `c:`. */
+const PRELOAD = pathToFileURL(join(AGENT_DIR, "tests", "net-guard-preload.ts")).href;
 
 const blocked = (level: string, host: string) => `Network access blocked (FLOWN6_NET=${level}): ${host}`;
 
@@ -85,7 +89,7 @@ test("net: local – UDP and DNS to loopback stay possible", () => {
 
 test("net: a pi session with MCP tools works with the guard installed", () => {
   // The guard blocks child processes except the registered MCP server: pi itself must start none.
-  const r = spawnSync(process.execPath, ["--import", join(AGENT_DIR, "tests", "net-guard-preload.ts"), join(AGENT_DIR, "tests", "pi-spike.test.ts")], {
+  const r = spawnSync(process.execPath, ["--import", PRELOAD, join(AGENT_DIR, "tests", "pi-spike.test.ts")], {
     env: cleanEnv({ FLOWN6_NET: "off" }),
     encoding: "utf8",
     timeout: 60000,
@@ -101,7 +105,7 @@ test("net: a pi session makes no network attempt of its own and writes nothing t
   // ~/.pi/agent files) must stay off: with FLOWN6_NET=off every attempt would show up as blocked.
   const home = mkdtempSync(join(tmpdir(), "flown6-pi-home-"));
   try {
-    const r = spawnSync(process.execPath, ["--import", join(AGENT_DIR, "tests", "net-guard-preload.ts"), join(AGENT_DIR, "tests", "pi-spike.test.ts")], {
+    const r = spawnSync(process.execPath, ["--import", PRELOAD, join(AGENT_DIR, "tests", "pi-spike.test.ts")], {
       env: cleanEnv({ FLOWN6_NET: "off", ANTHROPIC_API_KEY: "sk-test-not-used", OPENAI_API_KEY: "sk-test-not-used", HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache") }),
       encoding: "utf8",
       timeout: 60000,

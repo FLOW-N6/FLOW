@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Page, Query } from "./adapter";
 import { useApp } from "./state";
 import { isAbort } from "./hooks";
+import { t } from "./i18n";
 
 /** Rows per request: the server's page size (its page cache and seek anchors are keyed by it). */
 export const VIRTUAL_PAGE = 200;
@@ -9,6 +10,9 @@ export const VIRTUAL_PAGE = 200;
 const CACHE_PAGES = 30;
 /** Rest after a jump (scrollbar drag, "go to row") before pages are fetched. */
 const JUMP_DEBOUNCE_MS = 80;
+/** A page that failed is asked for again after this time, this many times in a row. */
+const RETRY_MS = 5000;
+const RETRIES = 5;
 /** Server cap of `limit` (query::paging): chunk size when a selection range is loaded. */
 const MAX_LIMIT = 5000;
 
@@ -110,6 +114,9 @@ export function useVirtualRows<R>(fetchPage: (q: Query, signal?: AbortSignal) =>
     loadedKey: null as string | null,
     layout: undefined as string | undefined,
     timer: 0,
+    /** Pages failed in a row (empty rows in the middle of the list), and the timer that retries. */
+    misses: 0,
+    retryTimer: 0,
     /** Aborts `loadRange` requests of the generation. */
     rangeAc: new AbortController()
   }).current;
@@ -175,6 +182,7 @@ export function useVirtualRows<R>(fetchPage: (q: Query, signal?: AbortSignal) =>
           s.known = 0;
         }
         s.failed = false;
+        s.misses = 0;
         s.cache.delete(p);
         s.cache.set(p, r.rows);
         s.fresh.add(p);
@@ -209,8 +217,23 @@ export function useVirtualRows<R>(fetchPage: (q: Query, signal?: AbortSignal) =>
           s.known = 0;
           s.failed = true;
           bump();
+          toast(e.message);
+          return;
         }
-        toast(e.message);
+        // Other pages are shown: the empty rows of this one fill by themselves once the server
+        // answers again, not only after the next scrolling. Said once at the start and once when it
+        // is given up; "Try again" starts over.
+        if (s.misses === 0 || s.misses === RETRIES)
+          toast(e.message, {
+            label: t("Try again"),
+            run: () => {
+              s.misses = 0;
+              sync();
+            }
+          });
+        s.misses++;
+        window.clearTimeout(s.retryTimer);
+        if (s.misses <= RETRIES) s.retryTimer = window.setTimeout(sync, RETRY_MS);
       })
       .finally(() => {
         if (s.inflight.get(p)?.ac === ac) s.inflight.delete(p);
@@ -242,7 +265,9 @@ export function useVirtualRows<R>(fetchPage: (q: Query, signal?: AbortSignal) =>
   // New query or reload of the same one.
   useEffect(() => {
     s.gen++;
+    s.misses = 0;
     window.clearTimeout(s.timer);
+    window.clearTimeout(s.retryTimer);
     for (const f of s.inflight.values()) f.ac.abort();
     s.inflight.clear();
     s.rangeAc.abort();
@@ -293,6 +318,7 @@ export function useVirtualRows<R>(fetchPage: (q: Query, signal?: AbortSignal) =>
     () => () => {
       s.gen++;
       window.clearTimeout(s.timer);
+      window.clearTimeout(s.retryTimer);
       for (const f of s.inflight.values()) f.ac.abort();
       s.rangeAc.abort();
     },

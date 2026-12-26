@@ -64,9 +64,12 @@ pub(crate) struct Event {
     pub version: u8,
 }
 
-pub(crate) fn parse(data: &[u8]) -> Vec<Event> {
+/// The events, and whether something that is not zeros was left unread (damaged or cut off page,
+/// unknown page format).
+pub(crate) fn parse(data: &[u8]) -> (Vec<Event>, bool) {
     let mut out = Vec::new();
     let mut p = 0usize;
+    let mut unread = false;
     while p + 12 <= data.len() {
         let version = match &data[p..p + 4] {
             b"1SLD" => 1u8,
@@ -76,10 +79,11 @@ pub(crate) fn parse(data: &[u8]) -> Vec<Event> {
         };
         let len =
             u32::from_le_bytes([data[p + 8], data[p + 9], data[p + 10], data[p + 11]]) as usize;
-        let end = (p + len).min(data.len());
         if len < 12 {
             break;
         }
+        unread |= p + len > data.len();
+        let end = (p + len).min(data.len());
         let mut q = p + 12;
         let tail = match version {
             1 => 12,
@@ -110,9 +114,11 @@ pub(crate) fn parse(data: &[u8]) -> Vec<Event> {
             });
             q = r + tail;
         }
+        unread |= data[q..end].iter().any(|&b| b != 0);
         p = end;
     }
-    out
+    unread |= data[p..].iter().any(|&b| b != 0);
+    (out, unread)
 }
 
 impl Extractor for FseventsExtractor {
@@ -131,16 +137,27 @@ impl Extractor for FseventsExtractor {
             });
         }
         let raw = read_all(file, "fsevents", ctx.entry.size)?;
+        let mut incomplete = false;
         let data = if raw.starts_with(&[0x1f, 0x8b]) {
             let mut v = Vec::new();
-            let _ = flate2::read::MultiGzDecoder::new(&raw[..])
+            let r = flate2::read::MultiGzDecoder::new(&raw[..])
                 .take(MAX * 8)
                 .read_to_end(&mut v);
+            // `InvalidInput`: no further gzip member, only something appended to the file.
+            incomplete = v.len() as u64 >= MAX * 8
+                || r.is_err_and(|e| e.kind() != std::io::ErrorKind::InvalidInput);
             v
         } else {
             raw
         };
-        for (i, e) in parse(&data).into_iter().enumerate() {
+        let (events, unread) = parse(&data);
+        if incomplete || unread {
+            ctx.report.borrow_mut().note(format!(
+                "FSEvents: file damaged or of an unknown format, only {} event(s) were read",
+                events.len()
+            ));
+        }
+        for (i, e) in events.into_iter().enumerate() {
             let mut m = IndexMap::new();
             m.insert("path".into(), Value::Text(e.path));
             m.insert("event_id".into(), Value::Int(e.id as i64));
@@ -201,14 +218,15 @@ mod tests {
                 ("Users/q/a b.txt", 102, 0x0900_8000, 9),
             ],
         ));
-        let e = parse(&d);
+        let (e, unread) = parse(&d);
+        assert!(!unread);
         assert_eq!(e.len(), 3);
         assert_eq!(e[0].path, "Users/q/secret.docx");
         assert_eq!(flags_text(e[0].flags), "FileEvent, Removed");
         assert_eq!(e[0].node, Some(77));
         assert_eq!(e[2].id, 102);
         assert_eq!(flags_text(e[2].flags), "FileEvent, Created, Renamed");
-        assert!(parse(b"garbage").is_empty());
+        assert_eq!(parse(b"garbage"), (Vec::new(), true));
     }
 
     #[test]

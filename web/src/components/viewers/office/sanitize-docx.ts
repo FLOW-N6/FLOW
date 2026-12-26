@@ -159,3 +159,13 @@ export function buildDocxSrcDoc(sanitizedHtml: string): string {
     "</body></html>"
   ].join("");
 }
+
+/**
+ * The document with its images blurred ("Blur media"); text stays readable. The clip keeps the blur
+ * within the image, so that it does not run over the text next to it (a crop of the image itself
+ * wins: it is set inline). A style in the head and no change of the images: the page has no scripts.
+ */
+export function blurDocxImages(srcDoc: string): string {
+  // The first `</head>` is the one of `buildDocxSrcDoc`: nothing of the document stands before it.
+  return srcDoc.replace("</head>", "<style>img,svg image{filter:blur(22px) saturate(.6)!important;clip-path:inset(0)}</style></head>");
+}

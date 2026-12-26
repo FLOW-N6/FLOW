@@ -34,8 +34,8 @@
 //! `ADD_RANGE`/`DEL_RANGE`. The latter is needed because a fast commit does not write extent
 //! leaves outside the inode.
 
-use super::super::util::{le16, le32, sub, valid_name};
-use std::collections::HashMap;
+use super::super::util::{component, le16, le32, sub};
+use std::collections::{BTreeMap, HashMap};
 
 const TAG_ADD_RANGE: u16 = 1;
 const TAG_DEL_RANGE: u16 = 2;
@@ -203,12 +203,13 @@ impl FastCommit {
                             Some(
                                 std::str::from_utf8(sub(val, 8, len - 8))
                                     .ok()
-                                    .filter(|n| valid_name(n) && !n.chars().any(char::is_control))
-                                    .map(|n| {
+                                    .filter(|n| !n.chars().any(char::is_control))
+                                    .and_then(|n| component(n.to_string()))
+                                    .map(|name| {
                                         Tag::Name(Name {
                                             parent: le32(val, 0),
                                             ino: le32(val, 4),
-                                            name: n.to_string(),
+                                            name,
                                             creat: tag == TAG_CREAT,
                                         })
                                     }),
@@ -315,7 +316,8 @@ impl FastCommit {
     /// Block mapping of inode `ino` from all `ADD_RANGE`/`DEL_RANGE` up to copy `upto`,
     /// ascending and non-overlapping. The caller checks whether it is complete.
     pub(super) fn extents(&self, ino: u32, upto: &OldInode) -> Vec<Extent> {
-        let mut out: Vec<Extent> = Vec::new();
+        // By first block; ranges in it never overlap.
+        let mut map: BTreeMap<u64, Extent> = BTreeMap::new();
         for op in self.ranges.get(&ino).map_or(&[][..], Vec::as_slice) {
             if op.ord > upto.ord {
                 break;
@@ -324,45 +326,43 @@ impl FastCommit {
                 continue;
             };
             // Remove covered parts of existing ranges.
-            let mut next = Vec::with_capacity(out.len() + 2);
-            for e in out {
+            while let Some((&at, &e)) = map.range(..end).next_back() {
                 let e_end = e.lblk + e.len;
-                if e_end <= op.lblk || e.lblk >= end {
-                    next.push(e);
-                    continue;
+                if e_end <= op.lblk {
+                    break;
                 }
-                if e.lblk < op.lblk {
-                    next.push(Extent {
-                        len: op.lblk - e.lblk,
-                        ..e
-                    });
-                }
+                map.remove(&at);
                 if e_end > end {
-                    next.push(Extent {
+                    let rest = Extent {
                         lblk: end,
                         len: e_end - end,
                         pblk: e.pblk.saturating_add(end - e.lblk),
                         unwritten: e.unwritten,
-                    });
+                    };
+                    map.insert(end, rest);
+                }
+                if e.lblk < op.lblk {
+                    let len = op.lblk - e.lblk;
+                    map.insert(at, Extent { len, ..e });
+                    break;
                 }
             }
             if let Some(pblk) = op.pblk {
-                next.push(Extent {
+                let new = Extent {
                     lblk: op.lblk,
                     len: op.len,
                     pblk,
                     unwritten: op.unwritten,
-                });
+                };
+                map.insert(op.lblk, new);
             }
-            next.sort_by_key(|e| e.lblk);
-            out = next;
         }
-        out
+        map.into_values().collect()
     }
 }
 
 /// CRC32C (Castagnoli) as the driver computes it: initial value `crc`, no inversion.
-fn crc32c(mut crc: u32, data: &[u8]) -> u32 {
+pub(crate) fn crc32c(mut crc: u32, data: &[u8]) -> u32 {
     const TABLE: [u32; 256] = {
         let mut t = [0u32; 256];
         let mut i = 0;
@@ -533,5 +533,34 @@ mod tests {
             fc.extents(12, old),
             [e(0, 4, 100), e(4, 2, 500), e(6, 2, 106)]
         );
+    }
+
+    /// Many separate ranges: the time must not grow with their square.
+    #[test]
+    fn many_ranges_stay_fast() {
+        let n = 200_000u64;
+        let ranges = (0..n)
+            .map(|i| RangeOp {
+                ord: 0,
+                lblk: (n - i) * 2,
+                len: 1,
+                pblk: Some(i),
+                unwritten: false,
+            })
+            .collect();
+        let fc = FastCommit {
+            ranges: HashMap::from([(12, ranges)]),
+            ..FastCommit::default()
+        };
+        let upto = OldInode {
+            tid: 0,
+            ord: 1,
+            raw: Vec::new(),
+        };
+        let start = std::time::Instant::now();
+        let got = fc.extents(12, &upto);
+        assert_eq!(got.len() as u64, n);
+        assert!(got.is_sorted_by_key(|e| e.lblk));
+        assert!(start.elapsed().as_secs() < 20);
     }
 }

@@ -1,7 +1,7 @@
 // List matching (ADR 0019): create hash lists, term lists and known images (PDQ) and match them against
 // the case. Hits live in the sidecar and take effect everywhere in the viewer (filters, badges).
 
-import { Spinner } from "../components/Busy";
+import { LoadError, Spinner } from "../components/Busy";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type ListInfo, type ListKind, type ListMatch, type ListPolicy, type SimilarityStatus } from "../adapter";
 import { formatCount, formatTime, shortHash } from "../format";
@@ -232,8 +232,12 @@ export function ListsView() {
 
   // Reset only when the list changes: tags/comments on the open record and the running
   // matching increase `annotationVersion` – that must neither close the viewer nor discard input.
+  /** The hits could not be loaded: said in their place, with a retry. */
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchAttempt, setMatchAttempt] = useState(0);
   useEffect(() => {
     setMatches(null);
+    setMatchError(null);
     setRecord(null);
     setRename(null);
     setConfirm(false);
@@ -248,14 +252,15 @@ export function ListsView() {
       return;
     }
     let alive = true;
+    setMatchError(null);
     api
       .listMatches(selected.id, matchLimit)
       .then((m) => alive && setMatches({ matches: m.matches, truncated: m.truncated }))
-      .catch((e: Error) => alive && toast(e.message));
+      .catch((e: Error) => alive && setMatchError(e.message));
     return () => {
       alive = false;
     };
-  }, [selected?.id, selected?.status, selected?.matchedAt, annotationVersion, matchLimit]);
+  }, [selected?.id, selected?.status, selected?.matchedAt, annotationVersion, matchLimit, matchAttempt]);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -572,8 +577,9 @@ export function ListsView() {
                     <button
                       type="button"
                       className="ui-button ui-button--primary ui-button--sm"
-                      disabled={!replace.raw.trim() && !replace.path.trim()}
-                      onClick={() =>
+                      disabled={busy || (!replace.raw.trim() && !replace.path.trim())}
+                      onClick={() => {
+                        setBusy(true);
                         void api
                           .replaceListEntries(selected.id, { raw: replace.path.trim() ? undefined : replace.raw, path: replace.path.trim() || undefined, format: replace.format })
                           .then((r) => {
@@ -582,7 +588,8 @@ export function ListsView() {
                             return reloadLists();
                           })
                           .catch((e: Error) => toast(e.message))
-                      }
+                          .finally(() => setBusy(false));
+                      }}
                     >
                       {t("Replace and match")}
                     </button>
@@ -592,7 +599,8 @@ export function ListsView() {
                   </div>
                 </div>
               ) : null}
-              {matches ? (
+              {matchError !== null ? <LoadError variant="block" message={matchError} onRetry={() => setMatchAttempt((n) => n + 1)} /> : null}
+              {matches && matchError === null ? (
                 matches.matches.length === 0 ? (
                   <p className="reports-hint lr-pad">{t("No hits in the case.")}</p>
                 ) : (

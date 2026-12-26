@@ -10,6 +10,9 @@
 //!   `rows: no_header` names the columns `col1`, `col2` … and keeps the first row as data.
 //! - **Workbook:** the sheet named in `source.table`, else the first. Text cells as text, numbers as
 //!   numbers (Excel dates are numbers: `format: ole_date`), booleans as booleans.
+//! - **1904 date system** (`workbookPr/@date1904`, workbooks from older Excel for Mac): the numbers
+//!   stay as they are in the file, every row carries [`DATE_1904`], and `format: ole_date` counts
+//!   from 1904 (1462 days later). A note in the run report names it.
 //! - Empty cells are null. Location: `row:<n>` (1-based line or sheet row).
 
 use super::{Emit, ExtractCtx, ExtractError, Extractor, MAX_IN_MEMORY, Row, read_all};
@@ -18,8 +21,12 @@ use flown6_catalog::Source;
 use flown6_image::ReadSeek;
 use indexmap::IndexMap;
 use quick_xml::events::Event;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
+
+/// Pseudo column (`true`) of the rows of a workbook with the 1904 date system; read by the
+/// conversion of `format: ole_date` ([`crate::convert`]).
+pub const DATE_1904: &str = "$date1904";
 
 pub struct TableExtractor;
 
@@ -31,13 +38,29 @@ impl Extractor for TableExtractor {
         ctx: &ExtractCtx<'_>,
         emit: &mut Emit<'_>,
     ) -> Result<(), ExtractError> {
-        let data = read_all(file, "table", ctx.entry.size.min(MAX_IN_MEMORY))?;
+        let size = ctx.entry.size;
+        let too_large = (size > MAX_IN_MEMORY).then_some(ExtractError::TooLarge {
+            kind: "table",
+            size,
+            limit: MAX_IN_MEMORY,
+        });
+        let mut data = read_all(file, "table", size.min(MAX_IN_MEMORY))?;
         let no_header = spec.rows.as_deref() == Some("no_header");
         let layout = spec.layout.as_deref();
-        let rows =
+        let (rows, incomplete, date1904) =
             if layout == Some("xlsx") || (layout.is_none() && data.starts_with(b"PK\x03\x04")) {
+                // The directory of a ZIP is at its end: nothing to read in a part of one.
+                if let Some(e) = too_large {
+                    return Err(e);
+                }
                 xlsx_rows(&data, spec.table.as_deref())?
             } else {
+                // Whole lines only: the cut may lie inside a character.
+                if too_large.is_some()
+                    && let Some(end) = data.iter().rposition(|&b| b == b'\n')
+                {
+                    data.truncate(end + 1);
+                }
                 let text = decode(&data);
                 let delim = match layout {
                     Some("tsv") => b'\t',
@@ -46,9 +69,21 @@ impl Extractor for TableExtractor {
                     Some("csv") => b',',
                     _ => sniff_delimiter(&text),
                 };
-                csv_rows(&text, delim)?
+                (csv_rows(&text, delim)?, too_large, false)
             };
-        emit_rows(rows, no_header, emit)
+        if date1904 && !rows.is_empty() {
+            ctx.report.borrow_mut().note(
+                "workbook with the 1904 date system: dates (`ole_date`) are counted from 1904-01-01",
+            );
+        }
+        emit_rows(rows, no_header, &mut |mut row| {
+            if date1904 && let Value::Map(m) = &mut row.node {
+                m.insert(DATE_1904.into(), Value::Bool(true));
+            }
+            emit(row)
+        })?;
+        // The rows read are delivered; that the rest is missing is an error of the file.
+        incomplete.map_or(Ok(()), Err)
     }
 }
 
@@ -141,6 +176,15 @@ fn emit_rows(rows: Rows, no_header: bool, emit: &mut Emit<'_>) -> Result<(), Ext
             return Ok(());
         };
         let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut used: HashSet<String> = HashSet::new();
+        // Names written in the header go first: `a,a_2,a` keeps its `a_2`.
+        let written: HashSet<String> = header
+            .iter()
+            .filter_map(|v| match v {
+                Value::Text(t) => Some(t.trim().to_string()),
+                _ => None,
+            })
+            .collect();
         header
             .iter()
             .enumerate()
@@ -153,7 +197,17 @@ fn emit_rows(rows: Rows, no_header: bool, emit: &mut Emit<'_>) -> Result<(), Ext
                 };
                 let n = seen.entry(base.clone()).or_insert(0);
                 *n += 1;
-                if *n == 1 { base } else { format!("{base}_{n}") }
+                let mut name = if *n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}_{n}")
+                };
+                while used.contains(&name) || (*n > 1 && written.contains(&name)) {
+                    *n += 1;
+                    name = format!("{base}_{n}");
+                }
+                used.insert(name.clone());
+                name
             })
             .collect()
     };
@@ -183,11 +237,31 @@ fn emit_rows(rows: Rows, no_header: bool, emit: &mut Emit<'_>) -> Result<(), Ext
 
 const MAX_PART: u64 = 256 << 20;
 
-fn part(zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str) -> Option<Vec<u8>> {
-    let f = zip.by_name(name).ok()?;
+/// A part of the workbook and why it is incomplete (damaged, larger than [`MAX_PART`]); `None`
+/// if the workbook has no such part.
+fn part(
+    zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>,
+    name: &str,
+) -> Option<(Vec<u8>, Option<ExtractError>)> {
+    let f = match zip.by_name(name) {
+        Ok(f) => f,
+        Err(zip::result::ZipError::FileNotFound) => return None,
+        Err(e) => return Some((Vec::new(), Some(xerr(format!("{name}: {e}"))))),
+    };
+    let size = f.size();
     let mut v = Vec::new();
-    f.take(MAX_PART).read_to_end(&mut v).ok()?;
-    Some(v)
+    let read = f.take(MAX_PART + 1).read_to_end(&mut v);
+    let incomplete = if v.len() as u64 > MAX_PART {
+        v.truncate(MAX_PART as usize);
+        Some(ExtractError::TooLarge {
+            kind: "table",
+            size: size.max(MAX_PART + 1),
+            limit: MAX_PART,
+        })
+    } else {
+        read.err().map(|e| xerr(format!("{name}: {e}")))
+    };
+    Some((v, incomplete))
 }
 
 fn xerr(e: impl std::fmt::Display) -> ExtractError {
@@ -206,8 +280,9 @@ fn attr(e: &quick_xml::events::BytesStart<'_>, key: &str) -> Option<String> {
     })
 }
 
-/// Text content of elements named `t` inside each element named `outer` (shared strings: `si`).
-fn texts(xml: &[u8], outer: &str) -> Result<Vec<String>, ExtractError> {
+/// Text content of elements named `t` inside each element named `outer` (shared strings: `si`),
+/// and the error at which reading ended early.
+fn texts(xml: &[u8], outer: &str) -> (Vec<String>, Option<ExtractError>) {
     let mut r = quick_xml::Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut out = Vec::new();
@@ -216,7 +291,11 @@ fn texts(xml: &[u8], outer: &str) -> Result<Vec<String>, ExtractError> {
     // Phonetic runs (`rPh`) are not part of the text.
     let mut in_rph = false;
     loop {
-        match r.read_event_into(&mut buf).map_err(xerr)? {
+        let event = match r.read_event_into(&mut buf) {
+            Ok(e) => e,
+            Err(e) => return (out, Some(xerr(e))),
+        };
+        match event {
             Event::Start(e) => {
                 let n = e.local_name().as_ref().to_string();
                 if n == outer {
@@ -262,16 +341,21 @@ fn texts(xml: &[u8], outer: &str) -> Result<Vec<String>, ExtractError> {
         }
         buf.clear();
     }
-    Ok(out)
+    (out, None)
 }
 
-/// Path of the sheet named `wanted` (else the first) from workbook.xml and its rels.
+/// Path of the sheet named `wanted` (else the first) from workbook.xml and its rels, and whether
+/// the workbook counts dates from 1904 (`workbookPr/@date1904`).
 fn sheet_path(
     zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>,
     wanted: Option<&str>,
-) -> Result<String, ExtractError> {
-    let wb = part(zip, "xl/workbook.xml").ok_or_else(|| xerr("no xl/workbook.xml"))?;
+) -> Result<(String, bool), ExtractError> {
+    let (wb, bad) = part(zip, "xl/workbook.xml").ok_or_else(|| xerr("no xl/workbook.xml"))?;
+    if let Some(e) = bad {
+        return Err(e);
+    }
     let mut sheets: Vec<(String, String)> = Vec::new();
+    let mut date1904 = false;
     let mut r = quick_xml::Reader::from_reader(wb.as_slice());
     let mut buf = Vec::new();
     loop {
@@ -281,6 +365,10 @@ fn sheet_path(
                 {
                     sheets.push((n, id));
                 }
+            }
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "workbookPr" => {
+                // xsd:boolean
+                date1904 = attr(&e, "date1904").is_some_and(|v| matches!(v.trim(), "1" | "true"));
             }
             Event::Eof => break,
             _ => {}
@@ -307,7 +395,7 @@ fn sheet_path(
             .cloned()
             .ok_or_else(|| xerr("workbook without sheets"))?,
     };
-    let rels = part(zip, "xl/_rels/workbook.xml.rels").unwrap_or_default();
+    let (rels, _) = part(zip, "xl/_rels/workbook.xml.rels").unwrap_or_default();
     let mut r = quick_xml::Reader::from_reader(rels.as_slice());
     loop {
         match r.read_event_into(&mut buf).map_err(xerr)? {
@@ -317,11 +405,12 @@ fn sheet_path(
             {
                 let target = attr(&e, "Target").unwrap_or_default();
                 let t = target.trim_start_matches('/');
-                return Ok(if t.starts_with("xl/") {
+                let path = if t.starts_with("xl/") {
                     t.to_string()
                 } else {
                     format!("xl/{t}")
-                });
+                };
+                return Ok((path, date1904));
             }
             Event::Eof => break,
             _ => {}
@@ -336,7 +425,8 @@ fn sheet_path(
 /// Column index (0-based) of a cell reference like `C7` or `AA12`.
 fn col_index(r: &str) -> Option<usize> {
     let letters: String = r.chars().take_while(char::is_ascii_alphabetic).collect();
-    if letters.is_empty() {
+    // Excel ends at column XFD; more letters are no reference.
+    if letters.is_empty() || letters.len() > 3 {
         return None;
     }
     let mut n = 0usize;
@@ -346,14 +436,23 @@ fn col_index(r: &str) -> Option<usize> {
     Some(n - 1)
 }
 
-fn xlsx_rows(data: &[u8], sheet: Option<&str>) -> Result<Rows, ExtractError> {
+/// Rows of a sheet, why they are incomplete (part damaged or too large), and whether the
+/// workbook has the 1904 date system.
+fn xlsx_rows(
+    data: &[u8],
+    sheet: Option<&str>,
+) -> Result<(Rows, Option<ExtractError>, bool), ExtractError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(xerr)?;
-    let shared = match part(&mut zip, "xl/sharedStrings.xml") {
-        Some(x) => texts(&x, "si")?,
-        None => Vec::new(),
+    let (shared, bad_strings) = match part(&mut zip, "xl/sharedStrings.xml") {
+        Some((x, bad)) => {
+            let (s, ended) = texts(&x, "si");
+            (s, bad.or(ended))
+        }
+        None => (Vec::new(), None),
     };
-    let path = sheet_path(&mut zip, sheet)?;
-    let xml = part(&mut zip, &path).ok_or_else(|| xerr(format!("missing {path}")))?;
+    let (path, date1904) = sheet_path(&mut zip, sheet)?;
+    let (xml, bad) = part(&mut zip, &path).ok_or_else(|| xerr(format!("missing {path}")))?;
+    let mut incomplete = bad.or(bad_strings);
     let mut r = quick_xml::Reader::from_reader(xml.as_slice());
     let mut buf = Vec::new();
     let mut out: Rows = Vec::new();
@@ -364,7 +463,14 @@ fn xlsx_rows(data: &[u8], sheet: Option<&str>) -> Result<Rows, ExtractError> {
     let mut in_v = false;
     let mut in_t = false;
     loop {
-        match r.read_event_into(&mut buf).map_err(xerr)? {
+        let event = match r.read_event_into(&mut buf) {
+            Ok(e) => e,
+            Err(e) => {
+                incomplete.get_or_insert_with(|| xerr(e));
+                break;
+            }
+        };
+        match event {
             Event::Start(e) => match e.local_name().as_ref().to_string().as_str() {
                 "row" => {
                     let n = attr(&e, "r")
@@ -421,7 +527,7 @@ fn xlsx_rows(data: &[u8], sheet: Option<&str>) -> Result<Rows, ExtractError> {
         }
         buf.clear();
     }
-    Ok(out)
+    Ok((out, incomplete, date1904))
 }
 
 fn cell_value(ty: &str, raw: &str, shared: &[String]) -> Value {
@@ -485,6 +591,13 @@ mod tests {
         let r = collect(rows, false);
         let keys: Vec<&String> = r[0].keys().collect();
         assert_eq!(keys, ["a", "col2", "a_2", "b", "col5"]);
+        // A generated name never takes the place of a written one.
+        let r = collect(
+            csv_rows("a,a_2,a,a_2\n1,2,3,4\n", b',').expect("csv"),
+            false,
+        );
+        let keys: Vec<&String> = r[0].keys().collect();
+        assert_eq!(keys, ["a", "a_2", "a_3", "a_2_2"]);
         let r = collect(csv_rows("x,y\n", b',').expect("csv"), true);
         assert_eq!(r[0]["col1"], Value::Text("x".into()));
     }
@@ -537,7 +650,7 @@ mod tests {
     #[test]
     fn xlsx_sheet_by_name() {
         let data = workbook();
-        let rows = collect(xlsx_rows(&data, Some("Buchungen")).expect("xlsx"), false);
+        let rows = collect(xlsx_rows(&data, Some("Buchungen")).expect("xlsx").0, false);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["Kunde"], Value::Text("Müller & Söhne".into()));
         assert_eq!(rows[0]["Betrag"], Value::Float(1250.5));
@@ -545,9 +658,132 @@ mod tests {
         assert!(matches!(rows[0]["Datum"], Value::Float(f) if (f - 46314.3333).abs() < 1e-3));
         assert_eq!(rows[1]["Kunde"], Value::Text("Ann".into()));
         assert_eq!(rows[1]["Betrag"], Value::Null);
-        let first = collect(xlsx_rows(&data, None).expect("xlsx"), true);
+        let first = collect(xlsx_rows(&data, None).expect("xlsx").0, true);
         assert_eq!(first[0]["col1"], Value::Text("other".into()));
         assert!(xlsx_rows(&data, Some("missing")).is_err());
         assert_eq!(col_index("AA12"), Some(26));
+        assert_eq!(col_index(&"Z".repeat(40)), None);
+    }
+
+    /// [`workbook`] with `<workbookPr {pr}/>`.
+    fn workbook_with(pr: &str) -> Vec<u8> {
+        use std::io::{Read, Write};
+        let data = workbook();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data.as_slice())).expect("zip");
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).expect("file");
+            let name = f.name().expect("name").to_string();
+            let mut s = String::new();
+            f.read_to_string(&mut s).expect("read");
+            if name == "xl/workbook.xml" {
+                s = s.replace("<sheets>", &format!("<workbookPr {pr}/><sheets>"));
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default())
+                .expect("start");
+            w.write_all(s.as_bytes()).expect("write");
+        }
+        w.finish().expect("finish").into_inner()
+    }
+
+    /// Both date systems through extractor and conversion: the serial stays as in the file, the
+    /// date is right, other numbers are untouched, the run report names the 1904 system.
+    #[test]
+    fn date_system_1900_and_1904() {
+        let d = flown6_catalog::parse_yaml(
+            r#"
+schema: 1
+id: windows/custom.x/z
+version: 1
+app: { package: custom.x, versions: [] }
+platform: windows
+category: other
+source: { kind: table, path_glob: "*.xlsx", table: Buchungen }
+fields:
+  t: { from: Datum, type: datetime, format: ole_date, tz: utc }
+  amount: { from: Betrag, type: float, nullable: true }
+fixtures: [fixtures/x.y/1/a]
+ground_truth: [truth/x.y/1/truth.jsonl]
+"#,
+        )
+        .expect("yaml");
+        for (pr, dates, notes) in [
+            ("", ["2026-10-19T08:00:00", "2026-10-20T00:00:00"], 0),
+            (
+                r#"date1904="0""#,
+                ["2026-10-19T08:00:00", "2026-10-20T00:00:00"],
+                0,
+            ),
+            (
+                r#"date1904="1""#,
+                ["2030-10-20T08:00:00", "2030-10-21T00:00:00"],
+                1,
+            ),
+            (
+                r#"date1904="true""#,
+                ["2030-10-20T08:00:00", "2030-10-21T00:00:00"],
+                1,
+            ),
+        ] {
+            let dir = tempfile::tempdir().expect("tmp");
+            std::fs::write(dir.path().join("a.xlsx"), workbook_with(pr)).expect("write");
+            let image = flown6_image::open_image(dir.path()).expect("image");
+            let ctx = ExtractCtx {
+                image: image.as_ref(),
+                entry: &image.entries()[0],
+                catalog_root: dir.path(),
+                sqlite_copies: None,
+                shared: None,
+                row_reads: None,
+                variant: Default::default(),
+                keychain: None,
+                only_ref: None,
+                key_column: None,
+                report: Default::default(),
+            };
+            let mut got = Vec::new();
+            let mut file = image.open("a.xlsx").expect("open");
+            TableExtractor
+                .rows(&mut *file, &d.source, &ctx, &mut |row| {
+                    let c = crate::convert::convert_row(&d, &row);
+                    assert!(c.errors.is_empty(), "{:?}", c.errors);
+                    got.push(c.data);
+                    Ok(())
+                })
+                .expect("rows");
+            assert_eq!(got.len(), 2);
+            for (g, want) in got.iter().zip(dates) {
+                let t = g["t"].as_str().expect("time");
+                assert!(t.starts_with(want), "{pr}: {t} instead of {want}");
+            }
+            assert_eq!(got[0]["amount"], 1250.5, "other numbers are not shifted");
+            assert_eq!(ctx.report.borrow().notes.len(), notes, "{pr}");
+        }
+    }
+
+    /// A sheet that breaks off: the rows before are delivered, and that the rest is missing is
+    /// an error, not silence.
+    #[test]
+    fn damaged_sheet_keeps_its_rows_and_is_reported() {
+        use std::io::{Read, Write};
+        let data = workbook();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data.as_slice())).expect("zip");
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).expect("file");
+            let name = f.name().expect("name").to_string();
+            let mut s = String::new();
+            f.read_to_string(&mut s).expect("read");
+            if name.ends_with("sheet2.xml") {
+                s = s.replace("<row r=\"4\">", "</wrong><row r=\"4\">");
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default())
+                .expect("start");
+            w.write_all(s.as_bytes()).expect("write");
+        }
+        let data = w.finish().expect("finish").into_inner();
+        let (rows, incomplete, _) = xlsx_rows(&data, Some("Buchungen")).expect("xlsx");
+        assert_eq!(rows.len(), 2);
+        assert!(incomplete.is_some());
     }
 }

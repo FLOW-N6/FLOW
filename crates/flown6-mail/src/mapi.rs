@@ -69,7 +69,6 @@ pub const LID_LOCATION: (Guid, u32) = (PSETID_APPOINTMENT, 0x8208);
 pub const LID_BUSY_STATUS: (Guid, u32) = (PSETID_APPOINTMENT, 0x8205);
 pub const LID_ALL_DAY: (Guid, u32) = (PSETID_APPOINTMENT, 0x8215);
 pub const LID_RECURRING: (Guid, u32) = (PSETID_APPOINTMENT, 0x8223);
-pub const LID_ORGANIZER: (Guid, u32) = (PSETID_APPOINTMENT, 0x8207);
 pub const LID_TASK_STATUS: (Guid, u32) = (PSETID_TASK, 0x8101);
 pub const LID_TASK_PERCENT: (Guid, u32) = (PSETID_TASK, 0x8102);
 pub const LID_TASK_START: (Guid, u32) = (PSETID_TASK, 0x8104);
@@ -295,6 +294,20 @@ impl Props {
         }
     }
 
+    /// A subject as a PST stores it (MS-PST 2.5.3.1.1.1) starts with U+0001 and a character that
+    /// gives the length of the prefix (`Re: `); both are bookkeeping and not part of the subject.
+    pub fn strip_subject_marker(&mut self) {
+        match self.map.get_mut(&SUBJECT) {
+            Some(Prop::Text(s)) if s.starts_with('\u{1}') => {
+                *s = s.chars().skip(2).collect();
+            }
+            Some(Prop::Text8(b)) if b.first() == Some(&1) => {
+                b.drain(..b.len().min(2));
+            }
+            _ => {}
+        }
+    }
+
     /// Sets the code page from the message's own properties.
     pub fn resolve_code_page(&mut self) {
         let cp = self
@@ -422,16 +435,20 @@ fn encoding_for(cp: u32) -> Option<&'static encoding_rs::Encoding> {
 pub fn html_to_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len() / 2);
     let lower = html.to_ascii_lowercase();
+    // `<script`, `<style`, `<head` without a closing tag in the rest: not searched again (many
+    // unclosed ones would otherwise make this quadratic).
+    let mut unclosed = [false; 3];
     let mut i = 0;
     let b = html.as_bytes();
     while i < b.len() {
         if b[i] == b'<' {
             let rest = &lower[i..];
-            for skip in ["<script", "<style", "<head"] {
-                if rest.starts_with(skip) {
+            for (k, skip) in ["<script", "<style", "<head"].into_iter().enumerate() {
+                if !unclosed[k] && rest.starts_with(skip) {
                     let close = format!("</{}", &skip[1..]);
-                    if let Some(end) = rest.find(&close) {
-                        i += end;
+                    match rest.find(&close) {
+                        Some(end) => i += end,
+                        None => unclosed[k] = true,
                     }
                 }
             }
@@ -482,7 +499,8 @@ fn decode_entities(s: &str) -> String {
     while let Some(p) = rest.find('&') {
         out.push_str(&rest[..p]);
         rest = &rest[p..];
-        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+        // Searched in the bytes: the 12th may lie inside a character. A `;` byte is always one.
+        let Some(end) = rest.bytes().take(12).position(|c| c == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -579,5 +597,43 @@ mod tests {
             "<html><head><style>p{}</style></head><body><p>Hi &amp; bye</p><br>x&#228;</body></html>",
         );
         assert_eq!(t, "Hi & bye\n\nxä");
+    }
+
+    /// The window for an entity after `&` may end inside a character.
+    #[test]
+    fn ampersand_before_multibyte_text() {
+        for s in [
+            "Müller & Söhne, Köln",
+            "A&nbsp;12345ü",
+            "&äöüäöüäöü",
+            "&",
+            "a & 日本語日本語",
+        ] {
+            assert_eq!(html_to_text(s), s.replace("&nbsp;", " "));
+        }
+    }
+
+    /// Many unclosed `<script`: linear, not quadratic.
+    #[test]
+    fn unclosed_script_tags_are_linear() {
+        let html = "<script x".repeat(200_000) + ">end";
+        let t = std::time::Instant::now();
+        let _ = html_to_text(&("<script>a".repeat(200_000)));
+        assert_eq!(html_to_text(&html), "end");
+        assert!(t.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
+    fn subject_marker_of_a_pst() {
+        let mut p = Props::default();
+        p.insert(SUBJECT, Prop::Text("\u{1}\u{5}Re: Köln".into()));
+        p.strip_subject_marker();
+        assert_eq!(p.text(SUBJECT).as_deref(), Some("Re: Köln"));
+        p.insert(SUBJECT, Prop::Text8(b"\x01\x01Plan".to_vec()));
+        p.strip_subject_marker();
+        assert_eq!(p.text(SUBJECT).as_deref(), Some("Plan"));
+        p.insert(SUBJECT, Prop::Text("Plan".into()));
+        p.strip_subject_marker();
+        assert_eq!(p.text(SUBJECT).as_deref(), Some("Plan"));
     }
 }

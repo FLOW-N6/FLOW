@@ -93,11 +93,18 @@ pub fn verify_existing(
 ) -> Result<Outcome> {
     let report_path = report.map(Path::to_path_buf).or_else(|| find_report(image));
     let mut expected = Digests::default();
+    // FLOW wrote this file as a raw image: read as raw, whatever its content looks like.
+    let mut raw = false;
     if let Some(p) = &report_path {
         let bytes =
             std::fs::read(p).map_err(|e| AcquireError::Verify(format!("{}: {e}", p.display())))?;
         let r: crate::Report = serde_json::from_slice(&bytes)
             .map_err(|e| AcquireError::Verify(format!("{}: {e}", p.display())))?;
+        raw = r.target.format == crate::Format::Raw.as_str()
+            && r.target
+                .files
+                .iter()
+                .any(|f| Path::new(f).file_name() == image.file_name());
         if let Some(h) = r.hashes {
             expected = h;
         }
@@ -116,7 +123,7 @@ pub fn verify_existing(
         report: report_path.map(|p| p.display().to_string()),
         ..Outcome::default()
     };
-    if let Ok(flown6_image::Container::Files(_)) = flown6_image::open_container(image) {
+    if !raw && let Ok(flown6_image::Container::Files(_)) = flown6_image::open_container(image) {
         let c = crate::logical::verify_logical_container(image, on, cancel)?;
         let overall = (!expected.sha256.is_empty())
             .then(|| expected.sha256.eq_ignore_ascii_case(&c.list_sha256));
@@ -153,10 +160,19 @@ pub fn verify_existing(
         return Ok(out);
     }
     out.kind = "block".into();
-    let stored = flown6_image::stored_hashes(image);
+    let stored = if raw {
+        None
+    } else {
+        flown6_image::stored_hashes(image)
+    };
     let mut bad = 0u64;
     let mut damage = Vec::new();
-    let (got, size) = crate::verify_image(
+    let verify = if raw {
+        crate::verify_raw_image
+    } else {
+        crate::verify_image
+    };
+    let (got, size) = verify(
         image,
         HashSet {
             md5: true,
@@ -226,6 +242,25 @@ pub fn verify_existing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A raw image whose content is itself an archive or an image is verified as raw.
+    #[test]
+    fn raw_image_of_archive_content() {
+        let d = tempfile::tempdir().expect("tmp");
+        let src = d.path().join("q.bin");
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        z.start_file("a.txt", zip::write::SimpleFileOptions::default())
+            .expect("zip");
+        std::io::Write::write_all(&mut z, b"hello").expect("zip");
+        std::fs::write(&src, z.finish().expect("zip").into_inner()).expect("w");
+        let o = crate::Options::new(src, d.path().join("img"), crate::Format::Raw);
+        let no = AtomicBool::new(false);
+        let r = crate::acquire(&o, &mut |_| {}, &no).expect("acquire");
+        assert_eq!(r.verification.ok, Some(true), "{:?}", r.verification);
+        let image = PathBuf::from(&r.target.files[0]);
+        let v = verify_existing(&image, None, &Given::default(), &mut |_| {}, &no).expect("v");
+        assert!(v.ok && v.kind == "block", "{v:?}");
+    }
 
     /// A raw image with its report: match; a wrong given hash: mismatch named; without any
     /// expected value: nothing compared, not ok.

@@ -1281,6 +1281,16 @@ async fn local_listener_requires_token() {
     );
     let r = req(&format!("/?t={token}"), None).await.unwrap();
     assert_eq!(r.headers()[header::LOCATION], "/");
+    // A code for one use (the browser's command line is readable for others) works once.
+    let code = f.hub.one_time_code().unwrap();
+    assert_ne!(code, token);
+    let once = format!("/?view=x&once={code}");
+    let r = req(&once, None).await.unwrap();
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    assert_eq!(r.headers()[header::LOCATION], "/?view=x");
+    assert!(r.headers().get(header::SET_COOKIE).is_some());
+    let r = req(&once, None).await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
     // `//host` would leave this server.
     let r = req(&format!("//evil.example/?t={token}"), None)
         .await

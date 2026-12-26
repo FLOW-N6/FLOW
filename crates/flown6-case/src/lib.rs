@@ -98,6 +98,14 @@ pub fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// 32 random bytes from the operating system (secret of a redaction run, `flown6_engine::redact`).
+/// No fallback: whoever needs them must not go on without.
+pub fn os_random() -> std::io::Result<[u8; 32]> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(b)
+}
+
 /// Prefix of the `source_ref` of artifacts recovered from an earlier state of the source
 /// (ADR 0016); they count as deleted (Q3 of the canonical data layer).
 pub const RECOVERED_PREFIX: &str = "recovered:";
@@ -105,6 +113,38 @@ pub const RECOVERED_PREFIX: &str = "recovered:";
 /// Is the artifact with this `source_ref` deleted (recovered)?
 pub fn is_deleted(source_ref: &str) -> bool {
     source_ref.starts_with(RECOVERED_PREFIX)
+}
+
+/// Folder of the placeholders for source files whose row in the case file was lost through damage
+/// (ADR 0065): the records read from such a file are kept, their file is
+/// `[source file unknown]/<ID it had in the damaged case file>`. No path of the evidence.
+pub const UNKNOWN_SOURCE_DIR: &str = "[source file unknown]";
+/// `source_files.hash_note` of a placeholder.
+pub const UNKNOWN_SOURCE_NOTE: &str =
+    "source file unknown: its entry was lost through damage to the case file";
+
+/// Is this row of `source_files` a placeholder for a lost one ([`UNKNOWN_SOURCE_DIR`], also below
+/// the prefix of an exhibit)? Its size and hashes are unknown, not zero or empty. A placeholder
+/// never has a hash; a hashed file of the evidence with such a path is none.
+pub fn is_unknown_source(path: &str, sha256: &str) -> bool {
+    sha256.is_empty()
+        && path.rsplit_once('/').is_some_and(|(dir, _)| {
+            dir.strip_suffix(UNKNOWN_SOURCE_DIR)
+                .is_some_and(|before| before.is_empty() || before.ends_with('/'))
+        })
+}
+
+/// Path of the placeholder for the lost source file `id` of `conn`; never one that exists there.
+pub(crate) fn unknown_source_path(conn: &rusqlite::Connection, id: i64) -> Result<String> {
+    let base = format!("{UNKNOWN_SOURCE_DIR}/{id}");
+    let mut taken = conn.prepare_cached("SELECT 1 FROM source_files WHERE path = ?1")?;
+    let mut path = base.clone();
+    let mut n = 1u32;
+    while taken.exists([&path])? {
+        n += 1;
+        path = format!("{base}.{n}");
+    }
+    Ok(path)
 }
 
 /// Stable key of an artifact (ADR 0012, Q1 of the canonical data layer): the first

@@ -42,9 +42,9 @@ call; pdfium gets equivalent hardening:
 | Measure | ffmpeg (existing) | pdfium (new) |
 | --- | --- | --- |
 | separate process per file, no input (stdin closed) | yes | yes |
-| hard time limit, killed afterwards | 60 s | 30 s |
+| hard time limit, killed afterwards | 120 s per file (all calls together; until December 2026: 60 s per call) | 30 s |
 | time limit in the run report (`error_samples` of the file) | `ffmpeg time limit` | `pdfium time limit` |
-| bounded input | temp copy up to 4 GiB | PDF up to 256 MiB |
+| bounded input | temp copy; over 4 GiB only with room in the temp folder (see addendum 2026-12-26) | PDF up to 256 MiB |
 | bounded output | PNG up to 32 MiB | at most 512 × 512 pixels RGB; header, dimensions and length are checked |
 | bounded work | one video stream, 50 frames | page 1 only, fixed pixel limit independent of page size |
 | no active content / no network | protocol `file` only | library without a JavaScript engine (build without V8/XFA); the form environment is never set up, so no scripts and no form actions; pdfium opens no connections on its own |
@@ -152,3 +152,20 @@ entered in the report (a blob has no path).
 - Operating-system sandbox for `flown6-pdfthumb` (seccomp/Landlock, AppContainer, App Sandbox) and a
   memory limit on Windows (job object).
 - Ship fonts so that PDFs without embedded fonts look the same on every machine.
+
+## Addendum 2026-12-26: large videos inside an image
+
+ffmpeg needs a file on disk. A video inside a container image (E01, raw, archive) is therefore copied
+to the temp folder. The fixed limit of 4 GiB, over which a video silently got no thumbnail and no
+filmstrip, is gone:
+
+- Up to 4 GiB every worker copies as before (only the free-space reserve applies).
+- Over 4 GiB the copy needs room to spare: free space minus the reserve (`FLOWN6_TEMP_RESERVE`) minus
+  what the temp budget of the run (`FLOWN6_TEMP_LIMIT`) may still claim. A thumbnail must never cost
+  the run an artifact. These copies go one at a time, each deleted before the next.
+- Without room the run records it like the time limit, in `error_samples` of the file: `thumbnail
+  missing: too little temp space to copy the file from the image (… MiB needed, … MiB available)`. It
+  does not count as a damaged file; the media item, its hash and its metadata are unaffected.
+
+The price is time: the whole video is read once more, and other workers with a large video wait.
+Videos in a folder used as an image are read directly, without a copy.

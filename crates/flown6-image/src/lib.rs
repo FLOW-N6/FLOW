@@ -27,6 +27,8 @@ pub mod onenote;
 pub mod partition;
 pub mod prefetch;
 pub mod prefixed;
+mod realnames;
+pub use realnames::wrap as with_real_names;
 pub mod versions;
 pub mod volmgr;
 
@@ -38,7 +40,7 @@ pub use container::ewf::StoredHashes;
 pub use container::volume::{OpenOptions, VOLUMES_FILE, VolumeSource};
 pub use detect::{
     Container, open_container, open_image, open_image_opts, open_image_with, stored_file_hashes,
-    stored_hashes,
+    stored_file_names, stored_hashes,
 };
 pub use hostfile::open_container_uncached;
 /// From this size on, parallel read-ahead pays off when hashing.
@@ -152,7 +154,8 @@ pub fn attribute_names(attrs: u32) -> Vec<&'static str> {
         .collect()
 }
 
-/// Root for deleted or recovered files of a file system (ADR 0026).
+/// Root for deleted or recovered files of a file system (ADR 0026). A real file or folder of
+/// this name is written `[[deleted]]` ([`versions::real_name`]).
 pub const DELETED_DIR: &str = "[deleted]";
 
 /// Path of a deleted file: `[deleted]/<state>/<original path>`.
@@ -419,6 +422,12 @@ pub trait ImageSource: Send + Sync {
 
     /// All regular files, sorted by `path`, without duplicates.
     fn entries(&self) -> &[Entry];
+
+    /// Empty folders a logical container lists (AFF4-L `aff4:Folder`, zip of FLOW; ADR 0061
+    /// addendum 2026-12-26), sorted by `path`. They have no content and are not in `entries()`.
+    fn empty_folders(&self) -> &[Entry] {
+        &[]
+    }
 
     /// Several images under path prefixes (a case with several exhibits): access per exhibit
     /// without enumerating all images. `None` for a single image.

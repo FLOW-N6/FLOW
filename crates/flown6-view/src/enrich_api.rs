@@ -93,11 +93,23 @@ fn settings_summary(st: &AppRef) -> J {
 /// Cloud hosts of the enrichment this case has not approved (ADR 0071 addendum 2026-11-26).
 #[cfg(feature = "ai")]
 fn case_missing_consent(st: &AppRef, s: &flown6_ai::settings::AiSettings) -> Vec<String> {
-    let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
-    s.enrich_cloud_hosts()
-        .into_iter()
-        .filter(|h| !matches!(n.ai_consent(h), Ok(Some(_))))
-        .collect()
+    let hosts = s.enrich_cloud_hosts();
+    if hosts.is_empty() {
+        return hosts;
+    }
+    // A read connection: the status is polled and must not wait behind somebody's writes.
+    flown6_case::notes::read_shared(&st.notes, |n| {
+        hosts
+            .into_iter()
+            .filter(|h| !matches!(n.ai_consent(h), Ok(Some(_))))
+            .collect()
+    })
+}
+
+/// [`settings_summary`] reads files and the sidecar: not on an async worker.
+async fn settings_blocking(st: &AppRef) -> ApiResult<J> {
+    let st = st.clone();
+    crate::launcher::blocking(move || Ok(settings_summary(&st))).await
 }
 
 #[derive(Deserialize)]
@@ -129,8 +141,8 @@ async fn consent(
             Ok(())
         })
         .await?;
-        st.bump();
-        Ok(Json(settings_summary(&st)))
+        st.bump_annotations();
+        Ok(Json(settings_blocking(&st).await?))
     }
     #[cfg(not(feature = "ai"))]
     {
@@ -152,7 +164,7 @@ async fn status(State(st): State<AppRef>) -> ApiResult<Json<J>> {
     Ok(Json(json!({
         "counts": counts,
         "job": job,
-        "settings": settings_summary(&s2),
+        "settings": settings_blocking(&s2).await?,
         "readOnly": !s2.notes_state.persistent,
     })))
 }
@@ -218,7 +230,8 @@ async fn run(
             "The sidecar is not writable; results could not be kept".into(),
         ));
     }
-    start(st, actor, req.only, req.redo_failed)
+    // Reads the settings and the consent of the case.
+    crate::launcher::blocking(move || start(st, actor, req.only, req.redo_failed)).await
 }
 
 #[cfg(not(feature = "ai"))]
@@ -337,7 +350,9 @@ fn start(
                     }
                 });
             };
-            let r = flown6_ai::enrich::run(&opts, &mut progress, &mut log, &job.cancel);
+            let r = crate::api::caught(|| {
+                flown6_ai::enrich::run(&opts, &mut progress, &mut log, &job.cancel)
+            });
             if flown6_case::enrich::any(&c, "notes") {
                 st.catalog.enriched.store(true, Ordering::SeqCst);
             }
@@ -345,14 +360,18 @@ fn start(
             set(&|s| {
                 s["finishedMs"] = json!(crate::time::now_ms());
                 match &r {
-                    Ok(sum) => {
+                    Ok(Ok(sum)) => {
                         s["status"] = json!("done");
                         s["summary"] = serde_json::to_value(sum).unwrap_or(J::Null);
                     }
-                    Err(flown6_ai::AiError::Cancelled) => s["status"] = json!("cancelled"),
-                    Err(e) => {
+                    Ok(Err(flown6_ai::AiError::Cancelled)) => s["status"] = json!("cancelled"),
+                    Ok(Err(e)) => {
                         s["status"] = json!("failed");
                         s["error"] = json!(e.to_string());
+                    }
+                    Err(e) => {
+                        s["status"] = json!("failed");
+                        s["error"] = json!(e);
                     }
                 }
             });

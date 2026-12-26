@@ -994,7 +994,8 @@ impl CaseHashes {
             h.sha256.truncate(u32::MAX as usize);
         }
         h.files = h.sha256.len();
-        let mut seen = vec![false; h.sha256.len()];
+        // Per file: MD5 / SHA-1 already taken.
+        let mut seen = vec![[false; 2]; h.sha256.len()];
         let (mut md5, mut sha1) = (vec![], vec![]);
         for sql in CASE_HASH_SQL {
             let mut st = case.prepare(sql)?;
@@ -1009,16 +1010,17 @@ impl CaseHashes {
                 }) else {
                     continue;
                 };
-                // Only the first row of a file counts (a medium before its source file).
-                if std::mem::replace(&mut seen[i], true) {
-                    continue;
-                }
-                let i = i as u32;
+                // Per algorithm the first row of a file that has the value counts (a medium before
+                // its source file): a row without MD5 or SHA-1 must not hide one that has it.
                 for col in [1, 2] {
                     if let rusqlite::types::ValueRef::Text(v) = r.get_ref(col)? {
                         match HashKey::parse(v.trim_ascii()) {
-                            Some(HashKey::Md5(b)) => md5.push((b, i)),
-                            Some(HashKey::Sha1(b)) => sha1.push((b, i)),
+                            Some(HashKey::Md5(b)) if !std::mem::replace(&mut seen[i][0], true) => {
+                                md5.push((b, i as u32));
+                            }
+                            Some(HashKey::Sha1(b)) if !std::mem::replace(&mut seen[i][1], true) => {
+                                sha1.push((b, i as u32));
+                            }
                             _ => {}
                         }
                     }
@@ -2022,8 +2024,31 @@ impl Notes {
         Ok(())
     }
 
+    /// [`Notes::delete_list_as`] under the name of the system user (command line).
     pub fn delete_list(&self, id: i64) -> Result<()> {
+        let author = ["USER", "USERNAME"]
+            .iter()
+            .filter_map(|v| std::env::var(v).ok())
+            .find(|a| !a.trim().is_empty())
+            .unwrap_or_else(|| "Examiner".into());
+        self.delete_list_as(id, &author)
+    }
+
+    /// Deletes a list with its entries and hits. Name, kind and source stay in the activity log
+    /// (`list.delete`), written in the same transaction: no list disappears without a trace. A list
+    /// that does not exist changes nothing and logs nothing.
+    pub fn delete_list_as(&self, id: i64, author: &str) -> Result<()> {
+        let Some(l) = self.list(id)? else {
+            return Ok(());
+        };
+        let source = l.source_sha256.or(l.source).unwrap_or_default();
         let tx = self.conn().unchecked_transaction()?;
+        self.log(
+            author,
+            "list.delete",
+            Some(&format!("list:{id}")),
+            Some(&format!("{} · {} · {source}", l.name, l.kind)),
+        )?;
         for t in ["list_hits", "list_file_hits", "list_entries"] {
             tx.execute(&format!("DELETE FROM {t} WHERE list_id = ?1"), [id])?;
         }
@@ -2416,13 +2441,23 @@ pub fn run_match(
             }
         }
     })();
+    // Entries replaced during the match (`replace_entries`): the result belongs to the old ones.
+    // The list stays "stale" for the next match instead of showing old hits as ready.
+    let replaced =
+        |n: &Notes| -> Result<bool> { Ok(n.list(id)?.is_some_and(|l| l.status == "stale")) };
     match result {
         Ok((files, records, scanned)) => {
-            with_notes(&mut |n| n.store_hits(id, &files, &records, scanned, case_sha256))?;
+            with_notes(&mut |n| match replaced(n)? {
+                true => Ok(()),
+                false => n.store_hits(id, &files, &records, scanned, case_sha256),
+            })?;
         }
         Err(e) => {
             let msg = e.to_string();
-            with_notes(&mut |n| n.set_list_status(id, "error", Some(&msg)))?;
+            with_notes(&mut |n| match replaced(n)? {
+                true => Ok(()),
+                false => n.set_list_status(id, "error", Some(&msg)),
+            })?;
             return Err(e);
         }
     }
@@ -2711,6 +2746,42 @@ mod tests {
         assert_eq!(n.entries(l.id).expect("entries"), want.entries);
     }
 
+    /// Entries replaced while a match runs: its result belongs to the old ones, so the list stays
+    /// stale (for the next match) instead of showing old hits as ready.
+    #[test]
+    fn replaced_entries_are_not_ready_with_old_hits() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let n = Notes::open_unbound(&dir.path().join("notes.db")).expect("notes");
+        let case = Connection::open_in_memory().expect("db");
+        case.execute_batch(
+            "CREATE TABLE artifacts (id INTEGER PRIMARY KEY, record_key TEXT, data TEXT); \
+             CREATE VIRTUAL TABLE artifacts_fts USING fts5(data); \
+             INSERT INTO artifacts VALUES (1, 'k1', '{\"x\":\"alpha\"}'); \
+             INSERT INTO artifacts_fts(rowid, data) VALUES (1, '{\"x\":\"alpha\"}');",
+        )
+        .expect("tables");
+        let old = read_list_text(Kind::Keyword, None, "alpha\n").expect("old");
+        let new = read_list_text(Kind::Keyword, None, "beta\n").expect("new");
+        let l = create_from_source(&n, "L", Kind::Keyword, Policy::Alert, &old, "t").expect("list");
+        let matching = std::cell::Cell::new(false);
+        let replacing = |f: &mut dyn FnMut(&Notes) -> Result<()>| {
+            // The first access after the list went to "matching" is the one storing the hits.
+            if matching.get() {
+                matching.set(false);
+                n.set_entries_from(l.id, &new)?;
+            }
+            f(&n)?;
+            matching.set(n.list(l.id)?.is_some_and(|l| l.status == "matching"));
+            Ok(())
+        };
+        run_match(&case, &replacing, l.id, None, &|_| false).expect("match");
+        let after = n.list(l.id).expect("list").expect("there");
+        assert_eq!((after.status.as_str(), after.hits), ("stale", 0));
+        run_match(&case, &|f| f(&n), l.id, None, &|_| false).expect("match");
+        let after = n.list(l.id).expect("list").expect("there");
+        assert_eq!((after.status.as_str(), after.hits), ("ready", 0));
+    }
+
     /// A deleted list's id is never handed out again, also in sidecars from before the counter.
     #[test]
     fn deleted_list_ids_are_not_reused() {
@@ -2736,6 +2807,69 @@ mod tests {
             .execute("DELETE FROM meta WHERE key = 'lists_last_id'", [])
             .expect("meta");
         assert_eq!(n.create_list(&new("D"), "t").expect("d").id, 4);
+    }
+
+    /// Every deletion is in the activity log with what the list was, whoever calls.
+    #[test]
+    fn deleting_a_list_is_logged() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let n = Notes::open_unbound(&dir.path().join("notes.db")).expect("notes");
+        let new = NewList {
+            name: "Known",
+            kind: Kind::Hash,
+            policy: Policy::Alert,
+            format: Format::Lines,
+            source: Some("known.txt"),
+            source_sha256: Some("abc"),
+            source_size: None,
+        };
+        for by_user in [true, false] {
+            let l = n.create_list(&new, "t").expect("list");
+            if by_user {
+                n.delete_list_as(l.id, "ann").expect("delete");
+            } else {
+                n.delete_list(l.id).expect("delete");
+            }
+            // Not there any more: no second entry.
+            n.delete_list_as(l.id, "ann").expect("again");
+            let log: Vec<_> = n
+                .activity(100, None)
+                .expect("log")
+                .into_iter()
+                .filter(|a| a.action == "list.delete" && a.target == Some(format!("list:{}", l.id)))
+                .collect();
+            assert_eq!(log.len(), 1);
+            assert_eq!(
+                log[0].detail.as_deref(),
+                Some(format!("Known · {} · abc", l.kind).as_str())
+            );
+            assert_eq!(log[0].author == "ann", by_user);
+        }
+    }
+
+    /// The MD5 of a file is found although its medium row (without MD5) comes first.
+    #[test]
+    fn case_hashes_take_each_algorithm_from_the_row_that_has_it() {
+        let c = Connection::open_in_memory().expect("db");
+        let (sha, md5, sha1) = ("a".repeat(64), "b".repeat(32), "c".repeat(40));
+        c.execute_batch(&format!(
+            "CREATE TABLE media (sha256 TEXT, md5 TEXT, sha1 TEXT); \
+             CREATE TABLE source_files (sha256 TEXT, md5 TEXT, sha1 TEXT); \
+             INSERT INTO media VALUES ('{sha}', '', '{sha1}'); \
+             INSERT INTO source_files VALUES ('{sha}', '{md5}', '{}'), ('{sha}', '{md5}', NULL);",
+            "d".repeat(40)
+        ))
+        .expect("rows");
+        let h = CaseHashes::load(&c).expect("load");
+        assert_eq!((h.files, h.md5.len(), h.sha1.len()), (1, 1, 1));
+        assert_eq!(
+            HashKey::Md5(h.md5[0].0),
+            HashKey::parse(md5.as_bytes()).expect("md5")
+        );
+        assert_eq!(
+            HashKey::Sha1(h.sha1[0].0),
+            HashKey::parse(sha1.as_bytes()).expect("sha1")
+        );
     }
 
     #[test]

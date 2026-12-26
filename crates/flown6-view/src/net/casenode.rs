@@ -12,11 +12,11 @@
 //!   the author of tags and notes (`user@orchestrator`) travels with each request
 //!   ([`crate::api::Actor`]), so a change by one user also invalidates the others' caches.
 
-use crate::api::{Actor, ApiError, ApiResult};
+use crate::api::{Actor, ApiError, ApiResult, NoLocalPaths};
 use crate::launcher::{HubRef, RemoteUser, blocking, user_path};
 use crate::state::AppState;
 use axum::extract::{Path as AxPath, Request, State};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use flown6_case::fall::{self, CaseNode, Fall};
@@ -91,12 +91,18 @@ pub fn adopt_local(h: &HubRef, path: &str, force: bool) -> ApiResult<J> {
             }
         })
         .map_err(|e| ApiError::bad(&e))?;
-    let added = scan_fall(h, &local);
+    // Adding waiting exhibits rebuilds the case index, which takes minutes on a large case: not
+    // while the caller waits (its limit would report a failure although the node took over).
+    {
+        let h = h.clone();
+        let _ = std::thread::Builder::new()
+            .name("flown6-case-adopt".into())
+            .spawn(move || scan_fall(&h, &local));
+    }
     Ok(json!({
         "fall": f.manifest.name,
         "caseNode": me,
         "previous": previous,
-        "added": added,
     }))
 }
 
@@ -286,7 +292,10 @@ pub async fn open(State(h): State<HubRef>, Json(r): Json<OpenRequest>) -> ApiRes
                 ));
             }
         }
-        let handle = h.net.node.cases.register(&f.dir);
+        // The canonical path, as in the list of maintained cases: the browser access compares it
+        // with that list, and both share the handle.
+        let dir = f.dir.canonicalize().unwrap_or_else(|_| f.dir.clone());
+        let handle = h.net.node.cases.register(&dir);
         Ok(Json(json!({
             "handle": handle,
             "name": f.manifest.name,
@@ -297,6 +306,18 @@ pub async fn open(State(h): State<HubRef>, Json(r): Json<OpenRequest>) -> ApiRes
 }
 
 pub(super) fn state_for(h: &HubRef, handle: &str) -> ApiResult<Router> {
+    // After a restart of the node the handles of open viewers are not registered yet.
+    if h.net.node.cases.path(handle).is_none()
+        && let Some(d) = h
+            .net
+            .config()
+            .adopted
+            .iter()
+            .map(PathBuf::from)
+            .find(|d| crate::cases::handle_of(d) == handle)
+    {
+        h.net.node.cases.register(&d);
+    }
     h.net.node.cases.router(handle, |dir| {
         let mut opts = h.base.clone();
         opts.app = crate::App::Viewer;
@@ -309,12 +330,39 @@ pub(super) fn state_for(h: &HubRef, handle: &str) -> ApiResult<Router> {
     })
 }
 
+/// Settings of this machine behind the case API and consent to what this machine sends to a cloud
+/// service: not for a paired orchestrator, just as the administration of the node is not
+/// ([`super::node`]; ADR 0034 addendum 2026-12-26). What belongs to the case alone (tags, lists,
+/// reports) stays open to it.
+pub(super) fn machine_settings(method: &Method, rest: &str) -> bool {
+    method != Method::GET
+        && method != Method::HEAD
+        && [
+            "api/agent/config",
+            "api/agent/forget-key",
+            "api/agent/reset",
+            "api/agent/test",
+            "api/agent/consent",
+            "api/enrich/consent",
+            "api/embed/consent",
+            "api/map/config",
+            // Identity and signing key of device verification, and the coverage snapshot: one per
+            // computer (ADR 0024 addendum 2026-11-27).
+            "api/verification/reviewer",
+            "api/verification/coverage",
+        ]
+        .contains(&rest.trim_matches('/'))
+}
+
 /// `/api/node/cases/<handle>/<rest>` → `/<rest>` to the case's viewer API.
 pub async fn forward(
     State(h): State<HubRef>,
     AxPath((handle, rest)): AxPath<(String, String)>,
     req: Request,
 ) -> Response {
+    if machine_settings(req.method(), &rest) {
+        return ApiError(StatusCode::FORBIDDEN, super::only_at_the_node(&h)).into_response();
+    }
     let author = req
         .extensions()
         .get::<RemoteUser>()
@@ -343,6 +391,8 @@ pub async fn forward(
     *inner.version_mut() = parts.version;
     *inner.headers_mut() = parts.headers;
     inner.extensions_mut().insert(Actor(author));
+    // Paths in the case API name files of this machine, not of the orchestrator.
+    inner.extensions_mut().insert(NoLocalPaths);
     match router.oneshot(inner).await {
         Ok(r) => r,
         Err(never) => match never {},

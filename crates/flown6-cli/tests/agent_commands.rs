@@ -183,7 +183,7 @@ fn sample_contract() {
 }
 
 fn flown6_engine_redactor() -> &'static str {
-    "1"
+    "3"
 }
 
 #[test]
@@ -749,4 +749,63 @@ fn contribute_runner_runs_in_network_namespace_with_local_model() {
         text.contains(&format!("netns={}", own_ns.display())),
         "{text}"
     );
+}
+
+/// A cloud embedding service without the consent of the case: refused before any connection (and,
+/// for `run --embed`, before the run), with the option that gives it. `.invalid` never resolves.
+#[test]
+fn embed_names_the_option_for_the_consent_of_the_case() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let cfg = tmp.path().join("cfg");
+    let mut ai = flown6_ai::settings::AiSettings::default();
+    ai.merge_from_ui(&serde_json::json!({
+        "enabled": true,
+        "embeddings": { "provider": "endpoint", "endpoint": { "baseUrl": "https://a.invalid/v1", "model": "m" } },
+    }))
+    .expect("settings");
+    ai.set_consent("a.invalid", true, "admin");
+    std::fs::create_dir_all(&cfg).expect("cfg");
+    ai.write(&cfg).expect("write");
+    let case = tmp.path().join("case.db");
+    let image = tmp.path().join("image");
+    std::fs::create_dir_all(&image).expect("image");
+    let (case_s, cfg_s) = (s(&case), s(&cfg));
+    let stderr = |o: &Output| String::from_utf8_lossy(&o.stderr).into_owned();
+
+    let embed = ["embed", &case_s, "--config-dir", &cfg_s];
+    for args in [
+        embed.to_vec(),
+        vec![
+            "run",
+            "--image",
+            &s(&image),
+            "--catalog",
+            "catalog",
+            "--out",
+            &case_s,
+            "--embed",
+            "--config-dir",
+            &cfg_s,
+        ],
+    ] {
+        let o = run(&args);
+        let e = stderr(&o);
+        assert_eq!(code(&o), 1, "{e}");
+        assert!(
+            e.contains("a.invalid") && e.contains("--approve-cloud"),
+            "{e}"
+        );
+        assert!(!case.exists(), "nothing was started");
+        assert!(!flown6_case::store::default_notes(&case).exists());
+    }
+
+    // Given: recorded for the case; what fails now is the connection. Not asked for again.
+    let o = run(&[&embed[..], &["--approve-cloud"]].concat());
+    assert!(
+        stderr(&o).contains("Consent for this case recorded"),
+        "{}",
+        stderr(&o)
+    );
+    let o = run(&embed);
+    assert!(!stderr(&o).contains("--approve-cloud"), "{}", stderr(&o));
 }

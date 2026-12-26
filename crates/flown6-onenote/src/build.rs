@@ -19,6 +19,8 @@ pub struct PageSpec {
     pub attachment: Option<(String, Vec<u8>, String)>,
     /// Text of an earlier revision that the current one replaced.
     pub earlier: Option<String>,
+    /// Leave out the page's own creation and change time (only its paragraphs have times).
+    pub no_page_times: bool,
 }
 
 const AUTHOR: &str = "Quorvin Testperson";
@@ -322,15 +324,17 @@ pub fn section(pages: &[PageSpec]) -> Vec<u8> {
             0x0006_0037,
             propset(&[(prid::CONTENT_CHILD_NODES, P::Oids(vec![t(12)]))]),
         )];
-        objs.push((
-            t(11),
-            0x0002_0030,
-            propset(&[
+        objs.push((t(11), 0x0002_0030, {
+            let mut props = vec![
                 (prid::CACHED_TITLE_STRING, P::Text(p.title.clone())),
                 (prid::PAGE_LEVEL, P::U32(1)),
-                (prid::TOPOLOGY_CREATION_TIMESTAMP, P::U64(filetime(p.time))),
-            ]),
-        ));
+            ];
+            if !p.no_page_times {
+                let t = P::U64(filetime(p.time));
+                props.push((prid::TOPOLOGY_CREATION_TIMESTAMP, t));
+            }
+            propset(&props)
+        }));
         objs.push((
             t(13),
             0x0012_0001,
@@ -339,7 +343,11 @@ pub fn section(pages: &[PageSpec]) -> Vec<u8> {
         objs.push((
             t(19),
             0x0002_0044,
-            propset(&[(prid::LAST_MODIFIED_TIMESTAMP, P::U64(filetime(p.time + 60)))]),
+            if p.no_page_times {
+                propset(&[])
+            } else {
+                propset(&[(prid::LAST_MODIFIED_TIMESTAMP, P::U64(filetime(p.time + 60)))])
+            },
         ));
         // Title area.
         objs.push((

@@ -73,3 +73,14 @@ contents names and GUIDs, and exact carving lengths matched.
   searched (only what revisions still reference, including older ones).
 - Ink, tables as structure, tags and OneNote 2007 sections (`.one` with the older file format) are
   not modelled; their text appears where it is stored as rich text.
+
+## Addendum 2026-12-26: page times taken from paragraphs are marked
+
+A page without a stored creation time got the earliest change of its paragraphs as `created`, one
+without a stored change time (or with a paragraph changed later) the latest as `modified`, both
+without a mark. The values stay, their origin is now in the data: `created_source` = `earliest
+paragraph change`, `modified_source` = `latest paragraph change`; both are empty for the time stored
+for the page. If a later paragraph change replaces a stored time, that one is kept in
+`modified_stored`. `windows/com.microsoft.OneNote/pages` (version 2) has the three fields; the OneNote
+tab of the file view adds "from paragraph changes". An earliest paragraph change is only an upper
+bound for the creation of the page.

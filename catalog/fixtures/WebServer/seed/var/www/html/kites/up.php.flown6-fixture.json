@@ -1,0 +1,8 @@
+{
+  "format": "flown6-encoded-fixture-1",
+  "note": "Synthetic, harmless test file of the FLOW catalog, encoded because virus scanners delete it in plain text. Not a secret: the key is in this file, content = data XOR SHA-256(key || block number as 8 bytes little endian). Show it with tools/encode_fixture.py --show.",
+  "key": "20725581110532fbf95efa12eedfdbbca8a457f7f131061ed3a798db0dabb75e",
+  "sha256": "282b385a9c16fa9de3aa8736ce40cbb3373ee22acf25b7bbd3afbcbd9488c94c",
+  "size": 170,
+  "data": "833b466ae4db7c1e5e7056987a7f3121171e3a6ab52754072ef65acb62d72b307a9d56e1897fc7080807373a93a06c6e12c122c7f79ffcd8995436adae9b92d4ae1f3fbeb13e8e0a0ad99a7f2e349d9604de9354d7aad7590b2bcc250585cf946e6a6e0b20a49536a7f77146d278fe5d5d3a32e2dd53ddb07695fe21fa001ddfb876d8ff3e618aa82aab18e010589ab4c8b316eb2f049a0e75c3f997551119e567203180293caff0ec69"
+}

@@ -20,7 +20,7 @@ mod log;
 
 use super::util::{
     Index, MAX_DEPTH, MetaWindows, RunList, RunReader, allocated_bytes, be16, be32, be64,
-    check_count, check_size, join, read_vec, sub, u8_at,
+    check_count, check_size, join, read_vec, sub, u8_at, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -321,6 +321,8 @@ pub(crate) struct Xfs {
     free: Vec<(u64, u64)>,
     /// Unreadable directories skipped during the walk (for `warnings()`).
     skipped_dirs: usize,
+    /// Directories with unreadable or damaged blocks, listed as far as possible.
+    damaged_dirs: usize,
     /// Directory entries whose inode could not be read (files or whole subtrees missing).
     skipped_entries: usize,
     /// Why the root directory could not be read (the walk then only yields deleted and
@@ -348,13 +350,15 @@ impl Xfs {
             deleted: Vec::new(),
             free: Vec::new(),
             skipped_dirs: 0,
+            damaged_dirs: 0,
             skipped_entries: 0,
             root_error: None,
         };
         let mut names = deleted::Names::default();
-        let (mut items, (skipped, skipped_entries), root_error) = fs.walk(&mut names)?;
+        let (mut items, (skipped, skipped_entries, damaged), root_error) = fs.walk(&mut names)?;
         fs.skipped_dirs = skipped;
         fs.skipped_entries = skipped_entries;
+        fs.damaged_dirs = damaged;
         fs.root_error = root_error;
         let found = deleted::scan(&fs, &sb, &names);
         items.extend(found.items);
@@ -536,7 +540,20 @@ impl Xfs {
         Ok(())
     }
 
-    /// Maps extents to device bytes; unwritten and invalid extents read zeros.
+    /// File ranges of extents with an address outside the file system.
+    fn invalid(&self, exts: &[Ext], size: u64) -> Vec<(u64, u64)> {
+        let bs = self.g.bs;
+        let mut rl = RunList::new();
+        for e in exts {
+            if !e.unwritten && self.g.extent_byte(e.start, e.len).is_none() {
+                rl.push(e.off.saturating_mul(bs), e.len.saturating_mul(bs), None);
+            }
+        }
+        rl.finish(size).iter().map(|r| (r.logical, r.len)).collect()
+    }
+
+    /// Maps extents to device bytes; unwritten and invalid extents read zeros (the invalid
+    /// ones are lost data, see [`Xfs::invalid`]).
     fn runs(&self, exts: &[Ext], size: u64) -> Result<RunList> {
         check_size(size, FMT)?;
         let mut rl = RunList::new();
@@ -568,9 +585,10 @@ impl Xfs {
     fn walk(
         &self,
         names: &mut deleted::Names,
-    ) -> Result<(Vec<(Entry, Loc)>, (usize, usize), Option<String>)> {
+    ) -> Result<(Vec<(Entry, Loc)>, (usize, usize, usize), Option<String>)> {
         let mut skipped = 0usize;
         let mut skipped_entries = 0usize;
+        let mut damaged = 0usize;
         let mut root_error = None;
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -599,7 +617,7 @@ impl Xfs {
             };
             ents.clear();
             match dir::read(self, &dir, &mut ents, names, &path) {
-                Ok(()) => {}
+                Ok(complete) => damaged += usize::from(!complete),
                 Err(e) if is_root => {
                     root_error = Some(format!("root directory: {e}"));
                     continue;
@@ -639,7 +657,7 @@ impl Xfs {
                 }
             }
         }
-        Ok((out, (skipped, skipped_entries), root_error))
+        Ok((out, (skipped, skipped_entries, damaged), root_error))
     }
 
     /// Location of a file from the index.
@@ -703,6 +721,12 @@ impl FileSystem for Xfs {
                 self.skipped_dirs
             ));
         }
+        if self.damaged_dirs > 0 {
+            out.push(format!(
+                "XFS: {} directories partly unreadable or damaged (files or directories missing)",
+                self.damaged_dirs
+            ));
+        }
         if self.skipped_entries > 0 {
             out.push(format!(
                 "XFS: {} directory entries skipped whose inode is not readable (files or directories missing)",
@@ -727,7 +751,9 @@ impl FileSystem for Xfs {
             }
             Data::Extents(exts, size) => {
                 let runs = self.runs(&exts, size)?.finish(size);
-                Ok(Box::new(RunReader::new(self.dev.clone(), runs, size)))
+                let lost = self.invalid(&exts, size);
+                let r = RunReader::new(self.dev.clone(), runs, size);
+                Ok(with_lost(Box::new(r), "xfs", lost))
             }
         }
     }

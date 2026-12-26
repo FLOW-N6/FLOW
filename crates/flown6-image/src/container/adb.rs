@@ -103,7 +103,7 @@ impl AdbSource {
             ));
         }
         f.seek(SeekFrom::Start(pos as u64))?;
-        let tmp = match compressed.as_str() {
+        let (tmp, note) = match compressed.as_str() {
             "1" => decompress_to_temp(flate2::read::ZlibDecoder::new(BufReader::new(f)))?,
             "0" => decompress_to_temp(f)?,
             c => {
@@ -113,7 +113,8 @@ impl AdbSource {
                 ));
             }
         };
-        let index = index_tar(tmp.try_clone()?, FMT, &map_path)?;
+        let mut index = index_tar(tmp.try_clone()?, FMT, &map_path)?;
+        index.notes.extend(note);
         Ok(AdbSource {
             backing: Backing::Temp(tmp),
             index,

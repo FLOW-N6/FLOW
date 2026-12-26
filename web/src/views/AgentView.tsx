@@ -1,7 +1,7 @@
 // Agent search (ADR 0045): conversations on the left, chat in the middle, cited record on the right.
 // The agent only reads; the user can tag evidence with a button.
 
-import { Spinner } from "../components/Busy";
+import { LoadError, Spinner } from "../components/Busy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ALL_NAV } from "../model";
 import { formatClock, formatCount, formatTime } from "../format";
@@ -53,7 +53,7 @@ export function AgentView() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [applyFilters, setApplyFilters] = useState(false);
-  const [open, setOpen] = useState<{ keys: string[]; at: number; id: number | null; missing: boolean } | null>(null);
+  const [open, setOpen] = useState<{ keys: string[]; at: number; id: number | null; missing: boolean; error?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The search this page follows. It runs on the server: the page only asks how far it got.
   const follow = useRef<{ runId: string; stop: AbortController } | null>(null);
@@ -62,6 +62,7 @@ export function AgentView() {
   // Counters against stale responses: conversation list, loaded conversation, opened evidence.
   const listSeq = useRef(0);
   const loadSeq = useRef(0);
+  const pickSeq = useRef(0);
   const openSeq = useRef(0);
   const searchRef = useRef(convSearch);
   searchRef.current = convSearch;
@@ -147,11 +148,17 @@ export function AgentView() {
   };
 
   const load = async (id: string) => {
-    detach();
-    const seq = ++loadSeq.current;
+    // The running search is followed until the other conversation is there: after a failed load it
+    // would otherwise stand still as "searching …".
+    const pick = ++pickSeq.current;
+    const at = loadSeq.current;
+    const current = () => pick === pickSeq.current && at === loadSeq.current;
     try {
       const r = await agentApi.conversation(id);
-      if (seq !== loadSeq.current) return;
+      if (!current()) return;
+      loadSeq.current += 1;
+      detach();
+      setError(null);
       const body = r.body as { turns?: unknown[] } | null;
       const loaded = (Array.isArray(body?.turns) ? body.turns : []).map(asTurn).filter((x): x is Turn => x !== null);
       // A conversation someone else shared is read here; asking further starts an own one.
@@ -168,7 +175,7 @@ export function AgentView() {
         setTurns(loaded.map((x) => (x.status === "running" ? { ...x, status: "cancelled" } : x)));
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (current()) setError((e as Error).message);
     }
   };
 
@@ -227,8 +234,9 @@ export function AgentView() {
       if (seq !== openSeq.current) return;
       const id = r.records[0]?.id ?? null;
       setOpen({ keys, at, id, missing: id === null });
-    } catch {
-      if (seq === openSeq.current) setOpen({ keys, at, id: null, missing: true });
+    } catch (e) {
+      // Not "does not exist": the record could not be looked up.
+      if (seq === openSeq.current) setOpen({ keys, at, id: null, missing: false, error: (e as Error).message });
     }
   };
 
@@ -414,6 +422,8 @@ export function AgentView() {
                   onNext={open.at < open.keys.length - 1 ? () => void openRecord(open.keys, open.at + 1) : undefined}
                   onCollapse={() => setOpen(null)}
                 />
+              ) : open.error !== undefined ? (
+                <LoadError variant="block" message={open.error} onRetry={() => void openRecord(open.keys, open.at)} />
               ) : open.missing ? (
                 <div className="agent-empty">
                   {t("This record does not exist in the case – the model may have invented the key.")}
@@ -496,10 +506,13 @@ function TurnView({ turn, onCancel, onRecord, onOpenInData, onRetry }: { turn: T
   const keys = useMemo(() => (turn.answer ? citedKeys(turn.answer) : []), [turn.answer]);
   // Check cited keys: made-up ones are marked, not counted and not tagged.
   const [existing, setExisting] = useState<Set<string> | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [ids, setIds] = useState<Map<string, number>>(new Map());
   useEffect(() => {
     if (!keys.length) return;
     let alive = true;
+    setCheckError(null);
     agentApi
       .records(keys)
       .then((r) => {
@@ -507,11 +520,11 @@ function TurnView({ turn, onCancel, onRecord, onOpenInData, onRetry }: { turn: T
         setExisting(new Set(r.records.map((x) => x.recordKey)));
         setIds(new Map(r.records.map((x) => [x.recordKey, x.id])));
       })
-      .catch(() => undefined);
+      .catch((e: Error) => alive && setCheckError(e.message));
     return () => {
       alive = false;
     };
-  }, [keys]);
+  }, [keys, attempt]);
   const missing = useMemo(() => new Set(existing ? keys.filter((k) => !existing.has(k)) : []), [keys, existing]);
   const found = keys.filter((k) => !missing.has(k));
   const calls = turn.steps.filter((s) => s.kind === "tool_call").length;
@@ -572,6 +585,14 @@ function TurnView({ turn, onCancel, onRecord, onOpenInData, onRetry }: { turn: T
         {showSteps || (turn.status === "running" && turn.steps.length) ? <Steps steps={showSteps ? turn.steps : turn.steps.slice(-4)} /> : null}
         {answer}
         {existing && keys.length ? <EvidenceRows keys={keys} ids={ids} onRecord={(at) => onRecord(keys, at)} onOpenInData={onOpenInData} /> : null}
+        {checkError !== null ? (
+          <div className="agent-error" role="alert">
+            {t("The cited records could not be checked: {error}", { error: checkError })}{" "}
+            <button type="button" className="list-match__link" onClick={() => setAttempt((n) => n + 1)}>
+              {t("Try again")}
+            </button>
+          </div>
+        ) : null}
         {turn.error ? (
           <div className="agent-error" role="alert">
             <strong>{t("Error")}</strong> {turn.error}
@@ -580,7 +601,8 @@ function TurnView({ turn, onCancel, onRecord, onOpenInData, onRetry }: { turn: T
         {turn.status === "done" ? (
           <div className="agent-bubble__foot">
             <span>
-              {found.length ? tn(found.length, "{n} supporting record", "{n} supporting records") : t("no evidence")}
+              {/* Counted only once checked: a key the model invented is no supporting record. */}
+              {keys.length && !existing ? (checkError !== null ? t("evidence not checked") : t("Checking …")) : found.length ? tn(found.length, "{n} supporting record", "{n} supporting records") : t("no evidence")}
               {missing.size ? ` · ${t("{n} not in the case", { n: missing.size })}` : ""}
               {turn.finishedAt ? ` · ${Math.round((turn.finishedAt - turn.startedAt) / 1000)} s` : ""}
               {turn.tokens ? ` · ${t("{n} tokens", { n: formatCount(turn.tokens) })}` : ""}

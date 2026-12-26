@@ -50,6 +50,11 @@ pub struct EmbedArgs {
     /// Do not create anything: search the existing embeddings for this text.
     #[arg(long)]
     pub query: Option<String>,
+    /// Approve, for this case, sending its texts, thumbnails and search texts to a cloud embedding
+    /// service (recorded in the sidecar and the activity log). Without it a cloud service is
+    /// refused unless the case approved it before (ADR 0080 addendum 2026-12-26).
+    #[arg(long)]
+    pub approve_cloud: bool,
     /// Number of hits for `--query` (default 10).
     #[arg(long, default_value_t = 10)]
     pub hits: usize,
@@ -121,7 +126,7 @@ pub enum AiCmd {
     },
 }
 
-fn cfg_dir(flag: Option<PathBuf>) -> Option<PathBuf> {
+pub(super) fn cfg_dir(flag: Option<PathBuf>) -> Option<PathBuf> {
     flag.or_else(|| flown6_view::launcher::config_dir(&flown6_view::ViewOptions::default()))
 }
 
@@ -160,6 +165,7 @@ pub fn enrich(a: EnrichArgs, json: bool) -> CliResult {
     let (case, sidecar, stores): (PathBuf, PathBuf, Vec<flown6_case::store::MediaStore>) =
         if a.case.is_dir() && flown6_case::fall::is_fall(&a.case) {
             let f = flown6_case::fall::Fall::open(&a.case).map_err(input)?;
+            super::settle_annotations(&f)?;
             _reader = f.index_reader(true).ok();
             let stores = f
                 .manifest
@@ -191,6 +197,11 @@ pub fn enrich(a: EnrichArgs, json: bool) -> CliResult {
         let h = flown6_ai::enrich::grant_case_consent(&sidecar, &s, &who).map_err(ai_err)?;
         if !h.is_empty() {
             eprintln!("Consent for this case recorded: {}", h.join(", "));
+        }
+    } else if s.enrich_missing_consent().is_empty() {
+        let missing = flown6_ai::enrich::case_missing_consent(&sidecar, &s).map_err(ai_err)?;
+        if !missing.is_empty() {
+            return Err(input(no_case_consent(&missing)));
         }
     }
     let opts = flown6_ai::enrich::Options {
@@ -236,6 +247,50 @@ pub fn enrich(a: EnrichArgs, json: bool) -> CliResult {
     Ok(())
 }
 
+/// The refusal of a cloud service the case has not approved, with the option that approves it.
+fn no_case_consent(hosts: &[String]) -> anyhow::Error {
+    anyhow::anyhow!(
+        "sending the content of this case to {} has not been approved for this case; nothing was sent. Pass --approve-cloud to approve it (recorded in the activity log)",
+        hosts.join(", ")
+    )
+}
+
+/// [`embed_consent`] before a run with `--embed` starts: a missing option must not show after hours.
+pub(super) fn check_embed_consent(
+    case: &Path,
+    dir: Option<&Path>,
+    approve: bool,
+) -> Result<(), crate::out::CliError> {
+    let s = AiSettings::read(dir);
+    if approve || !s.embeddings_active() {
+        return Ok(());
+    }
+    embed_consent(&flown6_case::store::default_notes(case), &s, "", false)
+}
+
+/// Consent of the case for a cloud embedding service: recorded with `--approve-cloud`, otherwise it
+/// must be there already. The library refuses as well; here the message names the option.
+fn embed_consent(
+    sidecar: &Path,
+    s: &AiSettings,
+    who: &str,
+    approve: bool,
+) -> Result<(), crate::out::CliError> {
+    use flown6_ai::embed::{case_missing_consent, grant_case_consent};
+    if approve {
+        let h = grant_case_consent(sidecar, s, who).map_err(ai_err)?;
+        if !h.is_empty() {
+            eprintln!("Consent for this case recorded: {}", h.join(", "));
+        }
+        return Ok(());
+    }
+    let missing = case_missing_consent(sidecar, s).map_err(ai_err)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(input(no_case_consent(&missing)))
+}
+
 /// Creates the embeddings of `case` with the settings in `dir`; used by `flowN6 embed` and
 /// `flowN6 run --embed`.
 pub fn embed_case(
@@ -245,6 +300,7 @@ pub fn embed_case(
     only: Option<&str>,
     redo: bool,
     limit: Option<u64>,
+    approve_cloud: bool,
 ) -> Result<flown6_ai::embed::Summary, crate::out::CliError> {
     let s = AiSettings::read(dir);
     if !s.embeddings_active() {
@@ -261,6 +317,7 @@ pub fn embed_case(
     // already have is taken over.
     let t = flown6_ai::embed::target(case).map_err(ai_err)?;
     let who = author(author_name);
+    embed_consent(&t.sidecar, &s, &who, approve_cloud)?;
     let opts = flown6_ai::embed::Options {
         case: &t.case,
         vectors: &t.vectors,
@@ -316,6 +373,7 @@ pub fn embed(a: EmbedArgs, json: bool) -> CliResult {
         a.only.as_deref(),
         a.redo,
         a.limit,
+        a.approve_cloud,
     )?;
     if json {
         return out::json("embed", &sum);
@@ -349,7 +407,10 @@ fn embed_query(a: &EmbedArgs, dir: Option<&Path>, q: &str, json: bool) -> CliRes
         .map_err(input)?
         .ok_or_else(|| input(anyhow::anyhow!("this case has no embeddings yet")))?;
     let started = std::time::Instant::now();
-    let qv = flown6_ai::embed::query_vector(&s, &model, q).map_err(ai_err)?;
+    embed_consent(&t.sidecar, &s, &author(a.author.clone()), a.approve_cloud)?;
+    let missing = flown6_ai::embed::case_missing_consent(&t.sidecar, &s).map_err(ai_err)?;
+    let approved = |h: &str| !missing.iter().any(|m| m == h);
+    let qv = flown6_ai::embed::query_vector(&s, &approved, &model, q).map_err(ai_err)?;
     let asked = started.elapsed();
     let hits = store
         .search(&qv, kind, a.hits.clamp(1, 1000), &[])

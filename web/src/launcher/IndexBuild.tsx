@@ -276,7 +276,7 @@ export function FallJobStatus({ job, onDone }: { job: FallJob; onDone?: (j: Fall
  */
 export function CaseChangedBanner() {
   useLang();
-  const [changed, setChanged] = useState<{ changed: string; path: string } | null>(null);
+  const [changed, setChanged] = useState<{ changed: string; path: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   usePoll(
@@ -290,8 +290,7 @@ export function CaseChangedBanner() {
               setChanged({ changed: r.changed, path: r.path });
               return false;
             },
-            // A case file (not a folder) or an older server: nothing to watch.
-            onError: () => false,
+            // An older server (404) ends the watch; a request that failed once does not.
             interval: 10000,
             hiddenInterval: 30000,
             skipHidden: true
@@ -303,7 +302,8 @@ export function CaseChangedBanner() {
     setLoading(true);
     setErr(null);
     try {
-      if (await openCaseConfirmed(changed.path)) window.location.reload();
+      // Without a path the case lies on another computer, which opens it itself.
+      if (changed.path === null || (await openCaseConfirmed(changed.path))) window.location.reload();
       else setLoading(false);
     } catch (e) {
       setErr(ts((e as Error).message));

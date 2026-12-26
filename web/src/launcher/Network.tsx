@@ -25,7 +25,7 @@ export function roleLabel(r: NodeRole): string {
 }
 
 function programLabel(p: string): string {
-  const m: Record<string, string> = { processing: "FLOW Process", cli: "FLOW Process (CLI)", analyse: t("FLOW Identify"), image: t("Disk image") };
+  const m: Record<string, string> = { processing: "FLOW Process", cli: "FLOW Process (CLI)", analyse: t("FLOW Identify"), image: t("Disk image"), "live-volatile": t("Volatile data"), "live-memory": t("Memory (RAM)") };
   return m[p] ?? p;
 }
 
@@ -81,16 +81,20 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
   const [pick, setPick] = useState<number | null>(null);
   // The form as last loaded or saved: closing with other values asks first.
   const [saved, setSaved] = useState("");
+  const savedNow = useRef(saved);
   const [browserDirty, setBrowserDirty] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   // Escape goes the same way as the close button (asks first when something is unsaved).
   useDialog(dialog, () => close());
 
-  const take = (c: NetConfig) => {
+  /** `keep`: the answer to another action (pairing, removing, on/off) – input not saved yet stays. */
+  const take = (c: NetConfig, keep = false) => {
     setCfg(c);
     const d = { name: c.name, serve: c.serve, port: String(c.port), roles: c.roles, slots: String(c.processSlots), shares: c.shares.length ? c.shares : [{ name: "cases", path: "" }], systemDisk: c.allowRemoteSystemDisk };
-    setDraft(d);
-    setSaved(JSON.stringify(d));
+    const before = savedNow.current;
+    setDraft((prev) => (keep && prev && JSON.stringify(prev) !== before ? prev : d));
+    savedNow.current = JSON.stringify(d);
+    setSaved(savedNow.current);
     onChanged(c);
   };
   const dirty = (!!draft && JSON.stringify(draft) !== saved) || browserDirty;
@@ -134,7 +138,7 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
     }
   };
 
-  const toggle = (enabled: boolean) => run(async () => take(await net.save({ enabled })));
+  const toggle = (enabled: boolean) => run(async () => take(await net.save({ enabled }), true));
 
   const save = () =>
     run(async () => {
@@ -157,7 +161,7 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
       setAddr("");
       setCode("");
       setMsg(t("Node “{name}” paired (fingerprint {fp}).", { name: r.node.name, fp: r.short }));
-      take(await net.config());
+      take(await net.config(), true);
     });
 
   const setShare = (i: number, patch: Partial<NetShare>) => draft && setDraft({ ...draft, shares: draft.shares.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
@@ -214,7 +218,8 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
                       </thead>
                       <tbody>
                         {draft.shares.map((s, i) => {
-                          const c = checks[s.name];
+                          // Only for the path that was checked, not for one typed since.
+                          const c = checks[s.name]?.path === s.path ? checks[s.name] : undefined;
                           return (
                             <tr key={i}>
                               <td>
@@ -322,7 +327,7 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
                                   <li key={p.id}>
                                     <strong>{p.name}</strong> <code title={p.fingerprint}>{p.id}</code>
                                     <span className="reports-hint"> · {clock(p.pairedMs)}</span>
-                                    <button type="button" className="hx3-btn hx3-btn--sm hx3-btn--quiet" disabled={busy} onClick={() => window.confirm(t("Remove orchestrator “{name}”? It will no longer be able to submit jobs.", { name: p.name })) && void run(async () => take(await net.removePeer(p.id)))}>
+                                    <button type="button" className="hx3-btn hx3-btn--sm hx3-btn--quiet" disabled={busy} onClick={() => window.confirm(t("Remove orchestrator “{name}”? It will no longer be able to submit jobs.", { name: p.name })) && void run(async () => take(await net.removePeer(p.id), true))}>
                                       {t("Remove")}
                                     </button>
                                   </li>
@@ -355,7 +360,7 @@ export function NetworkDialog({ roots, onClose, onChanged }: { roots: Array<{ la
                             <code title={n.fingerprint}>{n.id}</code>
                             <button type="button" className="hx3-btn hx3-btn--sm hx3-btn--quiet" disabled={busy} onClick={() => window.confirm(t("Remove node “{name}”?", { name: n.name })) && void run(async () => {
                               await net.removeNode(n.id);
-                              take(await net.config());
+                              take(await net.config(), true);
                             })}>
                               {t("Remove")}
                             </button>
@@ -564,7 +569,7 @@ export function Dashboard({ cases, onOpenCase, onNetwork, toast }: { cases: Case
     if (row.q) return act(() => net.cancelJob(row.m.node, row.q!.id), t("Cancellation requested."));
     const c = st?.controls.find((x) => x.runId === row.r.id);
     if (!c) return toast(t("This run cannot be cancelled here (e.g. `flowN6 run` in a console)."), true);
-    return act(() => (c.kind === "image" ? net.cancelImage(row.m.node, c.id) : net.cancelAnalyse(row.m.node, c.id)), t("Cancellation requested."));
+    return act(() => (c.kind === "image" ? net.cancelImage(row.m.node, c.id) : c.kind === "live" ? net.cancelLive(row.m.node, c.id) : net.cancelAnalyse(row.m.node, c.id)), t("Cancellation requested."));
   };
 
   return (

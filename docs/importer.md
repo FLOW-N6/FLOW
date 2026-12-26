@@ -60,7 +60,8 @@ image (whatever operating system it contains) and never replace an official desc
 All field types, time formats, value tables (`values:`) and views are described in
 [description-format.md](description-format.md). Times in any text layout: `format: pattern` with
 `pattern: "%d.%m.%Y %H:%M"` (directives `%Y %y %m %d %H %I %M %S %f %p %b %z`). Excel stores
-dates as numbers: `format: ole_date`.
+dates as numbers: `format: ole_date`. Workbooks with the 1904 date system (older Excel for Mac) are
+recognised and counted from 1904; the run report has a note.
 
 The `category` decides where the records appear in the viewer (`messaging`, `calls`, `contacts`,
 `calendar`, `email`, `location`, `activity`, `logs`, `documents`, `other` …). `views:` adds the

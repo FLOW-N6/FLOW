@@ -3,6 +3,7 @@
 
 pub mod diag;
 pub mod findings;
+pub mod fixture;
 pub mod glob;
 pub mod importers;
 pub mod level;

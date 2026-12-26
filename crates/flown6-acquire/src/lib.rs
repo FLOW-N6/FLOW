@@ -12,6 +12,8 @@
 //! Sources are only read. All formats are own pure-Rust implementations (ADR 0002);
 //! every result is cross-checked with the readers from `flown6-image`.
 
+#[cfg(windows)]
+mod ads;
 pub mod aff4;
 pub mod browse;
 pub mod crypt;
@@ -36,7 +38,7 @@ pub mod writeblock;
 
 pub use crypt::Decrypt;
 pub use hash::{Digests, HashSet};
-pub use job::{Event, Options, acquire, acquire_from, free_space, verify_image};
+pub use job::{Event, Options, acquire, acquire_from, free_space, verify_image, verify_raw_image};
 pub use report::Report;
 pub use source::{Device, Source, SourceInfo, Storage, list_devices, list_storage, open_source};
 

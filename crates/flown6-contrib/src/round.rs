@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 /// Folder of the rounds in the case.
 pub const DIR: &str = "contrib";
 pub const FILE: &str = "round.json";
+const LOCK: &str = "round.lock";
 const FORMAT: &str = "flown6-contrib-round/1";
 
 /// Status of a round.
@@ -301,6 +302,22 @@ impl Round {
         Ok(())
     }
 
+    /// Held while an analysis works on the round, so that [`finish_interrupted`] can tell a running
+    /// one from an interrupted one; the system releases it when the process ends in any way.
+    /// `None`: another process holds it.
+    pub fn lock(&self) -> Result<Option<std::fs::File>> {
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join(LOCK))?;
+        match f.try_lock() {
+            Ok(()) => Ok(Some(f)),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+
     pub fn note(&mut self, text: &str) {
         let now = now_ms();
         self.file.updated_ms = now;
@@ -443,6 +460,122 @@ pub fn build_supplement(
     Ok(id)
 }
 
+/// Takes a round whose description passed the check into the case: supplement source, status
+/// `pending`, local catalog. Only a round that got through all of it may replace the previous one
+/// ([`replace_previous`]), and nothing before the last step touches what belongs to the previous
+/// one: the local catalog has one entry per description ID, which still points to the previous
+/// round until then. On an error the round is `failed`, and its supplement source is detached.
+pub fn accept(
+    target: &mut CaseTarget,
+    round: &mut Round,
+    catalog_root: &Path,
+    config_dir: Option<&Path>,
+    author: &str,
+    progress: &mut dyn FnMut(&str),
+) -> Result<String> {
+    let label = target.fall.manifest.name.clone();
+    let done = build_supplement(target, round, catalog_root, author, progress).and_then(|id| {
+        round.set_status(status::PENDING, "Check without ground truth passed");
+        round.save()?;
+        if let Some(c) = config_dir {
+            register_local(c, round, &label)?;
+        }
+        Ok(id)
+    });
+    if let Err(e) = &done {
+        round.set_status(status::FAILED, &format!("Supplement source: {e}"));
+        round.save()?;
+        // Attached, but the index or a later step failed: a failed round has no data in the case.
+        detach_supplement(&mut target.fall, round, author, "round failed")?;
+    }
+    done
+}
+
+/// Discards the round that `round` replaces. Only for a round taken in by [`accept`].
+pub fn replace_previous(
+    fall: &mut Fall,
+    round: &Round,
+    config_dir: Option<&Path>,
+    author: &str,
+) -> Result<Option<u32>> {
+    let Some(n) = round.file.previous else {
+        return Ok(None);
+    };
+    let mut prev = Round::by_number(fall, n)?;
+    if prev.file.status == status::REJECTED {
+        return Ok(None);
+    }
+    let why = format!("replaced by round {}", round.file.round);
+    reject(fall, &mut prev, config_dir, author, &why)?;
+    Ok(Some(n))
+}
+
+/// Finishes what an interrupted analysis (crash, power loss) left half done: a failed round whose
+/// supplement source is still attached loses it, and a round that was taken in replaces its
+/// previous one. Rounds another process is working on ([`Round::lock`]) are left alone.
+pub fn finish_interrupted(
+    fall: &mut Fall,
+    config_dir: Option<&Path>,
+    author: &str,
+) -> Result<Vec<String>> {
+    let mut said = Vec::new();
+    for round in list(fall) {
+        let n = round.file.round;
+        let Some(_lock) = round.lock()? else {
+            continue;
+        };
+        // As it is now: the other process may have ended between the listing and the lock.
+        let round = Round::by_number(fall, n)?;
+        match round.file.status.as_str() {
+            status::REJECTED => {}
+            status::FAILED => {
+                if detach_supplement(fall, &round, author, "round was interrupted")? {
+                    said.push(format!(
+                        "Round {n} was interrupted: its supplement source is detached"
+                    ));
+                }
+            }
+            _ => {
+                let open = round.file.previous.is_some_and(|p| {
+                    Round::by_number(fall, p).is_ok_and(|p| p.file.status != status::REJECTED)
+                });
+                if open {
+                    if round.file.status == status::PENDING
+                        && let Some(c) = config_dir
+                    {
+                        let label = fall.manifest.name.clone();
+                        register_local(c, &round, &label)?;
+                    }
+                    if let Some(p) = replace_previous(fall, &round, config_dir, author)? {
+                        said.push(format!("Round {p} discarded (replaced by round {n})"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(said)
+}
+
+/// Detaches the round's supplement source from the case, if attached; its case file stays.
+fn detach_supplement(fall: &mut Fall, round: &Round, author: &str, why: &str) -> Result<bool> {
+    // By number, not from `round.json`: after an interruption it is not recorded there yet.
+    let id = fall::supplement_id(&round.file.exhibit, round.file.round);
+    if fall.exhibit(&id).is_none() {
+        return Ok(false);
+    }
+    fall.remove_exhibit(&id, author)
+        .map_err(|e| ContribError::Input(e.to_string()))?;
+    // Not recorded is not done (ADR 0090 §3): a failed entry fails the rejection.
+    let n = fall
+        .notes()
+        .map_err(|e| ContribError::Internal(e.to_string()))?;
+    n.log(author, "contrib.supplement.reject", Some(&id), Some(why))
+        .map_err(|e| ContribError::Internal(e.to_string()))?;
+    fall.build_index(&mut |_| {})
+        .map_err(|e| ContribError::Input(format!("Case index: {e}")))?;
+    Ok(true)
+}
+
 /// Discards a round: detach the supplement source (the case file stays), remove local
 /// descriptions, status `rejected`.
 pub fn reject(
@@ -452,20 +585,7 @@ pub fn reject(
     author: &str,
     why: &str,
 ) -> Result<()> {
-    if let Some(id) = round.file.supplement.clone()
-        && fall.exhibit(&id).is_some()
-    {
-        fall.remove_exhibit(&id, author)
-            .map_err(|e| ContribError::Input(e.to_string()))?;
-        // Not recorded is not done (ADR 0090 §3): a failed entry fails the rejection.
-        let n = fall
-            .notes()
-            .map_err(|e| ContribError::Internal(e.to_string()))?;
-        n.log(author, "contrib.supplement.reject", Some(&id), Some(why))
-            .map_err(|e| ContribError::Internal(e.to_string()))?;
-        fall.build_index(&mut |_| {})
-            .map_err(|e| ContribError::Input(format!("Case index: {e}")))?;
-    }
+    detach_supplement(fall, round, author, why)?;
     if let Some(c) = config_dir {
         update_local(c, round, None)?;
     }

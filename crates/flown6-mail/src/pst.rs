@@ -22,8 +22,6 @@ use std::rc::Rc;
 const ROOT_FOLDER: u32 = 0x122;
 /// Folder nesting deeper than this is treated as a loop.
 const MAX_DEPTH: usize = 64;
-/// Embedded messages inside embedded messages, at most this deep.
-const MAX_EMBED: usize = 8;
 
 /// `wVer` of the header: ANSI (14, 15) or Unicode (23, 36 = 4 KiB OST).
 fn is_ansi(r: &mut dyn ReadSeek) -> Result<bool> {
@@ -152,18 +150,24 @@ fn props_of<'a>(it: impl Iterator<Item = (&'a u16, &'a PropertyValue)>, skip: &[
             p.insert(*id, x);
         }
     }
+    p.strip_subject_marker();
     p.resolve_code_page();
     p
 }
 
-/// Rows of a table as property maps (recipient and attachment tables).
-fn table_rows(table: &dyn TableContext) -> Vec<(u32, Props)> {
+/// Rows of a table as property maps (recipient and attachment tables), and how many rows could
+/// not be read.
+fn table_rows(table: &dyn TableContext) -> (Vec<(u32, Props)>, usize) {
     let ctx = table.context();
     let cols = ctx.columns();
-    table
+    let mut unreadable = 0;
+    let rows = table
         .rows_matrix()
         .filter_map(|row| {
-            let values = row.columns(ctx).ok()?;
+            let Ok(values) = row.columns(ctx) else {
+                unreadable += 1;
+                return None;
+            };
             let mut p = Props::default();
             for (col, v) in cols.iter().zip(values) {
                 let Some(v) = v else { continue };
@@ -175,14 +179,19 @@ fn table_rows(table: &dyn TableContext) -> Vec<(u32, Props)> {
             }
             Some((u32::from(row.id()), p))
         })
-        .collect()
+        .collect();
+    (rows, unreadable)
 }
 
-fn recipients(table: Option<&Rc<dyn TableContext>>, code_page: Option<u32>) -> Vec<Recipient> {
+fn recipients(
+    table: Option<&Rc<dyn TableContext>>,
+    code_page: Option<u32>,
+) -> (Vec<Recipient>, usize) {
     let Some(t) = table else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
-    table_rows(t.as_ref())
+    let (rows, unreadable) = table_rows(t.as_ref());
+    let list = rows
         .into_iter()
         .map(|(_, mut p)| {
             p.code_page = code_page;
@@ -195,7 +204,8 @@ fn recipients(table: Option<&Rc<dyn TableContext>>, code_page: Option<u32>) -> V
                 smtp: p.text(mapi::SMTP_ADDRESS),
             }
         })
-        .collect()
+        .collect();
+    (list, unreadable)
 }
 
 fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
@@ -285,8 +295,10 @@ macro_rules! flavor {
                 if *stop || depth > MAX_DEPTH {
                     return;
                 }
-                let opened =
-                    entry_id(store, nid).and_then(|e| store.open_folder(&e).map_err(io_err));
+                let opened = catch_unwind(AssertUnwindSafe(|| {
+                    entry_id(store, nid).and_then(|e| store.open_folder(&e).map_err(io_err))
+                }))
+                .unwrap_or_else(|p| Err(MailError::Format(panic_text(p.as_ref()))));
                 let f = match opened {
                     Ok(f) => f,
                     Err(e) => {
@@ -303,29 +315,39 @@ macro_rules! flavor {
                 } else {
                     crate::join(parent, &name)
                 };
-                if let Some(ct) = f.contents_table() {
-                    let ids: Vec<u32> = ct
-                        .rows_matrix()
-                        .filter(|r| match (ctx.filter, row_class(ct.as_ref(), r)) {
-                            (Some(keep), Some(class)) => keep(&class),
-                            _ => true,
-                        })
-                        .map(|r| u32::from(r.id()))
-                        .filter(|mid| ctx.only.is_none_or(|o| o == *mid))
-                        .collect();
+                // The tables are read under `catch_unwind` like the messages: a broken one costs
+                // this folder's messages or subfolders, not the store.
+                let ids = catch_unwind(AssertUnwindSafe(|| {
+                    f.contents_table().map(|ct| {
+                        ct.rows_matrix()
+                            .filter(|r| match (ctx.filter, row_class(ct.as_ref(), r)) {
+                                (Some(keep), Some(class)) => keep(&class),
+                                _ => true,
+                            })
+                            .map(|r| u32::from(r.id()))
+                            .filter(|mid| ctx.only.is_none_or(|o| o == *mid))
+                            .collect::<Vec<u32>>()
+                    })
+                }))
+                .unwrap_or_else(|p| {
+                    let p = panic_text(p.as_ref());
+                    sum.error(format!("{path}: message list of the folder: {p}"));
+                    None
+                });
+                if let Some(ids) = ids {
                     for mid in ids {
                         if *stop {
                             return;
                         }
                         match catch_unwind(AssertUnwindSafe(|| message(store, ctx, mid, &path))) {
-                            Ok(Ok((items, warnings))) => {
+                            Ok(Ok((items, warnings, unread_nested))) => {
+                                sum.unread_nested += unread_nested;
                                 // The item is delivered; what is missing of it is named.
                                 for w in warnings {
                                     sum.partial(w);
                                 }
                                 for it in items {
-                                    sum.items += 1;
-                                    if !on_item(it) {
+                                    if !crate::deliver(on_item, it, sum) {
                                         *stop = true;
                                         return;
                                     }
@@ -343,14 +365,22 @@ macro_rules! flavor {
                         }
                     }
                 }
-                if let Some(ht) = f.hierarchy_table() {
-                    let subs: Vec<u32> = ht
-                        .rows_matrix()
-                        .map(|r| u32::from(r.id()))
-                        .filter(|id| {
-                            matches!(NodeId::from(*id).id_type(), Ok(NodeIdType::NormalFolder))
-                        })
-                        .collect();
+                let subs = catch_unwind(AssertUnwindSafe(|| {
+                    f.hierarchy_table().map(|ht| {
+                        ht.rows_matrix()
+                            .map(|r| u32::from(r.id()))
+                            .filter(|id| {
+                                matches!(NodeId::from(*id).id_type(), Ok(NodeIdType::NormalFolder))
+                            })
+                            .collect::<Vec<u32>>()
+                    })
+                }))
+                .unwrap_or_else(|p| {
+                    let p = panic_text(p.as_ref());
+                    sum.error(format!("{path}: subfolder list of the folder: {p}"));
+                    None
+                });
+                if let Some(subs) = subs {
                     drop(f);
                     for sub in subs {
                         folder(store, ctx, sub, &path, depth + 1, sum, on_item, stop);
@@ -378,18 +408,19 @@ macro_rules! flavor {
                 read.unwrap_or_else(|p| Err(MailError::Format(panic_text(p.as_ref()))))
             }
 
-            /// A message and its embedded messages (attachments `afEmbeddedMessage`).
+            /// A message and its embedded messages (attachments `afEmbeddedMessage`), what could
+            /// not be read of them, and how many messages embedded in those were not read.
             fn message(
                 store: &Rc<$store>,
                 ctx: &WalkCtx<'_>,
                 mid: u32,
                 folder: &str,
-            ) -> Result<(Vec<Item>, Vec<String>)> {
+            ) -> Result<(Vec<Item>, Vec<String>, usize)> {
                 let eid = entry_id(store, mid)?;
                 let m = <$message>::read(store.clone(), &eid, None).map_err(io_err)?;
                 let mut props = props_of(m.properties().iter(), &[]);
                 ctx.names.resolve(&mut props);
-                let recips = recipients(m.recipient_table(), props.code_page);
+                let (recips, lost_recips) = recipients(m.recipient_table(), props.code_page);
                 let id = format!("nid:0x{mid:08X}");
                 let dir = crate::join(
                     folder,
@@ -401,13 +432,21 @@ macro_rules! flavor {
                 let mut out = Vec::new();
                 let mut atts = Vec::new();
                 let mut warnings = Vec::new();
+                let mut unread_nested = 0;
                 // Damaged parts (attachment/recipient table, single properties): the message is
                 // delivered with what is readable, the rest is named.
                 for e in m.read_errors() {
                     warnings.push(format!("{dir}: message partly readable: {e}"));
                 }
+                if lost_recips > 0 {
+                    warnings.push(format!("{dir}: {lost_recips} recipient(s) not readable"));
+                }
                 if let Some(at) = m.attachment_table() {
-                    for (index, (aid, row)) in table_rows(at.as_ref()).into_iter().enumerate() {
+                    let (rows, lost) = table_rows(at.as_ref());
+                    if lost > 0 {
+                        warnings.push(format!("{dir}: {lost} attachment(s) not readable"));
+                    }
+                    for (index, (aid, row)) in rows.into_iter().enumerate() {
                         let read = catch_unwind(AssertUnwindSafe(|| {
                             <$attachment>::read(m.clone(), NodeId::from(aid), None)
                         }));
@@ -472,8 +511,9 @@ macro_rules! flavor {
                         &parent_dir,
                         folder,
                         props.code_page,
-                        1,
                         &mut items,
+                        &mut warnings,
+                        &mut unread_nested,
                     );
                 }
                 let mut all = vec![Item {
@@ -486,7 +526,7 @@ macro_rules! flavor {
                     attachments: atts,
                 }];
                 all.extend(items);
-                Ok((all, warnings))
+                Ok((all, warnings, unread_nested))
             }
         }
     };
@@ -504,22 +544,27 @@ fn embedded_item(
     dir: &str,
     folder: &str,
     code_page: Option<u32>,
-    depth: usize,
     out: &mut Vec<Item>,
+    warnings: &mut Vec<String>,
+    unread_nested: &mut usize,
 ) {
-    if depth > MAX_EMBED {
-        return;
-    }
     let mut props = props_of(m.properties().iter(), &[]);
     names.resolve(&mut props);
     if props.code_page.is_none() {
         props.code_page = code_page;
     }
-    let recips = recipients(m.recipient_table(), props.code_page);
-    let mut atts: Vec<Attachment> = m
+    let (recips, lost_recips) = recipients(m.recipient_table(), props.code_page);
+    let (rows, lost) = m
         .attachment_table()
         .map(|t| table_rows(t.as_ref()))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if lost_recips > 0 {
+        warnings.push(format!("{dir}: {lost_recips} recipient(s) not readable"));
+    }
+    if lost > 0 {
+        warnings.push(format!("{dir}: {lost} attachment(s) not readable"));
+    }
+    let mut atts: Vec<Attachment> = rows
         .into_iter()
         .enumerate()
         .map(|(i, (_, p))| Attachment {
@@ -533,6 +578,7 @@ fn embedded_item(
         })
         .collect();
     crate::name_attachments(dir, &mut atts);
+    *unread_nested += atts.iter().filter(|a| a.embedded).count();
     out.push(Item {
         folder: folder.to_string(),
         id: format!("{parent_id}/att:{index}"),

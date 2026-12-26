@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Activity, type Report, type ReportDisplay, type TagRun } from "../adapter";
 import { runState, runSummary, UndoRunButton } from "../components/QueryTag";
 import { download } from "../geo";
+import { streamDownload } from "../download";
 import { formatCount, formatTime, isoTime, shortHash } from "../format";
 import { DownloadSmall, TrashIcon } from "../icons";
 import { useApp } from "../state";
@@ -246,7 +247,7 @@ function ActivityLog() {
    *  one; otherwise (HTML export) from the pages. */
   const csv = async () => {
     if (api.activityCsvUrl) {
-      window.location.href = api.activityCsvUrl();
+      streamDownload(api.activityCsvUrl());
       return;
     }
     setExporting(true);

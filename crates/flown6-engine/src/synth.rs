@@ -18,14 +18,16 @@
 //! Integers below 10^5 outside timestamp columns (IDs, flags, counters, foreign keys)
 //! and integer primary keys are preserved so that joins and enumerations stay correct. Equal original values are replaced the same way everywhere
 //! (memo); this yields the mapping original → synthetic, with which the ground truth is
-//! rewritten in the same step ([`rewrite_truth`]). The mapping never leaves the process.
+//! rewritten in the same step ([`rewrite_truth`]). The mapping never leaves the process, and neither
+//! does the random secret of the run the replacements depend on: two runs over the same source
+//! give different files.
 
 use crate::inspect::{
     ToolError, columns, file_type, leveldb_entries, open_sqlite, quote_ident, resolve_path,
     sql_string, table_list,
 };
 use crate::redact::{
-    REDACTOR_VERSION, Redactor, Rng, TextClass, classify, coordinate_axis, fake_phone,
+    REDACTOR_VERSION, Redactor, Rng, Secret, TextClass, classify, coordinate_axis, fake_phone,
     is_identifier, scramble,
 };
 use crate::time::{Num, epoch_to_ns, format_iso, ns_to_epoch, parse_iso};
@@ -50,6 +52,9 @@ pub struct SynthOptions {
     pub mode: Mode,
     /// Upper limit of rows per table in synthesis mode (fixtures stay small).
     pub max_rows: u64,
+    /// Secret of the run ([`crate::redact`]); all files of a package share it so that values
+    /// occurring in several files are replaced the same way. `default()` starts a new run.
+    pub secret: Secret,
 }
 
 impl Default for SynthOptions {
@@ -57,6 +62,7 @@ impl Default for SynthOptions {
         SynthOptions {
             mode: Mode::Synthesize,
             max_rows: 10_000,
+            secret: Secret::random(),
         }
     }
 }
@@ -156,6 +162,7 @@ impl ColCtx {
 /// Memoized mapping original → generated. Lives only in memory.
 pub struct Mapper {
     pub mode: Mode,
+    secret: Secret,
     red: Redactor,
     text: HashMap<String, String>,
     used_text: HashSet<String>,
@@ -250,10 +257,11 @@ fn trailing_zeros(v: i64) -> u32 {
 }
 
 impl Mapper {
-    pub fn new(mode: Mode) -> Mapper {
+    pub fn new(mode: Mode, secret: &Secret) -> Mapper {
         Mapper {
             mode,
-            red: Redactor::new(),
+            secret: secret.clone(),
+            red: Redactor::with_secret(secret),
             text: HashMap::new(),
             used_text: HashSet::new(),
             ints: HashMap::new(),
@@ -282,7 +290,10 @@ impl Mapper {
         }
         let mut out = v;
         for attempt in 0..32u8 {
-            let mut rng = Rng::new(&[b"int", &v.to_le_bytes(), ctx.name.as_bytes(), &[attempt]]);
+            let mut rng = Rng::new(
+                &self.secret,
+                &[b"int", &v.to_le_bytes(), ctx.name.as_bytes(), &[attempt]],
+            );
             out = match ts {
                 Some(fmt) => {
                     let Some(ns) = num_ns(fmt, v as f64, Some(v)) else {
@@ -325,7 +336,10 @@ impl Mapper {
         if let Some(x) = self.floats.get(&v.to_bits()) {
             return *x;
         }
-        let mut rng = Rng::new(&[b"float", &v.to_bits().to_le_bytes(), ctx.name.as_bytes()]);
+        let mut rng = Rng::new(
+            &self.secret,
+            &[b"float", &v.to_bits().to_le_bytes(), ctx.name.as_bytes()],
+        );
         let ts = ctx.ts.or_else(|| detect_ts(v, v));
         let out = if coordinate_axis(&ctx.name).is_some() {
             0.05 + 0.9 * rng.unit()
@@ -387,7 +401,7 @@ impl Mapper {
     }
 
     fn gen_text(&mut self, s: &str, ctx: &ColCtx, attempt: u8) -> String {
-        let mut rng = Rng::new(&[b"text", s.as_bytes(), &[attempt]]);
+        let mut rng = Rng::new(&self.secret, &[b"text", s.as_bytes(), &[attempt]]);
         let class = classify(s);
         if class == TextClass::Empty {
             return String::new();
@@ -496,11 +510,14 @@ impl Mapper {
         } else {
             0
         };
-        let mut rng = Rng::new(&[
-            b"blob",
-            &(b.len() as u64).to_le_bytes(),
-            &b[..b.len().min(64)],
-        ]);
+        let mut rng = Rng::new(
+            &self.secret,
+            &[
+                b"blob",
+                &(b.len() as u64).to_le_bytes(),
+                &b[..b.len().min(64)],
+            ],
+        );
         let mut out = b[..magic].to_vec();
         out.extend((magic..len).map(|_| rng.byte()));
         out
@@ -615,7 +632,7 @@ pub fn synthesize_file(
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut mapper = Mapper::new(opts.mode);
+    let mut mapper = Mapper::new(opts.mode, &opts.secret);
     let needles = truth.map(Needles::from_truth).unwrap_or_default();
     let mut warnings = Vec::new();
     let mut tables = Vec::new();
@@ -663,10 +680,10 @@ pub fn synthesize_file(
     let pii_hits = if out.is_dir() {
         walk(out)
             .iter()
-            .map(|p| crate::validate::pii_scan_file(p, "").len())
+            .map(|p| crate::pii_scan::pii_scan_file(p, "").len())
             .sum()
     } else {
-        crate::validate::pii_scan_file(out, "").len()
+        crate::pii_scan::pii_scan_file(out, "").len()
     };
     let (rewritten, truth_report) = match truth {
         Some(entries) => {
@@ -1260,10 +1277,10 @@ fn synth_leveldb(
                 }
             }
             // Binary keys (e.g. IndexedDB with UTF-16 names) are never copied: generated
-            // bytes of the same length, distinct per key and reproducible.
+            // bytes of the same length, distinct per key and the same within a run.
             Err(_) => {
                 binary_keys += 1;
-                let mut rng = Rng::new(&[b"key", k]);
+                let mut rng = Rng::new(&m.secret, &[b"key", k]);
                 k.iter().map(|_| rng.byte()).collect()
             }
         };
@@ -1668,7 +1685,7 @@ mod tests {
         // Four ideographic spaces (3 bytes each): byte 10 lies in the middle of a character.
         let s = "\u{3000}\u{3000}\u{3000}\u{3000}2026-10-20T14:03:12Z ";
         for mode in [Mode::Synthesize, Mode::Redact] {
-            let out = Mapper::new(mode).text(s, &ColCtx::named("t"));
+            let out = Mapper::new(mode, &Secret::fixed(1)).text(s, &ColCtx::named("t"));
             assert!(
                 out.starts_with("\u{3000}\u{3000}\u{3000}\u{3000}2") && out.ends_with("Z "),
                 "{out}"

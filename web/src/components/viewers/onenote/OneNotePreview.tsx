@@ -130,9 +130,11 @@ function Pages({ doc, path }: { doc: OneNoteDoc; path: string }) {
 
 function Page({ p, doc, path }: { p: OneNotePage; doc: OneNoteDoc; path: string }) {
   const title = p.title ?? p.titleLines[0] ?? t("(untitled)");
+  // Times not stored for the page itself are marked, never shown like stored ones.
+  const derived = (source: string | null | undefined) => (source ? ` (${t("from paragraph changes")})` : "");
   const note = [
-    `${t("Created")} ${time(p.created)}`,
-    `${t("Changed")} ${time(p.modified)}`,
+    `${t("Created")} ${time(p.created)}${derived(p.createdSource)}`,
+    `${t("Changed")} ${time(p.modified)}${derived(p.modifiedSource)}`,
     ...(p.linked ? [] : [t("no longer listed in the section")])
   ].join(" · ");
   const files = p.files.map((i) => [doc.files[i], i] as const).filter(([f]) => !!f);

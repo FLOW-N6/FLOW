@@ -6,7 +6,7 @@
 //! (uncompressed in the resource fork) and types 11/12 (LZFSE in the attribute or in the resource
 //! fork, [`super::lzfse`]). Other types yield `Unsupported`.
 
-use super::util::{MAX_META_READ, RunReader, le32, le64, seek_pos};
+use super::util::{MAX_META_READ, RunReader, gaps, le32, le64, seek_pos};
 use crate::{ImageError, ReadSeek, Result};
 use flate2::bufread::ZlibDecoder;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
@@ -53,13 +53,25 @@ pub(crate) fn open(
                 _ => lzvn_block(payload, size).map_err(|e| ImageError::corrupt(fmt, e))?,
             };
             let mut data = data;
-            data.resize(size as usize, 0);
+            if (data.len() as u64) < size {
+                return Err(ImageError::corrupt(
+                    fmt,
+                    format!("decmpfs data incomplete ({} of {size} bytes)", data.len()),
+                ));
+            }
+            data.truncate(size as usize);
             Ok(Box::new(Cursor::new(data)))
         }
         4 | 10 => {
             let rsrc =
                 rsrc.ok_or_else(|| ImageError::corrupt(fmt, "resource fork for decmpfs missing"))?;
             if ty == 10 {
+                if !gaps(rsrc.runs(), size.min(rsrc.size())).is_empty() {
+                    return Err(ImageError::corrupt(
+                        fmt,
+                        "resource fork for decmpfs incomplete",
+                    ));
+                }
                 return Ok(Box::new(Truncated {
                     inner: rsrc,
                     size,
@@ -327,7 +339,13 @@ impl ZlibFork {
             Codec::Lzfse => lzfse_block(&raw, want).map_err(io::Error::other)?,
             Codec::Zlib => inflate_block(&raw, want, self.fmt).map_err(io::Error::other)?,
         };
-        data.resize(want as usize, 0);
+        if (data.len() as u64) < want {
+            return Err(io::Error::other(format!(
+                "decmpfs block {i} incomplete ({} of {want} bytes)",
+                data.len()
+            )));
+        }
+        data.truncate(want as usize);
         self.cache = Some((i, data));
         Ok(())
     }
@@ -464,6 +482,23 @@ mod tests {
             Err(ImageError::Unsupported(_))
         ));
         assert!(open(b"short", None, "t").is_err());
+    }
+
+    /// Data that unpacks to less than the stated size is an error, not a file padded with zeros.
+    #[test]
+    fn short_data_is_an_error() {
+        let fails = |x: &[u8]| match open(x, None, "t") {
+            Err(_) => true,
+            Ok(mut r) => r.read_to_end(&mut Vec::new()).is_err(),
+        };
+        for (ty, data) in [(3, zlib(b"short")), (9, b"\xCCshort".to_vec())] {
+            let mut x = hdr(ty, 5);
+            x.extend_from_slice(&data);
+            assert!(!fails(&x), "type {ty}");
+            let mut x = hdr(ty, 500);
+            x.extend_from_slice(&data);
+            assert!(fails(&x), "type {ty}");
+        }
     }
 
     #[test]

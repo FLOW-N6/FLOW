@@ -264,10 +264,6 @@ impl CaseWriter {
         })
     }
 
-    pub(crate) fn conn_for_merge(&self) -> &Connection {
-        &self.conn
-    }
-
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -443,6 +439,11 @@ impl CaseWriter {
             m.length,
             m.thumb
         ])?;
+        self.add_perceptual(m)
+    }
+
+    /// Perceptual hash of a medium; an existing one stays.
+    fn add_perceptual(&self, m: &MediaRow) -> Result<()> {
         if let Some(p) = &m.perceptual {
             let mut st = self.conn.prepare_cached(
                 "INSERT OR IGNORE INTO perceptual(sha256, pdq, dihedral, quality, color) VALUES (?1,?2,?3,?4,?5)",
@@ -456,6 +457,27 @@ impl CaseWriter {
             ])?;
         }
         Ok(())
+    }
+
+    /// Completes a medium another source already gave: only columns that are empty there are
+    /// filled (a source run without MD5/SHA-1 or thumbnails must not hide what a later source
+    /// knows). Source file, offset and length stay those of the first source.
+    pub fn fill_media(&self, m: &MediaRow) -> Result<()> {
+        let mut st = self.conn.prepare_cached(
+            "UPDATE media SET md5 = CASE WHEN md5 = '' THEN ?2 ELSE md5 END, sha1 = coalesce(sha1, ?3), \
+               mime = coalesce(mime, ?4), thumb = coalesce(thumb, ?5) \
+             WHERE sha256 = ?1 AND ((md5 = '' AND ?2 != '') OR (sha1 IS NULL AND ?3 IS NOT NULL) \
+               OR (mime IS NULL AND ?4 IS NOT NULL) OR (thumb IS NULL AND ?5 IS NOT NULL))",
+        )?;
+        st.execute(params![m.sha256, m.md5, m.sha1, m.mime, m.thumb])?;
+        self.add_perceptual(m)
+    }
+
+    pub fn has_video_frames(&self, sha256: &str) -> Result<bool> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT 1 FROM video_frames WHERE sha256 = ?1")?;
+        Ok(st.exists([sha256])?)
     }
 
     pub fn has_media(&self, sha256: &str) -> Result<bool> {
@@ -667,7 +689,7 @@ impl CaseWriter {
             return self.vacuum_into_place();
         }
         self.conn.close().map_err(|(_, e)| CaseError::Sql(e))?;
-        Ok(())
+        sync_file(&self.path)
     }
 
     /// Temporary data of the finishing step: files by default ([`CaseWriter::create_with`],
@@ -724,7 +746,7 @@ impl CaseWriter {
             // Not expressible as SQL text: compact in place as before.
             self.conn.execute_batch("VACUUM;")?;
             self.conn.close().map_err(|(_, e)| CaseError::Sql(e))?;
-            return Ok(());
+            return sync_file(&self.path);
         };
         if copy.exists() {
             std::fs::remove_file(&copy)?;
@@ -736,10 +758,7 @@ impl CaseWriter {
             return Err(e.into());
         }
         // On the disk before it replaces the original: a crash leaves either file whole.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&copy)?
-            .sync_all()?;
+        sync_file(&copy)?;
         std::fs::rename(&copy, &self.path)?;
         #[cfg(unix)]
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty())
@@ -750,6 +769,26 @@ impl CaseWriter {
         Ok(())
     }
 }
+
+/// Writes a finished file through to the disk. Case files are written without journal and sync;
+/// the caller renames them over the previous one, and a power failure after that rename could
+/// otherwise leave a case file that lacks pages.
+pub(crate) fn sync_file(path: &Path) -> Result<()> {
+    #[cfg(test)]
+    SYNCED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(path.to_path_buf());
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)?
+        .sync_all()?;
+    Ok(())
+}
+
+/// Files synced so far, for the tests (a missing sync shows only after a power failure).
+#[cfg(test)]
+pub(crate) static SYNCED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// Unique view names for a set of description files. `view_name()` maps both `.` and
 /// `-` in the package name to `_`, so different IDs can collide. Deterministic:

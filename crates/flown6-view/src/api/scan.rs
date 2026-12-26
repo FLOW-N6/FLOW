@@ -706,7 +706,7 @@ pub fn media_refs(
 /// relative to the ancestors of the record's file `record_path`), where a source file with these
 /// bytes (`sha`) lies. `None` if none is found that way (name match, embedded): then the stored
 /// location stands.
-fn own_media_path(
+pub(crate) fn own_media_path(
     conn: &Connection,
     sha: &str,
     value: Option<&str>,
@@ -771,6 +771,81 @@ pub(crate) fn fill_media(conn: &Connection, st: &AppState, rows: &mut [J]) -> Ap
     fill_duplicates(conn, st, rows, &ids)?;
     fill_local_times(conn, st, rows)?;
     Ok(())
+}
+
+/// Columns for [`LocalTimes::read`] of a query over [`FROM`]; `NULL` for case files without them.
+pub(crate) fn local_time_cols(conn: &Connection) -> String {
+    let record = if flown6_case::has_column(conn, "artifacts", "ts_field") {
+        "a.local_times, a.ts_field"
+    } else {
+        "NULL, NULL"
+    };
+    let file = if flown6_case::has_column(conn, "source_files", "local_times") {
+        "s.local_times"
+    } else {
+        "NULL"
+    };
+    format!("{record}, {file}")
+}
+
+/// Which times of one record are local wall-clock time without zone (as `localTimes` of
+/// [`fill_local_times`]), for output row by row (CSV export, report).
+#[derive(Default)]
+pub(crate) struct LocalTimes {
+    pub(crate) fields: Vec<String>,
+    /// The record's time (`ts`) comes from such a field.
+    pub(crate) ts: bool,
+}
+
+impl LocalTimes {
+    /// From the columns [`local_time_cols`] at index `o` of a record of description `did`.
+    pub(crate) fn read(cat: &CaseCatalog, did: &str, r: &Row, o: usize) -> LocalTimes {
+        let record = text_lossy(r, o);
+        let file = text_lossy(r, o + 2);
+        if record.is_none() && file.is_none() {
+            return LocalTimes::default();
+        }
+        let entry = cat.get(did);
+        // The times of the file only belong to a record that is the file itself.
+        let file = file.filter(|_| {
+            entry
+                .and_then(|e| e.parsed.as_ref())
+                .is_some_and(|d| d.source.kind == flown6_catalog::SourceKind::File)
+        });
+        let fields: Vec<String> = [record, file]
+            .iter()
+            .flatten()
+            .flat_map(|l| l.split(','))
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+            .collect();
+        let ts = !fields.is_empty()
+            && text_lossy(r, o + 1)
+                .filter(|f| !f.is_empty())
+                .or_else(|| entry.and_then(|e| e.primary_time()))
+                .is_some_and(|f| fields.contains(&f));
+        LocalTimes { fields, ts }
+    }
+
+    /// The record's time as text: without `Z` when its zone is unknown.
+    pub(crate) fn iso(&self, ms: i64) -> String {
+        if self.ts {
+            time::wall_from_ms(ms)
+        } else {
+            time::iso_from_ms(ms)
+        }
+    }
+
+    /// Takes the `Z` off the local times in `data` (they are stored as if UTC).
+    pub(crate) fn strip(&self, data: &mut J) {
+        for f in &self.fields {
+            if let Some(J::String(s)) = data.get_mut(f.as_str())
+                && s.ends_with('Z')
+            {
+                s.pop();
+            }
+        }
+    }
 }
 
 /// `localTimes` (ADR 0088) and `tsField` (schema 12) of the rows: which times are local

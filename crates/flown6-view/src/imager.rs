@@ -178,8 +178,40 @@ fn browsers() -> &'static BrowserCache {
 /// At most this many volumes stay open.
 const MAX_BROWSERS: usize = 4;
 
-fn browser_key(source: &str, mount: Option<&str>, mode: Option<Mode>) -> String {
-    format!("{source}\0{}\0{mode:?}", mount.unwrap_or(""))
+/// The keys belong to it: a volume opened without them (locked) or with other ones is a different
+/// view. Only a hash of them, the cache outlives the request.
+fn browser_key(
+    source: &str,
+    mount: Option<&str>,
+    mode: Option<Mode>,
+    keys: &flown6_image::crypt::Keys,
+) -> String {
+    use flown6_image::crypt::Credential as C;
+    use sha2::{Digest, Sha256};
+    let mut each: Vec<Vec<u8>> = keys
+        .0
+        .iter()
+        .map(|k| {
+            let secret = match &k.cred {
+                C::Password(s) | C::Recovery(s) => s.as_bytes(),
+                C::KeyFile(b) | C::VolumeKey(b) => b.as_slice(),
+            };
+            let mut h = Sha256::new();
+            for part in [
+                k.target.as_deref().unwrap_or("").as_bytes(),
+                k.cred.kind().as_bytes(),
+                secret,
+            ] {
+                h.update((part.len() as u64).to_le_bytes());
+                h.update(part);
+            }
+            h.finalize().to_vec()
+        })
+        .collect();
+    each.sort();
+    each.dedup();
+    let keys: String = each.concat().iter().map(|b| format!("{b:02x}")).collect();
+    format!("{source}\0{}\0{mode:?}\0{keys}", mount.unwrap_or(""))
 }
 
 /// Opens a volume for browsing or returns the already opened one (also for the
@@ -191,7 +223,7 @@ pub(crate) fn open_browser(
     keys: &flown6_image::crypt::Keys,
     fresh: bool,
 ) -> Result<Arc<Browser>, String> {
-    let key = browser_key(source, mount, mode);
+    let key = browser_key(source, mount, mode, keys);
     if !fresh {
         let mut c = browsers().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(e) = c.iter_mut().find(|e| e.0 == key) {
@@ -1166,7 +1198,23 @@ fn quote_windows_arg(arg: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::quote_windows_arg;
+    use super::{browser_key, quote_windows_arg};
+
+    /// After unlocking, the tree must not get the locked view from the cache; the key itself does
+    /// not appear in it.
+    #[test]
+    fn opened_volumes_are_kept_per_key() {
+        let keys = |s: &[&str]| flown6_image::crypt::Keys::parse_all(s).expect("test");
+        let k = |s: &[&str]| browser_key("/dev/sda2", None, None, &keys(s));
+        assert_ne!(k(&[]), k(&["password:geheim"]));
+        assert_ne!(k(&["password:geheim"]), k(&["password:falsch"]));
+        assert_ne!(k(&["password:geheim"]), k(&["p2=password:geheim"]));
+        assert_eq!(
+            k(&["password:a", "password:b"]),
+            k(&["password:b", "password:a", "password:a"])
+        );
+        assert!(!k(&["password:geheim"]).contains("geheim"));
+    }
 
     #[test]
     fn windows_arguments_survive_the_restart() {

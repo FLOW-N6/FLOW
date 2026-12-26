@@ -107,6 +107,11 @@ pub(super) fn timestamp(b: &[u8], off: usize) -> Option<i64> {
     }
 }
 
+/// Whether the timestamp is local time of an unspecified zone (type 1, offset -2047).
+pub(super) fn zone_unknown(b: &[u8], off: usize) -> bool {
+    le16(b, off) == (1 << 12) | (-2047i16 as u16 & 0x0FFF)
+}
+
 /// OSTA CS0 string (compressed Unicode, UDF 2.1.1): first byte 8/254 = 8 bits per
 /// character (Latin-1), 16/255 = UTF-16BE. From UDF 2.50, 254/255 mark names of deleted
 /// entries and are read like 8/16.
@@ -175,10 +180,8 @@ pub(super) fn read_ad(b: &[u8], off: usize, ad_type: u16, own: u16) -> (u32, Lba
     }
 }
 
-/// Recognises a UDF volume recognition sequence entry `NSR02`/`NSR03` from 32 KiB and
-/// reports whether ISO 9660 (`CD001`) is present as well: (nsr, iso).
-pub(super) fn scan_vrs(head: &[u8]) -> (bool, bool) {
-    let mut found = (false, false);
+/// Recognises a UDF volume recognition sequence entry `NSR02`/`NSR03` from 32 KiB.
+pub(super) fn scan_vrs(head: &[u8]) -> bool {
     for step in [2048usize, 4096] {
         let mut off = 32_768usize;
         // at most 64 descriptors; the sequence ends at the first unknown entry
@@ -187,9 +190,8 @@ pub(super) fn scan_vrs(head: &[u8]) -> (bool, bool) {
                 break;
             };
             match id {
-                b"NSR02" | b"NSR03" => found.0 = true,
-                b"CD001" => found.1 = true,
-                b"BEA01" | b"TEA01" | b"CDW02" | b"BOOT2" => {}
+                b"NSR02" | b"NSR03" => return true,
+                b"CD001" | b"BEA01" | b"TEA01" | b"CDW02" | b"BOOT2" => {}
                 _ => break,
             }
             if u8_at(head, off + 6) != 1 && id != b"CD001" {
@@ -197,11 +199,8 @@ pub(super) fn scan_vrs(head: &[u8]) -> (bool, bool) {
             }
             off += step;
         }
-        if found.0 {
-            break;
-        }
     }
-    found
+    false
 }
 
 #[cfg(test)]
@@ -225,7 +224,9 @@ mod tests {
         // negative time zone (-60) and time zone unknown (-2047)
         t[..2].copy_from_slice(&((1u16 << 12) | (-60i16 as u16 & 0xFFF)).to_le_bytes());
         assert_eq!(timestamp(&t, 0), Some(1_614_834_366 + 7200 + 3600));
+        assert!(!zone_unknown(&t, 0));
         t[..2].copy_from_slice(&((1u16 << 12) | (-2047i16 as u16 & 0xFFF)).to_le_bytes());
+        assert!(zone_unknown(&t, 0));
         assert_eq!(timestamp(&t, 0), Some(1_614_834_366 + 7200));
         assert_eq!(timestamp(&[0u8; 12], 0), None);
         assert_eq!(timestamp(&[0xFF; 12], 0), None);
@@ -272,8 +273,8 @@ mod tests {
             h[o + 1..o + 6].copy_from_slice(id);
             h[o + 6] = 1;
         }
-        assert_eq!(scan_vrs(&h), (true, false));
-        assert_eq!(scan_vrs(&h[..32_770]), (false, false));
-        assert_eq!(scan_vrs(&[]), (false, false));
+        assert!(scan_vrs(&h));
+        assert!(!scan_vrs(&h[..32_770]));
+        assert!(!scan_vrs(&[]));
     }
 }

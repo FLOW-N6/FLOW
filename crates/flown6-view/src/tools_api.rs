@@ -298,6 +298,15 @@ async fn decline(State(h): State<HubRef>, Json(b): Json<DeclineReq>) -> ApiResul
 async fn remove(State(h): State<HubRef>) -> ApiResult<StatusCode> {
     blocking(move || {
         tools::remove(&h.base).map_err(internal)?;
+        // The finished download belongs to the removed copy; a running one keeps its state.
+        let mut j = job().lock().unwrap_or_else(|e| e.into_inner());
+        if j.as_ref().is_some_and(|d| {
+            d.state
+                .lock()
+                .is_ok_and(|s| s["status"] != "running" && s["status"] != "installing")
+        }) {
+            *j = None;
+        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await

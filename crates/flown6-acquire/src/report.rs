@@ -410,6 +410,12 @@ pub struct LogicalInfo {
     pub selection: Vec<String>,
     pub files: u64,
     pub bytes: u64,
+    /// Of the files: alternate data streams (NTFS), stored as `path:stream`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub streams: u64,
+    /// Empty folders in the container (not counted in `files`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub empty_folders: u64,
     /// Files or folders not acquired, with reason (at most 10 000).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<String>,
@@ -421,6 +427,12 @@ pub struct LogicalInfo {
     pub escaped: Vec<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub escaped_total: u64,
+    /// Files whose content was read from damaged parts of the source image (zeros or data with
+    /// a wrong checksum), with the ranges (at most 10 000).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damaged: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub damaged_total: u64,
     /// Hash list of all files (`<target>.files.csv`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_list: Option<String>,
@@ -774,12 +786,24 @@ impl Report {
             }
             line(&mut s, "  Files:", &l.files.to_string());
             line(&mut s, "  Bytes:", &l.bytes.to_string());
+            if l.streams > 0 {
+                line(&mut s, "  Alternate data streams:", &l.streams.to_string());
+            }
+            if l.empty_folders > 0 {
+                line(&mut s, "  Empty folders:", &l.empty_folders.to_string());
+            }
             if let Some(f) = &l.file_list {
                 line(&mut s, "  Hash list:", f);
             }
             if l.escaped_total > 0 {
                 line(&mut s, "  Escaped names:", &l.escaped_total.to_string());
                 for x in l.escaped.iter().take(200) {
+                    let _ = writeln!(s, "    {}", printable(x));
+                }
+            }
+            if l.damaged_total > 0 {
+                line(&mut s, "  Damaged files:", &l.damaged_total.to_string());
+                for x in l.damaged.iter().take(200) {
                     let _ = writeln!(s, "    {}", printable(x));
                 }
             }
@@ -822,6 +846,11 @@ impl Report {
                 let _ = writeln!(
                     s,
                     "  The source was in use during the acquisition; its content may have changed meanwhile."
+                );
+            } else if l.mounted_unknown {
+                let _ = writeln!(
+                    s,
+                    "  Unknown whether the source was mounted on this computer during the acquisition (not determinable)."
                 );
             } else {
                 let _ = writeln!(

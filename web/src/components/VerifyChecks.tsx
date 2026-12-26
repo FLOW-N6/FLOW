@@ -116,7 +116,7 @@ export function VerifyChecks() {
             <div className="wb-verify__head">
               <strong title={hint(k)}>{label(k)}</strong>
               {job?.state === "running" ? (
-                <button type="button" className="list-match__link" disabled={viewOnly} onClick={() => void api.verifyCancel?.(k).then(() => load())}>
+                <button type="button" className="list-match__link" disabled={viewOnly} onClick={() => void api.verifyCancel?.(k).then(() => load()).catch((e: Error) => toast(e.message))}>
                   {t("Cancel")}
                 </button>
               ) : (
@@ -155,6 +155,8 @@ function VerifyResult({ job }: { job: VerifyJob }) {
   if (job.state === "failed") return <div className="reports-hint wb-verify--bad">{t("Check failed: {e}", { e: job.error ?? "" })}</div>;
   if (job.state === "cancelled") return <div className="reports-hint">{t("Cancelled")} · {by}</div>;
   const bad = r?.ok === false;
+  // Nothing damaged was found, but not everything could be read: that is no difference.
+  const partial = bad && job.kind === "media" && !r?.damagedCount && !!r?.unreadableCount;
   const lines: string[] = [];
   if (job.kind === "exhibits") {
     for (const e of r?.items ?? []) {
@@ -174,6 +176,9 @@ function VerifyResult({ job }: { job: VerifyJob }) {
     lines.push(t("{n} media checked ({size})", { n: formatCount(r?.checked ?? 0), size: formatBytes(job.bytes) }));
     if (r?.damagedCount) lines.push(tn(r.damagedCount, "{n} damaged medium – not served as good:", "{n} damaged media – not served as good:", { n: formatCount(r.damagedCount) }));
     for (const d of r?.damaged ?? []) lines.push(`${d.sha256} (${d.inZip ? "ZIP" : t("folder")}): ${ts(d.problem)}`);
+    for (const p of r?.unreadable ?? []) lines.push(t("Unreadable: {path}", { path: p }));
+    const unlisted = (r?.unreadableCount ?? 0) - (r?.unreadable?.length ?? 0);
+    if (unlisted > 0) lines.push(t("… {n} more", { n: formatCount(unlisted) }));
     if (r?.unexpected?.length) lines.push(t("{n} files in the store without a SHA-256 name", { n: formatCount(r.unexpected.length) }));
     if (r?.notInStore) lines.push(t("{n} media of the case are not in the media store (not extracted or left out of a package)", { n: formatCount(r.notInStore) }));
   } else {
@@ -192,7 +197,7 @@ function VerifyResult({ job }: { job: VerifyJob }) {
   return (
     <div className={bad ? "reports-hint wb-verify--bad" : "reports-hint"}>
       <div>
-        {bad ? t("Differences found") : t("No differences")} · {by}
+        {partial ? t("incomplete") : bad ? t("Differences found") : t("No differences")} · {by}
       </div>
       {lines.length ? (
         <ul className="wb-verify__list">

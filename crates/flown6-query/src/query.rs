@@ -432,6 +432,25 @@ pub fn list_filters(w: &mut Sql, p: &Params, cat: &CaseCatalog) {
     }
 }
 
+/// Whether the filters of `p` may read the sidecar (annotations, lists, transcripts), decided
+/// from the parameters alone: [`artifact_where`] can resolve a content or list filter with
+/// queries of its own (seconds), too much for a caller on the async runtime. Never `false` for
+/// clauses that name `notes.`; `true` for a filter with an unknown value costs only a cache hit.
+pub fn may_read_sidecar(p: &Params, cat: &CaseCatalog) -> bool {
+    const KEYS: [&str; 8] = [
+        "tagMode",
+        "commentMode",
+        "bookmarked",
+        "lists",
+        "listMode",
+        "alerts",
+        "known",
+        "enriched",
+    ];
+    KEYS.iter().any(|k| get(p, k).is_some())
+        || (get(p, "q").is_some() && cat.enriched.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Expression of an artifact column (for filtering and sorting).
 pub fn column(key: &str) -> Option<(String, Vec<Value>)> {
     let plain = |s: &str| Some((s.to_string(), vec![]));
@@ -506,8 +525,16 @@ pub fn parse_range(v: &str) -> Option<(i64, i64)> {
 /// A time column filter that is not a range (`@from..to`): `f.ts` and `f.d.<field>` where every
 /// description with that field declares it a date. Without the check `f.ts` was silently ignored
 /// (the list looked filtered but showed everything) and a date field fell back to a text search
-/// over the stored value (usually no hits). The API answers 400 with the returned message.
+/// over the stored value (usually no hits). Likewise a time range `from`/`to` that is not a
+/// number. The API answers 400 with the returned message.
 pub fn invalid_time_filter(p: &Params, cat: &CaseCatalog) -> Option<String> {
+    for k in ["from", "to"] {
+        if let Some(v) = get(p, k)
+            && ms(p, k).is_none()
+        {
+            return Some(format!("Time range {k}: expected milliseconds, got {v:?}"));
+        }
+    }
     for (k, v) in p {
         let Some(key) = k.strip_prefix("f.") else {
             continue;
@@ -1083,7 +1110,9 @@ pub fn artifact_where(p: &Params, cat: &CaseCatalog, o: Opts) -> Sql {
 /// representative is the best-ranked record that matches – a search for a path in "Downloads"
 /// shows the copy there even if the regular file elsewhere comes first. Without filters
 /// (or only with clauses that hold for the whole group) the precomputed [`DEDUPE`] stays, with
-/// its fast paths via the counters.
+/// its fast paths via the counters. "Each file once" asks the same of the other views of a file:
+/// its copy of [`DEDUPE`] is replaced likewise, otherwise a view that stays here would not count
+/// there, and the file showed twice.
 fn dedupe_per_filter(w: &mut Sql, same_in_group: &[String]) {
     let Some(at) = w.clauses.iter().position(|c| c == DEDUPE) else {
         return;
@@ -1123,11 +1152,22 @@ fn dedupe_per_filter(w: &mut Sql, same_in_group: &[String]) {
     } else {
         ""
     };
-    let clause = format!(
-        "{DEDUPE_PER_FILTER} JOIN artifacts b ON b.id = dgb.artifact_id{join} WHERE dg.artifact_id = a.id{cond})"
-    );
+    let clause = |alias: &str| {
+        format!(
+            "{DEDUPE_PER_FILTER} JOIN artifacts b ON b.id = dgb.artifact_id{join} WHERE dg.artifact_id = {alias}.id{cond})"
+        )
+    };
+    let plain = rename_alias(DEDUPE, "a", "fo");
+    if let Some(k) = w.clauses.iter().position(|c| is_file_once(c))
+        && let Some(i) = w.clauses[k].find(&plain)
+    {
+        // Its values go where its placeholders are.
+        let pos = slices[k].0 + w.clauses[k][..i].matches('?').count();
+        w.values.splice(pos..pos, values.iter().cloned());
+        w.clauses[k].replace_range(i..i + plain.len(), &clause("fo"));
+    }
     w.clauses.remove(at);
-    w.clauses.push(clause);
+    w.clauses.push(clause("a"));
     w.values.extend(values);
 }
 
@@ -1401,6 +1441,8 @@ pub fn thread_query(p: &Params, cat: &CaseCatalog, with_filters: bool) -> Thread
     } else {
         None
     };
+    // A word that is a field name counts only in the values, as in the record search (G4).
+    let check = fts.as_ref().is_some_and(|q| values_check(cat, q));
     let mut parts = vec![];
     let mut values = vec![];
     for d in &cat.descs {
@@ -1415,6 +1457,10 @@ pub fn thread_query(p: &Params, cat: &CaseCatalog, with_filters: bool) -> Thread
         values.push(text(&d.id));
         values.push(text(&jpath(&chat.thread)));
         match &fts {
+            Some(q) if check => {
+                sql.push_str(&format!("max(a.id IN (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?) AND {VALUES_CHECK}) AS hit, "));
+                values.extend([text(q), text(q)]);
+            }
             Some(q) => {
                 sql.push_str("max(a.id IN (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?)) AS hit, ");
                 values.push(text(q));
@@ -1481,6 +1527,14 @@ pub fn thread_query(p: &Params, cat: &CaseCatalog, with_filters: bool) -> Thread
     }
 }
 
+/// Conversations with a message whose values match the full text, for a word that is also a field
+/// name ([`values_check`]); values: the expression twice. It reads the data of every full-text hit
+/// (a field name: nearly all messages), so the server computes the set once, split over several
+/// connections, and puts it in place of this clause.
+pub const THREAD_HITS_CHECKED: &str = "t.id IN (SELECT tm.thread_id FROM thread_messages tm WHERE tm.artifact_id IN \
+     (SELECT fa.id FROM artifacts fa WHERE fa.id IN (SELECT rowid FROM artifacts_fts \
+     WHERE artifacts_fts MATCH ?) AND flown6_values_match(fa.data, ?)))";
+
 /// Conversations from the table `threads` (schema 5). Same columns as the live query,
 /// plus `id`, `path`, `sha256` and `participants`.
 fn thread_query_derived(p: &Params, cat: &CaseCatalog, with_filters: bool) -> ThreadSql {
@@ -1497,23 +1551,28 @@ fn thread_query_derived(p: &Params, cat: &CaseCatalog, with_filters: bool) -> Th
     let mut w = Sql::default();
     if with_filters {
         if let Some(q) = get(p, "q").and_then(fts_query) {
+            // A word that is a field name counts only in the values, as in the record search (G4).
+            let (hits, n) = if values_check(cat, &q) {
+                (THREAD_HITS_CHECKED, 2)
+            } else {
+                (
+                    "t.id IN (SELECT tm.thread_id FROM thread_messages tm WHERE tm.artifact_id IN \
+                     (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?))",
+                    1,
+                )
+            };
             if cat.enriched.load(std::sync::atomic::Ordering::Relaxed) {
                 // Also messages whose voice message or translation matches (ADR 0071).
                 w.push(
                     format!(
-                        "t.id IN (SELECT tm.thread_id FROM thread_messages tm WHERE tm.artifact_id IN \
-                         (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?) OR tm.artifact_id IN \
-                         (SELECT a.id FROM artifacts a WHERE {}))",
+                        "({hits} OR t.id IN (SELECT tm.thread_id FROM thread_messages tm WHERE tm.artifact_id IN \
+                         (SELECT a.id FROM artifacts a WHERE {})))",
                         enriched_search()
                     ),
-                    vec![Value::Text(q); 1 + flown6_case::enrich::SEARCH_PARAMS],
+                    vec![Value::Text(q); n + flown6_case::enrich::SEARCH_PARAMS],
                 );
             } else {
-                w.push(
-                    "t.id IN (SELECT tm.thread_id FROM thread_messages tm WHERE tm.artifact_id IN \
-                     (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?))",
-                    vec![Value::Text(q)],
-                );
+                w.push(hits.to_string(), vec![Value::Text(q); n]);
             }
         }
         if let Some(v) = get(p, "f.participants") {
@@ -1939,6 +1998,53 @@ pub fn events_order(p: &Params, cat: &CaseCatalog) -> (String, Vec<Value>) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Every filter whose clause reads the sidecar is recognised from the parameters alone.
+    #[test]
+    fn sidecar_filters_are_known_from_the_parameters() {
+        let cat = CaseCatalog::load_lenient(&rusqlite::Connection::open_in_memory().expect("db"));
+        cat.enriched
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        for q in [
+            "tagMode=any",
+            "tagMode=none",
+            "tagMode=with&tags=1,2",
+            "tagMode=without&tags=1",
+            "commentMode=any",
+            "commentMode=none",
+            "bookmarked=only",
+            "lists=1",
+            "lists=1&listMode=without",
+            "alerts=only",
+            "known=exclude",
+            "known=only",
+            "enriched=transcript",
+            "enriched=translation",
+            "q=word",
+        ] {
+            let p: Params = q
+                .split('&')
+                .filter_map(|kv| kv.split_once('='))
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            let sql = artifact_where(&p, &cat, ALL).sql();
+            assert!(sql.contains("notes."), "{q}: {sql}");
+            assert!(may_read_sidecar(&p, &cat), "{q}");
+        }
+        let p = Params::from([("category".to_string(), "media".to_string())]);
+        assert!(!may_read_sidecar(&p, &cat));
+    }
+
+    #[test]
+    fn malformed_time_ranges_are_named() {
+        let cat = CaseCatalog::load_lenient(&rusqlite::Connection::open_in_memory().expect("db"));
+        let p = |k: &str, v: &str| Params::from([(k.to_string(), v.to_string())]);
+        assert!(invalid_time_filter(&p("from", "2026-01-01"), &cat).is_some());
+        assert!(invalid_time_filter(&p("to", "x"), &cat).is_some());
+        assert!(invalid_time_filter(&p("f.ts", "yesterday"), &cat).is_some());
+        assert_eq!(invalid_time_filter(&p("from", "1700000000000"), &cat), None);
+        assert_eq!(invalid_time_filter(&p("to", ""), &cat), None);
+    }
 
     #[test]
     fn content_index_query_lists_trigrams() {

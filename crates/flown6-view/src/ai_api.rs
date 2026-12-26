@@ -128,6 +128,7 @@ fn describe(h: &HubRef, s: &AiSettings) -> J {
         "cloudHosts": s.cloud_hosts(),
         // Cloud hosts of transcription/translation: each case must approve them (ADR 0071).
         "enrichCloudHosts": s.enrich_cloud_hosts(),
+        "embedCloudHosts": s.embeddings_cloud_hosts(),
         "missingConsent": s.missing_consent(),
         "netEnabled": net.enabled,
         "serving": net.enabled && net.serve && net.has_role(flown6_net::Role::Ai) && s.serve.enabled,

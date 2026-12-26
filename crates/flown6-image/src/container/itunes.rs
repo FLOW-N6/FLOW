@@ -96,7 +96,8 @@ pub fn map_domain(domain: &str, rel: &str) -> Option<String> {
         let d = normalize_path(domain).filter(|n| !n.contains('/'))?;
         format!("unmapped-domains/{d}")
     };
-    Some(format!("{base}/{rel}"))
+    let path = format!("{base}/{rel}");
+    Some(crate::versions::real_path(&path, None).unwrap_or(path))
 }
 
 fn valid_file_id(id: &str) -> bool {
@@ -276,12 +277,20 @@ impl ItunesSource {
         let mut warnings: Vec<String> = read_manifest_plist(root)?.into_iter().collect();
         // (device path, entry without path, file)
         let mut items: Vec<(Entry, PathBuf)> = Vec::new();
+        let mut missing = Missing::default();
         if root.join("Manifest.db").is_file() {
-            read_manifest_db(root, &mut items)?;
+            read_manifest_db(root, &mut items, &mut missing, &mut warnings)?;
         } else if root.join("Manifest.mbdb").is_file() {
-            read_mbdb(root, &mut items)?;
+            read_mbdb(root, &mut items, &mut missing, &mut warnings)?;
         } else {
             return Err(corrupt("neither Manifest.db nor Manifest.mbdb present"));
+        }
+        if missing.count > 0 {
+            warnings.push(format!(
+                "iTunes backup: {} file(s) listed in the manifest are missing in the backup folder (e.g. {})",
+                missing.count,
+                missing.examples.join("; ")
+            ));
         }
         if let Some(w) =
             crate::container::archive::keep_duplicates(&mut items, "iTunes backup", false)
@@ -299,15 +308,34 @@ impl ItunesSource {
     }
 }
 
+/// Files that the manifest lists but whose content is not in the backup folder.
+#[derive(Default)]
+struct Missing {
+    count: usize,
+    /// The first ones as `domain/path`.
+    examples: Vec<String>,
+}
+
+impl Missing {
+    fn add(&mut self, domain: &str, rel: &str) {
+        self.count += 1;
+        if self.examples.len() < 3 {
+            self.examples.push(format!("{domain}/{rel}"));
+        }
+    }
+}
+
 fn push_item(
     root: &Path,
     items: &mut Vec<(Entry, PathBuf)>,
+    missing: &mut Missing,
     file_id: &str,
     domain: &str,
     rel: &str,
     mut e: Entry,
 ) {
     if !valid_file_id(file_id) {
+        missing.add(domain, rel);
         return;
     }
     let Some(path) = map_domain(domain, rel) else {
@@ -319,6 +347,7 @@ fn push_item(
         let m = p.symlink_metadata().ok().filter(|m| m.is_file())?;
         Some((p, m.len()))
     }) else {
+        missing.add(domain, rel);
         return;
     };
     e.size = size;
@@ -327,7 +356,14 @@ fn push_item(
     items.push((e, disk));
 }
 
-fn read_manifest_db(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()> {
+/// Reads `Manifest.db`. Damage in the middle of the database (ADR 0065) only costs the rows
+/// behind it.
+fn read_manifest_db(
+    root: &Path,
+    items: &mut Vec<(Entry, PathBuf)>,
+    missing: &mut Missing,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
     // Open a copy: SQLite never touches the original. A write-ahead log next to it
     // (`Manifest.db-wal`, e.g. a backup copied while the backup service still ran) holds
     // committed rows not yet in the main file: copy it (and `-shm`; SQLite rebuilds a stale
@@ -380,10 +416,17 @@ fn read_manifest_db(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()
             ))
         })
         .map_err(|e| corrupt(format!("Manifest.db: {e}")))?;
+    let mut bad: Option<(usize, String)> = None;
     for row in rows {
-        let (Some(id), Some(domain), Some(rel), flags, blob) =
-            row.map_err(|e| corrupt(format!("Manifest.db: {e}")))?
-        else {
+        // After an error of the database itself there are no further rows.
+        let row = match row {
+            Ok(r) => r,
+            Err(e) => {
+                bad.get_or_insert_with(|| (0, e.to_string())).0 += 1;
+                continue;
+            }
+        };
+        let (Some(id), Some(domain), Some(rel), flags, blob) = row else {
             continue;
         };
         if flags.unwrap_or(1) != 1 {
@@ -393,13 +436,26 @@ fn read_manifest_db(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()
         if let Some(b) = blob {
             blob_times(&b, &mut e);
         }
-        push_item(root, items, &id, &domain, &rel, e);
+        push_item(root, items, missing, &id, &domain, &rel, e);
+    }
+    if let Some((n, why)) = bad {
+        if items.is_empty() {
+            return Err(corrupt(format!("Manifest.db: {why}")));
+        }
+        warnings.push(format!(
+            "Manifest.db damaged ({n} read error(s), first: {why}) – further files of the backup may be missing"
+        ));
     }
     Ok(())
 }
 
-/// Reads `Manifest.mbdb` (iOS 5–9).
-fn read_mbdb(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()> {
+/// Reads `Manifest.mbdb` (iOS 5–9); if it is truncated, the records up to there.
+fn read_mbdb(
+    root: &Path,
+    items: &mut Vec<(Entry, PathBuf)>,
+    missing: &mut Missing,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
     use sha1::{Digest, Sha1};
     let data = std::fs::read(root.join("Manifest.mbdb"))?;
     if !data.starts_with(b"mbdb\x05\x00") {
@@ -444,7 +500,12 @@ fn read_mbdb(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()> {
             Some((domain, path, mode, mtime, atime, ctime, size))
         })();
         let Some((domain, path, mode, mtime, atime, ctime, size)) = rec else {
-            return Err(corrupt(format!("Manifest.mbdb truncated at byte {p}")));
+            let why = format!("Manifest.mbdb truncated at byte {p}");
+            if items.is_empty() {
+                return Err(corrupt(why));
+            }
+            warnings.push(format!("{why} – further files of the backup are missing"));
+            break;
         };
         if mode & 0xF000 != 0x8000 {
             continue;
@@ -456,7 +517,7 @@ fn read_mbdb(root: &Path, items: &mut Vec<(Entry, PathBuf)>) -> Result<()> {
         e.mtime = Some(mtime as i64);
         e.atime = Some(atime as i64);
         e.ctime = Some(ctime as i64);
-        push_item(root, items, &id, &domain, &path, e);
+        push_item(root, items, missing, &id, &domain, &path, e);
     }
     Ok(())
 }
@@ -542,11 +603,45 @@ mod tests {
         std::fs::create_dir(root.path().join("aa")).expect("dir");
         std::fs::write(root.path().join("aa").join("aa11"), b"x").expect("file");
         let mut items = Vec::new();
-        read_manifest_db(root.path(), &mut items).expect("read");
+        let (mut missing, mut warnings) = (Missing::default(), Vec::new());
+        read_manifest_db(root.path(), &mut items, &mut missing, &mut warnings).expect("read");
+        assert!(missing.count == 0 && warnings.is_empty());
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].0.path, "private/var/mobile/Library/a.db");
         // The original folder is unchanged (no new files, WAL still there).
         assert!(root.path().join("Manifest.db-wal").exists());
+    }
+
+    /// A truncated `Manifest.mbdb` and missing content files only cost the files concerned.
+    #[test]
+    fn truncated_mbdb_keeps_the_rest() {
+        use sha1::{Digest, Sha1};
+        let root = tempfile::tempdir().expect("tmp");
+        let mut db = b"mbdb\x05\x00".to_vec();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            for s in ["HomeDomain", name] {
+                db.extend((s.len() as u16).to_be_bytes());
+                db.extend(s.as_bytes());
+            }
+            db.extend([0xFF; 6]);
+            db.extend(0x8180u16.to_be_bytes());
+            db.extend([0; 16 + 12 + 8 + 2]);
+            if name != "b.txt" {
+                let id = crate::hash::hex(&Sha1::digest(format!("HomeDomain-{name}")));
+                std::fs::write(root.path().join(id), name).expect("file");
+            }
+        }
+        std::fs::write(root.path().join("Manifest.mbdb"), &db[..db.len() - 5]).expect("db");
+        let s = ItunesSource::open(root.path()).expect("open");
+        let got: Vec<&str> = s.entries().iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(got, ["private/var/mobile/a.txt"]);
+        let w = s.warnings();
+        assert!(w.iter().any(|w| w.contains("truncated at byte")), "{w:?}");
+        assert!(
+            w.iter()
+                .any(|w| w.contains("1 file(s) listed") && w.contains("HomeDomain/b.txt")),
+            "{w:?}"
+        );
     }
 
     #[test]

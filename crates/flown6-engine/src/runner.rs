@@ -1240,14 +1240,16 @@ impl<'i> Shared<'_, 'i> {
             // Content unknown or not hashed: the fields stay empty (`null`). Hashes of only the
             // readable part of a file with an implausible size are no file hashes: they stay in
             // `source_files` (marked), not in the record, so they match no duplicate or hash list.
-            if !hashes.sha256.is_empty() && hashes.note.is_none() {
-                m.insert("sha256".into(), Value::Text(hashes.sha256.clone()));
-            }
-            if let Some(md5) = &hashes.md5 {
-                m.insert("md5".into(), Value::Text(md5.clone()));
-            }
-            if let Some(sha1) = &hashes.sha1 {
-                m.insert("sha1".into(), Value::Text(sha1.clone()));
+            if hashes.note.is_none() {
+                if !hashes.sha256.is_empty() {
+                    m.insert("sha256".into(), Value::Text(hashes.sha256.clone()));
+                }
+                if let Some(md5) = &hashes.md5 {
+                    m.insert("md5".into(), Value::Text(md5.clone()));
+                }
+                if let Some(sha1) = &hashes.sha1 {
+                    m.insert("sha1".into(), Value::Text(sha1.clone()));
+                }
             }
         }
         // Pseudo columns for the source file (`$file.path`, `$file.name`, `$file.dir`): only for
@@ -1572,9 +1574,9 @@ impl<'i> Shared<'_, 'i> {
                     .map(|t| t.mime)
                     .or_else(|| flown6_case::thumb::sniff_mime(&head));
                 // A thumbnail that is not produced (damaged, no ffmpeg, no pdfium) is not an
-                // error of the file: the media item stays, just without a thumbnail. The time limit depends on
-                // the machine load and is therefore made visible in the report (add_path_media).
-                use crate::preview::ThumbError;
+                // error of the file: the media item stays, just without a thumbnail. A limit of FLOW
+                // (time, depends on the machine load; size of the copy for ffmpeg) is made visible
+                // in the report (add_path_media).
                 let preview = match mime
                     .filter(|m| {
                         wants_thumb(m) && (self.doc_previews || !crate::preview::is_document(m))
@@ -1582,9 +1584,7 @@ impl<'i> Shared<'_, 'i> {
                     .map(|m| crate::preview::thumbnail(self.image, e, m))
                 {
                     Some(Ok(t)) => Ok(t),
-                    Some(Err(err @ (ThumbError::Timeout | ThumbError::PdfTimeout))) => {
-                        Err(EngineError::Other(err.to_string()))
-                    }
+                    Some(Err(err)) if err.is_limit() => Err(EngineError::Other(err.to_string())),
                     _ => Ok(Default::default()),
                 };
                 (mime, preview)
@@ -1871,8 +1871,8 @@ impl Writer<'_> {
         };
         let sf = self.source_file(m.entry, &h)?;
         if !self.writer.has_media(&h.sha256)? {
-            // Only a time limit (ffmpeg, pdfium) arrives here as an error: media item without thumbnail, but
-            // with an example in the report.
+            // Only a limit (time limit of ffmpeg or pdfium, size of the copy) arrives here as an error:
+            // media item without thumbnail, but with an example in the report.
             let preview = m.preview.unwrap_or_else(|err| {
                 let msg = format!("{err}: {}", m.entry.path);
                 if fres.error_samples.len() < 5 && !fres.error_samples.contains(&msg) {

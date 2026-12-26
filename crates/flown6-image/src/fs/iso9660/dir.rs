@@ -266,7 +266,7 @@ fn clean(name: &str) -> Option<String> {
             }
         })
         .collect();
-    crate::fs::util::valid_name(&s).then_some(s)
+    crate::fs::util::valid_name(&s).then(|| crate::fs::util::escaped(s))
 }
 
 fn decode_name(ns: Ns, ident: &[u8], rr: &Rr) -> Option<String> {

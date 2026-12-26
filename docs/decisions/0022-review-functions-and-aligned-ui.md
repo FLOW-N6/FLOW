@@ -167,3 +167,19 @@ timeline, conversations, message list) now closes the filter panel; the column o
 layout stay as they are. "Filters" in the top bar reopens it with one click, and after that it
 stays open for the rest of the browser session (sessionStorage). A pinned panel never closes by
 itself, and switching views opens or closes it as before.
+
+## Addendum 2026-12-26: stays near a place
+
+"Stays near a place" counts stays, not location points:
+
+- Only positions of the device (`views.map.subject: device`) form a stay, as for stops, daily routes
+  and meetings. Other locations within the radius (searches, saved places, other people) and device
+  positions without a time are listed separately and labelled.
+- A period without recording longer than a limit ends a stay ("Longest gap", default 60 minutes),
+  because presence is not proven during the gap. Before, recordings months apart became one stay if
+  no point outside lay in between. With sparse recording a long or overnight stay is therefore split;
+  the hint says so, and a larger limit joins the parts.
+- A result without duration (one point, or several with the same time) is a "single position". It is
+  not a stay and is not in the number of stays.
+
+The exports (KML/KMZ, GPX, GeoJSON) contain the place, not the stays; they do not change.

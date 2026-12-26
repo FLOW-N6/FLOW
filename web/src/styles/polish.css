@@ -569,6 +569,12 @@
 .cell-direction--missed::before {
   background: currentColor;
 }
+.cell-direction--rejected {
+  font-weight: 600;
+}
+.cell-direction--rejected::before {
+  background: var(--error, #b3261e);
+}
 
 /* --- Detail area: kind line, facts, contact card, e-mail, web address --------------------- */
 .viewer-frame__kicker {

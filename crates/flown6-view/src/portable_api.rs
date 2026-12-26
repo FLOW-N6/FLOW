@@ -116,6 +116,11 @@ fn yes() -> bool {
 }
 
 async fn start(State(h): State<HubRef>, Json(req): Json<PortableRequest>) -> ApiResult<Json<J>> {
+    // Looks at the case, the destination and the images, possibly on slow network shares.
+    crate::launcher::blocking(move || start_checked(h, req)).await
+}
+
+fn start_checked(h: HubRef, req: PortableRequest) -> ApiResult<Json<J>> {
     let case = user_path(&req.case);
     let is_fall = flown6_case::fall::is_fall(&case);
     if req.case.trim().is_empty() || !(case.is_file() || is_fall) {

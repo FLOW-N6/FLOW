@@ -92,17 +92,18 @@ export function useBlurMenuEntry(): MenuEntry {
   };
 }
 
-/** Reveal a single image or show it blurred again; only in the large view and only
+/** Reveal a single image or document or show it blurred again; only in the large view and only
  *  while media are shown blurred. */
-function EyeButton({ m, on }: { m: MediaRef; on: boolean }) {
+export function EyeButton({ m, on, doc }: { m: MediaRef; on: boolean; doc?: boolean }) {
   const { unblurImage, unblurAll } = useApp();
   if (unblurAll && on) return null;
+  const label = on ? t("Blur again") : doc ? t("Reveal this document") : t("Reveal this image");
   return (
     <button
       type="button"
       className="wb-unblur"
-      title={on ? t("Blur again") : t("Reveal this image")}
-      aria-label={on ? t("Blur again") : t("Reveal this image")}
+      title={label}
+      aria-label={label}
       onClick={(e) => {
         e.stopPropagation();
         unblurImage(m, !on);
@@ -335,10 +336,30 @@ export function MediaDownload({ m }: { m: MediaRef }) {
 function ImageView({ m, url, thumb, children }: { m: MediaRef; url: string | null; thumb: string | null; children?: (src: string) => ReactNode }) {
   const { isUnblurred } = useApp();
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [m.sha256]);
+  const [thumbFailed, setThumbFailed] = useState(false);
+  /** The server refused the content (hash set match): the file list does not know that beforehand. */
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    setThumbFailed(false);
+    setRefused(false);
+  }, [m.sha256]);
+  // An <img> does not tell why it stayed empty: ask once, only after a failure.
+  useEffect(() => {
+    if (!(failed || thumbFailed) || !url || api.mode !== "server") return;
+    const ac = new AbortController();
+    fetch(url, { headers: { Range: "bytes=0-0" }, signal: ac.signal })
+      .then((r) => {
+        void r.body?.cancel();
+        if (r.status === 403) setRefused(true);
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [failed, thumbFailed, url]);
   const native = browserCanShowImage(m);
   // HEIC and other formats the browser cannot show: the thumbnail counts as the image.
-  const src = native && !failed && url ? url : thumb;
+  const src = native && !failed && url ? url : thumbFailed ? null : thumb;
+  if (refused) return <MediaPlaceholder m={{ ...m, blocked: true }} reason={t("Hash set match: reveal blocked")} />;
   if (!src) {
     const reason = !native && url ? t("The browser cannot display {mime}, no thumbnail available", { mime: m.mime ?? t("Format") }) : m.available === null || failed ? t("Original not available (neither in media store nor image)") : (m.mime ?? t("File"));
     return <MediaPlaceholder m={m} reason={reason} />;
@@ -351,7 +372,7 @@ function ImageView({ m, url, thumb, children }: { m: MediaRef; url: string | nul
         children(src)
       ) : (
         <ImageStage resetKey={`${m.sha256}:${src}`} label={mediaFileName(m) ?? t("Picture")} leading={note}>
-          <img className="asset-preview asset-preview--image" src={src} alt={m.sha256} onError={() => src === url && setFailed(true)} />
+          <img className="asset-preview asset-preview--image" src={src} alt={m.sha256} onError={() => (src === url ? setFailed(true) : setThumbFailed(true))} />
         </ImageStage>
       )}
       <EyeButton m={m} on={on} />
@@ -362,7 +383,8 @@ function ImageView({ m, url, thumb, children }: { m: MediaRef; url: string | nul
 /**
  * Large view in the viewer by media type: image with zoom, video with filmstrip,
  * audio, PDF in the browser's built-in viewer, DOCX via docx-preview, mail files, text, otherwise hex. Hash-set hits
- * stay blocked; images, videos and thumbnails are visible unless "blurred" is chosen in the menu.
+ * stay blocked; images, videos, thumbnails, PDF pages and the images in documents are visible
+ * unless "blurred" is chosen in the menu.
  */
 export function MediaStage({ m, children }: { m: MediaRef; children?: (src: string) => ReactNode }) {
   const { isUnblurred } = useApp();
@@ -402,10 +424,15 @@ export function MediaStage({ m, children }: { m: MediaRef; children?: (src: stri
       // `Content-Security-Policy: sandbox` and `nosniff`. In the HTML export these headers are missing and the
       // export CSP forbids frames — there thumbnail and download.
       if (api.mode === "export") return <DocumentFallback m={m} url={url} thumb={thumb} reason={t("PDF preview is not possible in the HTML export — download the original and open it separately.")} />;
+      // The pages are pictures: the whole frame is blurred. Only the class changes, so that the
+      // viewer keeps its page when the blur is switched.
       return (
         <div className="viewer-stack">
-          <div className="document-frame">
-            <PdfFrame title={t("PDF preview")} url={url} />
+          <div className={isUnblurred(m) ? "wb-blurbox wb-blurbox--frame" : "wb-blurbox wb-blurbox--frame wb-blurbox--blurred"}>
+            <div className="document-frame">
+              <PdfFrame title={t("PDF preview")} url={url} />
+            </div>
+            <EyeButton m={m} on={isUnblurred(m)} doc />
           </div>
           <DownloadLink m={m} url={url} />
         </div>
@@ -414,7 +441,7 @@ export function MediaStage({ m, children }: { m: MediaRef; children?: (src: stri
       if (!url) return <DocumentFallback m={m} url={null} thumb={thumb} reason={unavailable} />;
       return (
         <div className="viewer-stack">
-          <DocxPreview url={url} size={m.size} fallback={<DocumentFallback m={m} url={url} thumb={thumb} reason={mediaSummary(m)} />} />
+          <DocxPreview url={url} size={m.size} blurred={!isUnblurred(m)} eye={<EyeButton m={m} on={isUnblurred(m)} doc />} fallback={<DocumentFallback m={m} url={url} thumb={thumb} reason={mediaSummary(m)} />} />
           <DownloadLink m={m} url={url} />
         </div>
       );
@@ -423,7 +450,7 @@ export function MediaStage({ m, children }: { m: MediaRef; children?: (src: stri
       return (
         <div className="viewer-stack">
           {thumb ? <BlurredThumb m={m} thumb={thumb} /> : null}
-          <IworkPane url={url} blurred={!isUnblurred(m)} />
+          <IworkPane url={url} blurred={!isUnblurred(m)} eye={thumb ? null : <EyeButton m={m} on={isUnblurred(m)} doc />} />
           <DownloadLink m={m} url={url} />
         </div>
       );

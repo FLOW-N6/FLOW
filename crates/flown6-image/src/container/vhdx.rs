@@ -3,9 +3,10 @@
 //! metadata region; the metadata provides block size, virtual size and logical
 //! sector size. BAT entries (u64): bits 0–2 state (6 = fully, 7 = partially
 //! allocated), bits 20–63 offset in MiB; after every `chunk ratio` payload entries follows a
-//! sector bitmap entry. Differencing disks are rejected. The log is not
-//! replayed (read-only); an image that was not closed cleanly can show stale
-//! blocks.
+//! sector bitmap entry. Differencing disks are rejected. In an image that was not closed
+//! cleanly the log is applied to an overlay in memory ([`log`]); the file is only read. A log that
+//! is not valid is not applied, not even in part: single blocks can then be stale. Both is
+//! reported.
 
 use crate::container::util::{
     Backing, Damage, le16, le32, le64, pread_avail, pread_exact, pread_vec, read_mapped,
@@ -14,6 +15,9 @@ use crate::partition::guid_string;
 use crate::{BlockDevice, ImageError, Result};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+mod log;
 
 const FMT: &str = "vhdx";
 pub const SIGNATURE: &[u8] = b"vhdxfile";
@@ -35,6 +39,36 @@ pub struct VhdxDevice {
     bat: Vec<u64>,
     files: Vec<PathBuf>,
     damage: Damage,
+}
+
+/// The log if it holds changes that may not be in the image yet: the current header (of the two
+/// copies the valid one with the higher sequence number) names a log.
+fn pending_log(file: &Backing) -> Option<log::Location> {
+    let mut current: Option<(u64, log::Location)> = None;
+    for off in [64 * 1024u64, 128 * 1024] {
+        let mut h = vec![0u8; 4096];
+        if pread_exact(file, off, &mut h).is_err() || !h.starts_with(b"head") {
+            continue;
+        }
+        let stored = le32(&h, 4);
+        h[4..8].fill(0);
+        if stored != Some(!crate::fs::ext4::crc32c(!0, &h)) {
+            continue;
+        }
+        let seq = le64(&h, 8).unwrap_or(0);
+        if current.as_ref().is_none_or(|c| seq > c.0) {
+            let mut guid = [0u8; 16];
+            guid.copy_from_slice(&h[48..64]);
+            let at = log::Location {
+                guid,
+                version: le16(&h, 64).unwrap_or(u16::MAX),
+                len: le32(&h, 68).unwrap_or(0).into(),
+                offset: le64(&h, 72).unwrap_or(0),
+            };
+            current = Some((seq, at));
+        }
+    }
+    current.map(|c| c.1).filter(|l| l.guid != [0; 16])
 }
 
 fn regions(file: &Backing) -> Result<(u64, u64, u64, u64)> {
@@ -80,6 +114,30 @@ impl VhdxDevice {
         if sig != SIGNATURE {
             return Err(corrupt("no VHDX signature"));
         }
+        let damage = Damage::new("VHDX");
+        // Before anything else is read: the log can hold parts of the BAT and the metadata.
+        let file = match pending_log(&file).map(|at| log::replay(&file, at)) {
+            None => file,
+            Some(Ok((overlay, applied))) => {
+                damage.note(format!(
+                    "not closed cleanly: the log ({} entries) was applied for reading, the content therefore differs from the raw image file; the file itself is unchanged",
+                    applied.entries
+                ));
+                if applied.torn {
+                    damage.note(
+                        "the last entry of the log is incomplete and is left out, as the VHDX specification provides",
+                    );
+                }
+                Arc::new(overlay)
+            }
+            Some(Err(why)) => {
+                damage.note(
+                    "not closed cleanly: the log holds changes that are not applied, single blocks may be outdated",
+                );
+                damage.note(format!("the log is not usable: {why}"));
+                file
+            }
+        };
         let (bat_off, bat_len, meta_off, meta_len) = regions(&file)?;
         let meta = pread_vec(&file, meta_off, meta_len.min(1 << 20), 1 << 20)
             .map_err(|_| corrupt("metadata region truncated"))?;
@@ -118,7 +176,6 @@ impl VhdxDevice {
         let chunk_ratio = ((1u64 << 23) * lss) / block;
         let blocks = size.div_ceil(block);
         let needed = blocks + blocks.saturating_sub(1) / chunk_ratio.max(1) + 1;
-        let damage = Damage::new("VHDX");
         // Region smaller than needed for the disk: header contradicts itself, do not guess.
         let required = blocks + blocks.saturating_sub(1) / chunk_ratio.max(1);
         if bat_len / 8 < required {

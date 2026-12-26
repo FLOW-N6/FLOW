@@ -302,18 +302,24 @@ fn opt(s: &Option<String>) -> Option<&str> {
 async fn start(State(h): State<HubRef>, Json(req): Json<StartRequest>) -> ApiResult<Json<J>> {
     let case = opt(&req.case).map(crate::launcher::user_path);
     let image = crate::launcher::user_path(&req.image);
+    // Off the async runtime: both may lie on an unreachable network share.
+    let (case_there, image_there) = {
+        let (case, image) = (case.clone(), image.clone());
+        crate::launcher::blocking(move || Ok((case.is_some_and(|c| c.exists()), image.exists())))
+            .await?
+    };
     match &case {
-        Some(c) if !c.exists() => {
+        Some(c) if !case_there => {
             return Err(ApiError::bad(&format!("Case not found: {}", c.display())));
         }
-        Some(_) if !req.image.trim().is_empty() && !image.exists() => {
+        Some(_) if !req.image.trim().is_empty() && !image_there => {
             return Err(ApiError::bad(&format!(
                 "Image not found: {}",
                 image.display()
             )));
         }
         Some(_) => {}
-        None if req.image.trim().is_empty() || !image.exists() => {
+        None if req.image.trim().is_empty() || !image_there => {
             return Err(ApiError::bad(&format!(
                 "Image not found: {}",
                 image.display()
@@ -464,7 +470,18 @@ fn model_env(
     };
     if let Some((var, k)) = key {
         cmd.env(var, k);
+    } else if provider == "local"
+        && base_url.and_then(url_authority) != env_base_url().as_deref().and_then(url_authority)
+    {
+        // A key in this program's environment belongs to the server named there: never send it
+        // to another address typed in the form.
+        cmd.env_remove("FLOWN6_API_KEY");
     }
+}
+
+/// Address of the own server from the environment, the default without one.
+fn env_base_url() -> Option<String> {
+    effective_base_url("local", None)
 }
 
 #[derive(Deserialize)]

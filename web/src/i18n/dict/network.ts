@@ -169,6 +169,8 @@ export const network: Dict = {
   "Nothing recorded yet.": { de: "Noch nichts protokolliert.", fr: "Rien n’a encore été consigné.", it: "Ancora nulla registrato.", es: "Aún no hay nada registrado." },
   "Signed in": { de: "Angemeldet", fr: "Connexion", it: "Accesso effettuato", es: "Sesión iniciada" },
   "Sign-in refused": { de: "Anmeldung abgelehnt", fr: "Connexion refusée", it: "Accesso rifiutato", es: "Inicio de sesión rechazado" },
+  "Session ended (account removed or disabled)": { de: "Sitzung beendet (Konto entfernt oder deaktiviert)", fr: "Session terminée (compte supprimé ou désactivé)", it: "Sessione terminata (account rimosso o disattivato)", es: "Sesión finalizada (cuenta eliminada o desactivada)" },
+  "Session ended (group removed)": { de: "Sitzung beendet (Gruppe entzogen)", fr: "Session terminée (groupe retiré)", it: "Sessione terminata (gruppo rimosso)", es: "Sesión finalizada (grupo retirado)" },
   "Signed out": { de: "Abgemeldet", fr: "Déconnexion", it: "Disconnessione", es: "Sesión cerrada" },
   "Case opened": { de: "Fall geöffnet", fr: "Cas ouvert", it: "Caso aperto", es: "Caso abierto" },
   "Change refused (view only)": { de: "Änderung abgelehnt (nur ansehen)", fr: "Modification refusée (consultation seule)", it: "Modifica rifiutata (sola visualizzazione)", es: "Cambio rechazado (solo lectura)" },
@@ -183,5 +185,6 @@ export const network: Dict = {
   "Close without saving the changes?": { de: "Schliessen, ohne die Änderungen zu speichern?", fr: "Fermer sans enregistrer les modifications ?", it: "Chiudere senza salvare le modifiche?", es: "¿Cerrar sin guardar los cambios?" },
   "by {who}": { de: "von {who}", fr: "par {who}", it: "da {who}", es: "por {who}" },
   "LAN sharing is on: paired orchestrators can reach this computer on port {port}.": { de: "Freigabe im LAN ist an: Gekoppelte Orchestratoren erreichen diesen Rechner über Port {port}.", fr: "Le partage sur le réseau local est actif : les orchestrateurs appairés atteignent cet ordinateur sur le port {port}.", it: "La condivisione in LAN è attiva: gli orchestratori associati raggiungono questo computer sulla porta {port}.", es: "El uso compartido en la LAN está activo: los orquestadores emparejados llegan a este equipo por el puerto {port}." },
-  "LAN sharing is switched on, but its server does not run.": { de: "Freigabe im LAN ist eingeschaltet, aber ihr Server läuft nicht.", fr: "Le partage sur le réseau local est activé, mais son serveur ne tourne pas.", it: "La condivisione in LAN è attivata, ma il suo server non è in esecuzione.", es: "El uso compartido en la LAN está activado, pero su servidor no se ejecuta." }
+  "LAN sharing is switched on, but its server does not run.": { de: "Freigabe im LAN ist eingeschaltet, aber ihr Server läuft nicht.", fr: "Le partage sur le réseau local est activé, mais son serveur ne tourne pas.", it: "La condivisione in LAN è attivata, ma il suo server non è in esecuzione.", es: "El uso compartido en la LAN está activado, pero su servidor no se ejecuta." },
+  "{n} more times, {from} – {to}": { de: "{n} weitere Male, {from} – {to}", fr: "{n} autres fois, {from} – {to}", it: "altre {n} volte, {from} – {to}", es: "{n} veces más, {from} – {to}" },
 };

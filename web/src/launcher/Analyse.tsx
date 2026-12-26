@@ -10,9 +10,11 @@ import { Side, Step, sideTitle } from "./Tool";
 import { useLauncher, LauncherError, type AnalyseCaseExhibit, type AnalyseCheck, type AnalyseEvent, type AnalyseProvider, type AnalyseState, type AnalyseTest, type LauncherStatus } from "./api";
 import { KeySaveNote } from "../components/KeySaveNote";
 import { Spinner } from "../components/Busy";
+import { useForget, usePaused } from "./area";
 import { ts } from "../i18n/server";
 
-const SESSION_KEY = "flown6-analyse-id";
+/** Session shown by this window, per computer: the ids of a node mean nothing on another one. */
+const sessionKey = (node: string | null) => (node ? `flown6-analyse-id:${node}` : "flown6-analyse-id");
 const LOCAL_URL = "http://localhost:11434/v1";
 const CLOUD_HOST: Record<"anthropic" | "openai", string> = { anthropic: "api.anthropic.com", openai: "api.openai.com" };
 const STEP_RE = /^\[(\d+)\/(\d+)\]\s*(.*)$/;
@@ -88,18 +90,18 @@ function Destination({ hosts }: { hosts: string[] }) {
 type SessionKind = "agent" | "share";
 type Running = { id: number; kind: SessionKind };
 
-function store(r: Running | null) {
+function store(node: string | null, r: Running | null) {
   try {
-    if (r == null) sessionStorage.removeItem(SESSION_KEY);
-    else sessionStorage.setItem(SESSION_KEY, r.kind === "share" ? `share:${r.id}` : String(r.id));
+    if (r == null) sessionStorage.removeItem(sessionKey(node));
+    else sessionStorage.setItem(sessionKey(node), r.kind === "share" ? `share:${r.id}` : String(r.id));
   } catch {
     // without storage: the session is lost from the view on reload (but keeps running)
   }
 }
 
-function stored(): Running | null {
+function stored(node: string | null): Running | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY) ?? "";
+    const raw = sessionStorage.getItem(sessionKey(node)) ?? "";
     const share = raw.startsWith("share:");
     const v = Number(share ? raw.slice(6) : raw);
     return Number.isInteger(v) && v > 0 ? { id: v, kind: share ? "share" : "agent" } : null;
@@ -154,7 +156,10 @@ function Setup({ st, check, checkErr, onStarted, presetImage, preset }: { st: La
   // Started from FLOW with `--image` or handed over from image creation: the image is preselected.
   const [image, setImage] = useState(presetImage ?? st.startImage ?? "");
   useEffect(() => {
-    if (presetImage) setImage(presetImage);
+    if (!presetImage) return;
+    setImage(presetImage);
+    // Also when the form was last used with a case: the image that was handed over is the start.
+    setMode("image");
   }, [presetImage]);
   // Existing case (ADR 0060): the image comes from the case; the currently open case is prefilled.
   const [fall, setFall] = useState(preset?.case ?? st.open?.path ?? "");
@@ -204,6 +209,7 @@ function Setup({ st, check, checkErr, onStarted, presetImage, preset }: { st: La
   const [staging, setStaging] = useState("");
   const [provider, setProvider] = useState<AnalyseProvider>("anthropic");
   const [apiKey, setApiKey] = useState("");
+  useForget(() => setApiKey(""));
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [saveKey, setSaveKey] = useState(false);
@@ -803,19 +809,24 @@ function AskBox({ prompt, choices, onSend }: { prompt: string; choices?: Analyse
   );
 }
 
-function Session({ id, kind, active, onNew, onOpenFall }: { id: number; kind: SessionKind; active: boolean; onNew: () => void; onOpenFall?: (fall: string) => Promise<void> }) {
+function Session({ id, kind, active, onNew, onOpenFall }: { id: number; kind: SessionKind; active: boolean; onNew: () => void; /** `false`: not opened (the caller has said why). */ onOpenFall?: (fall: string) => Promise<boolean> }) {
   const launcher = useLauncher();
   const [s, setS] = useState<AnalyseState | null>(null);
   const [events, setEvents] = useState<AnalyseEvent[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
-  // Status and new events every 700 ms until the session ends.
+  // Status and new events every 700 ms until the session ends; not while the area is hidden.
+  const paused = usePaused();
   useEffect(() => {
     let alive = true;
     let since = 0;
     let all: AnalyseEvent[] = [];
     void (async () => {
       while (alive) {
+        if (paused()) {
+          await new Promise((r) => setTimeout(r, 300));
+          continue;
+        }
         try {
           const r = await launcher.analyseState(id, since);
           if (!alive) return;
@@ -854,9 +865,9 @@ function Session({ id, kind, active, onNew, onOpenFall }: { id: number; kind: Se
   const openFall = async (fall: string) => {
     if (!onOpenFall) return;
     setOpening(true);
+    setOpened(null);
     try {
-      await onOpenFall(fall);
-      setOpened(t("FLOW Explore opens the case; the verification on the device starts there."));
+      if (await onOpenFall(fall)) setOpened(t("FLOW Explore opens the case; the verification on the device starts there."));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -1014,13 +1025,13 @@ function Session({ id, kind, active, onNew, onOpenFall }: { id: number; kind: Se
 }
 
 /** FLOW Identify: setup or running session. */
-export function AnalyseView({ st, active, presetImage, onOpenFall }: { st: LauncherStatus; active: boolean; presetImage?: string | null; onOpenFall?: (fall: string) => Promise<void> }) {
+export function AnalyseView({ st, active, presetImage, onOpenFall }: { st: LauncherStatus; active: boolean; presetImage?: string | null; /** `false`: not opened (the caller has said why). */ onOpenFall?: (fall: string) => Promise<boolean> }) {
   const launcher = useLauncher();
   const [check, setCheck] = useState<AnalyseCheck | null>(null);
   const [checkErr, setCheckErr] = useState<string | null>(null);
   // Prefill from the address (ADR 0060); a running session takes precedence.
   const [preset] = useState(readAnalysePreset);
-  const [run, setRun] = useState<Running | null>(() => (preset ? null : stored()));
+  const [run, setRun] = useState<Running | null>(() => (preset ? null : stored(launcher.node)));
   useEffect(() => {
     if (preset) clearAnalysePreset();
   }, []);
@@ -1041,7 +1052,7 @@ export function AnalyseView({ st, active, presetImage, onOpenFall }: { st: Launc
         active={active}
         onOpenFall={onOpenFall}
         onNew={() => {
-          store(null);
+          store(launcher.node, null);
           setRun(null);
         }}
       />
@@ -1054,7 +1065,7 @@ export function AnalyseView({ st, active, presetImage, onOpenFall }: { st: Launc
       check={check}
       checkErr={checkErr}
       onStarted={(r) => {
-        store(r);
+        store(launcher.node, r);
         setRun(r);
       }}
     />

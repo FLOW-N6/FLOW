@@ -594,6 +594,8 @@ struct Opener {
     /// Stores of the already opened (newer) shadow copies, newest first.
     newer: Vec<Arc<Store>>,
     opened: usize,
+    /// Why older shadow copies are missing, once [`Opener::next`] has stopped before the end.
+    stopped: Option<String>,
 }
 
 impl Opener {
@@ -603,20 +605,38 @@ impl Opener {
             infos,
             newer: Vec::new(),
             opened: 0,
+            stopped: None,
         }
+    }
+
+    /// Ends the chain at a shadow copy whose store cannot be read.
+    fn stop(&mut self, info: &SnapInfo, why: &str) -> Option<(SnapInfo, SnapDev)> {
+        self.stopped = Some(format!(
+            "Shadow copy {}: store not readable ({why}); this shadow copy and {} older one(s) are missing",
+            info.number,
+            self.infos.len()
+        ));
+        self.infos.clear();
+        None
     }
 
     /// Next older shadow copy; `None` if none follows, the upper limit is reached
     /// or a store is unreadable (then all older ones lack a link of the chain).
     fn next(&mut self) -> Option<(SnapInfo, SnapDev)> {
         if self.opened >= MAX_STORES {
+            if !self.infos.is_empty() {
+                self.stopped = Some(format!(
+                    "{} older shadow copies not read (at most {MAX_STORES} are)",
+                    self.infos.len()
+                ));
+                self.infos.clear();
+            }
             return None;
         }
         let info = self.infos.pop()?;
         // Without a store location the chain of all older shadow copies is broken too.
         let Some(loc) = info.loc else {
-            self.infos.clear();
-            return None;
+            return self.stop(&info, "its store is missing in the catalog");
         };
         // ASSUMPTION (own interpretation): the volume size from the catalog applies as far as it
         // lies within the device; otherwise the device size.
@@ -626,10 +646,7 @@ impl Opener {
         };
         let store = match Store::load(self.dev.as_ref(), &loc, size) {
             Ok(s) => Arc::new(s),
-            Err(_) => {
-                self.infos.clear();
-                return None;
-            }
+            Err(e) => return self.stop(&info, &e.to_string()),
         };
         let unused = if self.newer.is_empty() {
             Unused::load(self.dev.as_ref(), &loc, size)
@@ -653,11 +670,18 @@ impl Opener {
 
 /// Opens the NTFS on `dev` and – if `head` shows a VSS header with a non-empty catalog –
 /// mounts the shadow copies. Errors in the VSS structures never prevent opening:
-/// the NTFS is then returned on its own.
+/// the NTFS is then returned on its own, with a note.
 pub(crate) fn open_ntfs(dev: Arc<dyn BlockDevice>, head: &[u8]) -> Result<Box<dyn FileSystem>> {
     let cur = Ntfs::open(dev.clone())?;
     let infos = match catalog_offset(head).map(|off| read_catalog(dev.as_ref(), off)) {
         Some(Ok(infos)) if !infos.is_empty() => infos,
+        Some(Err(e)) => {
+            let mut fs = VssNtfs::build(dev, cur, Vec::new());
+            fs.notes.push(format!(
+                "Catalog of the shadow copies not readable ({e}), the shadow copies are missing"
+            ));
+            return Ok(Box::new(fs));
+        }
         _ => return Ok(Box::new(cur)),
     };
     Ok(Box::new(VssNtfs::build(dev, cur, infos)))
@@ -925,6 +949,7 @@ impl VssNtfs {
                 notes.extend(snap_warnings(info.number, &fs));
             }
         }
+        notes.extend(opener.stopped);
         let seen = diff.into_paths();
         let mut index = cur.take_index();
         // If a shadow copy knows the file including content, a bare name of the same file

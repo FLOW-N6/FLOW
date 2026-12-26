@@ -28,7 +28,8 @@
 
 use super::util::{
     Damage, Index, MAX_DEPTH, Run, RunList, RunReader, allocated_bytes, be16, be32, be64,
-    check_count, check_size, join, le16, le32, le64, read_vec, sub, u8_at, valid_name,
+    check_count, check_size, component, escaped, join, le16, le32, le64, read_vec, sub, u8_at,
+    valid_name, with_lost,
 };
 use super::{FileSystem, FreeSpace};
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
@@ -60,7 +61,7 @@ const SF_SNAPSHOT: u32 = 0x0020_0000;
 /// Limits against broken or hostile structures.
 const MAX_DIR_SIZE: u64 = 64 << 20;
 const MAX_INDIRECT_READS: u64 = 1 << 20;
-/// At most this many data blocks per file (256 GiB with 64 KiB blocks).
+/// At most this many separate runs per file.
 const MAX_RUNS: u64 = 1 << 22;
 const MAX_FREE_SCAN: usize = 1 << 22;
 const MAX_DELETED: usize = 1 << 16;
@@ -250,8 +251,17 @@ struct Mapper {
     snap: bool,
     strict: bool,
     reads_left: u64,
+    /// Data blocks: no more than the file system has (or [`MAX_RUNS`]).
     pushes_left: u64,
+    runs_left: u64,
+    /// Where the next block would continue the last run.
+    next: u64,
+    /// File ranges (offset, length) behind unusable pointers, ascending.
+    lost: Vec<(u64, u64)>,
 }
+
+/// Runs of a file and its lost ranges ([`with_lost`]).
+type Mapped = (Vec<Run>, Vec<(u64, u64)>);
 
 /// A directory entry (name, inode, `d_type`).
 type DirEnt = (Vec<u8>, u32, u8);
@@ -316,7 +326,7 @@ fn dirsiz(namlen: usize) -> usize {
 /// Is `name` a plausible name from the slack (UTF-8, no control characters)?
 fn slack_name(name: &[u8]) -> Option<String> {
     let s = std::str::from_utf8(name).ok()?;
-    (valid_name(s) && !s.chars().any(char::is_control)).then(|| s.to_string())
+    (valid_name(s) && !s.chars().any(char::is_control)).then(|| escaped(s.to_string()))
 }
 
 impl Ufs {
@@ -410,8 +420,9 @@ impl Ufs {
         Ok(off)
     }
 
-    /// Runs of a file from the block pointers of the inode.
-    fn runs(&self, ino: &Ino, strict: bool) -> Result<Vec<Run>> {
+    /// Runs of a file from the block pointers of the inode. An unusable pointer only costs its
+    /// range (`strict`: the whole file).
+    fn runs(&self, ino: &Ino, strict: bool) -> Result<Mapped> {
         let s = &self.sb;
         let size = ino.size;
         check_size(size, FMT)?;
@@ -425,7 +436,10 @@ impl Ufs {
             snap: ino.flags & SF_SNAPSHOT != 0,
             strict,
             reads_left: legit.min(MAX_INDIRECT_READS),
-            pushes_left: MAX_RUNS,
+            pushes_left: (s.size / s.frag.max(1)).max(MAX_RUNS),
+            runs_left: MAX_RUNS,
+            next: u64::MAX,
+            lost: Vec::new(),
         };
         for (lbn, &p) in ino.db.iter().enumerate() {
             self.map_ptr(&mut m, p, None, lbn as u64)?;
@@ -438,7 +452,7 @@ impl Ufs {
             first = first.saturating_add(span);
             span = span.saturating_mul(s.nindir);
         }
-        Ok(m.rl.finish(size))
+        Ok((m.rl.finish(size), m.lost))
     }
 
     /// A pointer to a data block (`level` = None) or an indirect block of
@@ -464,18 +478,43 @@ impl Ufs {
                 .ok_or_else(|| ImageError::corrupt(FMT, "too many data blocks"))?;
             let logical = first * s.bsize;
             let len = s.bsize.min(m.size - logical);
-            let off = self.ptr_off(p, len, m.strict)?;
+            let off = match self.ptr_off(p, len, m.strict) {
+                Ok(o) => o,
+                Err(e) if m.strict => return Err(e),
+                Err(_) => {
+                    m.lost.push((logical, len));
+                    return Ok(());
+                }
+            };
+            if off != m.next {
+                m.runs_left = m
+                    .runs_left
+                    .checked_sub(1)
+                    .ok_or_else(|| ImageError::corrupt(FMT, "too many data runs"))?;
+            }
+            m.next = off.saturating_add(len);
             m.rl.push(logical, len, Some(off));
             return Ok(());
         };
+        // Blocks per pointer at this level.
+        let per = (0..level).fold(1u64, |a, _| a.saturating_mul(s.nindir));
         m.reads_left = m
             .reads_left
             .checked_sub(1)
             .ok_or_else(|| ImageError::corrupt(FMT, "too many indirect blocks"))?;
-        let off = self.ptr_off(p, s.bsize, m.strict)?;
-        let blk = read_vec(self.dev.as_ref(), off, s.bsize as usize, FMT)?;
-        // Blocks per pointer at this level.
-        let per = (0..level).fold(1u64, |a, _| a.saturating_mul(s.nindir));
+        let blk = match self
+            .ptr_off(p, s.bsize, m.strict)
+            .and_then(|off| read_vec(self.dev.as_ref(), off, s.bsize as usize, FMT))
+        {
+            Ok(b) => b,
+            Err(e) if m.strict => return Err(e),
+            Err(_) => {
+                let from = first * s.bsize;
+                let len = per.saturating_mul(s.nindir).saturating_mul(s.bsize);
+                m.lost.push((from, len.min(m.size - from)));
+                return Ok(());
+            }
+        };
         let child = level.checked_sub(1);
         for k in 0..s.nindir {
             let q = if s.ufs2 {
@@ -495,7 +534,8 @@ impl Ufs {
         if ino.size > MAX_DIR_SIZE {
             return Err(ImageError::corrupt(FMT, "directory too large"));
         }
-        let runs = self.runs(ino, false)?;
+        // Lost blocks read as zeros, which are no valid entries: noted below.
+        let (runs, _) = self.runs(ino, false)?;
         let size = ino.size;
         let r = RunReader::new(self.dev.clone(), runs, size);
         let mut data = vec![0u8; size as usize];
@@ -628,16 +668,16 @@ impl Ufs {
                 }
             }
             for (name, n, _) in live {
-                let name = String::from_utf8_lossy(&name);
-                if !valid_name(&name) {
-                    if name == "." || name == ".." {
+                let raw = String::from_utf8_lossy(&name).into_owned();
+                let Some(name) = component(raw.clone()) else {
+                    if raw == "." || raw == ".." {
                         continue;
                     }
                     self.damage.note("entry invalid", || {
-                        format!("/{path}: name {name:?} (Inode {n})")
+                        format!("/{path}: name {raw:?} (Inode {n})")
                     });
                     continue;
-                }
+                };
                 let p = join(&path, &name);
                 let child = match self.inode(u64::from(n)) {
                     Ok(c) => c,
@@ -684,6 +724,10 @@ impl Ufs {
         let mut used_paths = HashSet::new();
         let tbl_len = s.ipg as usize * s.isize;
         'outer: for c in 0..s.ncg {
+            // Damaged group count: no group starts behind the end.
+            if s.cgbase(u64::from(c)).is_none_or(|base| base >= s.size) {
+                break;
+            }
             let Some(cg) = self.cg(c) else {
                 self.damage.note("cylinder group invalid", || {
                     format!("group {c}: header unreadable or wrong magic")
@@ -767,7 +811,7 @@ impl Ufs {
         {
             return false;
         }
-        let Ok(runs) = self.runs(ino, true) else {
+        let Ok((runs, _)) = self.runs(ino, true) else {
             return false;
         };
         if allocated_bytes(&runs) == 0 {
@@ -816,7 +860,7 @@ impl Ufs {
         map.get(rel / 8).is_some_and(|b| b & (1 << (rel % 8)) != 0)
     }
 
-    fn runs_of(&self, n: u32) -> Result<(Vec<Run>, u64)> {
+    fn runs_of(&self, n: u32) -> Result<(Mapped, u64)> {
         let ino = self.inode(u64::from(n))?;
         Ok((self.runs(&ino, false)?, ino.size))
     }
@@ -833,18 +877,19 @@ impl FileSystem for Ufs {
 
     fn open(&self, path: &str) -> Result<Box<dyn ReadSeek + '_>> {
         let n = *self.index.get(path)?;
-        let (runs, size) = self.runs_of(n)?;
-        Ok(Box::new(RunReader::new(self.dev.clone(), runs, size)))
+        let ((runs, lost), size) = self.runs_of(n)?;
+        let r = RunReader::new(self.dev.clone(), runs, size);
+        Ok(with_lost(Box::new(r), FMT, lost))
     }
 
     fn allocated(&self, path: &str) -> Option<u64> {
         let n = *self.index.get(path).ok()?;
-        Some(allocated_bytes(&self.runs_of(n).ok()?.0))
+        Some(allocated_bytes(&self.runs_of(n).ok()?.0.0))
     }
 
     fn data_offset(&self, path: &str) -> Option<u64> {
         let n = *self.index.get(path).ok()?;
-        self.runs_of(n).ok()?.0.iter().find_map(|r| r.phys)
+        self.runs_of(n).ok()?.0.0.iter().find_map(|r| r.phys)
     }
 
     fn warnings(&self) -> Vec<String> {
@@ -992,7 +1037,7 @@ mod tests {
     }
 
     #[test]
-    fn bad_block_pointers_are_errors() {
+    fn bad_block_pointers_cost_their_range() {
         let fs = fs_with(vec![0u8; 1 << 20], false);
         let mut ino = Ino {
             mode: S_IFREG,
@@ -1006,7 +1051,15 @@ mod tests {
             ib: [0; NIADDR],
         };
         ino.db[0] = 1 << 30;
-        assert!(fs.runs(&ino, false).is_err());
+        ino.db[1] = 100;
+        // db[2] stays a hole; the indirect block covers everything from block 12.
+        ino.ib[0] = 1 << 30;
+        let (runs, lost) = fs.runs(&ino, false).unwrap();
+        assert_eq!(allocated_bytes(&runs), 4096);
+        assert_eq!(lost, [(0, 4096), (12 * 4096, 100_000 - 12 * 4096)]);
+        assert!(fs.runs(&ino, true).is_err());
+        ino.db[1] = 0;
+        ino.ib[0] = 0;
         // Pointers into the inode table: rejected only in strict mode (deleted inodes).
         ino.db[0] = 40;
         assert!(fs.runs(&ino, false).is_ok());
@@ -1022,7 +1075,7 @@ mod tests {
         ino.ib = [256, 256, 0];
         ino.size = 1 << 34;
         let r = fs.runs(&ino, false).unwrap();
-        assert!(!r.is_empty());
-        assert!(ino.size > allocated_bytes(&r));
+        assert!(!r.0.is_empty());
+        assert!(ino.size > allocated_bytes(&r.0));
     }
 }

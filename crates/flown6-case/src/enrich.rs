@@ -23,7 +23,7 @@ use serde_json::{Value as J, json};
 use std::collections::HashMap;
 use std::path::Path;
 
-pub(crate) const SCHEMA: &str = r#"
+const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS ai_transcripts (
   sha256 TEXT PRIMARY KEY,         -- SHA-256 of the audio medium
   status TEXT NOT NULL,            -- ok | empty | failed | unsupported
@@ -138,6 +138,14 @@ CREATE TABLE IF NOT EXISTS ai_consent (
   author TEXT NOT NULL,
   granted_at INTEGER NOT NULL
 );
+-- The same for the embedding service (ADR 0080 addendum 2026-12-26). Its own table: embeddings send
+-- all texts and the images of the case, an approval of the enrichment does not cover that.
+CREATE TABLE IF NOT EXISTS ai_embed_consent (
+  host TEXT PRIMARY KEY,           -- host[:port] of the service
+  author TEXT NOT NULL,
+  granted_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS ai_transcripts_fts USING fts5(text, content='ai_transcripts', content_rowid='rowid');
 CREATE VIRTUAL TABLE IF NOT EXISTS ai_translations_fts USING fts5(translated, content='ai_translations', content_rowid='rowid');
 CREATE TRIGGER IF NOT EXISTS ai_transcripts_ai AFTER INSERT ON ai_transcripts BEGIN
@@ -161,6 +169,44 @@ CREATE TRIGGER IF NOT EXISTS ai_translations_au AFTER UPDATE ON ai_translations 
   INSERT INTO ai_translations_fts(rowid, translated) VALUES (new.rowid, coalesce(new.translated, ''));
 END;
 "#;
+
+/// Marker in `ai_state`: the full-text indexes of this sidecar match their tables.
+const FTS_REBUILT: &str = "fts_rebuilt";
+
+/// Creates the enrichment tables. Until 2026-12-25 a re-run replaced rows with `INSERT OR
+/// REPLACE`, which does not run the delete trigger: the words of the replaced text stayed in the
+/// full-text index (and could lead to another record that got its row number). Such an index is
+/// rebuilt once; the marker makes every later opening cheap. Works inside and outside a
+/// transaction.
+pub(crate) fn create_schema(conn: &Connection) -> Result<()> {
+    conn.execute_batch(SCHEMA)?;
+    let done = conn
+        .prepare("SELECT 1 FROM ai_state WHERE key = ?1")?
+        .exists([FTS_REBUILT])?;
+    if done {
+        return Ok(());
+    }
+    conn.execute_batch("SAVEPOINT ai_fts")?;
+    let r = (|| -> Result<()> {
+        // The write comes first: it waits for another writer, which may have done it meanwhile.
+        let mine = conn.execute(
+            "INSERT OR IGNORE INTO ai_state(key, value) VALUES (?1, '1')",
+            [FTS_REBUILT],
+        )?;
+        if mine > 0 {
+            conn.execute_batch(
+                "INSERT INTO ai_transcripts_fts(ai_transcripts_fts) VALUES ('rebuild'); \
+                 INSERT INTO ai_translations_fts(ai_translations_fts) VALUES ('rebuild');",
+            )?;
+        }
+        Ok(())
+    })();
+    if r.is_err() {
+        let _ = conn.execute_batch("ROLLBACK TO ai_fts");
+    }
+    conn.execute_batch("RELEASE ai_fts")?;
+    r
+}
 
 impl crate::notes::Notes {
     /// Consent of this case for sending case content to the enrichment service at `host`:
@@ -192,6 +238,46 @@ impl crate::notes::Notes {
         {
             self.log(author, "ai.consent", Some(host), Some("revoked"))?;
         }
+        Ok(())
+    }
+}
+
+impl crate::notes::Notes {
+    /// Consent of this case for sending its content and search texts to the embedding service at
+    /// `host` (ADR 0080 addendum 2026-12-26): `(author, granted_at)`.
+    pub fn embed_consent(&self, host: &str) -> Result<Option<(String, i64)>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT author, granted_at FROM ai_embed_consent WHERE host = ?1",
+                [host],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// Grants or revokes the consent of this case for the embedding service at `host`; recorded in
+    /// the activity log (`ai.consent`) in the same transaction (no consent without its entry).
+    pub fn set_embed_consent(&self, host: &str, on: bool, author: &str) -> Result<()> {
+        let tx = self.conn().unchecked_transaction()?;
+        let changed = if on {
+            self.conn().execute(
+                "INSERT OR REPLACE INTO ai_embed_consent(host, author, granted_at) VALUES (?1, ?2, ?3)",
+                params![host, author, crate::notes::now_ms()],
+            )?
+        } else {
+            self.conn()
+                .execute("DELETE FROM ai_embed_consent WHERE host = ?1", [host])?
+        };
+        if changed > 0 {
+            let detail = if on {
+                "granted (search by meaning)"
+            } else {
+                "revoked (search by meaning)"
+            };
+            self.log(author, "ai.consent", Some(host), Some(detail))?;
+        }
+        tx.commit()?;
         Ok(())
     }
 }
@@ -278,7 +364,7 @@ impl EnrichStore {
         let conn = Connection::open(sidecar)?;
         crate::untrusted_schema(&conn)?;
         conn.execute_batch("PRAGMA busy_timeout = 15000;")?;
-        conn.execute_batch(SCHEMA)?;
+        create_schema(&conn)?;
         Ok(EnrichStore { conn })
     }
 
@@ -322,11 +408,20 @@ impl EnrichStore {
             ),
             params![t.sha256, t.created_ms, t.text, crate::notes::now_ms()],
         )?;
+        // `ON CONFLICT … DO UPDATE`, not `OR REPLACE`: only then the trigger takes the replaced
+        // text out of the full-text index.
         tx.execute(
-            "INSERT OR REPLACE INTO ai_transcripts (sha256, status, language, language_prob, text, \
+            "INSERT INTO ai_transcripts (sha256, status, language, language_prob, text, \
              text_sha256, segments, duration_s, flags, engine, model, model_sha256, service, params, \
              error, created_ms, run_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, \
-             ?13, ?14, ?15, ?16, ?17)",
+             ?13, ?14, ?15, ?16, ?17) \
+             ON CONFLICT(sha256) DO UPDATE SET status = excluded.status, language = \
+             excluded.language, language_prob = excluded.language_prob, text = excluded.text, \
+             text_sha256 = excluded.text_sha256, segments = excluded.segments, duration_s = \
+             excluded.duration_s, flags = excluded.flags, engine = excluded.engine, model = \
+             excluded.model, model_sha256 = excluded.model_sha256, service = excluded.service, \
+             params = excluded.params, error = excluded.error, created_ms = excluded.created_ms, \
+             run_id = excluded.run_id",
             params![
                 t.sha256,
                 t.status,
@@ -382,10 +477,16 @@ impl EnrichStore {
             ],
         )?;
         tx.execute(
-            "INSERT OR REPLACE INTO ai_translations (text_sha256, target, kind, status, source_lang, \
+            "INSERT INTO ai_translations (text_sha256, target, kind, status, source_lang, \
              detector, detector_conf, original, translated, engine, model, model_sha256, service, \
              params, error, created_ms, run_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, \
-             ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+             ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
+             ON CONFLICT(text_sha256, target) DO UPDATE SET kind = excluded.kind, status = \
+             excluded.status, source_lang = excluded.source_lang, detector = excluded.detector, \
+             detector_conf = excluded.detector_conf, original = excluded.original, translated = \
+             excluded.translated, engine = excluded.engine, model = excluded.model, model_sha256 \
+             = excluded.model_sha256, service = excluded.service, params = excluded.params, error \
+             = excluded.error, created_ms = excluded.created_ms, run_id = excluded.run_id",
             params![
                 t.text_sha256,
                 t.target,
@@ -956,9 +1057,15 @@ pub fn status(conn: &Connection, schema: &str) -> Result<J> {
 /// Takes the enrichment of an exhibit's or a merged source's sidecar into this sidecar
 /// (case with several exhibits, `flowN6 merge`). Transcripts and translations are
 /// content-addressed and copied as they are (existing rows stay); the text references are
-/// mapped with `keys` (old record key → new one). Returns the number of copied rows.
-pub fn import(target: &Connection, sidecar: &Path, keys: &HashMap<String, String>) -> Result<i64> {
-    target.execute_batch(SCHEMA)?;
+/// mapped with `keys` (old record key → new one); `lost` gets the record key of every reference
+/// that `keys` does not know. Returns the number of copied rows.
+pub fn import(
+    target: &Connection,
+    sidecar: &Path,
+    keys: &HashMap<String, String>,
+    lost: &mut dyn FnMut(&str),
+) -> Result<i64> {
+    create_schema(target)?;
     let src = Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     crate::untrusted_schema(&src)?;
     if !present(&src, "main") {
@@ -1054,6 +1161,8 @@ pub fn import(target: &Connection, sidecar: &Path, keys: &HashMap<String, String
             let (k, f, s): (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
             if let Some(nk) = keys.get(&k).filter(|k| !k.is_empty()) {
                 ins.execute(params![nk, f, s])?;
+            } else {
+                lost(&k);
             }
         }
     }
@@ -1185,12 +1294,86 @@ mod tests {
         let side2 = dir.path().join("fall.notes.db");
         let c2 = Connection::open(&side2).unwrap();
         let keys: HashMap<String, String> = [("k1".to_string(), "n1".to_string())].into();
-        assert_eq!(import(&c2, &side, &keys).unwrap(), 3);
+        assert_eq!(import(&c2, &side, &keys, &mut |_| {}).unwrap(), 3);
         let r = translations_for_records(&c2, "main", &["n1".into()], "de").unwrap();
         assert_eq!(r["n1"]["body"]["translated"], "hallo");
         // Again: nothing new.
-        assert_eq!(import(&c2, &side, &keys).unwrap(), 0);
+        assert_eq!(import(&c2, &side, &keys, &mut |_| {}).unwrap(), 0);
         assert_eq!(s.clear("translations").unwrap(), 2);
+    }
+
+    fn found(s: &EnrichStore, table: &str, word: &str) -> i64 {
+        s.conn()
+            .query_row(
+                &format!("SELECT count(*) FROM {table} WHERE {table} MATCH ?1"),
+                [word],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    /// A re-run takes the replaced text out of the full-text index.
+    #[test]
+    fn replaced_texts_leave_the_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = EnrichStore::open(&dir.path().join("case.notes.db")).unwrap();
+        s.put_transcript(&transcript("aa", "kangaroo"), None)
+            .unwrap();
+        let mut t2 = transcript("aa", "wallaby");
+        t2.created_ms = 5;
+        s.put_transcript(&t2, None).unwrap();
+        let mut tr = Translation {
+            text_sha256: "x".into(),
+            target: "de".into(),
+            kind: "message".into(),
+            status: "ok".into(),
+            original: "o".into(),
+            translated: Some("falsch".into()),
+            created_ms: 1,
+            ..Default::default()
+        };
+        s.put_translation(&tr, None).unwrap();
+        tr.translated = Some("richtig".into());
+        tr.created_ms = 2;
+        s.put_translation(&tr, None).unwrap();
+        assert_eq!(found(&s, "ai_transcripts_fts", "kangaroo"), 0);
+        assert_eq!(found(&s, "ai_transcripts_fts", "wallaby"), 1);
+        assert_eq!(found(&s, "ai_translations_fts", "falsch"), 0);
+        assert_eq!(found(&s, "ai_translations_fts", "richtig"), 1);
+        s.conn()
+            .execute_batch(
+                "INSERT INTO ai_transcripts_fts(ai_transcripts_fts, rank) VALUES ('integrity-check', 1); \
+                 INSERT INTO ai_translations_fts(ai_translations_fts, rank) VALUES ('integrity-check', 1);",
+            )
+            .unwrap();
+    }
+
+    /// A sidecar written before the fix is rebuilt on the next opening, exactly once.
+    #[test]
+    fn stale_search_of_an_older_sidecar_is_rebuilt_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let side = dir.path().join("case.notes.db");
+        let stale = |s: &EnrichStore| {
+            s.conn()
+                .execute_batch(
+                    "INSERT INTO ai_transcripts_fts(rowid, text) VALUES (77, 'kangaroo');",
+                )
+                .unwrap();
+        };
+        let s = EnrichStore::open(&side).unwrap();
+        s.put_transcript(&transcript("aa", "wallaby"), None)
+            .unwrap();
+        stale(&s);
+        s.conn().execute_batch("DELETE FROM ai_state;").unwrap();
+        drop(s);
+        let s = EnrichStore::open(&side).unwrap();
+        assert_eq!(found(&s, "ai_transcripts_fts", "kangaroo"), 0);
+        assert_eq!(found(&s, "ai_transcripts_fts", "wallaby"), 1);
+        // With the marker nothing is rebuilt again (visible by an entry put in on purpose).
+        stale(&s);
+        drop(s);
+        let s = EnrichStore::open(&side).unwrap();
+        assert_eq!(found(&s, "ai_transcripts_fts", "kangaroo"), 1);
     }
 
     #[test]
@@ -1198,7 +1381,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let n = crate::notes::Notes::open_unbound(&dir.path().join("n.db")).unwrap();
         assert!(n.ai_consent("api.example.com").unwrap().is_none());
+        // Embeddings have a consent of their own, for exactly the host.
+        n.set_embed_consent("vec.example.com", true, "pia").unwrap();
+        assert!(n.embed_consent("vec.example.com").unwrap().is_some());
+        assert!(n.embed_consent("other.example.com").unwrap().is_none());
+        assert!(n.ai_consent("vec.example.com").unwrap().is_none());
+        n.set_embed_consent("vec.example.com", false, "pia")
+            .unwrap();
+        assert!(n.embed_consent("vec.example.com").unwrap().is_none());
         n.set_ai_consent("api.example.com", true, "pia").unwrap();
+        assert!(n.embed_consent("api.example.com").unwrap().is_none());
         assert_eq!(n.ai_consent("api.example.com").unwrap().unwrap().0, "pia");
         n.set_ai_consent("api.example.com", false, "pia").unwrap();
         assert!(n.ai_consent("api.example.com").unwrap().is_none());
@@ -1210,7 +1402,7 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(n_log, 2);
+        assert_eq!(n_log, 4, "both kinds, granted and revoked");
     }
 
     #[test]
@@ -1296,8 +1488,8 @@ mod tests {
         let s3 = EnrichStore::open(&src).unwrap();
         s3.put_transcript(&t2, Some(r2)).unwrap();
         drop(s3);
-        import(s2.conn(), &src, &HashMap::new()).unwrap();
-        import(s2.conn(), &side, &HashMap::new()).unwrap();
+        import(s2.conn(), &src, &HashMap::new(), &mut |_| {}).unwrap();
+        import(s2.conn(), &side, &HashMap::new(), &mut |_| {}).unwrap();
         let t = transcripts_for(s2.conn(), "main", &["aa".into()], None).unwrap();
         assert_eq!(t["aa"]["text"], "third text");
         let texts: Vec<&str> = t["aa"]["history"]

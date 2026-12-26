@@ -46,6 +46,15 @@ writer comes from `make_registry_fixtures.py`): a SYSTEM hive with AppCompatCach
 UsrClass.dat with a BagMRU tree of drive, directory and network shell items. Values invented
 (quorvin, documentation addresses).
 
+### Addendum, December 2026: Windows 8 layout, unreadable entries
+
+- ShimCache: the entries of Windows 8/8.1 are read with their own layout if it validates over the whole
+  value, otherwise as before. An unknown header or a value damaged after some entries is a file error
+  with what was read, no longer an empty or silently shortened result.
+- ShellBags: the long name is read from its extension block; only without a usable block does the
+  longest-run method apply. Folders with levels of an unknown kind and folders without any readable
+  name are counted in a file error.
+
 ## Consequences
 
 - Windows images now yield evidence of execution/presence (ShimCache) and folder access (ShellBags)

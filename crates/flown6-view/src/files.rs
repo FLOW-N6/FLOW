@@ -30,14 +30,13 @@ use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use flown6_image::Entry;
 use flown6_image::prefixed::PrefixedImages;
 use flown6_image::versions::{
-    Compare, StateKind, compare, content_unknown, entry_kind, split_state, state_kind,
-    version_order,
+    Compare, StateKind, compare, entry_kind, split_state, state_kind, version_order,
 };
 use rusqlite::Connection;
 use rusqlite::types::ValueRef;
@@ -291,6 +290,13 @@ fn origin_of<'a>(path: &'a str, state: Option<&str>, size: u64) -> (StateKind, C
         return (kind, Cow::Owned(format!("[carved]/{orig}")));
     }
     (kind, orig)
+}
+
+/// No content is known, so no hash either: only the name survived, or not even that (placeholder
+/// of a source file whose entry in the case file is lost, ADR 0065).
+fn content_unknown(path: &str, size: u64, recorded_size: Option<u64>) -> bool {
+    flown6_image::versions::content_unknown(path, size, recorded_size)
+        || (size == 0 && flown6_case::is_unknown_source(path, ""))
 }
 
 /// Folder and name of a path; `None` is the root (path without `/`).
@@ -1534,12 +1540,13 @@ impl CaseIndex {
 
     /// Row for the unique path. A path in the current encoding of a duplicate deleted name
     /// (`[deleted]/mft#81/a.txt`, from the image) also finds the row of a case file from before
-    /// 2026-11-27 (`[deleted]/mft/a.txt.81`).
+    /// 2026-11-27 (`[deleted]/mft/a.txt.81`), one in a real folder `[deleted]`
+    /// (`[[deleted]]/a.txt`) the row of a case file from before 2026-12-26 (`[deleted]/a.txt`).
     fn lookup(&self, path: &str) -> Option<u32> {
-        self.lookup_exact(path).or_else(|| {
-            let old = flown6_image::versions::legacy_dup_path(path)?;
-            self.lookup_exact(&old)
-        })
+        use flown6_image::versions::{legacy_dup_path, source_path};
+        self.lookup_exact(path)
+            .or_else(|| self.lookup_exact(&legacy_dup_path(path)?))
+            .or_else(|| self.lookup_exact(&source_path(path)?))
     }
 
     fn lookup_exact(&self, path: &str) -> Option<u32> {
@@ -2430,19 +2437,41 @@ pub fn routes() -> Router<AppRef> {
 /// Larger OneNote files are not parsed for the viewer (the whole file is read once).
 const ONENOTE_VIEW_MAX: usize = 512 << 20;
 
+/// The whole file and its model are in memory while it is parsed: one after the other, however
+/// many ask.
+static ONENOTE_PARSING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
 /// A OneNote section or table of contents read into its plain model (ADR 0092), for the
 /// Explorer's OneNote tab: pages with text, times and authors, embedded files with the paths
 /// under which the image lists them (`filePaths`, relative to `[onenote]/<path>/`). The bytes
 /// come through [`content`], so hash set blocking and the media store apply as for the download.
 async fn onenote(State(st): State<AppRef>, Query(q): Query<ContentQuery>) -> Response {
-    let resp = content(
-        State(st),
-        Query(ContentQuery {
-            path: q.path.clone(),
-        }),
-        HeaderMap::new(),
-    )
-    .await;
+    let ask = |headers: HeaderMap| {
+        content(
+            State(st.clone()),
+            Query(ContentQuery {
+                path: q.path.clone(),
+            }),
+            headers,
+        )
+    };
+    // The beginning first: any other file is refused without reading it.
+    let mut head = HeaderMap::new();
+    head.insert(header::RANGE, HeaderValue::from_static("bytes=0-1023"));
+    let resp = ask(head).await;
+    if !resp.status().is_success() {
+        return resp;
+    }
+    let start = axum::body::to_bytes(resp.into_body(), 1024).await;
+    if !start.is_ok_and(|b| flown6_onenote::detect(&b).is_some()) {
+        return ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            flown6_onenote::Error::NotOneNote.to_string(),
+        )
+        .into_response();
+    }
+    let _one = ONENOTE_PARSING.acquire().await;
+    let resp = ask(HeaderMap::new()).await;
     if !resp.status().is_success() {
         return resp;
     }
@@ -3653,5 +3682,28 @@ mod tests {
             names(&flat),
             ["new.txt", "twice.txt", "twice.txt.81", "v.2024"]
         );
+    }
+
+    /// A real folder `[deleted]` (`[[deleted]]`) holds current files; the row of an older case
+    /// file with the bare name is found from the image.
+    #[test]
+    fn real_deleted_folder_is_current() {
+        let c = db(&[
+            ("[[deleted]]/mft/live.txt", "aa"),
+            ("[deleted]/mft/docs/gone.txt", ""),
+            ("d/[deleted]/old.txt", "bb"),
+        ]);
+        let i = idx(&c);
+        let o = ListOpts {
+            stack: true,
+            ..Default::default()
+        };
+        assert_eq!(names(&list(&c, &i, "[[deleted]]/mft", &o)), ["live.txt"]);
+        assert_eq!(
+            origin_of("[[deleted]]/mft/live.txt", None, 1),
+            (StateKind::Current, "[[deleted]]/mft/live.txt".into())
+        );
+        let r = i.lookup("d/[[deleted]]/old.txt").expect("old case");
+        assert_eq!(i.data.stored(r), "d/[deleted]/old.txt");
     }
 }

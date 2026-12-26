@@ -508,19 +508,67 @@ pub fn media_sets(
     Ok(())
 }
 
-/// Makes a salvaged case file (ADR 0065) consistent in itself: remove references to lost rows,
-/// then recompute counters, sections, events, time series, conversations, places and duplicates
-/// from the salvaged records. From schema 8 (duplicates); before that only the references.
-pub fn rebuild_after_salvage(conn: &Connection) -> Result<()> {
-    let has = |t: &str| crate::table_exists(conn, "main", t);
+/// Keeps the records of a salvaged case file (ADR 0065) whose source file row is lost: every
+/// lost file gets one marked placeholder row under its old ID ([`crate::UNKNOWN_SOURCE_DIR`]),
+/// without hashes and times. References stay valid, records of one file stay together and those
+/// of different files apart. Media lose their reference to a lost file (their content cannot be
+/// read from it any more). Returns the number of records kept this way.
+pub fn keep_without_source(conn: &Connection) -> Result<usize> {
     conn.execute_batch(
-        "BEGIN; \
-         DELETE FROM artifacts WHERE source_file_id NOT IN (SELECT id FROM source_files) \
-           OR description_id NOT IN (SELECT id FROM descriptions); \
-         DELETE FROM artifact_media WHERE artifact_id NOT IN (SELECT id FROM artifacts) \
-           OR media_sha256 NOT IN (SELECT sha256 FROM media); \
-         UPDATE media SET source_file_id = NULL WHERE source_file_id NOT IN (SELECT id FROM source_files);",
+        "UPDATE media SET source_file_id = NULL WHERE source_file_id NOT IN (SELECT id FROM source_files);",
     )?;
+    let lost: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT source_file_id, count(*) FROM artifacts \
+             WHERE typeof(source_file_id) = 'integer' \
+               AND source_file_id NOT IN (SELECT id FROM source_files) GROUP BY 1 ORDER BY 1",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<std::result::Result<_, _>>()?;
+    if lost.is_empty() {
+        return Ok(0);
+    }
+    // `hash_note` exists from schema 12 on; before that the path alone marks the row.
+    let mut add = conn.prepare(if crate::has_column(conn, "source_files", "hash_note") {
+        "INSERT INTO source_files(id, path, size, sha256, md5, hash_note) VALUES (?1, ?2, 0, '', '', ?3)"
+    } else {
+        "INSERT INTO source_files(id, path, size, sha256, md5) SELECT ?1, ?2, 0, '', '' WHERE ?3 = ?3"
+    })?;
+    let mut records = 0;
+    for (id, n) in lost {
+        let path = crate::unknown_source_path(conn, id)?;
+        add.execute(params![id, path, crate::UNKNOWN_SOURCE_NOTE])?;
+        records += usize::try_from(n).unwrap_or(0);
+    }
+    // The stored path order still has the lost files at their old places.
+    if crate::table_exists(conn, "main", "path_ranks")? {
+        path_ranks(conn)?;
+    }
+    Ok(records)
+}
+
+/// Makes a salvaged case file (ADR 0065) consistent in itself: keep records whose source file is
+/// lost under a placeholder ([`keep_without_source`]), remove other references to lost rows, then
+/// recompute counters, sections, events, time series, conversations, places and duplicates from
+/// the salvaged records. From schema 8 (duplicates); before that only the references. Returns
+/// what was kept without its source file and what was removed because the row it belongs to is
+/// lost: readable data that the salvaged copy no longer has, so the caller must report it.
+pub fn rebuild_after_salvage(conn: &Connection) -> Result<Orphans> {
+    let has = |t: &str| crate::table_exists(conn, "main", t);
+    conn.execute_batch("BEGIN")?;
+    let orphans = Orphans {
+        records: conn.execute(
+            "DELETE FROM artifacts WHERE typeof(source_file_id) != 'integer' \
+               OR description_id NOT IN (SELECT id FROM descriptions)",
+            [],
+        )?,
+        without_source: keep_without_source(conn)?,
+        media_links: conn.execute(
+            "DELETE FROM artifact_media WHERE artifact_id NOT IN (SELECT id FROM artifacts) \
+               OR media_sha256 NOT IN (SELECT sha256 FROM media)",
+            [],
+        )?,
+    };
     if has("description_files")? {
         conn.execute_batch(
             "DELETE FROM description_files WHERE description_id NOT IN (SELECT id FROM descriptions) \
@@ -582,7 +630,24 @@ pub fn rebuild_after_salvage(conn: &Connection) -> Result<()> {
         )?;
     }
     conn.execute_batch("COMMIT")?;
-    Ok(())
+    Ok(orphans)
+}
+
+/// Readable rows whose counterpart is lost ([`rebuild_after_salvage`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Orphans {
+    /// Kept: records whose source file is lost ([`keep_without_source`]).
+    pub without_source: usize,
+    /// Removed: records whose description is lost, or whose reference to a source file is unusable.
+    pub records: usize,
+    /// Removed: links between records and media of which one side is lost.
+    pub media_links: usize,
+}
+
+impl Orphans {
+    pub fn is_empty(&self) -> bool {
+        self.without_source == 0 && self.records == 0 && self.media_links == 0
+    }
 }
 
 fn stats(conn: &Connection, tally: &Tally) -> Result<()> {
@@ -661,8 +726,8 @@ pub fn has_dup_groups(conn: &Connection, schema: &str) -> Result<bool> {
 
 /// Rank of the origin of a record in its duplicate group (ADR 0072), from the path of its source
 /// file and its `source_ref`: 0 regular, 1 shadow copy or earlier state, 2 cache or temporary
-/// folder, 3 deleted, 4 carved. Only used here (the viewer reads the stored rank
-/// `dup_groups.ord`).
+/// folder, 3 deleted, 4 carved or source file unknown. Only used here (the viewer reads the
+/// stored rank `dup_groups.ord`).
 fn origin_rank(source_ref: &str, path: Option<&str>) -> u8 {
     if source_ref.starts_with("recovered:file-carved:")
         || source_ref.starts_with("recovered:file-carved-fragment:")
@@ -688,13 +753,25 @@ fn path_origin_rank(path: &str) -> u8 {
         "/.thumbnails/",
         "/thumbnails/",
     ];
-    if path.contains("[deleted]/carved/") || path.contains("[carved]/") {
+    // Only as a whole path segment: a real folder of that name is written `[[deleted]]`, and
+    // `x[deleted]` is an ordinary name.
+    let below = |dir: &str| {
+        path.starts_with(dir)
+            || path
+                .match_indices(dir)
+                .any(|(i, _)| path.as_bytes()[..i].last() == Some(&b'/'))
+    };
+    // The origin of a lost source file is unknown: a copy with a known one represents the group.
+    if below("[deleted]/carved/")
+        || below("[carved]/")
+        || below(&format!("{}/", crate::UNKNOWN_SOURCE_DIR))
+    {
         return 4;
     }
-    if path.contains("[deleted]/vss-") || path.contains("[deleted]/session-") {
+    if below("[deleted]/vss-") || below("[deleted]/session-") {
         return 1;
     }
-    if path.contains("[deleted]/") {
+    if below("[deleted]/") {
         return 3;
     }
     // ASCII lower case only, like SQLite's `lower()`.
@@ -1230,4 +1307,26 @@ fn locations(conn: &Connection, descs: &[&Description]) -> Result<()> {
          DROP TABLE temp.derived_locations;",
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_origin_rank;
+
+    /// Only FLOW's own tree of deleted files counts as deleted, not a real folder of that name
+    /// (`[[deleted]]`) or one that merely ends like it.
+    #[test]
+    fn only_the_deleted_tree_ranks_as_deleted() {
+        assert_eq!(path_origin_rank("[deleted]/mft/a.db"), 3);
+        assert_eq!(path_origin_rank("p2/[deleted]/mft/a.db"), 3);
+        assert_eq!(path_origin_rank("[deleted]/carved/db/f0-1.db"), 4);
+        for p in [
+            "[[deleted]]/mft/a.db",
+            "x[deleted]/mft/a.db",
+            "x[carved]/a.db",
+            "a.db",
+        ] {
+            assert_eq!(path_origin_rank(p), 0, "{p}");
+        }
+    }
 }

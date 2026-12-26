@@ -6,11 +6,14 @@
 //! 3. Ground truth match (each row matches exactly one artifact; `expect` exactly)
 //! 4. Determinism (two runs → byte-identical case file)
 //!
+//! The PII gate reads every file of the fixture folders by its content ([`crate::pii_scan`]), the
+//! ground truth, and the values the description read from the fixture.
+//!
 //! The CLI appends the CASE/SHACL check of the determinism run (exporter crate).
 
+use crate::pii_scan::{scan_file, scan_json, unreadable};
 use crate::runner::{RunOptions, run};
-use crate::value::Value;
-use flown6_catalog::pii::{PiiHit, coordinate_leaks, scan_bytes, scan_text};
+use flown6_catalog::pii::scan_text;
 use flown6_catalog::truth::{TruthEntry, load_truth};
 use flown6_catalog::{Catalog, CheckContext, FieldType, Issue, Loaded, Status, static_checks};
 use serde::Serialize;
@@ -114,6 +117,27 @@ pub fn run_single(
     out: &Path,
 ) -> Result<(crate::RunReport, Vec<RunArtifact>), String> {
     let image = flown6_image::open_image(image_dir).map_err(|e| e.to_string())?;
+    run_image(loaded, catalog_root, image.as_ref(), out)
+}
+
+/// Like [`run_single`] on a fixture folder: encoded fixtures are decoded in memory
+/// ([`crate::fixture_image`]).
+fn run_fixture(
+    loaded: &Loaded,
+    catalog_root: &Path,
+    root: &Path,
+    out: &Path,
+) -> Result<(crate::RunReport, Vec<RunArtifact>), String> {
+    let image = crate::fixture_image::open_fixture(root).map_err(|e| e.to_string())?;
+    run_image(loaded, catalog_root, image.as_ref(), out)
+}
+
+fn run_image(
+    loaded: &Loaded,
+    catalog_root: &Path,
+    image: &dyn flown6_image::ImageSource,
+    out: &Path,
+) -> Result<(crate::RunReport, Vec<RunArtifact>), String> {
     let catalog = Catalog {
         root: catalog_root.to_path_buf(),
         descriptions: vec![loaded.clone()],
@@ -126,8 +150,7 @@ pub fn run_single(
         any_platform: true,
         ..Default::default()
     };
-    let report =
-        run(&catalog, image.as_ref(), out, &opts, &mut |_| {}).map_err(|e| e.to_string())?;
+    let report = run(&catalog, image, out, &opts, &mut |_| {}).map_err(|e| e.to_string())?;
     let artifacts = read_artifacts(out).map_err(|e| e.to_string())?;
     Ok((report, artifacts))
 }
@@ -216,7 +239,7 @@ pub fn validate(loaded: &Loaded, opts: &ValidateOptions<'_>) -> ValidationReport
     }
     for (i, root) in roots.iter().enumerate() {
         let out = tmp.path().join(format!("fixture-{i}.db"));
-        match run_single(loaded, opts.catalog_root, root, &out) {
+        match run_fixture(loaded, opts.catalog_root, root, &out) {
             Ok((report, arts)) => {
                 for r in &report.results {
                     rows += r.rows;
@@ -354,8 +377,8 @@ pub fn validate(loaded: &Loaded, opts: &ValidateOptions<'_>) -> ValidationReport
     if let Some(root) = roots.first() {
         let a = tmp.path().join("det-a.db");
         let b = tmp.path().join("det-b.db");
-        let ra = run_single(loaded, opts.catalog_root, root, &a);
-        let rb = run_single(loaded, opts.catalog_root, root, &b);
+        let ra = run_fixture(loaded, opts.catalog_root, root, &a);
+        let rb = run_fixture(loaded, opts.catalog_root, root, &b);
         match (
             ra,
             rb,
@@ -381,8 +404,14 @@ pub fn validate(loaded: &Loaded, opts: &ValidateOptions<'_>) -> ValidationReport
 
     // PII gate
     let mut hits = Vec::new();
+    let mut unread = Vec::new();
+    let mut scan = |path: &Path, location: &str| {
+        let r = scan_file(path, location);
+        hits.extend(r.hits);
+        unread.extend(r.unread);
+    };
     for f in &d.fixtures {
-        hits.extend(pii_scan_file(&opts.catalog_root.join(f), f));
+        scan(&stored_fixture(opts.catalog_root, f), f);
     }
     for root in &roots {
         for p in walk_files(root) {
@@ -391,21 +420,42 @@ pub fn validate(loaded: &Loaded, opts: &ValidateOptions<'_>) -> ValidationReport
                 .unwrap_or(&p)
                 .display()
                 .to_string();
-            if !d.fixtures.iter().any(|f| opts.catalog_root.join(f) == p) {
-                hits.extend(pii_scan_file(&p, &rel));
+            if !d
+                .fixtures
+                .iter()
+                .any(|f| stored_fixture(opts.catalog_root, f) == p)
+            {
+                scan(&p, &rel);
+            }
+        }
+    }
+    // What the description read, for formats only its extractor knows (PST, event logs, encrypted
+    // databases, …). A value already found in a file is not named twice.
+    for a in &artifacts {
+        let v = serde_json::Value::Object(a.data.clone());
+        for h in scan_json(&v, &format!("{} ({})", a.source_path, a.source_ref)) {
+            if !hits.iter().any(|x| x.kind == h.kind && x.value == h.value) {
+                hits.push(h);
             }
         }
     }
     for t in &d.ground_truth {
-        if let Ok(text) = std::fs::read_to_string(opts.catalog_root.join(t)) {
-            hits.extend(scan_text(&text, t));
+        match std::fs::read_to_string(opts.catalog_root.join(t)) {
+            Ok(text) => hits.extend(scan_text(&text, t)),
+            Err(e) => hits.push(unreadable(&e, t)),
         }
     }
     let issues: Vec<Issue> = hits
         .iter()
         .map(|h| Issue::new("pii", &h.location, format!("{}: {}", h.kind, h.value)))
         .collect();
-    rep.push(check("pii", issues, serde_json::Value::Null));
+    // Not a failure (an encrypted fixture is meant to be one), but said.
+    let details = if unread.is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::json!({ "not_read": unread })
+    };
+    rep.push(check("pii", issues, details));
     rep._tmp = Some(tmp);
     rep
 }
@@ -430,10 +480,22 @@ fn variant_column_issues(
     else {
         return Vec::new();
     };
-    let Ok(conn) = rusqlite::Connection::open_with_flags(
-        root.join(path),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ) else {
+    // On a copy (with the write-ahead log): SQLite creates `-shm`/`-wal` files next to a database
+    // in WAL mode, which do not belong in the catalog.
+    let Ok(dir) = tempfile::tempdir() else {
+        return Vec::new();
+    };
+    let (db, copy) = (root.join(path), dir.path().join("db"));
+    let mut wal = db.clone().into_os_string();
+    wal.push("-wal");
+    if std::fs::copy(&db, &copy).is_err()
+        || (Path::new(&wal).exists() && std::fs::copy(&wal, dir.path().join("db-wal")).is_err())
+    {
+        return Vec::new();
+    }
+    let Ok(conn) =
+        rusqlite::Connection::open_with_flags(&copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    else {
         return Vec::new();
     };
     let Ok(st) = conn.prepare(query.trim().trim_end_matches(';').trim()) else {
@@ -645,6 +707,17 @@ pub fn values_equal(
     }
 }
 
+/// File in which the fixture `rel` lies: itself or its encoded form.
+fn stored_fixture(catalog_root: &Path, rel: &str) -> PathBuf {
+    let plain = catalog_root.join(rel);
+    let encoded = flown6_catalog::fixture::encoded_path(&plain);
+    if !plain.is_file() && encoded.is_file() {
+        encoded
+    } else {
+        plain
+    }
+}
+
 fn walk_files(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else {
@@ -665,134 +738,142 @@ fn walk_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// PII scan of a file: SQLite and tree formats are read structurally, otherwise bytes.
-pub fn pii_scan_file(path: &Path, location: &str) -> Vec<PiiHit> {
-    let Ok(data) = std::fs::read(path) else {
-        return Vec::new();
-    };
-    if data.starts_with(b"SQLite format 3\0") {
-        return pii_scan_sqlite(path, location).unwrap_or_else(|_| scan_bytes(&data, location));
-    }
-    let tree = if data.starts_with(b"bplist") || data.windows(6).take(256).any(|w| w == b"<plist") {
-        crate::extract::plist::parse_plist(&data).ok()
-    } else if data.trim_ascii_start().starts_with(b"{") || data.trim_ascii_start().starts_with(b"[")
-    {
-        crate::extract::tree::parse_json(&data).ok()
-    } else {
-        None
-    };
-    match tree {
-        Some(t) => {
-            let mut hits = Vec::new();
-            pii_scan_value(&t, location, &mut hits);
-            hits
-        }
-        None => scan_bytes(&data, location),
-    }
-}
-
-fn is_lat(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    n == "lat" || n.contains("latitude") || n.ends_with("_lat") || n.starts_with("lat_")
-}
-
-fn is_lon(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    n == "lon"
-        || n == "lng"
-        || n.contains("longitude")
-        || n.ends_with("_lon")
-        || n.ends_with("_lng")
-        || n.starts_with("lon_")
-}
-
-fn pii_scan_value(v: &Value, location: &str, hits: &mut Vec<PiiHit>) {
-    match v {
-        Value::Text(s) => hits.extend(scan_text(s, location)),
-        Value::Bytes(b) => hits.extend(scan_bytes(b, location)),
-        Value::Proto(crate::proto::Proto::Len { bytes, .. }) => {
-            hits.extend(scan_bytes(bytes, location))
-        }
-        Value::List(l) => l.iter().for_each(|x| pii_scan_value(x, location, hits)),
-        Value::Map(m) => {
-            let num = |k: fn(&str) -> bool| {
-                m.iter()
-                    .find(|(name, _)| k(name))
-                    .and_then(|(_, v)| match v {
-                        Value::Float(f) => Some(*f),
-                        Value::Int(i) => Some(*i as f64),
-                        _ => None,
-                    })
-            };
-            if let (Some(la), Some(lo)) = (num(is_lat), num(is_lon))
-                && coordinate_leaks(la, lo)
-            {
-                hits.push(PiiHit {
-                    kind: "gps",
-                    value: format!("{la}, {lo}"),
-                    location: location.to_string(),
-                });
-            }
-            for x in m.values() {
-                pii_scan_value(x, location, hits);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn pii_scan_sqlite(path: &Path, location: &str) -> Result<Vec<PiiHit>, rusqlite::Error> {
-    // Drive, UNC and verbatim (`\\?\`) paths encoded correctly; `format!("file:{}")` breaks on them.
-    let uri = flown6_case::fall::sqlite_uri(path, true);
-    let conn = rusqlite::Connection::open_with_flags(
-        uri,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
-    )?;
-    let tables: Vec<String> = {
-        let mut st = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
-        st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
-    };
-    let mut hits = Vec::new();
-    for t in tables {
-        let Ok(mut st) = conn.prepare(&format!("SELECT * FROM \"{}\"", t.replace('"', "\"\"")))
-        else {
-            continue;
-        };
-        let names: Vec<String> = st.column_names().map(str::to_string).collect();
-        let lat_i = names.iter().position(|n| is_lat(n));
-        let lon_i = names.iter().position(|n| is_lon(n));
-        let mut rows = st.query([])?;
-        while let Some(r) = rows.next()? {
-            let loc = format!("{location}:{t}");
-            for i in 0..names.len() {
-                match r.get_ref(i)? {
-                    rusqlite::types::ValueRef::Text(s) => {
-                        hits.extend(scan_text(&String::from_utf8_lossy(s), &loc))
-                    }
-                    rusqlite::types::ValueRef::Blob(b) => hits.extend(scan_bytes(b, &loc)),
-                    _ => {}
-                }
-            }
-            if let (Some(a), Some(b)) = (lat_i, lon_i) {
-                let (la, lo): (Option<f64>, Option<f64>) = (r.get(a).ok(), r.get(b).ok());
-                if let (Some(la), Some(lo)) = (la, lo)
-                    && coordinate_leaks(la, lo)
-                {
-                    hits.push(PiiHit {
-                        kind: "gps",
-                        value: format!("{la}, {lo}"),
-                        location: loc.clone(),
-                    });
-                }
-            }
-        }
-    }
-    Ok(hits)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pii_scan::pii_scan_file;
+
+    /// Fixtures stored encoded (web shell samples) pass all checks like plain ones.
+    #[test]
+    fn encoded_fixtures_pass_the_checks() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        let opts = ValidateOptions {
+            catalog_root: &root,
+            enforce_path: true,
+            third_party_licenses: None,
+        };
+        for platform in ["linux", "windows"] {
+            let file = root.join(format!(
+                "descriptions/{platform}/WebServer/webshell_indicators.yaml"
+            ));
+            let rep = validate(&flown6_catalog::load_file(&file).expect("load"), &opts);
+            assert!(rep.passed, "{:?}", rep.checks);
+        }
+    }
+
+    /// The PII scan reads the content of an encoded fixture; one that cannot be decoded is not
+    /// clean.
+    #[test]
+    fn encoded_fixture_is_scanned_by_its_content() {
+        use flown6_catalog::fixture::ENCODED_SUFFIX;
+        let dir = tempfile::tempdir().expect("tmp");
+        let p = dir.path().join(format!("a.txt{ENCODED_SUFFIX}"));
+        let text = b"mail someone@quorvin.ch";
+        let key = [9u8; 32];
+        let stream = <sha2::Sha256 as sha2::Digest>::new_with_prefix(key);
+        let stream = sha2::Digest::finalize(sha2::Digest::chain_update(stream, [0u8; 8]));
+        let data: Vec<u8> = text.iter().zip(stream).map(|(a, b)| a ^ b).collect();
+        let v = serde_json::json!({
+            "format": flown6_catalog::fixture::ENCODED_FORMAT, "note": "test",
+            "key": flown6_catalog::hex(&key), "sha256": flown6_catalog::sha256_hex(text),
+            "size": text.len(), "data": flown6_catalog::hex(&data),
+        });
+        std::fs::write(&p, v.to_string()).expect("write");
+        let hits = pii_scan_file(&p, "a");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].kind, "email");
+        std::fs::write(&p, "{}").expect("write");
+        assert_eq!(pii_scan_file(&p, "a")[0].kind, "unreadable");
+    }
+
+    #[test]
+    fn unreadable_file_is_not_clean() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let hits = pii_scan_file(&dir.path().join("missing.db"), "missing.db");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(
+            (hits[0].kind, hits[0].location.as_str()),
+            ("unreadable", "missing.db")
+        );
+        let p = dir.path().join("a.txt");
+        std::fs::write(&p, "nothing").expect("write");
+        assert!(pii_scan_file(&p, "a.txt").is_empty());
+    }
+
+    /// A database at a path over 260 characters (Windows) is read as a database, not as bytes:
+    /// neighbouring cells would otherwise run together into false alarms.
+    #[test]
+    fn database_at_a_long_path_is_read_structurally() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let short = dir.path().join("a.db");
+        let conn = rusqlite::Connection::open(&short).expect("db");
+        conn.execute_batch("CREATE TABLE t(a, b); INSERT INTO t VALUES ('someone@quorvin.ch', 1);")
+            .expect("setup");
+        drop(conn);
+        let mut deep = std::path::absolute(dir.path()).expect("abs");
+        if cfg!(windows) {
+            deep = std::path::PathBuf::from(format!(r"\\?\{}", deep.display()));
+        }
+        for _ in 0..6 {
+            deep = deep.join("d".repeat(50));
+        }
+        std::fs::create_dir_all(&deep).expect("dirs");
+        std::fs::copy(&short, deep.join("a.db")).expect("copy");
+        let places = |p: &Path| -> Vec<_> {
+            let hits = pii_scan_file(p, "x");
+            hits.into_iter().map(|h| (h.value, h.location)).collect()
+        };
+        let expected = places(&short);
+        assert_eq!(expected.len(), 1);
+        assert_eq!(expected[0].1, "x:t");
+        assert_eq!(places(&deep.join("a.db")), expected);
+    }
+
+    /// Checking the columns of a fixture in WAL mode leaves nothing behind in the catalog and
+    /// sees what is only in the write-ahead log.
+    #[test]
+    fn column_check_leaves_no_files_in_the_catalog() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let work = dir.path().join("work.db");
+        let conn = rusqlite::Connection::open(&work).expect("db");
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE t(a);",
+        )
+        .expect("setup");
+        let root = dir.path().join("catalog");
+        std::fs::create_dir(&root).expect("dir");
+        std::fs::copy(&work, root.join("x.db")).expect("copy");
+        std::fs::copy(dir.path().join("work.db-wal"), root.join("x.db-wal")).expect("copy");
+        let d = flown6_catalog::parse_yaml(
+            r#"
+schema: 1
+id: android/x.y/z
+version: 1
+app: { package: x.y, versions: [] }
+platform: android
+category: other
+source:
+  kind: sqlite
+  path_glob: "x.db"
+  variants:
+    - { name: v1, requires: { t: [a] }, query: "SELECT a FROM t" }
+fields:
+  a: { from: a, type: string }
+  b: { from: b, type: string, nullable: true }
+fixtures: [fixtures/x.y/1/a]
+ground_truth: [truth/x.y/1/truth.jsonl]
+"#,
+        )
+        .expect("yaml");
+        let issues = variant_column_issues(&d, &root, "x.db", "v1");
+        assert_eq!(issues.len(), 1);
+        let mut names: Vec<_> = std::fs::read_dir(&root)
+            .expect("dir")
+            .map(|e| e.expect("entry").file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["x.db", "x.db-wal"]);
+    }
 
     #[test]
     fn datetime_comparison_on_the_second() {

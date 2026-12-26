@@ -141,6 +141,12 @@ impl Extractor for EseExtractor {
             .as_deref()
             .ok_or_else(|| ExtractError::format("ese", "source.table missing"))?;
         let mut db = Ese::open(file).map_err(err)?;
+        if db.broken_catalog_pages() > 0 {
+            ctx.report.borrow_mut().note(format!(
+                "ESE: {} page(s) of the catalog damaged: tables or columns may be missing",
+                db.broken_catalog_pages()
+            ));
+        }
         // Tables whose long values exceed the limit (rows come anyway).
         let mut truncated: Vec<String> = Vec::new();
         // Lookup tables: name → (key as text → value).
@@ -157,6 +163,7 @@ impl Extractor for EseExtractor {
                 }
                 true
             })?;
+            note_broken(ctx, &l.table, &end);
             if end.long_values_truncated && !truncated.contains(&l.table) {
                 truncated.push(l.table.clone());
             }
@@ -203,7 +210,9 @@ impl Extractor for EseExtractor {
             });
             // After an error while passing rows on, reading did not continue.
             result?;
-            if end?.long_values_truncated && !truncated.contains(&t) {
+            let end = end?;
+            note_broken(ctx, &t, &end);
+            if end.long_values_truncated && !truncated.contains(&t) {
                 truncated.push(t);
             }
         }
@@ -218,6 +227,23 @@ impl Extractor for EseExtractor {
             ));
         }
         Ok(())
+    }
+}
+
+/// Notes the unreadable pages of a table: what they held is missing.
+fn note_broken(ctx: &ExtractCtx<'_>, table: &str, end: &RowsEnd) {
+    let mut report = ctx.report.borrow_mut();
+    if end.broken_pages > 0 {
+        report.note(format!(
+            "ESE table {table}: {} page(s) damaged, rows are missing",
+            end.broken_pages
+        ));
+    }
+    if end.broken_long_value_pages > 0 {
+        report.note(format!(
+            "ESE table {table}: {} page(s) of long values damaged, some long values are empty",
+            end.broken_long_value_pages
+        ));
     }
 }
 
@@ -279,9 +305,7 @@ fn table_rows<R: std::io::Read + std::io::Seek>(
                     failed = Some(e);
                     Parsed::Private(TableRows {
                         rows,
-                        end: RowsEnd {
-                            long_values_truncated: false,
-                        },
+                        end: RowsEnd::default(),
                     })
                 }
             })

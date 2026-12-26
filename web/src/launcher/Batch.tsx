@@ -8,6 +8,7 @@ import { UnlockPanel } from "./Unlock";
 import { Side } from "./Tool";
 import { phaseLine } from "./phase";
 import { LauncherError, useLauncher, type BatchExhibit, type BatchState, type KeyKind } from "./api";
+import { useForget } from "./area";
 import { usePoll } from "./usePoll";
 import { BACKUP_KINDS, DetectInfo, ImageWarnings, KEY_KINDS, NO_KEY, PLATFORM_LABELS, baseName, suggestKeys, type Detect, type KeyState } from "./Processing";
 
@@ -96,6 +97,11 @@ function ExtraExhibitCard({
   const [unlocking, setUnlocking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const seq = useRef(0);
+  // Keys dropped: detected again without them.
+  const [redo, setRedo] = useState(0);
+  useForget(() => {
+    if (x.unlock.length || unlocking) setRedo((n) => n + 1);
+  });
 
   // Detection like for the first image (debounced, older responses expire).
   useEffect(() => {
@@ -120,7 +126,7 @@ function ExtraExhibitCard({
       // Another image: the server stops opening this one.
       ac.abort();
     };
-  }, [x.image]);
+  }, [x.image, redo]);
 
   const detected = x.detect.status === "done" ? x.detect.result : null;
   const label = t("Exhibit {n}", { n: String(n) });
@@ -269,7 +275,7 @@ function statusLabel(s: string): string {
 }
 
 /** Progress of a batch: one row per exhibit, then the case index. */
-export function BatchProgress({ id, onBack, onOpen }: { id: string; onBack: () => void; onOpen: (fall: string) => void }) {
+export function BatchProgress({ id, busy, openErr, viewerStarted, onBack, onOpen }: { id: string; /** The case is being opened. */ busy: boolean; openErr: string | null; viewerStarted: boolean; onBack: () => void; onOpen: (fall: string) => void }) {
   const launcher = useLauncher();
   const [b, setB] = useState<BatchState | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -394,6 +400,8 @@ export function BatchProgress({ id, onBack, onOpen }: { id: string; onBack: () =
           </ul>
         ) : null}
         {done && failed ? <p className="reports-hint">{t("Exhibits that failed are not in the case; process them again with “Add to case”.")}</p> : null}
+        {viewerStarted ? <p className="reports-hint" role="status">{t("FLOW Explore has been started.")}</p> : null}
+        {openErr ? <p className="wb-error" role="alert">{openErr}</p> : null}
         {err ? <p className="wb-error">{err}</p> : null}
       </div>
       <footer className="reports-builder__footer">
@@ -427,7 +435,7 @@ export function BatchProgress({ id, onBack, onOpen }: { id: string; onBack: () =
               {t("Back")}
             </button>
             {b && jobs.some((j) => j.status === "done") && idx?.state !== "failed" ? (
-              <button type="button" className="ui-button ui-button--primary ui-button--md" onClick={() => onOpen(b.fall)}>
+              <button type="button" className="ui-button ui-button--primary ui-button--md" disabled={busy} onClick={() => onOpen(b.fall)}>
                 {t("Open in FLOW Explore")}
               </button>
             ) : null}

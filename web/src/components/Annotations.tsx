@@ -180,7 +180,16 @@ function TagDropdown({ targets, anchor, current, duplicates = 0, onClose }: { ta
     setBusy(true);
     try {
       const tag = await api.createTag(name, color);
-      await api.setTag(targets, tag.id, true, false, dups);
+      try {
+        await api.setTag(targets, tag.id, true, false, dups);
+      } catch (e) {
+        // The tag exists now, only the assignment failed: show it, so that it can be assigned
+        // with a click instead of being created a second time ("Tag already exists").
+        setLabel("");
+        bumpAnnotations();
+        toast(t("Could not set tag: {error}", { error: (e as Error).message }));
+        return;
+      }
       setAssigned(new Set([...assigned, tag.id]));
       setLabel("");
       setColor(COLORS[(COLORS.indexOf(color) + 1) % COLORS.length]);
@@ -288,11 +297,29 @@ function TagDropdown({ targets, anchor, current, duplicates = 0, onClose }: { ta
 
 /** Comments of a target, grouped by tag. Each comment hangs on a tag assignment
  *  (ADR 0046): the default is „Kommentar“; any tag of the case can be chosen. */
+/** Unsent comments by target: Escape or a click beside the popover closes it, the text is there
+ *  again when it is opened for the same record(s). For this session only. */
+const drafts = new Map<string, string>();
+function useDraft(key: string): [string, (text: string) => void] {
+  const [draft, setDraft] = useState(() => drafts.get(key) ?? "");
+  return [
+    draft,
+    (text) => {
+      if (text.trim()) drafts.set(key, text);
+      else drafts.delete(key);
+      setDraft(text);
+    }
+  ];
+}
+
 function CommentPopover({ target, anchor, initialTag, onClose }: { target: string; anchor: DOMRect; initialTag?: number; onClose: () => void }) {
   const { bumpAnnotations, toast, readOnly, tags } = useApp();
   const ref = useRef<HTMLDivElement>(null);
   const [comments, setComments] = useState<Note[] | null>(null);
-  const [draft, setDraft] = useState("");
+  /** Not "No comments yet": they could not be loaded. */
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useDraft(target);
   /** Selected tag; 0 = „Kommentar“ (the server creates it if needed). */
   const [tagId, setTagId] = useState<number>(initialTag ?? 0);
   const defaultTag = useMemo(() => findDefaultCommentTag<Tag>(tags), [tags]);
@@ -304,25 +331,24 @@ function CommentPopover({ target, anchor, initialTag, onClose }: { target: strin
 
   useEffect(() => {
     let alive = true;
+    setError(null);
     api
       .notes(target)
       .then((r) => alive && setComments(r.notes))
-      .catch((e: Error) => {
-        if (!alive) return;
-        setComments([]);
-        toast(t("Could not load comments: {error}", { error: e.message }));
-      });
+      .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
-  }, [target]);
+  }, [target, attempt]);
 
   const add = async () => {
     if (!draft.trim()) return;
     setBusy(true);
     try {
       const c = await api.addNote(target, draft.trim(), tagId || undefined);
-      setComments([...(comments ?? []), c]);
+      // The existing ones are not known: load all, the new one alone would look like the only one.
+      if (comments) setComments([...comments, c]);
+      else setAttempt((n) => n + 1);
       setDraft("");
       bumpAnnotations();
     } catch (e) {
@@ -354,6 +380,14 @@ function CommentPopover({ target, anchor, initialTag, onClose }: { target: strin
           ×
         </button>
       </div>
+      {error !== null ? (
+        <p className="annotation-comment-popover__empty" role="alert">
+          {t("Could not load comments: {error}", { error })}{" "}
+          <button type="button" className="st-link" onClick={() => setAttempt((n) => n + 1)}>
+            {t("Try again")}
+          </button>
+        </p>
+      ) : null}
       {comments && comments.length === 0 ? <p className="annotation-comment-popover__empty">{t("No comments yet.")}</p> : null}
       {groups.map((g) => (
       <section key={g.tagId} className="annotation-comment-popover__group" data-testid="comment-group">
@@ -417,7 +451,7 @@ function CommentPopover({ target, anchor, initialTag, onClose }: { target: strin
 function BatchCommentPopover({ targets, anchor, onClose }: { targets: string[]; anchor: DOMRect; onClose: () => void }) {
   const { bumpAnnotations, toast, tags } = useApp();
   const ref = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(`${targets.length}\n${targets[0] ?? ""}\n${targets[targets.length - 1] ?? ""}`);
   const [tagId, setTagId] = useState<number>(0);
   const defaultTag = useMemo(() => findDefaultCommentTag<Tag>(tags), [tags]);
   const [busy, setBusy] = useState(false);
@@ -428,6 +462,7 @@ function BatchCommentPopover({ targets, anchor, onClose }: { targets: string[]; 
     setBusy(true);
     try {
       const r = await api.addNotes(targets, draft.trim(), tagId || undefined);
+      setDraft("");
       bumpAnnotations();
       toast(tn(r.added, "Comment added to 1 record.", "Comment added to {n} records.", { n: formatCount(r.added) }));
       onClose();

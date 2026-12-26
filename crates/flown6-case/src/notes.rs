@@ -24,7 +24,10 @@ use std::sync::{Arc, Mutex};
 
 mod keymove;
 mod runs;
-pub use keymove::{KeyMigration, KeyPlan, plan_key_moves, reencode_legacy_dup};
+pub use keymove::{
+    KeyMigration, KeyPlan, keys_moved_from, plan_key_moves, real_deleted_names, reencode_legacy_dup,
+};
+pub(crate) use keymove::{case_state, has_pending};
 pub use runs::{NewTagRun, RunUndo, TagRun, UndoStep};
 
 const SCHEMA: &str = r#"
@@ -472,7 +475,7 @@ impl Notes {
             conn.execute_batch(crate::similarity::SIDECAR_SCHEMA)?;
             conn.execute_batch(crate::verification::store::SCHEMA)?;
             conn.execute_batch(crate::agent::SCHEMA)?;
-            conn.execute_batch(crate::enrich::SCHEMA)?;
+            crate::enrich::create_schema(&conn)?;
             conn.execute_batch(runs::SCHEMA)?;
             conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1')",
@@ -499,6 +502,7 @@ impl Notes {
         n.migrate_activity_runs()?;
         // After the migrations: older sidecars get `notes.tag_id` there.
         n.seed_tag_id_mark()?;
+        n.resume_beside();
         Ok(n)
     }
 
@@ -957,7 +961,15 @@ impl Notes {
 
     /// Sets or removes a tag. On removal the comments on this assignment go with it
     /// (ADR 0046); whether that is intended is asked by the viewer beforehand ([`Notes::comment_loss`]).
-    pub fn set_tag(&self, targets: &[String], tag_id: i64, on: bool, author: &str) -> Result<()> {
+    /// Returns the targets whose assignment actually changed, so that undoing reverts only those.
+    pub fn set_tag(
+        &self,
+        targets: &[String],
+        tag_id: i64,
+        on: bool,
+        author: &str,
+    ) -> Result<Vec<String>> {
+        let mut changed_targets = Vec::new();
         let name: Option<String> = self
             .conn
             .query_row("SELECT name FROM tags WHERE id = ?1", [tag_id], |r| {
@@ -994,11 +1006,12 @@ impl Notes {
             };
             if changed > 0 {
                 log.execute(params![now_ms(), author, action, t, name])?;
+                changed_targets.push(t.clone());
             }
         }
         drop(log);
         tx.commit()?;
-        Ok(())
+        Ok(changed_targets)
     }
 
     /// One chunk of tagging all hits of a query (viewer, `POST /api/annotate/query`): sets or
@@ -1370,7 +1383,8 @@ impl Notes {
     /// Bookmarks are a tag "Lesezeichen" (filterable and reportable like any other tag).
     pub fn set_bookmark(&self, target: &str, on: bool, author: &str) -> Result<()> {
         let id = self.bookmark_tag(author)?;
-        self.set_tag(&[target.to_string()], id, on, author)
+        self.set_tag(&[target.to_string()], id, on, author)?;
+        Ok(())
     }
 
     /// ID of the tag "Lesezeichen"; creates it if it does not exist.
@@ -1560,6 +1574,39 @@ fn log_note_deletions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Undoing a tag must not remove assignments that existed before: `set_tag` names the
+    /// targets it changed.
+    #[test]
+    fn set_tag_names_only_changed_targets() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let n = Notes::open(&dir.path().join("case.notes.db"), "abc").expect("open");
+        let tag = n.create_tag("Seen", "#ef4444", "t").expect("tag");
+        let t: Vec<String> = ["1", "2", "3"]
+            .iter()
+            .map(|c| format!("r:{}", c.repeat(32)))
+            .collect();
+        assert_eq!(
+            n.set_tag(&t[..1], tag.id, true, "anna").expect("first"),
+            t[..1]
+        );
+        assert_eq!(n.set_tag(&t, tag.id, true, "ben").expect("all"), t[1..]);
+        assert!(
+            n.set_tag(&t, tag.id, true, "ben")
+                .expect("again")
+                .is_empty()
+        );
+        // Undo of the second change: the first assignment stays.
+        assert_eq!(
+            n.set_tag(&t[1..], tag.id, false, "ben").expect("undo"),
+            t[1..]
+        );
+        assert_eq!(
+            n.targets_with_tags(&[tag.id]).expect("left"),
+            t[..1].to_vec()
+        );
+        assert_eq!(n.set_tag(&t, tag.id, false, "ben").expect("off"), t[..1]);
+    }
 
     #[test]
     fn rename_and_recolour_are_logged() {

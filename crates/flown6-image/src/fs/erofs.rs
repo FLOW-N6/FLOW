@@ -24,7 +24,7 @@ use super::FileSystem;
 use super::squashfs::decomp::{self, Codec};
 use super::util::{
     Damage, Index, MAX_DEPTH, MAX_META_READ, Run, RunList, RunReader, allocated_bytes, check_count,
-    check_size, join, le16, le32, le64, read_vec, seek_pos, valid_name,
+    check_size, join, le16, le32, le64, path_name, read_vec, seek_pos,
 };
 use crate::{BlockDevice, Entry, ImageError, ReadSeek, Result};
 use std::collections::HashSet;
@@ -675,11 +675,13 @@ impl Erofs {
                     continue;
                 };
                 let raw = raw.split(|&c| c == 0).next().unwrap_or_default();
-                let name = String::from_utf8_lossy(raw);
                 // only regular files and directories (type 1 and 2; 0 = unknown)
-                if !valid_name(&name) || !matches!(ftype, 0..=2) {
+                if !matches!(ftype, 0..=2) {
                     continue;
                 }
+                let Some(name) = path_name(String::from_utf8_lossy(raw).into_owned()) else {
+                    continue;
+                };
                 let child = join(path, &name);
                 let ino = match self.inode(nid) {
                     Ok(i) => i,

@@ -44,6 +44,8 @@ struct Super {
     name: String,
     /// Reshape in progress (layout not stable).
     reshape: bool,
+    /// Rebuild onto this member not finished: only so many bytes of the data area are valid.
+    recovered: Option<u64>,
     csum_ok: bool,
 }
 
@@ -102,6 +104,7 @@ fn parse_v1(b: &[u8], at: u64, version: &'static str) -> Option<Super> {
         size: if used > 0 { used } else { data_size },
         name,
         reshape: le32(b, 8) & 4 != 0,
+        recovered: (le32(b, 8) & 2 != 0).then(|| le64(b, 152).saturating_mul(SECTOR)),
         csum_ok: csum == le32(b, 216),
     })
 }
@@ -141,6 +144,7 @@ fn parse_v090(b: &[u8], at: u64) -> Option<Super> {
         size: u64::from(w(8)) * 1024,
         name: format!("{}", w(11)),
         reshape: w(2) == 91,
+        recovered: None,
         csum_ok: csum == w(38),
     })
 }
@@ -252,6 +256,11 @@ pub(crate) fn assemble(
                 "MD-RAID {name}: data area extends past the end of the member and is truncated"
             ));
         }
+        if let Some(n) = sb.recovered.filter(|n| *n < sb.size) {
+            warnings.push(format!(
+                "MD-RAID {name} ({what}): the rebuild onto this member was not finished, only the first {n} bytes are valid – the rest is outdated or foreign data"
+            ));
+        }
         volumes.push(Volume {
             name,
             dev: Arc::new(SliceDevice::new(dev.clone(), sb.data_offset, sb.size)),
@@ -315,6 +324,18 @@ mod tests {
         let mut b = [0u8; 5];
         a.volumes[0].dev.read_exact_at(0, &mut b).unwrap();
         assert_eq!(&b, b"DATEN");
+        // Rebuild not finished (feature bit 1, recovery offset 16 sectors).
+        let mut half = img.clone();
+        half[4096 + 8] = 2;
+        half[4096 + 152] = 16;
+        v1(&mut half, 4096, 1, 2, 0, 1);
+        let a = run(half).unwrap();
+        assert_eq!(a.volumes.len(), 1);
+        assert!(
+            a.warnings[0].contains("first 8192 bytes"),
+            "{:?}",
+            a.warnings
+        );
         // RAID 10 near-2 across 2 members: complete copy.
         v1(&mut img, 4096, 10, 2, 0x102, 1);
         assert_eq!(run(img.clone()).unwrap().volumes.len(), 1);

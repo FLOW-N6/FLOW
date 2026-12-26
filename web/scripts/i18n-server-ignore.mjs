@@ -2,9 +2,6 @@
 // each group with its reason. An entry ending in "…*" counts as the beginning of a longer text.
 // New messages for the UI do not belong here: add them, translated, to src/i18n/dict/server.ts.
 export const IGNORE = {
-  "Messages of event codes (`codes!`, ADR 0090): diagnostic log and docs/events.md, English by design": [
-    "node audit log not written",
-  ],
   "ffmpeg on request (ADR 0074): install commands, the builder's name, contents of tools/ffmpeg/SOURCE.txt": [
     "Gyan Doshi (gyan.dev)",
     "brew install ffmpeg",
@@ -26,6 +23,7 @@ export const IGNORE = {
   "HTTP header values (access token cookie of the local listener, ADR 0086)": [
     "{}={}; HttpOnly; SameSite=Strict; Path=/",
     "Accept-Encoding",
+    "POST /api/launcher/one-time-code HTTP/1.1…*",
   ],
   "Last line of a truncated CSV export: part of the exported file, in English like its column keys": [
     "# Export truncated: only the first {max_rows} rows of the filtered result are included.",
@@ -123,6 +121,7 @@ export const IGNORE = {
     "RssAnon:",
     "an object",
     "a field name",
+    "thread hits checked", // cache key
     // Details of the log entries "tag.query.start"/"tag.query.end" (tagging all hits): the filter and numbers as written.
     "(all records)",
     "{}{}: {} of {} records written, {} changed{} · {}",
@@ -188,4 +187,5 @@ export const IGNORE = {
 // Whole source files without UI texts.
 export const IGNORE_FILES = {
   "PDF layout: font family names and layout test strings": ["report/pdf.rs"],
+  "Messages of event codes (`codes!`, ADR 0090) and error kinds: diagnostic log and docs/events.md, English by design": ["diag.rs"],
 };

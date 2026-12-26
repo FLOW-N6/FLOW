@@ -13,7 +13,9 @@ regexes = [
   # iTunes backup domain table (path, not a key).
   '''^private/var/Keychains$''',
 ]
-# Record keys (hex digests) in the sample exports of the integrations are not secrets.
+# Record keys (hex digests) in the sample exports of the integrations are not secrets. Encoded
+# fixtures carry their key openly (ADR 0055).
 paths = [
+  '''^catalog/fixtures/.*\.flown6-fixture\.json$''',
   '''^integrations/(autopsy|plaso)/tests/data/sample\.jsonl$''',
 ]

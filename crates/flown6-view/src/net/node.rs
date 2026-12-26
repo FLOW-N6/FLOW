@@ -27,6 +27,9 @@ use std::time::Instant;
 const PAIR_TTL_SECS: u64 = 300;
 /// At most this many open pairing attempts at the same time.
 const MAX_PAIRS: usize = 64;
+/// … and at most this many from one address: a single computer with throwaway certificates must
+/// not be able to block pairing for everyone else.
+const MAX_PAIRS_PER_IP: usize = 8;
 
 /// Peer of a TLS connection (put into every request by the server).
 #[derive(Clone, Debug)]
@@ -40,8 +43,9 @@ pub struct Peer {
 pub struct NodeRuntime {
     /// Current pairing code (only while this process serves as a node).
     pub(crate) code: Mutex<Option<String>>,
-    /// Open pairing attempts: fingerprint of the orchestrator → (nonce of the node, time).
-    pairs: Mutex<HashMap<Fingerprint, (String, Instant)>>,
+    /// Open pairing attempts: fingerprint of the orchestrator → (nonce of the node, time,
+    /// source address).
+    pairs: Mutex<HashMap<Fingerprint, (String, Instant, std::net::IpAddr)>>,
     /// Rate limit and lockout of pairing attempts per source address.
     throttle: Mutex<pairing::Throttle>,
     /// FLOW Identify sessions started by orchestrators: session → fingerprint.
@@ -213,6 +217,8 @@ fn forbidden(method: &Method, path: &str) -> bool {
         "/api/launcher/open-viewer",
         "/api/launcher/settings",
         "/api/launcher/image/elevate",
+        // The saved keys of this machine's own model access.
+        "/api/launcher/analyse/forget-key",
         "/api/launcher/runs/cleanup",
         "/api/launcher/cases",
         "/api/launcher/mkdir",
@@ -257,7 +263,11 @@ fn required_role(method: &Method, path: &str) -> Option<Role> {
         return Some(Role::Imager);
     }
     // "Share on GitHub" (`flowN6 pr`) too is started only by a node with the role Agent.
-    if (path == "/api/launcher/analyse" || path == "/api/launcher/analyse/share") && post {
+    if (path == "/api/launcher/analyse"
+        || path == "/api/launcher/analyse/share"
+        || path == "/api/launcher/analyse/test")
+        && post
+    {
         return Some(Role::Agent);
     }
     if path.starts_with("/api/node/cases") || path.starts_with("/api/node/falls") {
@@ -323,8 +333,27 @@ async fn auth(State(h): State<HubRef>, mut req: Request, next: Next) -> Response
         );
     };
     let method = req.method().clone();
+    // The same behind the case API of a node whose program is FLOW Explore.
+    if super::casenode::machine_settings(&method, &path) {
+        let msg = super::only_at_the_node(&h);
+        return deny(StatusCode::FORBIDDEN, &msg, "forbidden");
+    }
     if forbidden(&method, &path) {
-        return deny(StatusCode::FORBIDDEN, "Not allowed on a node", "forbidden");
+        // Settings (not window functions): say where they can be changed.
+        let setting = [
+            "/api/ai/",
+            "/api/tools/",
+            "/api/launcher/settings",
+            "/api/net/",
+        ]
+        .iter()
+        .any(|p| path.starts_with(p));
+        let msg = if setting {
+            super::only_at_the_node(&h)
+        } else {
+            "Not allowed on a node".into()
+        };
+        return deny(StatusCode::FORBIDDEN, &msg, "forbidden");
     }
     if let Some(role) = required_role(&method, &path)
         && !cfg.has_role(role)
@@ -412,15 +441,19 @@ async fn hello(State(h): State<HubRef>, req: Request) -> ApiResult<Response> {
     let nonce = pairing::nonce();
     {
         let mut p = h.net.node.pairs.lock().unwrap_or_else(|e| e.into_inner());
-        p.retain(|_, (_, t)| t.elapsed().as_secs() < PAIR_TTL_SECS);
+        p.retain(|_, (_, t, _)| t.elapsed().as_secs() < PAIR_TTL_SECS);
+        let ip = peer_ip(&peer);
+        let from_here = p.values().filter(|(_, _, a)| *a == ip).count();
         // Reachable without pairing: not arbitrarily many open attempts (many certificates).
-        if p.len() >= MAX_PAIRS && !p.contains_key(&peer.fingerprint) {
+        if (p.len() >= MAX_PAIRS || from_here >= MAX_PAIRS_PER_IP)
+            && !p.contains_key(&peer.fingerprint)
+        {
             return Err(ApiError(
                 StatusCode::TOO_MANY_REQUESTS,
                 "Too many open pairing attempts; please try again later".into(),
             ));
         }
-        p.insert(peer.fingerprint, (nonce.clone(), Instant::now()));
+        p.insert(peer.fingerprint, (nonce.clone(), Instant::now(), ip));
     }
     Ok(Json(json!({
         "id": id.fingerprint.id(),
@@ -479,8 +512,8 @@ async fn pair(State(h): State<HubRef>, req: Request) -> Response {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&peer.fingerprint)
-        .filter(|(_, t)| t.elapsed().as_secs() < PAIR_TTL_SECS)
-        .map(|(n, _)| n);
+        .filter(|(_, t, _)| t.elapsed().as_secs() < PAIR_TTL_SECS)
+        .map(|(n, _, _)| n);
     let Some(nonce_n) = nonce_n else {
         return deny(
             StatusCode::BAD_REQUEST,

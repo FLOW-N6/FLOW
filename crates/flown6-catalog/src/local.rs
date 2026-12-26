@@ -6,7 +6,8 @@
 //!
 //! Which entries a run loads ([`LocalCatalog::active`]): `verified` and `shared` always,
 //! `pending` only on explicit request, `deviation` and `not_possible` never. Every loaded file
-//! must still have the SHA-256 registered for it ([`with_local`]); a changed file is refused.
+//! must still have the SHA-256 registered for it ([`with_local`]); a changed file is refused. The
+//! same applies to the `.ksy` files it reads.
 
 use crate::load::{Catalog, CatalogError};
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,8 @@ pub struct Entry {
     pub root: PathBuf,
     pub id: String,
     pub version: u32,
+    /// SHA-256 of the description file. If it reads `.ksy` files, [`LocalCatalog::upsert`] adds
+    /// `+ksy:` and the SHA-256 over them ([`ksy_hash`]).
     pub sha256: String,
     pub status: String,
     /// Case it was created for (display only).
@@ -90,8 +93,23 @@ pub struct Merged {
     /// reason). They are not part of the run.
     pub refused: Vec<(String, String)>,
     /// Descriptions loaded although their entry has no SHA-256 to compare with (hand-written
-    /// entry); the caller warns.
+    /// entry, or `<id> (format file <path>)`: registered before the `.ksy` files were included);
+    /// the caller warns.
     pub unchecked: Vec<String>,
+}
+
+const KSY_MARK: &str = "+ksy:";
+
+/// SHA-256 over the `.ksy` files of a description (`<path> <sha256>` per line, sorted); `None`
+/// if it has none.
+fn ksy_hash(d: &crate::load::Loaded, root: &Path) -> Option<String> {
+    let files: std::collections::BTreeSet<&String> =
+        crate::load::ksy_paths(&d.desc.source).collect();
+    let list: String = files
+        .iter()
+        .map(|k| format!("{k} {}\n", crate::load::ksy_sha256(root, k)))
+        .collect();
+    (!files.is_empty()).then(|| crate::load::sha256_hex(list.as_bytes()))
 }
 
 /// Status of the local descriptions [`with_local`] added, by `(id, sha256)`, so that
@@ -150,8 +168,20 @@ impl LocalCatalog {
         std::fs::rename(&tmp, &p).map_err(io)
     }
 
-    /// Adds a description or replaces the entry with the same `id`.
-    pub fn upsert(&mut self, e: Entry) {
+    /// Adds a description or replaces the entry with the same `id`. If the file is the one the
+    /// entry's SHA-256 stands for, the `.ksy` files it reads are registered with it.
+    pub fn upsert(&mut self, mut e: Entry) {
+        if !e.sha256.is_empty()
+            && !e.sha256.contains(KSY_MARK)
+            && let Ok(c) = Catalog::load(&e.root)
+            && let Some(h) = c
+                .descriptions
+                .iter()
+                .find(|d| d.desc.id == e.id && d.sha256.eq_ignore_ascii_case(&e.sha256))
+                .and_then(|d| ksy_hash(d, &e.root))
+        {
+            e.sha256 = format!("{}{KSY_MARK}{h}", e.sha256);
+        }
         self.entries.retain(|x| x.id != e.id);
         self.entries.push(e);
         self.entries.sort_by(|a, b| a.id.cmp(&b.id));
@@ -227,21 +257,46 @@ pub fn with_local(catalog: &mut Catalog, local: &LocalCatalog) -> Merged {
                 m.superseded.push(d.desc.id.clone());
                 continue;
             }
+            let (registered, ksy_registered) = match entry.sha256.split_once(KSY_MARK) {
+                Some((yaml, ksy)) => (yaml, Some(ksy)),
+                None => (entry.sha256.as_str(), None),
+            };
+            let ksy = ksy_hash(&d, root);
             if entry.sha256.is_empty() {
                 // Registration always records the hash; an entry without one was written by hand
                 // or by a test. Loaded, but named so the run log shows it was not checked.
                 m.unchecked.push(d.desc.id.clone());
-            } else if !entry.sha256.eq_ignore_ascii_case(&d.sha256) {
+            } else if !registered.eq_ignore_ascii_case(&d.sha256) {
                 m.refused.push((
                     d.desc.id.clone(),
                     format!(
                         "file {} changed since it was registered (SHA-256 {} instead of {})",
                         d.file.display(),
                         d.sha256,
-                        entry.sha256
+                        registered
                     ),
                 ));
                 continue;
+            } else if let Some(ksy) = ksy {
+                let files = crate::load::ksy_paths(&d.desc.source)
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                match ksy_registered {
+                    Some(r) if r.eq_ignore_ascii_case(&ksy) => {}
+                    Some(_) => {
+                        m.refused.push((
+                            d.desc.id.clone(),
+                            format!("format file {files} changed since it was registered"),
+                        ));
+                        continue;
+                    }
+                    // Registered before the `.ksy` files were included: loaded as before, but
+                    // named.
+                    None => m
+                        .unchecked
+                        .push(format!("{} (format file {files})", d.desc.id)),
+                }
             }
             if let Ok(mut st) = STATUS.lock() {
                 st.insert((d.desc.id.clone(), d.sha256.clone()), entry.status.clone());
@@ -400,6 +455,51 @@ mod tests {
         let mut cat = Catalog::load(&base).expect("base");
         let m = with_local(&mut cat, &lc);
         assert_eq!(m.unchecked, vec!["android/com.x.y/msgs".to_string()]);
+    }
+
+    /// The `.ksy` a description reads is registered with it: changed later, it is refused. An
+    /// entry from before that still loads, but is named.
+    #[test]
+    fn changed_format_file_is_refused() {
+        let d = tempfile::tempdir().expect("tmp");
+        let base = d.path().join("catalog");
+        let local = d.path().join("staging");
+        std::fs::create_dir_all(base.join("descriptions")).expect("mkdir");
+        let yaml = YAML.replace(
+            "source: { kind: file, path_glob: \"a\" }",
+            "source: { kind: binary, path_glob: \"a\", ksy: formats/a.ksy }",
+        );
+        write(&local, "descriptions/android/com.x.y/msgs.yaml", &yaml);
+        write(&local, "formats/a.ksy", "meta: { id: a, license: CC0 }\n");
+        let sha = crate::load::sha256_hex(yaml.as_bytes());
+        let load = |lc: &LocalCatalog| {
+            let mut cat = Catalog::load(&base).expect("base");
+            let m = with_local(&mut cat, lc);
+            (m, cat.content_hash())
+        };
+        let mut lc = LocalCatalog::default();
+        lc.upsert(entry(&local, &sha, status::VERIFIED));
+        let (m, before) = load(&lc);
+        assert_eq!(m.added.len(), 1, "{m:?}");
+        assert!(m.refused.is_empty() && m.unchecked.is_empty(), "{m:?}");
+
+        let old = LocalCatalog {
+            entries: vec![entry(&local, &sha, status::VERIFIED)],
+            ..Default::default()
+        };
+        let (m, _) = load(&old);
+        assert_eq!(m.added.len(), 1);
+        assert_eq!(
+            m.unchecked,
+            ["android/com.x.y/msgs (format file formats/a.ksy)"]
+        );
+
+        write(&local, "formats/a.ksy", "meta: { id: b, license: CC0 }\n");
+        let (m, _) = load(&lc);
+        assert!(m.added.is_empty());
+        assert!(m.refused[0].1.contains("formats/a.ksy"), "{m:?}");
+        // The content hash sees it as well.
+        assert_ne!(load(&old).1, before);
     }
 
     #[test]

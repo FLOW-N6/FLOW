@@ -209,7 +209,7 @@ function ShareDialog({ fall, round, issue, onClose, onDone }: { fall: string; ro
       {err ? <div className="verify-error">{err}</div> : null}
       <div className="verify-actions">
         {running && id != null ? (
-          <button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => void contrib.shareCancel(id)}>
+          <button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => void contrib.shareCancel(id).catch((e: Error) => setErr(e.message))}>
             {t("Cancel")}
           </button>
         ) : (

@@ -2,7 +2,7 @@
 // and "Evidence" (the records behind a connection, paged). A piece of evidence opens in the
 // application's specialised viewer; "Open in data" jumps to the data view.
 
-import { Busy } from "../../components/Busy";
+import { Busy, LoadError } from "../../components/Busy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Query, type RelChange, type RelCuration, type RelEdge, type RelEntity, type RelEvidence, type RelKind, type RelRequest } from "../../adapter";
 import { KeyValues, RecordViewer, ViewerHeader } from "../../components/RecordViewer";
@@ -96,9 +96,12 @@ function EntityEditor({ e, onCurate }: { e: RelEntity; onCurate: Curate }) {
 /** Strongest connections of an entity (without pulling them into the diagram). */
 function Strongest({ e, query, scope, refresh, titleOf, onSelectEdge }: { e: RelEntity; query: Query; scope: RelRequest; refresh: number; titleOf: (e: RelEntity) => string; onSelectEdge: (a: string, b: string) => void }) {
   const [list, setList] = useState<Array<{ other: RelEntity; edge: RelEdge }> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const ac = new AbortController();
     setList(null);
+    setError(null);
     api
       .relations(query, { ...scope, mode: "neighbors", ids: [e.id], limit: 12 }, ac.signal)
       .then((g) => {
@@ -111,9 +114,15 @@ function Strongest({ e, query, scope, refresh, titleOf, onSelectEdge }: { e: Rel
             .filter((x): x is { other: RelEntity; edge: RelEdge } => !!x.other)
         );
       })
-      .catch(() => undefined);
+      .catch((err: Error) => !ac.signal.aborted && setError(err.message));
     return () => ac.abort();
-  }, [e.id, query, scope, refresh]);
+  }, [e.id, query, scope, refresh, attempt]);
+  if (error !== null)
+    return (
+      <Section title={t("Strongest connections (click: evidence)")}>
+        <LoadError variant="block" message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      </Section>
+    );
   if (!list?.length) return null;
   const max = Math.max(1, ...list.map((x) => x.edge.total));
   return (
@@ -176,6 +185,11 @@ export function RelationPanel({ query, scope, nodes, selected, edge, curation, r
   const [evidence, setEvidence] = useState<RelEvidence | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
+  /** The first page failed; bumping `attempt` asks again. */
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  /** Connection, kind and filters the shown evidence belongs to. */
+  const shownFor = useRef<unknown[]>([]);
   const [open, setOpen] = useState<number | null>(null);
 
   const edgeId = edge ? `${edge.a}\u0000${edge.b}` : "";
@@ -195,6 +209,15 @@ export function RelationPanel({ query, scope, nodes, selected, edge, curation, r
     }
     const ac = new AbortController();
     page.current += 1;
+    // Never the evidence of another connection, kind or filter under this heading; a change of the
+    // curation keeps the rows until the answer is there.
+    const wanted = [edgeId, kind, query, scope];
+    if (wanted.some((x, i) => x !== shownFor.current[i])) {
+      if (shownFor.current[0] !== edgeId || shownFor.current[2] !== query || shownFor.current[3] !== scope) setEvidence(null);
+      setRows([]);
+    }
+    shownFor.current = wanted;
+    setError(null);
     setLoading(true);
     api
       .relationEvidence(query, { ...scope, ids: [edge.a, edge.b], kind, limit: PAGE, offset: 0 }, ac.signal)
@@ -207,10 +230,11 @@ export function RelationPanel({ query, scope, nodes, selected, edge, curation, r
       .catch((e: Error) => {
         if (ac.signal.aborted) return;
         setLoading(false);
-        toast(e.message);
+        setRows([]);
+        setError(e.message);
       });
     return () => ac.abort();
-  }, [edgeId, kind, query, scope, refresh, edge?.total]);
+  }, [edgeId, kind, query, scope, refresh, edge?.total, attempt]);
 
   const loadMore = () => {
     if (!edge || loading) return;
@@ -296,7 +320,7 @@ export function RelationPanel({ query, scope, nodes, selected, edge, curation, r
           </div>
         ) : null}
         <div className="rel-ev-head">
-          <h4 className="rel-section__title">{evidence ? t("Evidence ({n})", { n: formatCount(evidence.total) }) : t("Evidence")}</h4>
+          <h4 className="rel-section__title">{evidence && (rows.length || !loading) ? t("Evidence ({n})", { n: formatCount(evidence.total) }) : t("Evidence")}</h4>
           <span className="st-mut" title={`→ ${name(edge.a)} → ${name(edge.b)} · ← ${name(edge.b)} → ${name(edge.a)}`}>
             {name(edge.a)} ↔ {name(edge.b)}
             {edge.forward || edge.backward ? ` · ${formatCount(edge.forward)} → / ${formatCount(edge.backward)} ←` : ""}
@@ -328,7 +352,8 @@ export function RelationPanel({ query, scope, nodes, selected, edge, curation, r
           })}
         </ul>
         {loading ? <p className="rel-hint"><Busy variant="inline" label={t("loading …")} delay={0} /></p> : null}
-        {evidence && rows.length < evidence.total && !loading ? (
+        {error !== null ? <LoadError variant="block" message={error} onRetry={() => setAttempt((n) => n + 1)} /> : null}
+        {evidence && rows.length < evidence.total && !loading && error === null ? (
           <button type="button" className="ui-button ui-button--tonal ui-button--sm" onClick={loadMore}>
             {t("Load more ({shown} of {total})", { shown: formatCount(rows.length), total: formatCount(evidence.total) })}
           </button>

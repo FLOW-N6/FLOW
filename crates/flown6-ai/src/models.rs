@@ -126,7 +126,8 @@ pub fn list(models: &Path) -> Vec<Manifest> {
     let mut v: Vec<Manifest> = std::fs::read_dir(models)
         .map(|rd| {
             rd.flatten()
-                .filter(|e| e.path().is_dir())
+                // `.import-…`: leftovers of an interrupted import.
+                .filter(|e| !e.file_name().to_string_lossy().starts_with('.') && e.path().is_dir())
                 .filter_map(|e| read_manifest(&e.path()))
                 .collect()
         })
@@ -439,14 +440,28 @@ pub fn import(models: &Path, src: &Path) -> Result<Manifest> {
         })?;
         verify(src, &m)?;
         let dir = model_dir(models, &m.id)?;
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
+        // The folder of the installed model itself: nothing to copy.
+        if let (Ok(a), Ok(b)) = (std::fs::canonicalize(src), std::fs::canonicalize(&dir))
+            && a == b
+        {
+            return Ok(m);
         }
-        std::fs::create_dir_all(&dir)?;
-        for f in m.files.iter().map(|f| f.name.as_str()).chain([MANIFEST]) {
-            std::fs::copy(src.join(f), dir.join(f))?;
+        let staging = models.join(format!(".import-{}", m.id));
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging)?;
+        let copied = m
+            .files
+            .iter()
+            .map(|f| f.name.as_str())
+            .chain([MANIFEST])
+            .try_for_each(|f| std::fs::copy(src.join(f), staging.join(f)).map(|_| ()))
+            .map_err(AiError::Io)
+            .and_then(|()| verify(&staging, &m))
+            .and_then(|()| replace_model(&staging, &dir));
+        if copied.is_err() {
+            let _ = std::fs::remove_dir_all(&staging);
         }
-        return Ok(m);
+        return copied.map(|()| m);
     }
     let f = std::fs::File::open(src)?;
     let mut z = zip::ZipArchive::new(std::io::BufReader::new(f))
@@ -487,11 +502,28 @@ pub fn import(models: &Path, src: &Path) -> Result<Manifest> {
     let mut m = m;
     m.origin = "import".into();
     write_manifest(&staging, &m)?;
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir)?;
-    }
-    std::fs::rename(&staging, &dir)?;
+    replace_model(&staging, &dir)?;
     Ok(m)
+}
+
+/// Puts the finished folder `staging` in place of the model folder `dir`. The installed model
+/// is only removed once the new one is there.
+fn replace_model(staging: &Path, dir: &Path) -> Result<()> {
+    if !dir.exists() {
+        std::fs::rename(staging, dir)?;
+        return Ok(());
+    }
+    let mut old = staging.as_os_str().to_os_string();
+    old.push("-old");
+    let old = PathBuf::from(old);
+    let _ = std::fs::remove_dir_all(&old);
+    std::fs::rename(dir, &old)?;
+    if let Err(e) = std::fs::rename(staging, dir) {
+        std::fs::rename(&old, dir)?;
+        return Err(e.into());
+    }
+    let _ = std::fs::remove_dir_all(&old);
+    Ok(())
 }
 
 /// Registers an own folder (`config.json`, `tokenizer.json`, weights; for whisper.cpp one `.bin`
@@ -648,6 +680,14 @@ mod tests {
         let other = dir.path().join("other");
         let m3 = import(&other, &pkg).unwrap();
         assert_eq!(m3.model_sha256(), sha);
+        // Importing the installed folder itself keeps it; a copy elsewhere replaces it.
+        import(&models, &models.join("my-whisper")).unwrap();
+        import(&other, &models.join("my-whisper")).unwrap();
+        for m in [&models, &other] {
+            let (d, man) = installed(m, "my-whisper").unwrap();
+            verify(&d, &man).unwrap();
+            assert_eq!(std::fs::read_dir(m).unwrap().count(), 1);
+        }
         // Tampered file: verification fails.
         std::fs::write(
             other.join("my-whisper").join("model.safetensors"),

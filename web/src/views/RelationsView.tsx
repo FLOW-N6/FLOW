@@ -97,6 +97,8 @@ export function RelationsView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [hits, setHits] = useState<RelEntity[] | null>(null);
+  /** The search failed: "No entity found" would be wrong. */
+  const [hitsError, setHitsError] = useState<string | null>(null);
   const [hitTotal, setHitTotal] = useState(0);
 
   const from = dayMs(fromText, false);
@@ -188,7 +190,8 @@ export function RelationsView() {
     api
       .relationCuration()
       .then((c) => alive && setCuration(c))
-      .catch(() => undefined);
+      // Hidden and merged entities would silently miss from the panel.
+      .catch((e: Error) => alive && toast(e.message, { label: t("Try again"), run: () => setCurationVersion((n) => n + 1) }));
     return () => {
       alive = false;
     };
@@ -273,9 +276,16 @@ export function RelationsView() {
         .then((g) => {
           if (ac.signal.aborted) return;
           setHits(g.nodes);
+          setHitsError(null);
           setHitTotal(g.more ?? g.nodes.length);
         })
-        .catch(() => undefined);
+        .catch((e: Error) => {
+          if (ac.signal.aborted) return;
+          // Hits of the previous text must not stand below the new one.
+          setHits([]);
+          setHitTotal(0);
+          setHitsError(e.message);
+        });
     }, 220);
     return () => {
       window.clearTimeout(timer);
@@ -415,7 +425,13 @@ export function RelationsView() {
           />
           {hits ? (
             <ul className="rel-hits" role="listbox" aria-label={t("Search hits")}>
-              {hits.length === 0 ? <li className="rel-hits__empty">{t("No entity found.")}</li> : null}
+              {hitsError !== null ? (
+                <li className="rel-hits__empty" role="alert">
+                  {t("Could not load the data.")} {hitsError}
+                </li>
+              ) : hits.length === 0 ? (
+                <li className="rel-hits__empty">{t("No entity found.")}</li>
+              ) : null}
               {hits.map((e) => (
                 <li key={e.id}>
                   <button type="button" className="rel-hits__item" role="option" aria-selected="false" onClick={(ev) => void show(e.id, ev.shiftKey)}>

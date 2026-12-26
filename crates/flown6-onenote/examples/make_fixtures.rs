@@ -22,11 +22,20 @@ fn main() {
                 ".txt".into(),
             )),
             earlier: Some("Treffpunkt Bahnhof".into()),
+            no_page_times: false,
         },
         PageSpec {
             title: "Kontakte".into(),
             paragraphs: vec!["Ann Example 079 000 00 00".into()],
             time: 1_792_486_400,
+            ..PageSpec::default()
+        },
+        // No creation and change time of its own: both come from its paragraphs, marked.
+        PageSpec {
+            title: "Notiz ohne Zeit".into(),
+            paragraphs: vec!["Schlüssel liegt im Büro".into()],
+            time: 1_792_572_800,
+            no_page_times: true,
             ..PageSpec::default()
         },
     ]);

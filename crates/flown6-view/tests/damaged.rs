@@ -132,6 +132,125 @@ async fn truncated_case_opens_salvaged() {
     }
 }
 
+/// Records whose source file row is lost stay visible, searchable and exportable; everywhere it is
+/// said that their file is unknown, without a made-up size or hash (ADR 0065).
+#[tokio::test]
+async fn records_without_source_file_stay_and_say_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let case = demo_case(dir.path());
+    let (before, keys) = {
+        let (_st, r) = open(&case);
+        let (_, all) = get(&r, "/api/artifacts?limit=5000&sort=ts.asc").await;
+        let keys: Vec<Value> = all["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["recordKey"].clone())
+            .collect();
+        (all["total"].as_i64().unwrap(), keys)
+    };
+    {
+        let c = rusqlite::Connection::open(&case).unwrap();
+        // The dropped table makes the viewer salvage the file.
+        c.execute_batch(
+            "PRAGMA foreign_keys = OFF; DROP TABLE locations; DELETE FROM source_files;",
+        )
+        .unwrap();
+    }
+    let (_st, r) = open(&case);
+    let (_, m) = get(&r, "/api/meta").await;
+    assert_eq!(m["caseHealth"]["salvaged"], true);
+    let kept = format!("Kept without source file: {before} records");
+    let notes = m["caseHealth"]["notes"].to_string();
+    assert!(notes.contains(&kept), "{notes}");
+
+    let (_, all) = get(&r, "/api/artifacts?limit=5000&sort=ts.asc").await;
+    assert_eq!(all["total"], before);
+    let rows = all["rows"].as_array().unwrap();
+    // The keys are the stored ones: annotations stay with their records.
+    let now: Vec<Value> = rows.iter().map(|x| x["recordKey"].clone()).collect();
+    assert_eq!(now, keys);
+    for x in rows {
+        let path = x["path"].as_str().unwrap();
+        assert!(path.starts_with("[source file unknown]/"), "{path}");
+        assert_eq!(x["sourceSha256"], "");
+    }
+    let (_, found) = get(&r, "/api/artifacts?q=Bergtour").await;
+    assert!(found["total"].as_i64().unwrap() > 0, "{found}");
+
+    let id = rows[0]["id"].as_i64().unwrap();
+    let (s, d) = get(&r, &format!("/api/artifacts/{id}")).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["sourceFile"]["sha256"], "");
+    assert_eq!(
+        d["sourceFile"]["hashNote"],
+        flown6_case::UNKNOWN_SOURCE_NOTE
+    );
+    assert_eq!(d["raw"]["available"], false);
+    assert!(d["raw"]["reason"].as_str().unwrap().contains("unknown"));
+
+    let (_, files) = get(&r, "/api/files?dir=%5Bsource%20file%20unknown%5D").await;
+    let list = files["files"].as_array().unwrap();
+    assert!(!list.is_empty(), "{files}");
+    for f in list {
+        assert_eq!(f["contentUnknown"], true, "{f}");
+        assert_eq!(f["sha256"], Value::Null);
+    }
+
+    let bytes = |uri: String| {
+        let r = r.clone();
+        async move {
+            let resp = r
+                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap()
+        }
+    };
+    let csv = bytes("/api/artifacts/export.csv".into()).await;
+    let csv = String::from_utf8_lossy(&csv);
+    assert!(csv.contains("[source file unknown]/"), "{csv}");
+
+    let post = |uri: &'static str, body: Value| {
+        let r = r.clone();
+        async move {
+            let req = Request::post(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let resp = r.oneshot(req).await.unwrap();
+            let s = resp.status();
+            let b = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert!(s.is_success(), "{uri}: {s} {b:?}");
+            serde_json::from_slice::<Value>(&b).unwrap_or(Value::Null)
+        }
+    };
+    let tag = post("/api/tags", serde_json::json!({ "name": "relevant" })).await;
+    let target = format!("a:{id}");
+    post(
+        "/api/tags",
+        serde_json::json!({ "targets": [target], "tagId": tag["id"], "on": true }),
+    )
+    .await;
+    let rep = post(
+        "/api/reports",
+        serde_json::json!({ "tagIds": [tag["id"]], "formats": ["pdf"], "provenance": true }),
+    )
+    .await;
+    let pdf = bytes(format!("/api/reports/{}/file?format=pdf", rep["id"])).await;
+    let text = support::pdf_text::pdf_text(&pdf);
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        text.contains("lost through damage to the case file"),
+        "{text}"
+    );
+    assert!(!text.contains("not hashed"), "{text}");
+}
+
 #[tokio::test]
 async fn missing_tables_are_added_empty() {
     let dir = tempfile::tempdir().unwrap();

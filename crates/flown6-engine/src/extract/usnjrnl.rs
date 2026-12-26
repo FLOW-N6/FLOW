@@ -114,6 +114,22 @@ fn record(buf: &[u8], p: usize, base: u64) -> Option<(usize, IndexMap<String, Va
     Some((len, m))
 }
 
+/// Does a record lie here, only with a USN that does not match its position?
+fn is_displaced(buf: &[u8], p: usize, base: u64) -> bool {
+    let (at, name) = match le16(buf, p + 4) {
+        Some(2) => (p + 24, 60),
+        Some(3) => (p + 40, 76),
+        _ => return false,
+    };
+    let len = le32(buf, p).unwrap_or(0) as usize;
+    let nlen = usize::from(le16(buf, at + 32).unwrap_or(0));
+    le16(buf, p + 6) == Some(0)
+        && le16(buf, at + 34) == Some(name)
+        && nlen > 0
+        && len == (usize::from(name) + nlen).next_multiple_of(8)
+        && le64(buf, at).is_some_and(|u| u != base + p as u64)
+}
+
 const BLOCK: usize = 1 << 20;
 
 /// From `p` (whose length field is zero) to the next position `p + 8k` with a non-zero length
@@ -138,13 +154,15 @@ impl Extractor for UsnExtractor {
         &self,
         file: &mut dyn ReadSeek,
         _spec: &Source,
-        _ctx: &ExtractCtx<'_>,
+        ctx: &ExtractCtx<'_>,
         emit: &mut Emit<'_>,
     ) -> Result<(), ExtractError> {
         // Read block by block (the stream can be gigabytes in size and sparse at the start).
         let mut buf: Vec<u8> = Vec::with_capacity(2 * BLOCK);
         let mut base: u64 = 0; // stream offset of buf[0]
         let mut i = 0usize;
+        // Records not counted because of their USN: a journal exported without its sparse start.
+        let mut displaced = 0usize;
         let mut chunk = vec![0u8; BLOCK];
         loop {
             let n = file.read(&mut chunk)?;
@@ -176,6 +194,7 @@ impl Extractor for UsnExtractor {
                         if !last && (60..=4096).contains(&len) && p + len > buf.len() {
                             break;
                         }
+                        displaced += usize::from(is_displaced(&buf, p, base));
                         p += 8;
                     }
                 }
@@ -186,6 +205,11 @@ impl Extractor for UsnExtractor {
             base += p as u64;
             buf.drain(..p);
         }
+        if displaced > 0 {
+            ctx.report.borrow_mut().note(format!(
+                "USN journal: {displaced} record(s) whose USN does not match their position were not read (journal exported without its empty start?)"
+            ));
+        }
         Ok(())
     }
 }
@@ -193,6 +217,29 @@ impl Extractor for UsnExtractor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The records of a journal exported without its sparse start are recognized as such.
+    #[test]
+    fn displaced_records_are_recognized() {
+        let rec = |usn: u64| {
+            let mut r = vec![0u8; 72];
+            r[0] = 72;
+            r[4] = 2;
+            r[24..32].copy_from_slice(&usn.to_le_bytes());
+            r[56] = 10;
+            r[58] = 60;
+            for (i, b) in b"a.txt".iter().enumerate() {
+                r[60 + 2 * i] = *b;
+            }
+            r
+        };
+        assert!(record(&rec(0), 0, 0).is_some());
+        assert!(!is_displaced(&rec(0), 0, 0));
+        assert!(record(&rec(4096), 0, 0).is_none());
+        assert!(is_displaced(&rec(4096), 0, 0));
+        assert!(!is_displaced(&[0x41; 80], 0, 0));
+        assert!(!is_displaced(&[2, 0], 0, 0));
+    }
 
     /// Zero skipping lands where 8-byte steps land, for any start alignment and run length.
     #[test]

@@ -12,12 +12,12 @@
 //! - Media (with thumbnail and perceptual hash) once per SHA-256.
 //! - Derived structures, views and full-text index are created anew as in `flowN6 run`.
 
-use crate::notes::{Notes, record_key_of};
+use crate::notes::{Notes, artifact_of, record_key_of};
 use crate::writer::{ArtifactRow, CaseWriter, MediaMatch, MediaRow, SourceFileRow};
 use crate::{CaseError, Result, with_suffix};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// A source of the merged case.
@@ -83,6 +83,106 @@ fn has_column(c: &Connection, table: &str, column: &str) -> bool {
         |_| Ok(()),
     )
     .is_ok()
+}
+
+/// Hash algorithms of several sources as one list (`meta.hash_algos`): what at least one source
+/// computed, in fixed order. Which source computed which is in `meta.sources` (`hashAlgos`).
+pub(crate) fn union_algos<'a>(lists: impl Iterator<Item = &'a str>) -> String {
+    let mut found: Vec<&str> = vec![];
+    for a in lists.flat_map(|l| l.split(',')).map(str::trim) {
+        if !a.is_empty() && !found.contains(&a) {
+            found.push(a);
+        }
+    }
+    let rank = |a: &str| {
+        ["sha256", "md5", "sha1"]
+            .iter()
+            .position(|x| *x == a)
+            .unwrap_or(3)
+    };
+    found.sort_by_key(|a| (rank(a), *a));
+    if found.is_empty() {
+        "sha256".into()
+    } else {
+        found.join(",")
+    }
+}
+
+/// Records the annotations of a sidecar point to. Only for them the new record key is looked up:
+/// with millions of records, all keys would need hundreds of MB.
+#[derive(Default)]
+pub(crate) struct Annotated {
+    /// Record keys (`r:` targets and the text references of the AI enrichment).
+    pub keys: HashSet<String>,
+    /// Row numbers of old targets `a:<id>`.
+    pub rows: HashSet<i64>,
+    /// SHA-256 of the case file those row numbers belong to; in any other they mean other records.
+    pub rows_case: Option<String>,
+}
+
+pub(crate) fn annotated(sidecar: &Path) -> Result<Annotated> {
+    let src = Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    crate::untrusted_schema(&src)?;
+    let mut out = Annotated::default();
+    let mut st = src.prepare(
+        "SELECT target FROM tag_links UNION SELECT target FROM notes UNION SELECT target FROM bookmarks",
+    )?;
+    let mut rows = st.query([])?;
+    while let Some(r) = rows.next()? {
+        let t: String = r.get(0)?;
+        if let Some(k) = record_key_of(&t) {
+            out.keys.insert(k.to_string());
+        } else if let Some(id) = artifact_of(&t) {
+            out.rows.insert(id);
+        }
+    }
+    if has_table(&src, "ai_text_refs") {
+        let mut st = src.prepare("SELECT DISTINCT record_key FROM ai_text_refs")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            out.keys.insert(r.get(0)?);
+        }
+    }
+    if !out.rows.is_empty() {
+        out.rows_case = src
+            .query_row(
+                "SELECT value FROM meta WHERE key IN ('legacy_case_sha256', 'case_sha256') \
+                 ORDER BY key DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+    }
+    Ok(out)
+}
+
+/// Key of an old target `a:<id>` in the map given to [`Notes::import_annotations`].
+pub(crate) fn row_target(id: i64) -> String {
+    format!("a:{id}")
+}
+
+/// What [`Notes::import_annotations`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImportedAnnotations {
+    /// Entries newly taken over.
+    pub taken: i64,
+    /// Entries (assignments, comments, bookmarks, text references) whose record is not in the
+    /// source's case file: they stay only in the source's sidecar.
+    pub lost: i64,
+    /// The first of their targets ([`LOST_LISTED`]).
+    pub lost_targets: Vec<String>,
+}
+
+/// Number of targets listed for annotations that could not be taken over.
+const LOST_LISTED: usize = 20;
+
+impl ImportedAnnotations {
+    fn lose(&mut self, target: &str) {
+        self.lost += 1;
+        if self.lost_targets.len() < LOST_LISTED && !self.lost_targets.iter().any(|t| t == target) {
+            self.lost_targets.push(target.to_string());
+        }
+    }
 }
 
 /// Merges the case files. Written to `<out>.partial`; only the finished
@@ -171,9 +271,10 @@ fn merge_into(
     for (id, (v, sha, yaml)) in &descs {
         w.add_description(id, *v as u32, sha, yaml)?;
     }
-    let mut hash_algos: Option<String> = None;
-    // Annotations per source: old key → new key.
-    let mut moves: Vec<(PathBuf, HashMap<String, String>, String)> = vec![];
+    let mut hash_algos: Vec<String> = vec![];
+    // Annotations per source: old key (or `a:<id>`) → row number in the merged case. The new
+    // keys are read from the finished file: only `finish` numbers equal ones (`.2`, `.3`, …).
+    let mut moves: Vec<(PathBuf, HashMap<String, i64>, String)> = vec![];
     for (si, s) in sources.iter().enumerate() {
         let prefix = source_prefix(&s.name)?;
         progress(&format!("Source “{}” …", s.name));
@@ -196,9 +297,7 @@ fn merge_into(
                 .ok()
                 .flatten()
         };
-        if hash_algos.is_none() {
-            hash_algos = meta("hash_algos");
-        }
+        hash_algos.extend(meta("hash_algos"));
         let case_sha = crate::file_sha256(&s.case)?;
         report.sources.push(serde_json::json!({
             "name": s.name,
@@ -213,6 +312,7 @@ fn merge_into(
             "catalogContentHash": meta("catalog_content_hash"),
             "createdAt": meta("created_at"),
             "systems": meta("systems"),
+            "hashAlgos": meta("hash_algos"),
         }));
         if !superseded.is_empty()
             && let Some(o) = report.sources.last_mut().and_then(|x| x.as_object_mut())
@@ -293,9 +393,7 @@ fn merge_into(
             let mut rows = st.query([])?;
             while let Some(r) = rows.next()? {
                 let sha: String = r.get(0)?;
-                if w.has_media(&sha)? {
-                    continue;
-                }
+                let known = w.has_media(&sha)?;
                 let perceptual = if has_perceptual {
                     c.prepare_cached(
                         "SELECT pdq, dihedral, quality, color FROM perceptual WHERE sha256 = ?1",
@@ -315,7 +413,7 @@ fn merge_into(
                 };
                 let sf: Option<i64> = r.get(5)?;
                 let sha_key = sha.clone();
-                w.add_media(&MediaRow {
+                let row = MediaRow {
                     sha256: sha,
                     md5: r.get(1)?,
                     sha1: row_opt(r, 2)?,
@@ -326,8 +424,14 @@ fn merge_into(
                     length: row_opt(r, 7)?,
                     thumb: row_opt(r, 8)?,
                     perceptual,
-                })?;
-                if has_frames {
+                };
+                if known {
+                    w.fill_media(&row)?;
+                } else {
+                    w.add_media(&row)?;
+                    report.media += 1;
+                }
+                if has_frames && !(known && w.has_video_frames(&sha_key)?) {
                     let mut fs = c.prepare_cached(
                         "SELECT t_ms, jpeg FROM video_frames WHERE sha256 = ?1 ORDER BY idx",
                     )?;
@@ -341,16 +445,25 @@ fn merge_into(
                         .collect::<std::result::Result<Vec<_>, _>>()?;
                     w.add_video_frames(&sha_key, &frames)?;
                 }
-                report.media += 1;
             }
         }
         // Artifacts and media references
-        let mut keys: HashMap<String, String> = HashMap::new();
-        // Only a sidecar with annotations needs the keys; without it, with millions of
-        // records, hundreds of MB would sit unused in memory.
         let sidecar = crate::store::default_notes(&s.case);
-        let want_keys = sidecar.is_file();
+        let mut wanted = if sidecar.is_file() {
+            Some(annotated(&sidecar)?)
+        } else {
+            None
+        };
+        // Row numbers mean a record only in the case file the sidecar belongs to.
+        if let Some(a) = &mut wanted
+            && a.rows_case.as_deref() != Some(case_sha.as_str())
+        {
+            a.rows.clear();
+        }
+        let mut keys: HashMap<String, i64> = HashMap::new();
         let mut aids: HashMap<i64, i64> = HashMap::new();
+        let mut lost_sources: std::collections::HashSet<i64> = Default::default();
+        let mut without_source = 0i64;
         {
             // `raw_values` and `origin` exist from schema 11 on.
             let raw = if has_column(&c, "artifacts", "raw_values") {
@@ -371,9 +484,24 @@ fn merge_into(
             while let Some(r) = rows.next()? {
                 let old: i64 = r.get(0)?;
                 let sf: i64 = r.get(2)?;
-                let Some(&new_sf) = ids.get(&sf) else {
-                    continue;
+                let new_sf = match ids.get(&sf) {
+                    Some(&x) => x,
+                    // The row of the source file is lost (damage): one marked placeholder per
+                    // lost file, as in a salvaged case file (ADR 0065).
+                    None => {
+                        let path = crate::unknown_source_path(&c, sf)?;
+                        let x = w.add_source_file(&SourceFileRow {
+                            path: format!("{prefix}/{path}"),
+                            hash_note: Some(crate::UNKNOWN_SOURCE_NOTE.into()),
+                            ..Default::default()
+                        })?;
+                        ids.insert(sf, x);
+                        lost_sources.insert(sf);
+                        report.source_files += 1;
+                        x
+                    }
                 };
+                without_source += i64::from(lost_sources.contains(&sf));
                 let new = w.add_artifact(&ArtifactRow {
                     description_id: r.get(1)?,
                     source_file_id: new_sf,
@@ -388,11 +516,23 @@ fn merge_into(
                     ts_field: row_opt(r, 12)?,
                 })?;
                 aids.insert(old, new);
-                if want_keys && let Some(k) = row_opt::<String>(r, 8)? {
-                    keys.insert(k, String::new());
+                if let Some(a) = &wanted {
+                    if let Some(k) = row_opt::<String>(r, 8)?
+                        && a.keys.contains(&k)
+                    {
+                        keys.insert(k, new);
+                    }
+                    if a.rows.contains(&old) {
+                        keys.insert(row_target(old), new);
+                    }
                 }
                 report.artifacts += 1;
             }
+        }
+        if without_source > 0 {
+            report.warnings.push(format!(
+                "{prefix}: kept without source file: {without_source} records (the entry of their source file was lost through damage to the case file)"
+            ));
         }
         {
             let mut st = c.prepare(
@@ -442,32 +582,14 @@ fn merge_into(
                 )?;
             }
         }
-        // Look up new keys (the writer computes them from the new path).
-        if !keys.is_empty() {
-            let mut st = w
-                .conn_for_merge()
-                .prepare("SELECT record_key FROM artifacts WHERE id = ?1")?;
-            let mut st_old =
-                c.prepare("SELECT id, record_key FROM artifacts WHERE record_key IS NOT NULL")?;
-            let mut rows = st_old.query([])?;
-            while let Some(r) = rows.next()? {
-                let old_id: i64 = r.get(0)?;
-                let old_key: String = r.get(1)?;
-                if let Some(&nid) = aids.get(&old_id)
-                    && let Some(nk) = st
-                        .query_row([nid], |x| x.get::<_, Option<String>>(0))
-                        .optional()?
-                        .flatten()
-                {
-                    keys.insert(old_key, nk);
-                }
-            }
-        }
-        if want_keys {
+        if wanted.is_some() {
             moves.push((sidecar, keys, prefix));
         }
     }
-    w.set_meta("hash_algos", hash_algos.as_deref().unwrap_or("sha256"))?;
+    w.set_meta(
+        "hash_algos",
+        &union_algos(hash_algos.iter().map(String::as_str)),
+    )?;
     w.set_meta("perceptual_version", crate::pdq::VERSION)?;
     w.set_meta("image_kind", "merge")?;
     w.set_meta(
@@ -501,8 +623,27 @@ fn merge_into(
         progress("Carrying over tags, comments and bookmarks …");
         let target = Notes::open_unbound(&crate::store::default_notes(out))?;
         target.bind(&crate::file_sha256(out)?)?;
-        for (sidecar, keys, prefix) in &moves {
-            report.annotations += target.import_annotations(sidecar, keys, prefix)?;
+        let c = crate::open_read_only(out)?;
+        let mut key_of = c.prepare("SELECT record_key FROM artifacts WHERE id = ?1")?;
+        for (sidecar, rows, prefix) in &moves {
+            let mut keys: HashMap<String, String> = HashMap::with_capacity(rows.len());
+            for (old, id) in rows {
+                if let Some(k) = key_of
+                    .query_row([id], |r| r.get::<_, Option<String>>(0))
+                    .optional()?
+                    .flatten()
+                {
+                    keys.insert(old.clone(), k);
+                }
+            }
+            let got = target.import_annotations(sidecar, &keys, prefix)?;
+            report.annotations += got.taken;
+            if got.lost > 0 {
+                report.warnings.push(format!(
+                    "{prefix}: {} annotations not taken over, their records are not in the case file (activity log)",
+                    got.lost
+                ));
+            }
         }
     }
     Ok(report)
@@ -511,7 +652,9 @@ fn merge_into(
 impl Notes {
     /// Takes over tags, comments and bookmarks of another sidecar; `r:` targets via `keys`
     /// (old → new key), `t:<description>|<thread>` with the source in the thread
-    /// ([`crate::derived::merged_thread`]). Returns the number of entries newly taken over.
+    /// ([`crate::derived::merged_thread`]), old targets `a:<id>` via `keys` under the target
+    /// itself. Returns the number of entries newly taken over, and those whose record `keys`
+    /// does not know: they are never dropped silently, the log entry `merge.import` names them.
     ///
     /// Idempotent: a second import of the same sidecar (e.g. `fall add` retried after it
     /// failed or was killed before saving `fall.json`) adds nothing. Tags match by name, tag
@@ -529,13 +672,18 @@ impl Notes {
         sidecar: &Path,
         keys: &HashMap<String, String>,
         source: &str,
-    ) -> Result<i64> {
+    ) -> Result<ImportedAnnotations> {
+        let mut out = ImportedAnnotations::default();
         let src = Connection::open_with_flags(sidecar, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         crate::untrusted_schema(&src)?;
         let map = |t: &str| -> Option<String> {
             match record_key_of(t) {
                 Some(k) => keys
                     .get(k)
+                    .filter(|n| !n.is_empty())
+                    .map(|n| format!("r:{n}")),
+                None if artifact_of(t).is_some() => keys
+                    .get(t)
                     .filter(|n| !n.is_empty())
                     .map(|n| format!("r:{n}")),
                 None => t.strip_prefix("t:").map(|rest| match rest.split_once('|') {
@@ -616,8 +764,11 @@ impl Notes {
             while let Some(r) = rows.next()? {
                 let (t, tag, author, at): (String, i64, String, i64) =
                     (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-                if let (Some(nt), Some(&ntag)) = (map(&t), tag_ids.get(&tag)) {
-                    link.execute(params![nt, ntag, author, at])?;
+                match (map(&t), tag_ids.get(&tag)) {
+                    (Some(nt), Some(&ntag)) => {
+                        link.execute(params![nt, ntag, author, at])?;
+                    }
+                    _ => out.lose(&t),
                 }
             }
             // A comment hangs on a tag assignment (ADR 0046): it is created along if missing.
@@ -631,9 +782,12 @@ impl Notes {
                 let (t, text, author, at, tag): (String, String, String, i64, Option<i64>) =
                     (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
                 let ntag = tag.and_then(|id| tag_ids.get(&id).copied()).or(comment_tag);
-                if let (Some(nt), Some(ntag)) = (map(&t), ntag) {
-                    link.execute(params![nt, ntag, author, at])?;
-                    note.execute(params![nt, text, author, at, ntag])?;
+                match (map(&t), ntag) {
+                    (Some(nt), Some(ntag)) => {
+                        link.execute(params![nt, ntag, author, at])?;
+                        note.execute(params![nt, text, author, at, ntag])?;
+                    }
+                    _ => out.lose(&t),
                 }
             }
             if let Some(bm) = bookmark_tag {
@@ -642,8 +796,11 @@ impl Notes {
                 let mut rows = st.query([])?;
                 while let Some(r) = rows.next()? {
                     let (t, author, at): (String, String, i64) = (r.get(0)?, r.get(1)?, r.get(2)?);
-                    if let Some(nt) = map(&t) {
-                        link.execute(params![nt, bm, author, at])?;
+                    match map(&t) {
+                        Some(nt) => {
+                            link.execute(params![nt, bm, author, at])?;
+                        }
+                        None => out.lose(&t),
                     }
                 }
             }
@@ -666,9 +823,11 @@ impl Notes {
              SELECT target, tag_id, author, created_at FROM temp.import_links ORDER BY rowid",
             [],
         )? as i64;
+        // The full wording, as for a comment written here (`insert_note`): the log must keep it
+        // even if the comment is later deleted.
         tx.execute(
             "INSERT INTO main.activity (at, author, action, target, detail) \
-             SELECT ?1, i.author, 'note.add', i.target, '[' || coalesce(t.name, '') || '] ' || substr(i.text, 1, 200) \
+             SELECT ?1, i.author, 'note.add', i.target, '[' || coalesce(t.name, '') || '] ' || i.text \
              FROM temp.import_notes i LEFT JOIN main.tags t ON t.id = i.tag_id ORDER BY i.rowid",
             [now],
         )?;
@@ -680,14 +839,25 @@ impl Notes {
         tx.execute_batch("DELETE FROM temp.import_links; DELETE FROM temp.import_notes;")?;
         tx.commit()?;
         // AI enrichment (ADR 0071): content-addressed, only the text references are mapped.
-        n += crate::enrich::import(self.conn(), sidecar, keys)?;
-        self.log(
-            "flowN6 merge",
-            "merge.import",
-            Some(source),
-            Some(&format!("{n} annotations from {}", sidecar.display())),
-        )?;
-        Ok(n)
+        n += crate::enrich::import(self.conn(), sidecar, keys, &mut |key| {
+            out.lose(&crate::notes::record_target(key))
+        })?;
+        out.taken = n;
+        let mut detail = format!("{n} annotations from {}", sidecar.display());
+        if out.lost > 0 {
+            detail += &format!(
+                "; {} not taken over, record not in the case file: {}{}",
+                out.lost,
+                out.lost_targets.join(", "),
+                if out.lost_targets.len() == LOST_LISTED {
+                    ", …"
+                } else {
+                    ""
+                }
+            );
+        }
+        self.log("flowN6 merge", "merge.import", Some(source), Some(&detail))?;
+        Ok(out)
     }
 }
 
@@ -1092,7 +1262,8 @@ ground_truth: [truth/x/t.jsonl]
         bm.sort();
         assert_eq!(bm, [new(1), new(2)]);
         // Tag assignments (incl. the comment and bookmark tags) and the comments themselves.
-        assert!(got >= (n + 10 + 5 + 1) as i64, "{got}");
+        assert!(got.taken >= (n + 10 + 5 + 1) as i64, "{got:?}");
+        assert_eq!(got.lost, 0);
     }
 
     /// `fall add` imports before it saves `fall.json`; a retry after a failure or kill in
@@ -1123,7 +1294,7 @@ ground_truth: [truth/x/t.jsonl]
         let first = target
             .import_annotations(&src_path, &keys, "A1")
             .expect("import");
-        assert!(first > 0);
+        assert!(first.taken > 0);
         let state = |c: &dyn Fn(&str) -> i64| {
             (
                 c("SELECT count(*) FROM tags"),
@@ -1139,12 +1310,278 @@ ground_truth: [truth/x/t.jsonl]
         let again = target
             .import_annotations(&src_path, &keys, "A1")
             .expect("import again");
-        assert_eq!(again, 0);
+        assert_eq!(again.taken, 0);
         assert_eq!(state(&count), before);
         // The creation time of a comment is taken over, not the time of the import.
         let src = Notes::open_unbound(&src_path).expect("src");
         let orig = src.notes(&old[0]).expect("notes")[0].created_at;
         let new = target.notes(&format!("r:{:032x}", 500)).expect("notes");
         assert_eq!(new[0].created_at, orig);
+    }
+
+    /// Changes a finished case file as a run with other data would have written it.
+    fn edit(case: &Path, sql: &str) {
+        Connection::open(case)
+            .expect("open")
+            .execute_batch(sql)
+            .expect("edit");
+    }
+
+    /// A case file with three records at the same place of the same file: their record keys differ
+    /// only by the number the writer gives them when it finishes (`…`, `….2`, `….3`).
+    fn case_with_equal_places(path: &Path) -> Vec<String> {
+        let d = flown6_catalog::parse_yaml(YAML).expect("yaml");
+        let w = CaseWriter::create(path).expect("create");
+        w.add_description(&d.id, 1, "abc", YAML).expect("desc");
+        let sf = w
+            .add_source_file(&SourceFileRow {
+                path: "data/a.db".into(),
+                size: 1,
+                sha256: "s".into(),
+                ..Default::default()
+            })
+            .expect("sf");
+        for i in 0..3 {
+            w.add_artifact(&ArtifactRow {
+                description_id: d.id.clone(),
+                source_file_id: sf,
+                source_ref: "rowid:1".into(),
+                data: format!(r#"{{"id":"{i}"}}"#),
+                ..Default::default()
+            })
+            .expect("artifact");
+        }
+        w.finish(&[&d]).expect("finish");
+        let c = crate::open_read_only(path).expect("open");
+        c.prepare("SELECT record_key FROM artifacts ORDER BY id")
+            .expect("prep")
+            .query_map([], |r| r.get(0))
+            .expect("q")
+            .collect::<rusqlite::Result<_>>()
+            .expect("keys")
+    }
+
+    /// The data of the record a target points to.
+    fn data_of(case: &Path, target: &str) -> Option<String> {
+        crate::open_read_only(case)
+            .expect("open")
+            .query_row(
+                "SELECT data FROM artifacts WHERE record_key = ?1",
+                [record_key_of(target)?],
+                |r| r.get(0),
+            )
+            .optional()
+            .expect("data")
+    }
+
+    /// Annotations of records with numbered keys stay on their own record, not on the first one
+    /// with the same key.
+    #[test]
+    fn annotations_of_numbered_keys_keep_their_record() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("a.db"), dir.path().join("b.db"));
+        let keys = case_with_equal_places(&a);
+        assert!(keys[2].ends_with(".3"), "{keys:?}");
+        small_case(&b, "rowid:2");
+        let n = Notes::open_unbound(&crate::store::default_notes(&a)).expect("notes");
+        for (i, k) in keys.iter().enumerate() {
+            n.add_note(&format!("r:{k}"), &format!("comment {i}"), "ann")
+                .expect("note");
+        }
+        drop(n);
+        let out = dir.path().join("m.db");
+        let r = merge(&[src("A", &a), src("B", &b)], &out, &mut |_| {}).expect("merge");
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        let n = Notes::open_unbound(&crate::store::default_notes(&out)).expect("notes");
+        let got: Vec<(String, String)> = n
+            .conn()
+            .prepare("SELECT target, text FROM notes ORDER BY text")
+            .expect("prep")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("q")
+            .collect::<rusqlite::Result<_>>()
+            .expect("rows");
+        assert_eq!(got.len(), 3);
+        for (i, (target, text)) in got.iter().enumerate() {
+            assert_eq!(text, &format!("comment {i}"));
+            assert_eq!(
+                data_of(&out, target),
+                Some(format!(r#"{{"id":"{i}"}}"#)),
+                "{target}"
+            );
+        }
+    }
+
+    /// Old targets `a:<id>` are mapped through the source's case file; what belongs to no record
+    /// there is counted, named in the log and reported, not dropped silently. A long comment stays
+    /// complete in the log.
+    #[test]
+    fn old_targets_are_mapped_and_lost_ones_reported() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("a.db"), dir.path().join("b.db"));
+        case_with_equal_places(&a);
+        small_case(&b, "rowid:2");
+        let long = "x".repeat(5_000);
+        let gone = format!("r:{}", "0".repeat(32));
+        for (case, sha) in [
+            (&a, crate::file_sha256(&a).expect("sha")),
+            // This sidecar belongs to another case file: its row numbers mean nothing here.
+            (&b, "f".repeat(64)),
+        ] {
+            let n = Notes::open(&crate::store::default_notes(case), &sha).expect("notes");
+            n.add_note("a:2", &long, "ann").expect("note");
+            n.add_note(&gone, "lost", "ann").expect("note");
+            n.conn()
+                .execute(
+                    "INSERT INTO ai_text_refs(record_key, field, text_sha256) VALUES (?1, 'text', 'x')",
+                    ["1".repeat(32)],
+                )
+                .expect("ref");
+        }
+        let out = dir.path().join("m.db");
+        let r = merge(&[src("A", &a), src("B", &b)], &out, &mut |_| {}).expect("merge");
+        let n = Notes::open_unbound(&crate::store::default_notes(&out)).expect("notes");
+        let (target, text): (String, String) = n
+            .conn()
+            .query_row("SELECT target, text FROM notes", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .expect("exactly one comment");
+        assert_eq!(data_of(&out, &target).as_deref(), Some(r#"{"id":"1"}"#));
+        assert_eq!(text, long);
+        let log = n.activity(1_000, None).expect("log");
+        let added = log.iter().find(|x| x.action == "note.add").expect("logged");
+        assert!(added.detail.as_deref().is_some_and(|d| d.ends_with(&long)));
+        let detail = |source: &str| {
+            log.iter()
+                .find(|x| x.action == "merge.import" && x.target.as_deref() == Some(source))
+                .and_then(|x| x.detail.clone())
+                .expect("import logged")
+        };
+        // A: the assignment and the comment on the missing record, and the text reference.
+        assert!(
+            detail("A").contains("; 3 not taken over"),
+            "{}",
+            detail("A")
+        );
+        assert!(detail("A").contains(&gone));
+        assert!(!detail("A").contains("a:2"));
+        assert!(
+            detail("B").contains("; 5 not taken over"),
+            "{}",
+            detail("B")
+        );
+        assert!(detail("B").contains("a:2"));
+        assert_eq!(r.warnings.len(), 2, "{:?}", r.warnings);
+        assert!(r.warnings[0].starts_with("A: 3 annotations not taken over"));
+    }
+
+    /// A medium in both sources: what the first one lacks (hashes, preview, filmstrip) comes from
+    /// the second, what it has stays. The hash algorithms of both are named.
+    #[test]
+    fn media_of_two_sources_complete_each_other() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut cases = vec![];
+        for (name, algos, md5, sha1, mime, thumb) in [
+            ("a.db", "sha256", "''", "NULL", "'image/jpeg'", "NULL"),
+            (
+                "b.db",
+                "sha256,md5,sha1",
+                "'m'",
+                "'s1'",
+                "'image/other'",
+                "x'01'",
+            ),
+        ] {
+            let p = dir.path().join(name);
+            small_case(&p, "rowid:1");
+            edit(
+                &p,
+                &format!(
+                    "INSERT INTO media(sha256, md5, sha1, mime, size, source_file_id, thumb) \
+                       VALUES ('h', {md5}, {sha1}, {mime}, 1, 1, {thumb}); \
+                     INSERT OR REPLACE INTO meta VALUES ('hash_algos', '{algos}');"
+                ),
+            );
+            cases.push(p);
+        }
+        edit(
+            &cases[1],
+            "INSERT INTO video_frames(sha256, idx, t_ms, jpeg) VALUES ('h', 0, 5, x'02');",
+        );
+        type Row = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<Vec<u8>>,
+            String,
+            i64,
+        );
+        let row = |c: &Connection| -> Row {
+            c.query_row(
+                "SELECT m.md5, m.sha1, m.mime, m.thumb, s.path, \
+                   (SELECT count(*) FROM video_frames) FROM media m JOIN source_files s ON s.id = m.source_file_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            )
+            .expect("one medium")
+        };
+        let want: Row = (
+            "m".into(),
+            Some("s1".into()),
+            Some("image/jpeg".into()),
+            Some(vec![1]),
+            "A/data/a.db".into(),
+            1,
+        );
+        let out = dir.path().join("m.db");
+        let r = merge(
+            &[src("A", &cases[0]), src("B", &cases[1])],
+            &out,
+            &mut |_| {},
+        )
+        .expect("merge");
+        assert_eq!(r.media, 1);
+        let c = crate::open_read_only(&out).expect("open");
+        assert_eq!(row(&c), want);
+        assert_eq!(
+            crate::meta(&c, "hash_algos").as_deref(),
+            Some("sha256,md5,sha1")
+        );
+        assert_eq!(r.sources[0]["hashAlgos"], "sha256");
+        assert_eq!(r.sources[1]["hashAlgos"], "sha256,md5,sha1");
+        // The same in a case with exhibits, also when the second one is appended.
+        let mut f = crate::fall::Fall::create(&dir.path().join("fall"), "t", None).expect("create");
+        f.add_exhibit("A", "A", &cases[0], None, "ann").expect("A");
+        f.build_index(&mut |_| {}).expect("index");
+        f.add_exhibit("B", "B", &cases[1], None, "ann").expect("B");
+        assert_eq!(f.build_index(&mut |_| {}).expect("index").mode, "append");
+        let c = crate::open_read_only(&f.index_path()).expect("open");
+        assert_eq!(row(&c), want);
+        assert_eq!(
+            crate::meta(&c, "hash_algos").as_deref(),
+            Some("sha256,md5,sha1")
+        );
+    }
+
+    #[test]
+    fn hash_algorithms_are_united_in_fixed_order() {
+        let u = |l: &[&str]| union_algos(l.iter().copied());
+        assert_eq!(u(&[]), "sha256");
+        assert_eq!(u(&["sha256,md5"]), "sha256,md5");
+        assert_eq!(u(&["sha256,sha1", "sha256, md5"]), "sha256,md5,sha1");
+    }
+
+    /// The finished case file is written through to the disk before it is renamed into place.
+    #[test]
+    fn finished_case_files_are_synced() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let a = dir.path().join("a.db");
+        small_case(&a, "rowid:1");
+        let synced = crate::writer::SYNCED.lock().expect("list").clone();
+        assert!(
+            synced.iter().any(|p| p.starts_with(dir.path())),
+            "{synced:?}"
+        );
     }
 }

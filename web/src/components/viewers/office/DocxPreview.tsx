@@ -10,7 +10,7 @@ import { formatBytes } from "../../../format";
 import { t } from "../../../i18n";
 import { fetchBytesLimited, isAbortError } from "../fetch-bytes";
 import { ViewerLoading } from "../ViewerStatus";
-import { buildDocxSrcDoc, sanitizeRenderedDocx } from "./sanitize-docx";
+import { blurDocxImages, buildDocxSrcDoc, sanitizeRenderedDocx } from "./sanitize-docx";
 import { checkZipBudget, type ZipBudgetVerdict } from "./zip-budget";
 
 /** Upper limit of the browser preview; larger documents only as download. */
@@ -136,15 +136,17 @@ type PaneState =
 /**
  * "Preview" tab for DOCX: docx-preview renders the original in the browser. Only the
  * sanitized HTML is shown, as `srcdoc` in `<iframe sandbox="">` (no scripts, own origin) with
- * a CSP that forbids any loading.
+ * a CSP that forbids any loading. `blurred`: the images are blurred, the text stays readable;
+ * `eye` is the button to reveal this document.
  */
-export function DocxPreview({ url, size, fallback }: { url: string; size: number | null; fallback: ReactNode }) {
+export function DocxPreview({ url, size, blurred, eye, fallback }: { url: string; size: number | null; blurred?: boolean; eye?: ReactNode; fallback: ReactNode }) {
   const [state, setState] = useState<PaneState>({ phase: "loading" });
   const terms = useSearchTerms();
   const { containerRef, frameStyle } = useFitScale(state.phase === "ready" ? state.pageWidthPx : null);
   // Highlighting parses the whole document (often several MB with embedded images): only for a new
   // document or new search, not on every render (resize, toast, context menu …).
-  const shownDoc = useMemo(() => (state.phase === "ready" ? highlightHtml(state.srcDoc, terms) : ""), [state, terms]);
+  const highlighted = useMemo(() => (state.phase === "ready" ? highlightHtml(state.srcDoc, terms) : ""), [state, terms]);
+  const shownDoc = useMemo(() => (blurred ? blurDocxImages(highlighted) : highlighted), [highlighted, blurred]);
 
   useEffect(() => {
     if (size !== null && size > DOCX_PREVIEW_MAX_BYTES) {
@@ -178,8 +180,11 @@ export function DocxPreview({ url, size, fallback }: { url: string; size: number
     return (
       <div className="office-pane">
         <p className="office-pane__badge">{t("Browser preview (docx-preview) — layout may differ from the original")}</p>
-        <div className="document-frame office-pane__frame" ref={containerRef}>
-          <iframe title={t("DOCX preview")} sandbox="" srcDoc={shownDoc} style={frameStyle} />
+        <div className="wb-blurbox wb-blurbox--frame">
+          <div className="document-frame office-pane__frame" ref={containerRef}>
+            <iframe title={t("DOCX preview")} sandbox="" srcDoc={shownDoc} style={frameStyle} />
+          </div>
+          {eye}
         </div>
       </div>
     );

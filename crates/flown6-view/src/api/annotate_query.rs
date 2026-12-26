@@ -420,6 +420,7 @@ async fn prepare(
     Json(body): Json<NewJob>,
 ) -> ApiResult<Json<J>> {
     let params = crate::relations::params_of(&body.query);
+    time_filter_ok(&st, &params)?;
     let comment = body
         .text
         .map(|t| t.trim().to_string())
@@ -734,7 +735,7 @@ fn write_job(weak: Weak<AppState>, job: &Arc<Job>) {
             run => n.end_run(run, phase.name(), &job.actor, &detail),
         };
         drop(n);
-        st.bump();
+        st.bump_annotations();
     }
     job.set_phase(phase, error);
 }
@@ -850,7 +851,7 @@ fn write_chunks(weak: &Weak<AppState>, job: &Arc<Job>) -> ApiResult<()> {
         job.changed.fetch_add(r.changed, Ordering::Relaxed);
         job.comments.fetch_add(r.comments, Ordering::Relaxed);
         if bumped.elapsed() >= BUMP_EVERY {
-            st.bump();
+            st.bump_annotations();
             bumped = Instant::now();
         }
     }
@@ -1053,7 +1054,7 @@ fn undo_job(weak: Weak<AppState>, job: &Arc<Job>, orig: &TagRun) {
                 return Ok(());
             }
             if bumped.elapsed() >= BUMP_EVERY {
-                st.bump();
+                st.bump_annotations();
                 bumped = Instant::now();
             }
         }
@@ -1089,7 +1090,7 @@ fn undo_job(weak: Weak<AppState>, job: &Arc<Job>, orig: &TagRun) {
         let n = st.notes.lock().unwrap_or_else(|e| e.into_inner());
         let _ = n.end_run(undo_run, phase.name(), &job.actor, &detail);
         drop(n);
-        st.bump();
+        st.bump_annotations();
     }
     job.set_phase(phase, error);
 }

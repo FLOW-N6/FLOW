@@ -72,8 +72,25 @@ pub fn stack_counts_json(
         })
         .unwrap_or_default();
     let sim = level.and_then(|_| st.similarity());
+    crate::api::time_filter_ok(st, p)?;
     let mut member: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    // Several keys of the same stack: counted once under the first of them.
+    let mut stacks: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut counted: std::collections::HashMap<&str, String> = std::collections::HashMap::new();
     for k in &keys {
+        let stack = match (&sim, level) {
+            (Some(s), Some(l)) => s.stack(k, l).map(|(id, _)| id.to_string()),
+            _ => None,
+        };
+        let first = stacks
+            .entry(stack.unwrap_or_else(|| k.clone()))
+            .or_insert_with(|| k.clone())
+            .clone();
+        let known = first != *k;
+        counted.insert(k, first);
+        if known {
+            continue;
+        }
         let ms = match (&sim, level) {
             (Some(s), Some(l)) => s.members(k, l),
             _ => vec![],
@@ -124,7 +141,12 @@ pub fn stack_counts_json(
         .map(|k| {
             (
                 k.clone(),
-                json!(sets.get(k.as_str()).map_or(0, |s| s.len())),
+                json!(
+                    counted
+                        .get(k.as_str())
+                        .and_then(|f| sets.get(f.as_str()))
+                        .map_or(0, |s| s.len())
+                ),
             )
         })
         .collect();
@@ -425,11 +447,11 @@ fn locations(c: &rusqlite::Connection, st: &AppState, sha: &str) -> ApiResult<(V
         |r| r.get(0),
     )?;
     let mut stmt = c.prepare(
-        "SELECT a.id, a.description_id, am.field, s.path, a.ts / 1000000, a.source_ref, a.record_key FROM artifact_media am \
+        "SELECT a.id, a.description_id, am.field, s.path, a.ts / 1000000, a.source_ref, a.record_key, a.source_file_id FROM artifact_media am \
          JOIN artifacts a ON a.id = am.artifact_id JOIN source_files s ON s.id = a.source_file_id \
          WHERE am.media_sha256 = ?1 ORDER BY s.path, a.id LIMIT ?2",
     )?;
-    let rows: Vec<J> = stmt
+    let mut rows: Vec<J> = stmt
         .query_map(rusqlite::params![sha, MAX_LOCATIONS], |r| {
             // Lossy: one damaged row must not fail the whole list.
             let did = text_lossy(r, 1).unwrap_or_default();
@@ -443,8 +465,10 @@ fn locations(c: &rusqlite::Connection, st: &AppState, sha: &str) -> ApiResult<(V
                 "ts": cell(r, 4),
                 "deleted": flown6_case::is_deleted(&sref),
                 "recordKey": text_lossy(r, 6),
+                "sourceFileId": cell(r, 7),
             }))
         })?
         .collect::<rusqlite::Result<_>>()?;
+    crate::api::fill_local_times(c, st, &mut rows)?;
     Ok((rows, total))
 }

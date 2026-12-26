@@ -5,7 +5,8 @@
 //! Columns: `record_id`, `written` (FILETIME of the write time), `time` (ISO 8601 from
 //! `TimeCreated`), `event_id` (number), `provider`, `channel`, `computer`, `level` (number),
 //! `user_sid`, `system.<field>` (all fields from `System`, text) and `data.<name>` (values from
-//! `EventData`/`UserData`, text), `data` as a whole for `type: json`.
+//! `EventData`/`UserData`, text; a repeated name gets `_2`, `_3` …), `data` as a whole for
+//! `type: json`.
 //!
 //! `source_ref`: `record:<record_id>`.
 
@@ -26,7 +27,15 @@ const MAX_EVTX: u64 = super::MAX_IN_MEMORY;
 fn map(pairs: &[(String, String)]) -> Value {
     let mut m = IndexMap::with_capacity(pairs.len());
     for (k, v) in pairs {
-        m.entry(k.clone()).or_insert_with(|| Value::Text(v.clone()));
+        let mut name = k.clone();
+        let mut n = 1;
+        // Lists in `UserData` repeat their element name; past the limit of a crafted event the
+        // rest is dropped.
+        while m.contains_key(&name) && n < 1000 {
+            n += 1;
+            name = format!("{k}_{n}");
+        }
+        m.entry(name).or_insert_with(|| Value::Text(v.clone()));
     }
     Value::Map(m)
 }
@@ -112,6 +121,21 @@ impl Extractor for EvtxExtractor {
                 Some(scan)
             }
         };
+        if let Some(s) = scan {
+            let mut report = ctx.report.borrow_mut();
+            if s.bad_chunks > 0 {
+                report.note(format!(
+                    "EVTX: {} damaged chunk(s), events in them are missing",
+                    s.bad_chunks
+                ));
+            }
+            if s.partial > 0 {
+                report.note(format!(
+                    "EVTX: {} event(s) with embedded data that is not readable, their fields are incomplete",
+                    s.partial
+                ));
+            }
+        }
         match scan {
             Some(crate::evtx::Scan {
                 exceeded: Some(e), ..

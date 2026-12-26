@@ -313,6 +313,8 @@ pub(crate) fn tuning() -> &'static Tuning {
 /// Above [`Tuning::max_streams`] a request waits up to this long for a free stream, then gets
 /// 503.
 const STREAM_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// A client that takes nothing for this long has its stream ended.
+const STREAM_STALL: std::time::Duration = std::time::Duration::from_secs(300);
 
 fn streams() -> &'static tokio::sync::Semaphore {
     static S: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
@@ -337,18 +339,30 @@ fn fill(r: &mut dyn std::io::Read, buf: &mut [u8]) -> std::io::Result<usize> {
 /// Writes chunks of a streamed body from a blocking thread (see [`blocking_stream`]).
 pub(crate) struct Sink {
     tx: tokio::sync::mpsc::Sender<Result<Bytes, std::io::Error>>,
+    /// For the time limit of [`Sink::push`] on the blocking thread.
+    rt: tokio::runtime::Handle,
 }
 
 impl Sink {
-    /// Sends one chunk; `false` if the client went away (stop reading).
+    /// Sends one chunk; `false` if the client went away or stalled (stop reading).
     pub(crate) fn send(&self, b: Bytes) -> bool {
-        self.tx.blocking_send(Ok(b)).is_ok()
+        self.push(Ok(b))
+    }
+
+    /// Waits at most [`STREAM_STALL`] for the client to take something: a paused video or a
+    /// forgotten tab must not keep its slot for good (a player asks for the rest with a new
+    /// range).
+    fn push(&self, item: Result<Bytes, std::io::Error>) -> bool {
+        let sent = self
+            .rt
+            .block_on(tokio::time::timeout(STREAM_STALL, self.tx.send(item)));
+        matches!(sent, Ok(Ok(())))
     }
 
     /// Ends the body with an error: the connection is cut before `Content-Length` bytes arrived,
     /// so the client sees an aborted transfer, never a complete file.
     pub(crate) fn abort(&self, e: std::io::Error) {
-        let _ = self.tx.blocking_send(Err(e));
+        let _ = self.push(Err(e));
     }
 
     /// Copies up to `len` bytes from `r` (less if `r` ends first). A read error ends the body
@@ -382,7 +396,10 @@ impl<M> Starter<M> {
     pub(crate) fn start(&mut self, meta: M) -> Option<Sink> {
         let tx = self.tx.take()?;
         self.meta.take()?.send(Ok(meta)).ok()?;
-        Some(Sink { tx })
+        Some(Sink {
+            tx,
+            rt: tokio::runtime::Handle::current(),
+        })
     }
 }
 

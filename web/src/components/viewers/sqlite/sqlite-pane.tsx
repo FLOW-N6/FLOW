@@ -18,10 +18,9 @@ import {
   type SqliteObject,
   type SqliteRow,
   type SqliteValue,
-  formatSqliteValue,
   openSqlite
 } from "./sqlite-reader";
-import { sqliteErrorText, sqliteReasonText } from "./sqlite-messages";
+import { sqliteColumnText, sqliteErrorText, sqliteReasonText, sqliteValueText, sqliteWarningText } from "./sqlite-messages";
 
 const PAGE_ROWS = 100;
 /** Rows kept in memory and in the table: "more rows" beyond that drops the oldest ones, so a huge
@@ -93,10 +92,10 @@ function sortObjects(objects: SqliteObject[]): SqliteObject[] {
 
 function ValueCell({ value, onExpand }: { value: SqliteValue; onExpand: () => void }) {
   if (value.kind === "null" || value.kind === "missing" || value.kind === "unavailable") {
-    return <span className="sqlite-pane__muted">{formatSqliteValue(value)}</span>;
+    return <span className="sqlite-pane__muted">{sqliteValueText(value)}</span>;
   }
   if (value.kind === "integer" || value.kind === "real") {
-    return <span className="sqlite-pane__number">{formatSqliteValue(value)}</span>;
+    return <span className="sqlite-pane__number">{sqliteValueText(value)}</span>;
   }
   if (value.kind === "blob") {
     const clipped = value.hex.length > 32;
@@ -174,9 +173,13 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
   const objects = useMemo(() => (db ? sortObjects(db.objects) : []), [db]);
   const selected = useMemo(() => objects.find((object) => objectKey(object) === selectedKey) ?? null, [objects, selectedKey]);
 
+  /** The marked table is read from its start after all ("Show from the start"). */
+  const [fromStart, setFromStart] = useState(false);
+  useEffect(() => setFromStart(false), [contentUrl, mark?.table, mark?.rowid]);
+
   /** rowid after which the marked table is read, or null when the table is read from its start. */
   const markStart = (object: SqliteObject): bigint | null => {
-    if (!mark?.table || object.type !== "table" || object.name.toLowerCase() !== mark.table.toLowerCase() || !/^\d+$/.test(mark.rowid)) return null;
+    if (fromStart || !mark?.table || object.type !== "table" || object.name.toLowerCase() !== mark.table.toLowerCase() || !/^\d+$/.test(mark.rowid)) return null;
     const start = BigInt(mark.rowid) - MARK_CONTEXT_ROWS - 1n;
     return start > 0n ? start : null;
   };
@@ -222,7 +225,7 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
           );
         });
     },
-    [db, mark?.table, mark?.rowid]
+    [db, mark?.table, mark?.rowid, fromStart]
   );
 
   // Table selected: load first rows; the fetch for the previous table is aborted.
@@ -318,7 +321,7 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
         <li>{t("State of the main file, read-only; deleted records are not recovered here.")}</li>
         {header.warnings.map((warning) => (
           <li key={warning} className="sqlite-pane__hint--warn">
-            {warning}
+            {sqliteWarningText(warning)}
           </li>
         ))}
       </ul>
@@ -400,7 +403,7 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
                             </th>
                             {rows.columns.map((column, index) => (
                               <th key={index} scope="col">
-                                {column}
+                                {sqliteColumnText(column, index, selected.columns.length)}
                               </th>
                             ))}
                           </tr>
@@ -445,7 +448,7 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
                           {t("Close")}
                         </button>
                       </div>
-                      <pre>{detail.value.kind === "blob" ? (detail.value.hex.match(/.{1,64}/g)?.join("\n") ?? "") : detail.value.kind === "text" ? detail.value.text : formatSqliteValue(detail.value)}</pre>
+                      <pre>{detail.value.kind === "blob" ? (detail.value.hex.match(/.{1,64}/g)?.join("\n") ?? "") : detail.value.kind === "text" ? detail.value.text : sqliteValueText(detail.value)}</pre>
                       {detail.value.kind === "text" && detail.value.truncatedBytes > 0 ? (
                         <p className="sqlite-pane__muted">… ({t("{n} bytes truncated", { n: formatCount(detail.value.truncatedBytes) })})</p>
                       ) : null}
@@ -464,7 +467,12 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
                   {markedTable ? (
                     <p className="sqlite-pane__mark-note">
                       {t("The marked row (rowid {n}) is the row this record was read from.", { n: mark!.rowid })}
-                      {skipped !== null ? ` ${t("Shown from rowid {n} on.", { n: String(skipped + 1n) })}` : ""}
+                      {skipped !== null ? ` ${t("Shown from rowid {n} on.", { n: String(skipped + 1n) })}` : ""}{" "}
+                      {skipped !== null ? (
+                        <button type="button" className="st-link" onClick={() => setFromStart(true)}>
+                          {t("Show from the start")}
+                        </button>
+                      ) : null}
                     </p>
                   ) : null}
                   <div className="sqlite-pane__footer">
@@ -472,7 +480,9 @@ export function SqlitePane({ contentUrl, fileSize, mark }: { contentUrl: string;
                       {rows.loading
                         ? t("Reading rows …")
                         : rows.done
-                          ? t("{n} rows (complete)", { n: formatCount(rows.dropped + rows.rows.length) })
+                          ? skipped !== null
+                            ? t("{n} rows, up to the end of the table", { n: formatCount(rows.dropped + rows.rows.length) })
+                            : t("{n} rows (complete)", { n: formatCount(rows.dropped + rows.rows.length) })
                           : t("at least {n} rows – more available", { n: formatCount(rows.dropped + rows.rows.length) })}
                       {rows.dropped > 0 ? ` · ${t("only the last {n} are kept; the first {dropped} are no longer shown", { n: formatCount(rows.rows.length), dropped: formatCount(rows.dropped) })}` : ""}
                       {rows.truncatedCells > 0 ? ` · ${t("{n} cells truncated", { n: formatCount(rows.truncatedCells) })}` : ""}

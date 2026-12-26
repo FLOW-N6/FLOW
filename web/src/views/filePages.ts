@@ -12,6 +12,9 @@ import { isAbort } from "../hooks";
 export const FILE_PAGE = 2000;
 /** Pages kept in memory; those far from the view go first. */
 const KEEP_PAGES = 40;
+/** A page that failed is asked for again after this time, this many times in a row. */
+const RETRY_MS = 5000;
+const RETRIES = 5;
 /** Rest after a jump (scrollbar drag) before pages are fetched. */
 const JUMP_MS = 80;
 
@@ -34,7 +37,7 @@ type Store = { key: string; pages: Map<number, FileEntry[]>; inflight: Map<numbe
  * `listing`: the first answer (its first files); `dirs`: its folder rows in table order. `key`: identity of the listing
  * (folder, search, order): a new key starts an empty cache. `fetchFiles` loads more files.
  */
-export function useFileSource(listing: FileListing | null, dirs: FileRow[], key: string, fetchFiles: FetchFiles, expanded: Record<string, FileVersionRow[] | "loading">, differingOnly: boolean, onError: (msg: string) => void): FileSource {
+export function useFileSource(listing: FileListing | null, dirs: FileRow[], key: string, fetchFiles: FetchFiles, expanded: Record<string, FileVersionRow[] | "loading" | "error">, differingOnly: boolean, onError: (msg: string, retry: () => void) => void): FileSource {
   const store = useRef<Store>({ key: "", pages: new Map(), inflight: new Map(), range: [0, 0] });
   const [tick, setTick] = useState(0);
   const fetchRef = useRef(fetchFiles);
@@ -42,6 +45,9 @@ export function useFileSource(listing: FileListing | null, dirs: FileRow[], key:
   const errRef = useRef(onError);
   errRef.current = onError;
   const timer = useRef<number | null>(null);
+  /** Pages failed in a row, and the timer that asks for the last one again. */
+  const misses = useRef(0);
+  const retryTimer = useRef<number | null>(null);
 
   // A new listing: start over with its first files as the first pages.
   const s = store.current;
@@ -56,6 +62,7 @@ export function useFileSource(listing: FileListing | null, dirs: FileRow[], key:
     () => () => {
       for (const ac of store.current.inflight.values()) ac.abort();
       if (timer.current !== null) window.clearTimeout(timer.current);
+      if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
     },
     []
   );
@@ -73,6 +80,7 @@ export function useFileSource(listing: FileListing | null, dirs: FileRow[], key:
       .current(p * FILE_PAGE, FILE_PAGE, ac.signal)
       .then((l) => {
         if (store.current.key !== at) return;
+        misses.current = 0;
         store.current.pages.set(p, l.files);
         // Keep the pages nearest to the view.
         const [a, b] = store.current.range;
@@ -84,12 +92,30 @@ export function useFileSource(listing: FileListing | null, dirs: FileRow[], key:
         setTick((n) => n + 1);
       })
       .catch((e: Error) => {
-        if (!isAbort(e)) errRef.current(e.message);
+        if (isAbort(e) || store.current.key !== at) return;
+        // The rows in view stay empty: they are asked for again, not only after scrolling.
+        const again = () => {
+          if (store.current.key !== at) return;
+          const [a, b] = store.current.range;
+          for (let q = Math.floor(a / FILE_PAGE); q * FILE_PAGE < b; q++) pageRef.current(q);
+        };
+        // Said once at the start and once when it is given up; "Try again" starts over.
+        if (misses.current === 0 || misses.current === RETRIES)
+          errRef.current(e.message, () => {
+            misses.current = 0;
+            again();
+          });
+        misses.current++;
+        if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+        if (misses.current <= RETRIES) retryTimer.current = window.setTimeout(again, RETRY_MS);
       })
       .finally(() => {
         if (store.current.inflight.get(p) === ac) store.current.inflight.delete(p);
       });
   };
+
+  const pageRef = useRef(fetchPage);
+  pageRef.current = fetchPage;
 
   return useMemo<FileSource>(() => {
     const st = store.current;
@@ -178,7 +204,10 @@ export function useFileSource(listing: FileListing | null, dirs: FileRow[], key:
             setTick((n) => n + 1);
             return l.files[file % FILE_PAGE];
           })
-          .catch(() => undefined);
+          .catch((e: Error) => {
+            if (store.current.key === key0) errRef.current(e.message, () => pageRef.current(p));
+            return undefined;
+          });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

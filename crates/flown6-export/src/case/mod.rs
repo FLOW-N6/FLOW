@@ -11,7 +11,8 @@
 //!    field is lost (plus `time_raw`, the raw time values); `uco-core:tag` carries description,
 //!    status, `record_key:<key>` and `deleted` for records recovered from an earlier state; plus a `uco-observable:ObservableRelationship` "Contained_Within" to the
 //!    source file (with `source_ref`; `uco-core:Relationship` if the class is not an observable,
-//!    e.g. `uco-location:Location`), referenced accounts/URLs (deduplicated) and media
+//!    e.g. `uco-location:Location`), referenced accounts/URLs (deduplicated; which identifiers
+//!    denote the same account: `case/identity.rs`) and media
 //!    (`uco-observable:ContentData`, "Attached_To" the artifact, "Contained_Within" the source file)
 //! 4. per description file a `case-investigation:ProvenanceRecord` (version, SHA-256, status –
 //!    `seed` means "not verified against real data" –, `verified_by`, `derived_from` as
@@ -29,6 +30,7 @@
 //! source_ref).
 
 pub mod annotations;
+mod identity;
 pub mod light;
 pub mod mapping;
 
@@ -36,9 +38,11 @@ use crate::source::{Artifact, CaseFile, DescriptionInfo, MediaLink, SourceFile};
 use crate::time::{format_iso, parse_iso, unix_s_iso};
 use crate::{ExportReport, ExportedFile, Format, Result, write_atomic};
 use flown6_catalog::{Description, Status};
-use mapping::{Kind, Mapping, PropSpec, mapping, resolve_selector, shapes};
+use identity::{Exhibits, Global, Scope, app_of};
+use mapping::{Kind, Mapping, ObjectSpec, PropSpec, mapping, resolve_selector, shapes};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
@@ -474,11 +478,12 @@ fn write_case<W: Write + ?Sized>(
     // 2. Source files
     // Streamed; only the IRIs stay (relationships and the action's objects need them), as
     // (ID, UUID) in ID order: kind `file` is fixed.
+    let exhibits = Exhibits::new(&cf.meta);
     let mut file_iris = FileIris::default();
     cf.for_each_source_file(|sf| {
-        let (_, node) = file_node(sf);
-        out.node(&node)?;
-        file_iris.push(sf);
+        let identity = file_identity(sf, &exhibits);
+        out.node(&file_node(sf, &identity))?;
+        file_iris.push(sf, &identity);
         Ok(())
     })?;
     file_iris.seal();
@@ -516,7 +521,9 @@ fn write_case<W: Write + ?Sized>(
         let kind = kind_of(class);
         // ObservableRelationship requires observables at both ends (not e.g. for uco-location:Location).
         let observable = sh.is_subclass(class, "uco-observable:Observable");
-        let (sha, path) = sf.map_or(("", ""), |s| (s.sha256.as_str(), s.path.as_str()));
+        let path = sf.map_or("", |s| s.path.as_str());
+        let sha = sf.map(|s| file_identity(s, &exhibits)).unwrap_or_default();
+        let sha = sha.as_ref();
         let mut uuid = iri_uuid(&kind, &[&a.description_id, sha, path, &a.source_ref]);
         if !artifact_iris.insert(uuid) {
             uuid = iri_uuid(
@@ -532,7 +539,11 @@ fn write_case<W: Write + ?Sized>(
             artifact_iris.insert(uuid);
         }
         let id = render_iri(&kind, &uuid);
-        let (node, extra) = artifact_node(m, &id, class, &a, info);
+        let scope = Scope {
+            app: app_of(&a.description_id),
+            exhibit: exhibits.of(sf.map(|s| s.path.as_str())),
+        };
+        let (node, extra) = artifact_node(m, &id, class, &a, info, &scope);
         for e in extra {
             out.node_once(&e)?;
         }
@@ -545,7 +556,16 @@ fn write_case<W: Write + ?Sized>(
             count.tag_assignments += r.tags.len() as u64;
             count.comments += r.comments.len() as u64;
         }
-        if let Some(file) = file_iris.get(a.source_file_id) {
+        let file = match (file_iris.get(a.source_file_id), sf) {
+            // The row of the source file is lost: its placeholder.
+            (None, Some(s)) if s.is_unknown() => {
+                let node = file_node(s, &file_identity(s, &exhibits));
+                out.node_once(&node)?;
+                node["@id"].as_str().map(str::to_string)
+            }
+            (file, _) => file,
+        };
+        if let Some(file) = file {
             out.node(&relationship(
                 &id,
                 &file,
@@ -703,9 +723,9 @@ struct FileIris {
 }
 
 impl FileIris {
-    fn push(&mut self, sf: &SourceFile) {
+    fn push(&mut self, sf: &SourceFile, identity: &str) {
         self.ids
-            .push((sf.id, iri_uuid("file", &[&sf.sha256, &sf.path])));
+            .push((sf.id, iri_uuid("file", &[identity, &sf.path])));
     }
 
     /// Source files arrive in ID order; sorting is a safeguard for the binary search.
@@ -737,8 +757,30 @@ fn resolve_class(m: &Mapping, sh: &mapping::ShapesLight, declared: Option<&str>)
     }
 }
 
-fn file_node(sf: &SourceFile) -> (String, Value) {
-    let id = iri("file", &[&sf.sha256, &sf.path]);
+/// What identifies a source file besides its path: its hash. The placeholder of a lost one
+/// (ADR 0065) has none, and the same placeholder path stands for different files in different
+/// case files: there the exhibit.
+fn file_identity<'a>(sf: &'a SourceFile, exhibits: &Exhibits) -> Cow<'a, str> {
+    if sf.is_unknown() {
+        format!("unknown\u{1f}{}", exhibits.of(Some(&sf.path)).key).into()
+    } else {
+        sf.sha256.as_str().into()
+    }
+}
+
+fn file_node(sf: &SourceFile, identity: &str) -> Value {
+    let id = iri("file", &[identity, &sf.path]);
+    if sf.is_unknown() {
+        // No facet: name, path, size and hashes are not known.
+        return json!({
+            "@id": id,
+            "@type": "uco-observable:File",
+            "uco-core:description": format!(
+                "Source file unknown: its entry was lost through damage to the case file. Placeholder: {}",
+                sf.path
+            ),
+        });
+    }
     let name = sf.path.rsplit('/').next().unwrap_or(&sf.path);
     let mut ff = Map::new();
     ff.insert("@id".into(), json!(iri("filefacet", &[&id])));
@@ -791,7 +833,7 @@ fn file_node(sf: &SourceFile) -> (String, Value) {
     if let Some(inode) = &sf.inode {
         node["uco-core:description"] = json!(format!("inode: {inode}"));
     }
-    (id, node)
+    node
 }
 
 fn media_node(ml: &MediaLink) -> (String, Value) {
@@ -945,6 +987,7 @@ fn artifact_node(
     class: &str,
     a: &Artifact,
     info: Option<&DescriptionInfo>,
+    scope: &Scope,
 ) -> (Value, Vec<Value>) {
     let data = a.data_json();
     let mut extra = Vec::new();
@@ -952,7 +995,7 @@ fn artifact_node(
     if let (Some(spec), Some(d)) = (m.classes.get(class), info.and_then(|i| i.parsed.as_ref())) {
         for f in &spec.facets {
             let fid = iri(&kind_of(&f.ty), &[id]);
-            if let Some(props) = fill(m, &fid, &f.properties, d, &data, &mut extra) {
+            if let Some(props) = fill(m, &fid, &f.properties, d, &data, scope, &mut extra) {
                 let mut node = Map::new();
                 node.insert("@id".into(), json!(fid));
                 node.insert("@type".into(), json!(f.ty));
@@ -1007,6 +1050,7 @@ fn fill(
     specs: &[PropSpec],
     d: &Description,
     data: &Map<String, Value>,
+    scope: &Scope,
     extra: &mut Vec<Value>,
 ) -> Option<Map<String, Value>> {
     let mut out = Map::new();
@@ -1017,7 +1061,7 @@ fn fill(
         if p.kind == Kind::Inline {
             let Some(ty) = p.ty.as_deref() else { continue };
             let nid = iri(&kind_of(ty), &[parent, &p.property]);
-            if let Some(props) = fill(m, &nid, &p.properties, d, data, extra) {
+            if let Some(props) = fill(m, &nid, &p.properties, d, data, scope, extra) {
                 let mut node = Map::new();
                 node.insert("@id".into(), json!(nid));
                 node.insert("@type".into(), json!(ty));
@@ -1034,7 +1078,7 @@ fn fill(
                 continue;
             };
             let value = if p.kind == Kind::Object {
-                object_refs(m, p, raw, extra)
+                object_refs(m, p, raw, scope, extra)
             } else if let (true, Value::Array(items)) = (p.multi, raw) {
                 let vs: Vec<Value> = items.iter().filter_map(|v| literal(p.kind, v)).collect();
                 (!vs.is_empty()).then_some(Value::Array(vs))
@@ -1050,32 +1094,81 @@ fn fill(
     (!out.is_empty()).then_some(out)
 }
 
-fn object_refs(m: &Mapping, p: &PropSpec, raw: &Value, extra: &mut Vec<Value>) -> Option<Value> {
+fn object_refs(
+    m: &Mapping,
+    p: &PropSpec,
+    raw: &Value,
+    scope: &Scope,
+    extra: &mut Vec<Value>,
+) -> Option<Value> {
     let spec = m.objects.get(p.object.as_deref()?)?;
     let values: Vec<String> = match raw {
         Value::Array(items) if p.multi => items.iter().filter_map(scalar_text).collect(),
         Value::Array(_) => return None,
+        Value::String(s) if p.multi && spec.account && !s.trim().is_empty() => {
+            identity::split_list(s)
+        }
         other => scalar_text(other).into_iter().collect(),
     };
+    // Different spellings of one phone number or address are one reference.
+    let mut seen = BTreeSet::new();
     let mut refs = Vec::new();
     for v in values.into_iter().collect::<BTreeSet<_>>() {
-        let id = iri(&kind_of(&spec.class), &[&spec.class, &v]);
-        extra.push(json!({
-            "@id": id,
-            "@type": spec.class,
-            "uco-core:hasFacet": [{
-                "@id": iri(&kind_of(&spec.facet), &[&id]),
-                "@type": spec.facet,
-                spec.property.clone(): v,
-            }],
-        }));
-        refs.push(reference(&id));
+        let (id, node) = if spec.account {
+            account_node(m, spec, v, scope)
+        } else {
+            let id = iri(&kind_of(&spec.class), &[&spec.class, &v]);
+            let node = object_node(spec, &id, v);
+            (id, node)
+        };
+        if seen.insert(id.clone()) {
+            extra.push(node);
+            refs.push(reference(&id));
+        }
     }
     match refs.len() {
         0 => None,
         1 if !p.multi => refs.pop(),
         _ => Some(Value::Array(refs)),
     }
+}
+
+/// Account for the identifier `value` ([`identity`]): a phone number or an e-mail address is one
+/// node for the whole export, whatever kind of record names it; any other identifier one node per
+/// app and exhibit, which its description names.
+fn account_node(m: &Mapping, spec: &ObjectSpec, value: String, scope: &Scope) -> (String, Value) {
+    let (spec, value) = match identity::global(&value) {
+        Some(Global::Phone(v)) => (m.objects.get("phone_account").unwrap_or(spec), v),
+        Some(Global::Email(v)) => (m.objects.get("account").unwrap_or(spec), v),
+        None => {
+            let id = iri(
+                &kind_of(&spec.class),
+                &[&spec.class, &value, "scope", &scope.app, &scope.exhibit.key],
+            );
+            let mut text = format!("identifier valid only within: app={}", scope.app);
+            if !scope.exhibit.label.is_empty() {
+                text.push_str(&format!("; exhibit={}", scope.exhibit.label));
+            }
+            let mut node = object_node(spec, &id, value);
+            node["uco-core:description"] = json!(text);
+            return (id, node);
+        }
+    };
+    let id = iri(&kind_of(&spec.class), &[&spec.class, &value]);
+    let node = object_node(spec, &id, value);
+    (id, node)
+}
+
+fn object_node(spec: &ObjectSpec, id: &str, value: String) -> Value {
+    json!({
+        "@id": id,
+        "@type": spec.class,
+        "uco-core:hasFacet": [{
+            "@id": iri(&kind_of(&spec.facet), &[id]),
+            "@type": spec.facet,
+            spec.property.clone(): value,
+        }],
+    })
 }
 
 fn scalar_text(v: &Value) -> Option<String> {

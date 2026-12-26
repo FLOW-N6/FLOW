@@ -126,9 +126,89 @@ pub(crate) fn fill_participants(
     Ok(())
 }
 
+/// Puts the set of conversations in place of [`query::THREAD_HITS_CHECKED`]: computed once per
+/// search (cached), split into ID sections over several connections.
+fn split_hits(c: &Connection, st: &AppState, w: &mut Sql) -> ApiResult<()> {
+    // The full text is the first clause: its values are the first two.
+    let Some(clause) = w
+        .clauses
+        .first_mut()
+        .filter(|x| x.contains(query::THREAD_HITS_CHECKED))
+    else {
+        return Ok(());
+    };
+    let Some(Value::Text(fts)) = w.values.first().cloned() else {
+        return Ok(());
+    };
+    let key = st.cache_key("thread hits checked", &[Value::Text(fts.clone())]);
+    let ids = st.cache.get_or_compute(&key, &request_cancelled, || {
+        Ok::<_, ApiError>(json!(checked_threads(c, st, &fts)?))
+    })?;
+    *clause = clause.replace(
+        query::THREAD_HITS_CHECKED,
+        "t.id IN (SELECT value FROM json_each(?))",
+    );
+    w.values.splice(0..2, [Value::Text(ids.to_string())]);
+    Ok(())
+}
+
+/// Conversations with a message whose values match `fts`. Only messages of conversations not
+/// found yet are compared.
+fn checked_threads(c: &Connection, st: &AppState, fts: &str) -> ApiResult<Vec<i64>> {
+    let (lo, hi): (Option<i64>, Option<i64>) = c.query_row(
+        "SELECT (SELECT min(artifact_id) FROM thread_messages), (SELECT max(artifact_id) FROM thread_messages)",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let (Some(lo), Some(hi)) = (lo, hi) else {
+        return Ok(vec![]);
+    };
+    let workers = scan_workers();
+    // Values from the case file: the span must not overflow.
+    let step = (hi.saturating_sub(lo) / (workers as i64 * 4)).max(16_384);
+    let mut ranges = vec![];
+    let mut a = lo;
+    loop {
+        let b = a.saturating_add(step - 1).min(hi);
+        ranges.push((a, b));
+        if b >= hi {
+            break;
+        }
+        a = b + 1;
+    }
+    let found = std::sync::RwLock::new(std::collections::HashSet::<i64>::new());
+    st.pool.scatter(c, ranges.len(), workers, &|conn, i| {
+        let (lo, hi) = ranges[i];
+        let mut stmt = conn.prepare(
+            "SELECT tm.thread_id, a.data FROM thread_messages tm CROSS JOIN artifacts a ON a.id = tm.artifact_id \
+             WHERE tm.artifact_id BETWEEN ?2 AND ?3 AND tm.artifact_id IN \
+             (SELECT rowid FROM artifacts_fts WHERE artifacts_fts MATCH ?1 AND rowid BETWEEN ?2 AND ?3)",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![fts, lo, hi])?;
+        while let Some(r) = rows.next()? {
+            let id: i64 = r.get(0)?;
+            let known = || found.read().unwrap_or_else(|e| e.into_inner()).contains(&id);
+            if !known()
+                && flown6_case::lists::values_match(&text_lossy(r, 1).unwrap_or_default(), fts)
+            {
+                found.write().unwrap_or_else(|e| e.into_inner()).insert(id);
+            }
+        }
+        Ok(())
+    })?;
+    let mut ids: Vec<i64> = found
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .into_iter()
+        .collect();
+    ids.sort_unstable();
+    Ok(ids)
+}
+
 pub fn threads_page(c: &Connection, st: &AppState, p: &Params) -> ApiResult<J> {
     let cat = &st.catalog;
-    let tq = query::thread_query(p, cat, true);
+    let mut tq = query::thread_query(p, cat, true);
+    split_hits(c, st, &mut tq.filter)?;
     let mut values = tq.from_values.clone();
     values.extend(tq.filter.values.iter().cloned());
     let (offset, limit) = query::paging(p, 500);
@@ -166,7 +246,8 @@ pub fn threads_page(c: &Connection, st: &AppState, p: &Params) -> ApiResult<J> {
         thread_json,
     )?;
     fill_participants(c, cat, &mut rows)?;
-    let hq = query::thread_query(&without(p, &["from", "to"]), cat, true);
+    let mut hq = query::thread_query(&without(p, &["from", "to"]), cat, true);
+    split_hits(c, st, &mut hq.filter)?;
     let mut hv = hq.from_values.clone();
     hv.extend(hq.filter.values.iter().cloned());
     let hw = Sql {

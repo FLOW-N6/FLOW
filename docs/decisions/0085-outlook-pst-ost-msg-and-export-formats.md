@@ -204,3 +204,14 @@ Decisions inside the formats:
   sub-node tree, recipient table or attachment table no longer fails the whole message. The message
   is delivered with what is readable and a note per damaged part ("message partly readable: ...");
   before, such messages were lost with subject, times and body.
+
+## Addendum 2026-12-26: a substitute for the submit time is marked
+
+`date` is the submit time (`PidTagClientSubmitTime`). For items without one (drafts, some imported
+mail) the extractor silently used the delivery or creation time. A substitute is still given, so that
+such a message keeps a place on the timeline, but it is marked: `date_source` names where it comes
+from, and only then. Order: the `Date` line of the stored internet headers (`mail header (Date)`),
+the delivery time (`delivery time`), the creation time (`creation time`). A real submit time has an
+empty `date_source`. In `windows/com.microsoft.Outlook/messages` (version 3) the field is
+`timestamp_source`, next to `timestamp`; as an ordinary field it is in the record view, reports and
+exports.

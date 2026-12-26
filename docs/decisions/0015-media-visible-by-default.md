@@ -24,3 +24,18 @@ covered part of small tiles.
 - Anyone working with incriminating material must turn on the blur themselves at the start of each
   session.
 - Storage format in the sidecar unchanged (`{"session", "all", "images"}`); only the default value is new.
+
+## Addendum 2026-12-26: documents
+
+"Blur media" also covers the previews of documents:
+
+- PDF: the pages are pictures, the whole preview is blurred.
+- DOCX: the embedded images are blurred, the text stays readable. The preview runs without scripts,
+  so switching the blur reloads it and it starts at the top again.
+- iWork: the embedded images are blurred, as before; the preview can now be revealed even if the
+  document has no thumbnail.
+- Thumbnails of documents were blurred before and stay so.
+
+A single document is revealed in the large view with the same button as an image, by its hash; its
+thumbnail is then revealed as well. The previews of text, mail, OneNote, property lists and SQLite
+show no images. The blur is a display aid: downloading or opening the original is not affected.

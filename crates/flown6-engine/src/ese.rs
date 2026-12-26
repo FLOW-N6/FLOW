@@ -46,11 +46,15 @@ const MAX_LONG_VALUE: usize = 64 << 20;
 pub const MAX_LONG_VALUES: usize = 256 << 20;
 
 /// How [`Ese::rows_until`] ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RowsEnd {
     /// The table's long values exceed [`MAX_LONG_VALUES`]: the rows are complete,
     /// but long values beyond the limit are missing (empty).
     pub long_values_truncated: bool,
+    /// Pages of the table that are not or not completely readable: rows are missing.
+    pub broken_pages: usize,
+    /// The same for the table's long values: values are empty.
+    pub broken_long_value_pages: usize,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -178,6 +182,9 @@ pub struct Ese<R> {
     revision: u32,
     pages: u64,
     tables: Vec<Table>,
+    /// Pages skipped as unreadable since the counter was last taken.
+    broken: usize,
+    broken_catalog: usize,
 }
 
 /// An entry of a page: flags, key (complete), data.
@@ -213,13 +220,21 @@ impl<R: Read + Seek> Ese<R> {
             revision,
             pages: (len / page_size as u64).saturating_sub(2),
             tables: Vec::new(),
+            broken: 0,
+            broken_catalog: 0,
         };
         db.tables = db.catalog()?;
+        db.broken_catalog = std::mem::take(&mut db.broken);
         Ok(db)
     }
 
     pub fn tables(&self) -> &[Table] {
         &self.tables
+    }
+
+    /// Unreadable pages of the catalog: tables or columns may be missing.
+    pub fn broken_catalog_pages(&self) -> usize {
+        self.broken_catalog
     }
 
     fn large(&self) -> bool {
@@ -243,6 +258,9 @@ impl<R: Read + Seek> Ese<R> {
         if ntags * 4 > ps - hdr {
             return Err(bad(format!("page {n}: too many tags")));
         }
+        // Every page of a tree has at least tag 0: a zeroed page is as damaged as one with entries
+        // outside of it. What is readable of it still counts.
+        let mut damaged = ntags == 0;
         let mut raw = Vec::with_capacity(ntags);
         for i in 0..ntags {
             let t = ps - 4 * (i + 1);
@@ -259,6 +277,7 @@ impl<R: Read + Seek> Ese<R> {
             };
             let start = hdr + off;
             let Some(v) = b.get(start..start + size) else {
+                damaged = true;
                 raw.push((0, Vec::new()));
                 continue;
             };
@@ -288,7 +307,10 @@ impl<R: Read + Seek> Ese<R> {
             let Some(kl) = le16(&v, p) else { continue };
             let kl = usize::from(kl);
             p += 2;
-            let Some(k) = v.get(p..p + kl) else { continue };
+            let Some(k) = v.get(p..p + kl) else {
+                damaged = true;
+                continue;
+            };
             key.extend_from_slice(k);
             p += kl;
             entries.push(PageEntry {
@@ -297,6 +319,7 @@ impl<R: Read + Seek> Ese<R> {
                 data: v[p..].to_vec(),
             });
         }
+        self.broken += usize::from(damaged);
         Ok(Page { flags, entries })
     }
 
@@ -316,6 +339,7 @@ impl<R: Read + Seek> Ese<R> {
         f: &mut dyn FnMut(&PageEntry) -> bool,
     ) -> Result<bool> {
         if depth > MAX_DEPTH || seen.len() > MAX_TREE_PAGES || !seen.insert(n) {
+            self.broken += 1;
             return Ok(true);
         }
         let page = self.read_page(n)?;
@@ -332,6 +356,7 @@ impl<R: Read + Seek> Ese<R> {
         }
         for e in &page.entries {
             let Some(child) = e.data.len().checked_sub(4).and_then(|o| le32(&e.data, o)) else {
+                self.broken += 1;
                 continue;
             };
             match self.walk_page(child, depth + 1, seen, f) {
@@ -344,6 +369,7 @@ impl<R: Read + Seek> Ese<R> {
                     if flown6_guard::check().is_err() {
                         return Err(e);
                     }
+                    self.broken += 1;
                 }
             }
         }
@@ -509,11 +535,16 @@ impl<R: Read + Seek> Ese<R> {
             .ok_or_else(|| EseError::NoTable(table.to_string()))?;
         // A broken long-value tree costs the long values, not the rows – unless the
         // activity's budget is exceeded (then everything else fails too).
+        self.broken = 0;
         let (lvs, long_values_truncated) = match self.long_values(t.lv_fdp, MAX_LONG_VALUES) {
             Ok(l) => l,
             Err(e) if flown6_guard::check().is_err() => return Err(e),
-            Err(_) => Default::default(),
+            Err(_) => {
+                self.broken += 1;
+                Default::default()
+            }
         };
+        let broken_long_value_pages = std::mem::take(&mut self.broken);
         let large = self.large();
         // Entries without a readable record (e.g. cleaned-up deletions with an empty remainder) are dropped.
         self.walk(t.fdp, &mut |e| {
@@ -527,6 +558,8 @@ impl<R: Read + Seek> Ese<R> {
         })?;
         Ok(RowsEnd {
             long_values_truncated,
+            broken_pages: std::mem::take(&mut self.broken),
+            broken_long_value_pages,
         })
     }
 }
@@ -696,7 +729,8 @@ fn var_value(c: &Column, v: &[u8]) -> EseValue {
 }
 
 /// Flags of a tagged value (new format): 0x1 variable size, 0x2 compressed,
-/// 0x4 long value (data = LV ID), 0x8 multi-value, 0x10 multi-value with size table.
+/// 0x4 long value (data = LV ID), 0x8 multi-value, 0x10 multi-value of exactly two values: the
+/// first byte is the size of the first one, the second one takes the rest.
 fn tagged_value(c: &Column, flags: u8, v: &[u8], lvs: &BTreeMap<u64, Vec<u8>>) -> EseValue {
     let resolve = |v: &[u8]| -> Vec<u8> {
         if flags & 0x4 == 0 || v.len() < 4 {
@@ -717,6 +751,13 @@ fn tagged_value(c: &Column, flags: u8, v: &[u8], lvs: &BTreeMap<u64, Vec<u8>>) -
             raw
         }
     };
+    if flags & 0x10 != 0
+        && flags & 0x4 == 0
+        && let Some((&size, rest)) = v.split_first()
+        && let Some((a, b)) = rest.split_at_checked(usize::from(size))
+    {
+        return EseValue::Multi(vec![var_value(c, a), var_value(c, b)]);
+    }
     if flags & 0x8 != 0 && flags & 0x4 == 0 {
         // Multi-value: table of u16 offsets, then the values.
         let first = usize::from(le16(v, 0).unwrap_or(0) & 0x7FFF);
@@ -793,6 +834,72 @@ mod tests {
         )
         .expect("ole");
         assert_eq!(ns, (at(-1.25) * 1e9) as i128);
+    }
+
+    /// A damaged page costs what it held, and is counted: a page of the table, and one of its
+    /// long values (the rows still come).
+    #[test]
+    fn unreadable_pages_are_counted() {
+        let d = std::fs::read(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../catalog/fixtures/Microsoft.Windows.WebCache/seed/Users/quorvin")
+                .join("AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat"),
+        )
+        .expect("fixture");
+        let zeroed = |page: u32, page_size: usize| {
+            let mut d = d.clone();
+            d[(page as usize + 1) * page_size..][..page_size].fill(0);
+            d
+        };
+        let read = |d: Vec<u8>| {
+            let mut db = Ese::open(std::io::Cursor::new(d)).expect("ese");
+            let mut n = 0;
+            let end = db
+                .rows_until("Container_1", &mut |_| {
+                    n += 1;
+                    true
+                })
+                .expect("rows");
+            (n, end)
+        };
+        let db = Ese::open(std::io::Cursor::new(d.clone())).expect("ese");
+        assert_eq!(db.broken_catalog_pages(), 0);
+        let (rows, end) = read(d.clone());
+        assert_eq!(end, RowsEnd::default());
+
+        let table = db.tables().iter().find(|t| t.name == "Container_1");
+        let (root, lv) = table.map(|t| (t.fdp, t.lv_fdp)).expect("Container_1");
+        let (n, end) = read(zeroed(lv, db.page_size));
+        assert_eq!(n, rows);
+        assert_eq!((end.broken_pages, end.broken_long_value_pages), (0, 1));
+
+        let (n, end) = read(zeroed(root, db.page_size));
+        assert_eq!((n, end.broken_pages), (0, 1));
+        // The second entry of the page reaches beyond its end.
+        let mut beyond = d.clone();
+        let tag = (root as usize + 2) * db.page_size - 8;
+        beyond[tag..tag + 2].copy_from_slice(&0x7FFFu16.to_le_bytes());
+        let (n, end) = read(beyond);
+        assert_eq!((n, end.broken_pages), (rows - 1, 1));
+    }
+
+    /// Exactly two values: size of the first one, then both.
+    #[test]
+    fn two_values_with_a_size() {
+        let c = Column {
+            id: 256,
+            name: "x".into(),
+            typ: ColType::LongBinary,
+            codepage: 0,
+            size: 0,
+        };
+        let v = |flags, data: &[u8]| tagged_value(&c, flags, data, &BTreeMap::new());
+        let two = EseValue::Multi(vec![
+            EseValue::Binary(vec![1, 2]),
+            EseValue::Binary(vec![3, 4, 5]),
+        ]);
+        assert_eq!(v(0x18, &[2, 1, 2, 3, 4, 5]), two);
+        assert_eq!(v(0x8, &[4, 0, 6, 0, 1, 2, 3, 4, 5]), two);
     }
 
     /// The long values of a table are limited in total: whatever no longer fits is missing entirely

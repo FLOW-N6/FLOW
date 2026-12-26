@@ -331,7 +331,7 @@ pub fn build(
     if !raw {
         let mut hits = Vec::new();
         for f in walk(&dir) {
-            hits.extend(flown6_engine::validate::pii_scan_file(
+            hits.extend(flown6_engine::pii_scan::pii_scan_file(
                 &f,
                 &f.strip_prefix(&dir).unwrap_or(&f).display().to_string(),
             ));

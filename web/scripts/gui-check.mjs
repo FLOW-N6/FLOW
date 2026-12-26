@@ -2,9 +2,10 @@
 // Start npm run dev, then: npm run gui -- [http://127.0.0.1:5199]
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { findChrome } from "./browser.mjs";
 
 const base = process.argv[2] ?? "http://127.0.0.1:5199";
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", headless: true });
+const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   const errors = [];

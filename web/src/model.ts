@@ -220,6 +220,7 @@ export const hasMap = (nav: Nav, meta: CaseMeta) => {
   return ds.length > 0 && ds.every((d) => !!d.views?.map);
 };
 
+export type CsvColumn = { key: string; label: string };
 export type Column = {
   key: string;
   label: string;
@@ -235,6 +236,9 @@ export type Column = {
   className?: string;
   /** Display only: neither sortable nor filterable (the value is put together from several fields). */
   display?: boolean;
+  /** Composed column (`p.*`): its key in the CSV export (`csvComposed`), or the columns of the
+   *  stored values it is put together from; without one it is not exported. */
+  csv?: string | CsvColumn[];
   /** Filterable but not sortable (decision R2: "Content" is filtered on the stored values; the
    *  shown summary is not stored, so there is nothing honest to sort by). */
   noSort?: boolean;
@@ -340,8 +344,8 @@ export function pictureColumns(): Column[] {
     { key: "c.name", label: t("Name"), width: 220, kind: "primary", value: (r) => txt("name")(r) || r.path.split("/").pop() || "" },
     { key: "d.taken", label: t("Taken"), width: 172, kind: "timestamp", date: true, value: (r) => (typeof r.data.taken === "string" ? formatIso(r.data.taken) : txt("taken_local")(r)) },
     { key: "c.camera_model", label: t("Camera"), width: 170, value: txt("camera_model") },
-    { key: "p.place", label: t("Coordinates"), width: 170, display: true, value: (r) => (num(r, "latitude") !== null && num(r, "longitude") !== null ? `${num(r, "latitude")!.toFixed(5)}, ${num(r, "longitude")!.toFixed(5)}` : "") },
-    { key: "p.pixels", label: t("Dimensions"), width: 120, display: true, value: (r) => (num(r, "width") && num(r, "height") ? `${num(r, "width")} × ${num(r, "height")}` : "") },
+    { key: "p.place", csv: "p.place", label: t("Coordinates"), width: 170, display: true, value: (r) => (num(r, "latitude") !== null && num(r, "longitude") !== null ? `${num(r, "latitude")!.toFixed(5)}, ${num(r, "longitude")!.toFixed(5)}` : "") },
+    { key: "p.pixels", csv: "p.pixels", label: t("Dimensions"), width: 120, display: true, value: (r) => (num(r, "width") && num(r, "height") ? `${num(r, "width")} × ${num(r, "height")}` : "") },
     { key: "c.software", label: t("Software"), width: 130, value: txt("software") },
     { key: "c.lens", label: t("Lens"), width: 260, value: txt("lens") },
     { key: "d.size", label: t("Size"), width: 100, className: "table-cell--num", filter: "number", value: (r) => formatBytes(num(r, "size")) },

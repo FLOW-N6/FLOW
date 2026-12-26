@@ -326,6 +326,23 @@ pub fn status_json(h: &HubRef) -> J {
     });
     let mut controls = crate::imager::run_controls(h);
     controls.extend(crate::analyse::run_controls());
+    controls.extend(crate::live_api::run_controls());
+    // Enrichment of runs on this machine: the start form asks for consent to *these* cloud hosts,
+    // not to those of the computer it is shown on (ADR 0071).
+    #[cfg(feature = "ai")]
+    let enrich = shared(format!("enrich\0{scope}"), || {
+        let s = flown6_ai::settings::AiSettings::read(config.as_deref());
+        json!({ "active": s.active(), "after": s.after_processing, "cloudHosts": s.enrich_cloud_hosts() })
+    });
+    #[cfg(not(feature = "ai"))]
+    let enrich = J::Null;
+    #[cfg(feature = "ai")]
+    let embed = shared(format!("embed\0{scope}"), || {
+        let s = flown6_ai::settings::AiSettings::read(config.as_deref());
+        json!({ "active": s.embeddings_active(), "after": s.embeddings.after_processing, "cloudHosts": s.embeddings_cloud_hosts() })
+    });
+    #[cfg(not(feature = "ai"))]
+    let embed = J::Null;
     // At most this many waiting jobs, plus their number (`queueWaiting`): the UI shows the rest
     // as "+ n more".
     let (queue, waiting) = h.jobs.queue_json(crate::processing::QUEUE_SHOWN);
@@ -352,6 +369,8 @@ pub fn status_json(h: &HubRef) -> J {
         "queueWaiting": waiting,
         "runs": runs,
         "controls": controls,
+        "enrich": enrich,
+        "embed": embed,
         "falls": falls,
         "server": h.net.node.server_json(),
         "now": crate::time::now_ms(),

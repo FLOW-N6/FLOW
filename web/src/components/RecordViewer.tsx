@@ -7,7 +7,7 @@ import { deletedLabel, detailFields, isOwnImporter, STATUS_LABEL } from "../mode
 import { useApp, useSearch } from "../state";
 import { cachedDetail, isAbort, loadDetail } from "../hooks";
 import { callOf, contactShownFields, detailHead, eventDataOf, logonType, mailOf, postOf, textOf, urlOf } from "../present";
-import { CallBlock, ContactBlock, ExtractionNotes, FieldSections, FsTime, HashBlock, fnTimeRows, hashNoteText, MacbBlock, MailBlock, MediaFacts, ProvenanceBrief, Sec, WebBlock, macbOf, recordHash } from "./DetailSections";
+import { CallBlock, ContactBlock, ExtractionNotes, FieldSections, FsTime, HashBlock, fnTimeRows, hashNoteText, sourceUnknownText, MacbBlock, MailBlock, MediaFacts, ProvenanceBrief, Sec, WebBlock, macbOf, recordHash } from "./DetailSections";
 import { recordLink } from "../recordLink";
 import { tagLabel } from "./Annotations";
 import { looksLikeSqliteFile } from "./viewers/sqlite/sqlite-detect";
@@ -168,6 +168,7 @@ export function OriginBlock({ path, sourceSha256, d, detail, open, extra, summar
   const sf = detail?.sourceFile;
   const fsTime = (name: "mtime" | "ctime" | "atime" | "btime") => <FsTime v={sf?.[name]} ms={sf?.[`${name}Ms`]} local={sf?.localTimes?.includes(name)} />;
   const hashNote = hashNoteText(sf);
+  const unknown = sourceUnknownText(path, sourceSha256);
   const ex = detail?.extraction;
   const code = (v: string | null | undefined) => <code title={v ?? ""}>{v ?? "–"}</code>;
   const rows: Array<[string, ReactNode]> = [
@@ -185,11 +186,12 @@ export function OriginBlock({ path, sourceSha256, d, detail, open, extra, summar
           ...(ex?.notes ?? []).map((n) => [t("Reading limit"), n] as [string, ReactNode])
         ] as Array<[string, ReactNode]>)
       : []),
+    ...(unknown ? ([[t("Source file"), <span className="wb-error">{unknown}</span>]] as Array<[string, ReactNode]>) : []),
     [t("Path"), code(path)],
     [t("SHA-256 source"), code(sourceSha256 || null)],
     ...(hashNote ? ([[t("Hash"), <span className="wb-error">{hashNote}</span>]] as Array<[string, ReactNode]>) : []),
     ...(detail?.tsField ? ([[t("Record time"), t("from field {field}", { field: detail.tsField })]] as Array<[string, ReactNode]>) : []),
-    ...(sf ? ([["MD5", code(sf.md5)], [t("Size"), formatBytesExact(sf.size)]] as Array<[string, ReactNode]>) : []),
+    ...(sf ? ([["MD5", code(sf.md5 || null)], [t("Size"), unknown ? "–" : formatBytesExact(sf.size)]] as Array<[string, ReactNode]>) : []),
     [t("Description file"), d ? <code title={`${d.id} v${d.version}\nSHA-256 ${d.sha256}`}>{`${d.id} v${d.version} · ${shortHash(d.sha256, 16)}`}</code> : "–"],
     ...(seedMark || !d?.seed || d.local ? ([[t("Status"), <SeedBadge d={d} />]] as Array<[string, ReactNode]>) : []),
     ...(extra ?? [])
@@ -376,7 +378,7 @@ export function RecordViewer({ id, row, onPrev, onNext, onCollapse, position }: 
             group={meta.descriptions.find((x) => x.id === row.descriptionId)?.group}
             title={head.title}
             subtitle={[...(row.ts !== null ? [recordTime(row, meta.descriptions.find((x) => x.id === row.descriptionId)?.primaryTime)] : []), ...head.facts.filter((f) => f.tone !== "alert").map((f) => f.text)].join(" · ")}
-            position={position && position.total > 0 ? `${position.index} / ${position.total}` : undefined}
+            position={position && position.total > 0 ? `${formatCount(position.index)} / ${formatCount(position.total)}` : undefined}
             onPrev={onPrev}
             onNext={onNext}
             onCollapse={onCollapse}
@@ -487,7 +489,7 @@ export function RecordViewer({ id, row, onPrev, onNext, onCollapse, position }: 
         marks={marks}
         title={head.title}
         subtitle={metaLine}
-        position={position && position.total > 0 ? `${position.index} / ${position.total}` : undefined}
+        position={position && position.total > 0 ? `${formatCount(position.index)} / ${formatCount(position.total)}` : undefined}
         onPrev={onPrev}
         onNext={onNext}
         actions={actions}

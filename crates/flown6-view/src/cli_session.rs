@@ -90,14 +90,19 @@ impl Session {
     }
 }
 
-/// Running searches with a status file: cancellation from the dashboard (ADR 0034).
+/// Running searches with a status file (also: waiting for an answer): cancellation from the
+/// dashboard (ADR 0034).
 #[cfg(feature = "flow")]
 pub(crate) fn run_controls() -> Vec<J> {
     sessions()
         .lock()
         .map(|m| {
             m.iter()
-                .filter(|(_, s)| s.inner.lock().is_ok_and(|i| i.status == "running"))
+                .filter(|(_, s)| {
+                    s.inner
+                        .lock()
+                        .is_ok_and(|i| matches!(i.status, "running" | "asking"))
+                })
                 .map(|(id, s)| json!({ "runId": s.tracker.id(), "kind": "analyse", "id": id }))
                 .collect()
         })

@@ -5,6 +5,7 @@
 // same time: the next one starts only after the previous answer.
 import { useEffect } from "react";
 import { jobGone } from "./api";
+import { usePaused } from "./area";
 import { HIDDEN_POLL_MS } from "../poll";
 
 export interface Poll<T> {
@@ -32,7 +33,12 @@ export interface Poll<T> {
   /** Polling ends silently once this returns false (checked before each request and callback),
    *  e.g. when a newer poll of the same view took over. */
   live?: () => boolean;
+  /** While true no request is sent (the area is hidden, see `usePaused`); polling goes on after. */
+  paused?: () => boolean;
 }
+
+/** How often a paused poll checks whether its area is in front again. */
+const PAUSED_CHECK_MS = 300;
 
 const hidden = () => typeof document !== "undefined" && document.visibilityState !== "visible";
 
@@ -62,6 +68,10 @@ export async function poll<T>(p: Poll<T>, signal: AbortSignal = new AbortControl
   const pause = () => (!p.skipHidden && hidden() ? (p.hiddenInterval ?? Math.max(p.interval, HIDDEN_POLL_MS)) : p.interval);
   const ended = () => signal.aborted || (p.live !== undefined && !p.live());
   while (!ended()) {
+    if (p.paused?.()) {
+      await wait(PAUSED_CHECK_MS, signal);
+      continue;
+    }
     if (p.skipHidden && hidden()) {
       await wait(p.hiddenInterval ?? p.interval, signal);
       continue;
@@ -87,14 +97,15 @@ export async function poll<T>(p: Poll<T>, signal: AbortSignal = new AbortControl
 /**
  * Polls while the component is shown. `make` is called once per change of `deps` and returns the
  * poll (its local variables live as long as that poll) or `null` for no polling. Changing `deps`
- * or closing the view aborts the running poll.
+ * or closing the view aborts the running poll; in a hidden area it pauses.
  */
 export function usePoll<T>(make: () => Poll<T> | null, deps: unknown[]): void {
+  const paused = usePaused();
   useEffect(() => {
     const p = make();
     if (!p) return;
     const ac = new AbortController();
-    void poll(p, ac.signal);
+    void poll({ paused, ...p }, ac.signal);
     return () => ac.abort();
   }, deps);
 }

@@ -8,6 +8,9 @@ import { IGNORE, IGNORE_FILES } from "./i18n-server-ignore.mjs";
 
 const crates = fileURLToPath(new URL("../../crates/", import.meta.url));
 
+/** Paths with `/` on every platform: IGNORE_FILES and the messages use this form. */
+const posix = (p) => p.replaceAll("\\", "/");
+
 const walk = (dir) =>
   readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);
@@ -19,7 +22,7 @@ export function rustStrings(file) {
   let src = readFileSync(file, "utf8");
   // Only an inline `mod tests { … }` ends the file's code; `#[cfg(test)] mod x;` points to another
   // file (skipped as a whole, see testModuleFiles) and must not hide the code after it.
-  const cut = src.search(/^#\[cfg\(test\)\]\s*\n(\s*#\[[^\n]*\]\s*\n)*\s*(pub )?mod \w+\s*\{/m);
+  const cut = src.search(/^#\[cfg\(test\)\]\s*(?:#\[[^\n]*\n\s*)*(?:pub )?mod \w+\s*\{/m);
   if (cut >= 0) src = src.slice(0, cut);
   const out = [];
   const n = src.length;
@@ -98,8 +101,8 @@ const prose = (s) =>
   /[A-Za-zÄÖÜäöü]{3,}/.test(s) && (/[äöüÄÖÜ]/.test(s) || /(^|[^\w.:/\\-])[A-ZÄÖÜ][a-zäöü]{2,}(?![\w.:/\\]*[.:/\\_][\w])/.test(s) || /[a-zäöü]{2,} [a-zäöü]{2,}/.test(s));
 
 const SQL = /\b(SELECT|INSERT (OR \w+ )?INTO|CREATE (TABLE|INDEX|TEMP|VIRTUAL|UNIQUE)|DELETE FROM|PRAGMA|ATTACH|JOIN|WHERE|ORDER BY|GROUP BY|UPDATE \w+ SET|AND \w+\.|LIKE|IS NOT NULL)\b|\b[a-z]{1,4}\.[a-z_]+ (=|<|>|IN|AS)\b|^[\w., ()|'*/]+ AS \w+$/;
-// Never for the UI: console output, program errors, comparisons with text, serde attributes.
-const CODE_CTX = /((e?println|e?print|unreachable|panic|todo|unimplemented|debug_assert\w*|assert\w*)!\(\s*|\.(expect|starts_with|ends_with|strip_prefix|strip_suffix|contains|split|split_once|find|trim_start_matches|trim_end_matches|eq_ignore_ascii_case|join|args?|env|var|var_os|header|route|nest|get|insert|remove|pointer|prepare|prepare_cached|execute|execute_batch|query_row|pragma_update)\(\s*&?|(skip_serializing_if|rename|rename_all|tag|with|default|feature|target_os|type) = |[!=]=\s*)$/;
+// Never for the UI: console output (also `flown6_log::say`), program errors, comparisons with text, serde attributes.
+const CODE_CTX = /((e?println|e?print|unreachable|panic|todo|unimplemented|debug_assert\w*|assert\w*)!\(\s*|flown6_log::say\(\s*(&format!\(\s*)?|\.(expect|starts_with|ends_with|strip_prefix|strip_suffix|contains|split|split_once|find|trim_start_matches|trim_end_matches|eq_ignore_ascii_case|join|args?|env|var|var_os|header|route|nest|get|insert|remove|pointer|prepare|prepare_cached|execute|execute_batch|query_row|pragma_update)\(\s*&?|(skip_serializing_if|rename|rename_all|tag|with|default|feature|target_os|type) = |[!=]=\s*)$/;
 
 /** Sources whose messages reach the UI unchanged (checked like the viewer's own texts): the
  *  viewer, and the device listing of the acquisition (hints and notes on the Acquire page). */
@@ -115,7 +118,7 @@ function testModuleFiles(files) {
     const src = readFileSync(f, "utf8");
     // `mod.rs`, `lib.rs` and `main.rs` own their directory; any other `x.rs` owns `x/`.
     const base = /^(mod|lib|main)\.rs$/.test(basename(f)) ? dirname(f) : f.slice(0, -3);
-    for (const m of src.matchAll(/^\s*#\[cfg\(test\)\]\s*\n(?:\s*#\[[^\n]*\]\s*\n)*\s*(?:pub(?:\([^)]*\))? )?mod (\w+);/gm)) {
+    for (const m of src.matchAll(/^[ \t]*#\[cfg\(test\)\]\s*(?:#\[[^\n]*\n\s*)*(?:pub(?:\([^)]*\))? )?mod (\w+);/gm)) {
       out.add(join(base, `${m[1]}.rs`));
       out.add(join(base, m[1], "mod.rs"));
     }
@@ -129,11 +132,11 @@ function literals(dir, all) {
   const tests = testModuleFiles(files);
   for (const f of files) {
     // Whole files without UI texts (see IGNORE_FILES) and test modules.
-    if (tests.has(f) || Object.values(IGNORE_FILES).flat().some((x) => f.endsWith(`/${x}`))) continue;
+    if (tests.has(f) || Object.values(IGNORE_FILES).flat().some((x) => posix(f).endsWith(`/${x}`))) continue;
     for (const s of rustStrings(f)) {
       all.add(shape(s.text));
       if (!prose(s.text) || SQL.test(s.text) || /^\s*</.test(s.text) || CODE_CTX.test(s.ctx)) continue;
-      out.push({ ...s, file: relative(crates, f), shape: shape(s.text) });
+      out.push({ ...s, file: posix(relative(crates, f)), shape: shape(s.text) });
     }
   }
   return out;

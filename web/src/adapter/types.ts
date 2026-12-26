@@ -395,13 +395,15 @@ export type SimilarityStatus = {
   canCompute: boolean;
   progress: { done: number; total: number } | null;
 };
-export type CopyLocation = { id: number; descriptionId: string; title: string | null; field: string; path: string; ts: number | null; deleted: boolean; /** Stable key: opens the record via `#r=`. */ recordKey?: string | null };
+export type CopyLocation = { id: number; descriptionId: string; title: string | null; field: string; path: string; ts: number | null; deleted: boolean; /** Stable key: opens the record via `#r=`. */ recordKey?: string | null; /** Local wall-clock times and the field `ts` comes from, for [`recordTime`]. */ localTimes?: string[]; tsField?: string };
 export type SimilarImage = { sha256: string; distance: number; colorDistance: number | null; level: "strict" | "normal" | "similar"; locations: number; hasThumb: boolean; blocked: boolean };
 export type Copies = { sha256: string; locations: CopyLocation[]; locationsTotal: number; nearlySame: SimilarImage[]; similar: SimilarImage[]; indexed: boolean; tooUniform?: boolean; index: number };
 
 /** A run that creates the embeddings from FLOW Explore (`phase`: `probe` while the service is asked how it works, then `embed-text` or `embed-images`). */
 export type EmbedJob = { state: "running" | "done" | "failed" | "cancelled"; phase: string; done: number; total: number; error?: string; summary?: { textsNew: number; imagesNew: number; reused: number; errors: number; imagesNote?: string | null; firstError?: string | null } };
-export type EmbedStatus = { available: boolean; configured: boolean; model?: { model: string; dimensions: number; format: string } | null; counts?: { texts: number; images: number; records: number }; job?: EmbedJob | null };
+export type EmbedStatus = { available: boolean; configured: boolean; model?: { model: string; dimensions: number; format: string } | null; counts?: { texts: number; images: number; records: number }; job?: EmbedJob | null } & EmbedService;
+/** A cloud embedding service needs the consent of the settings and of the case (ADR 0080). */
+export type EmbedService = { cloudHosts?: string[]; missingConsent?: string[]; caseMissingConsent?: string[] };
 /** Verification jobs of FLOW Explore (opt-in, in the background): exhibits against their run
  *  reports, the media store against the SHA-256 names, the portable package against SHA256SUMS.txt. */
 export type VerifyKind = "exhibits" | "media" | "package";
@@ -433,6 +435,9 @@ export type VerifyJob = {
         damagedCount?: number;
         unexpected?: string[];
         notInStore?: number;
+        /** Folders and files of the media store that could not be read ("path: reason", capped). */
+        unreadable?: string[];
+        unreadableCount?: number;
         /** package */
         root?: string;
         files?: number;
@@ -446,7 +451,7 @@ export type VerifyJob = {
 };
 export type VerifyStatus = { jobs: Record<VerifyKind, VerifyJob | null>; available: { exhibits: boolean; media: boolean; package: string | null } };
 /** `score`: cosine similarity (−1 … 1); `ts` in ms. */
-export type EmbedHit = { score: number; kind: "text" | "image"; recordKey: string; id: number; descriptionId: string; ts: number | null; summary: string; mediaSha256: string | null };
+export type EmbedHit = { score: number; kind: "text" | "image"; recordKey: string; id: number; descriptionId: string; ts: number | null; summary: string; mediaSha256: string | null; /** Local wall-clock times and the field `ts` comes from, for [`recordTime`]. */ localTimes?: string[]; tsField?: string };
 
 /** Removing a tag failed because comments hang on the assignment (ADR 0046): `targets` targets with
  *  `comments` comments in total. Call again with `deleteComments` if they should go too. */
@@ -457,6 +462,10 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+/** What setting or removing a tag changed: every target (`all`), otherwise the targets named
+ *  (with the duplicates the change included). */
+export type TagChanged = { all: boolean; changed: string[] | null };
 
 export class CommentLossError extends Error {
   constructor(message: string, readonly targets: number, readonly comments: number) {
@@ -578,12 +587,14 @@ export interface DataAdapter {
   embedRun?(redo?: boolean): Promise<EmbedJob>;
   /** Has another program changed the open case folder (exhibits added or removed, index replaced)?
    *  `changed`: the reason, `null` if not (server only). */
-  caseChanged?(): Promise<{ changed: string | null; path: string }>;
+  caseChanged?(): Promise<{ changed: string | null; path: string | null }>;
   /** Verification jobs (server only). */
   verifyStatus?(): Promise<VerifyStatus>;
   verifyStart?(kind: VerifyKind): Promise<VerifyJob>;
   verifyCancel?(kind: VerifyKind): Promise<void>;
   embedCancel?(): Promise<void>;
+  /** Consent of this case for the cloud embedding service (texts, preview images, search texts). */
+  embedConsent?(on: boolean): Promise<EmbedService>;
   /** Records closest in meaning to a text (needs the embedding service). */
   embedSearch?(q: string, kind: "" | "text" | "image", limit?: number, signal?: AbortSignal): Promise<{ hits: EmbedHit[] }>;
   /** Records similar to one record, from the stored vectors alone. */
@@ -627,9 +638,10 @@ export interface DataAdapter {
   deleteTag(id: number, confirmed?: boolean): Promise<void>;
   /** Renames and/or recolours a tag (logged); not in the HTML export. */
   updateTag?(id: number, change: { name?: string; color?: string }): Promise<Tag>;
+  /** Answers which targets changed, so that undoing leaves earlier assignments alone. */
   /** Removing with comments on the assignment fails with {@link CommentLossError}, unless `deleteComments`. */
   /** `duplicates`: also for the other records of the duplicate groups of the targets (ADR 0072). */
-  setTag(targets: string[], tagId: number, on: boolean, deleteComments?: boolean, duplicates?: boolean): Promise<void>;
+  setTag(targets: string[], tagId: number, on: boolean, deleteComments?: boolean, duplicates?: boolean): Promise<TagChanged>;
   notes(target: string): Promise<{ notes: Note[] }>;
   addNote(target: string, text: string, tagId?: number): Promise<Note>;
   /** The same comment on several targets in one request (multi-selection). */
@@ -732,7 +744,13 @@ export type OneNotePage = {
   title: string | null;
   level: number | null;
   created: number | null;
+  /** Set if `created` is not stored for the page but taken from its paragraphs. */
+  createdSource?: string | null;
   modified: number | null;
+  /** Set if `modified` is not the time stored for the page but a paragraph's. */
+  modifiedSource?: string | null;
+  /** The stored change time, if a paragraph changed later. */
+  modifiedStored?: number | null;
   authors: string[];
   linked: boolean;
   paragraphs: OneNoteParagraph[];

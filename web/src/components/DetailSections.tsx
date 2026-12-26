@@ -9,9 +9,13 @@ import { formatTime, formatTimeMs, formatWallClock, getZone, recordTime, zoneNam
 import { openLinkedRecord } from "../recordLink";
 import { t, tn } from "../i18n";
 import { ALL_NAV, displaySummary, fieldValue } from "../model";
-import { CONTACT_IDS_SHOWN, callOf, contactIdentifiers, directionLabel, type Direction } from "../present";
+import type { Direction } from "../calls";
+import { CONTACT_IDS_SHOWN, callLabel, callOf, contactIdentifiers } from "../present";
 import { formatDuration, readableLabel, readableStructured, readableValue } from "../readable";
 import { scopeLabel, useApp } from "../state";
+import { sourceUnknown } from "../versions";
+import { LoadError } from "./Busy";
+import { useActiveFilters } from "./FilterPanel";
 import { Hl } from "./Highlight";
 
 /** One section: label line (with an optional note or tool on the right), then the content. */
@@ -217,9 +221,15 @@ export function fnTimeRows(sf: SourceFile | undefined): Array<[string, ReactNode
   ];
 }
 
+/** Note for a record whose source file is unknown (its entry was lost through damage, ADR 0065), or null. */
+export function sourceUnknownText(path: string | null | undefined, sha256: string | null | undefined): string | null {
+  return path && sourceUnknown(path, sha256) ? t("Source file unknown: its entry was lost through damage to the case file") : null;
+}
+
 /** Why the hashes of a source file do not cover the whole file (schema 12), or null. */
 export function hashNoteText(sf: SourceFile | undefined): string | null {
-  if (!sf?.hashNote) return null;
+  // An unknown source file has its own note; whether it was hashed is not known.
+  if (!sf?.hashNote || sourceUnknown(sf.path, sf.sha256)) return null;
   if (sf.hashNote.startsWith("not hashed: ")) return t("Not hashed: {reason}", { reason: sf.hashNote.slice(12) });
   if (sf.hashNote.startsWith("partial: ")) return t("The hashes cover only the first {n} bytes: {reason}", { n: String(sf.hashedBytes ?? 0), reason: sf.hashNote.slice(9) });
   return sf.hashNote;
@@ -314,12 +324,13 @@ export function ProvenanceBrief({ record, d, status, onFull }: { record: Artifac
   const { meta } = useApp();
   const source = (meta.sources ?? []).find((s) => record.path === s.prefix || record.path.startsWith(`${s.prefix}/`));
   const file = record.path.split("/").pop() ?? "";
+  const unknown = sourceUnknownText(record.path, record.sourceSha256);
   return (
     <Sec title={t("Provenance")} note={status} className="st-sec--provenance">
       <Rows
         rows={[
           { label: t("Description"), value: <code className="st-mono">{d?.id ?? record.descriptionId}</code>, copy: d?.id ?? record.descriptionId },
-          ...(file ? [{ label: t("Source file"), value: <span title={record.path}>{file}</span>, copy: record.path }] : []),
+          ...(file ? [{ label: t("Source file"), value: unknown ? <span className="wb-error" title={record.path}>{unknown}</span> : <span title={record.path}>{file}</span>, copy: record.path }] : []),
           { label: t("Location"), value: <code className="st-mono">{record.sourceRef || "–"}</code>, copy: record.sourceRef || undefined, title: t("Place of the record inside the source file (row, key, offset)") },
           { label: meta.fall ? t("Exhibit") : t("Source"), value: source ? source.name : scopeLabel(meta) }
         ]}
@@ -480,9 +491,9 @@ export function FieldSections({ record, d, omit, shownAbove, word }: {
 
 // ------------------------------------------------------------------ what the case says about a value
 
-/** Number of records in the case whose text contains the value (full-text search); null while loading or when the search fails. */
-function useHits(value: string): number | null {
-  const [n, setN] = useState<number | null>(null);
+/** Number of records in the case whose text contains the value (full-text search); null while loading, "failed" when the search fails. */
+function useHits(value: string): number | "failed" | null {
+  const [n, setN] = useState<number | "failed" | null>(null);
   useEffect(() => {
     setN(null);
     if (!value.trim()) return;
@@ -490,7 +501,7 @@ function useHits(value: string): number | null {
     api
       .artifacts({ q: `"${value.replace(/"/g, " ")}"`, limit: 1 }, ac.signal)
       .then((p) => setN(p.total))
-      .catch(() => undefined);
+      .catch(() => !ac.signal.aborted && setN("failed"));
     return () => ac.abort();
   }, [value]);
   return n;
@@ -498,15 +509,20 @@ function useHits(value: string): number | null {
 
 /** "n records in the case" for a value, as a link that runs the search over the whole case. */
 function CaseHits({ value }: { value: string }) {
-  const { setSearch, setNav, setView } = useApp();
+  const { setSearch, setNav, setView, toast } = useApp();
+  const { active, removeAll } = useActiveFilters();
   const n = useHits(value);
   if (n === null) return <span className="st-mut">…</span>;
+  if (n === "failed") return <span className="st-mut" title={t("Could not load the data.")}>–</span>;
   return (
     <button
       type="button"
       className="st-link"
       title={t("Search the whole case for “{value}”", { value })}
       onClick={() => {
+        // The number counts the whole case: with filters left on, the list would show fewer.
+        if (active.some((f) => f.key !== "q")) toast(t("Filters removed: the search covers the whole case."));
+        removeAll();
         setNav(ALL_NAV);
         setSearch(`"${value.replace(/"/g, " ")}"`);
         setView("data");
@@ -519,17 +535,20 @@ function CaseHits({ value }: { value: string }) {
 
 // ------------------------------------------------------------------ call
 
-const arrow = (d: Direction) => (d === "outgoing" ? "→" : d === "incoming" || d === "missed" ? "←" : "–");
+const arrow = (d: Direction) => (d === "outgoing" ? "→" : d === "incoming" ? "←" : "–");
 
 /** Records around a point in time (± 30 minutes), oldest first; a click opens the record over the view. */
 function Nearby({ record }: { record: ArtifactDetail }) {
   const { meta } = useApp();
   const [rows, setRows] = useState<ArtifactRow[] | null>(null);
   const [more, setMore] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const SPAN = 30 * 60_000;
   const LIMIT = 8;
   useEffect(() => {
     setRows(null);
+    setError(null);
     if (record.ts === null) return;
     const ac = new AbortController();
     api
@@ -539,9 +558,15 @@ function Nearby({ record }: { record: ArtifactDetail }) {
         setRows(others.slice(0, LIMIT));
         setMore(Math.max(0, p.total - 1 - Math.min(others.length, LIMIT)));
       })
-      .catch(() => setRows([]));
+      .catch((e: Error) => !ac.signal.aborted && setError(e.message));
     return () => ac.abort();
-  }, [record.id, record.ts]);
+  }, [record.id, record.ts, attempt]);
+  if (error !== null)
+    return (
+      <Sec title={t("Around this time")} note="± 30 min">
+        <LoadError variant="block" message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      </Sec>
+    );
   if (record.ts === null || rows === null || rows.length === 0) return null;
   const byId = new Map(meta.descriptions.map((d) => [d.id, d]));
   return (
@@ -589,7 +614,7 @@ export function CallBlock({ record, d }: { record: ArtifactDetail; d: Descriptio
         <div className="st-call st-box">
           {known ? (call.direction === "outgoing" ? owner : other) : other}
           <div className="st-call__mid">
-            <span className={call.direction === "missed" ? "st-pill st-pill--del" : "st-pill"}>{known ? directionLabel(call.direction) : t("Direction unknown")}</span>
+            <span className={call.outcome === "missed" ? "st-pill st-pill--del" : "st-pill"}>{known || call.outcome ? callLabel(call.direction, call.outcome) : t("Direction unknown")}</span>
             <span className="st-call__arrow" aria-hidden="true">
               {known ? "→" : arrow(call.direction)}
             </span>
