@@ -49,6 +49,7 @@ versions follow SemVer. Catalog changes are in the Git history (`catalog(<packag
 - Map: "Stays near a place" counts stays from positions of the device; a gap in recording (60 min,
   adjustable) ends a stay, and single positions are listed separately.
 - Tables: dates of xlsx workbooks with the 1904 date system are right.
+- A cancelled query always ends, also if the cancellation falls between two database statements.
 - Search: text typed right after a search is no longer replaced by the term just searched.
 - CSV: composed columns (coordinates, dimensions, audio and file details) are filled, in FLOW Explore
   and in the HTML export. The tables of calls, contacts, mail and the other kinds with columns of their

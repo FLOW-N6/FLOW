@@ -454,33 +454,58 @@ impl Drop for Pooled<'_> {
 
 /// Cancellation of a running query, also before it has a connection.
 #[derive(Default)]
-pub struct Cancel {
+pub struct Cancel(Arc<CancelState>);
+
+#[derive(Default)]
+struct CancelState {
     cancelled: AtomicBool,
     handle: Mutex<Option<InterruptHandle>>,
     /// Further connections of the same request ([`Pool::scatter`]), with a running number.
     extra: Mutex<(u64, Vec<(u64, InterruptHandle)>)>,
 }
 
+impl CancelState {
+    /// Interrupts what runs on the tied connections; `false`: none is tied any more.
+    fn interrupt(&self) -> bool {
+        let own = self.handle.lock().unwrap_or_else(|e| e.into_inner());
+        let extra = self.extra.lock().unwrap_or_else(|e| e.into_inner());
+        for h in own.iter().chain(extra.1.iter().map(|(_, h)| h)) {
+            h.interrupt();
+        }
+        own.is_some() || !extra.1.is_empty()
+    }
+}
+
 impl Cancel {
+    /// Cancels the running query and every further one of the request. `sqlite3_interrupt` only
+    /// reaches a statement that is running: if it falls between two statements it is lost, and the
+    /// next one would run to its end. It is therefore repeated until the connections are released.
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
-        if let Some(h) = self
-            .handle
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            h.interrupt();
+        let first = !self.0.cancelled.swap(true, Ordering::SeqCst);
+        if !self.0.interrupt() || !first {
+            return;
         }
-        for (_, h) in &self.extra.lock().unwrap_or_else(|e| e.into_inner()).1 {
-            h.interrupt();
-        }
+        let state = self.0.clone();
+        let repeat = move || {
+            let mut pause = std::time::Duration::from_millis(2);
+            loop {
+                std::thread::sleep(pause);
+                if !state.interrupt() {
+                    return;
+                }
+                pause = (pause * 2).min(std::time::Duration::from_millis(100));
+            }
+        };
+        // Without a thread the first interrupt has to do, as it mostly does.
+        let _ = std::thread::Builder::new()
+            .name("flown6-cancel".into())
+            .spawn(repeat);
     }
 
     /// Interrupts the helper connections of a split query ([`Pool::scatter`]) without
     /// cancelling the request (a time budget of one step ran out).
     pub fn interrupt_extra(&self) {
-        for (_, h) in &self.extra.lock().unwrap_or_else(|e| e.into_inner()).1 {
+        for (_, h) in &self.0.extra.lock().unwrap_or_else(|e| e.into_inner()).1 {
             h.interrupt();
         }
     }
@@ -489,7 +514,7 @@ impl Cancel {
     /// return value is dropped. `None`: already cancelled.
     pub fn arm_extra<'a>(&'a self, conn: &Connection) -> Option<ArmedExtra<'a>> {
         let id = {
-            let mut g = self.extra.lock().unwrap_or_else(|e| e.into_inner());
+            let mut g = self.0.extra.lock().unwrap_or_else(|e| e.into_inner());
             g.0 += 1;
             let id = g.0;
             g.1.push((id, conn.get_interrupt_handle()));
@@ -503,12 +528,13 @@ impl Cancel {
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::SeqCst)
+        self.0.cancelled.load(Ordering::SeqCst)
     }
 
     /// Ties the cancellation to `conn` until the return value is dropped. `false`: already cancelled.
     pub fn arm<'a>(&'a self, conn: &Connection) -> Option<Armed<'a>> {
-        *self.handle.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn.get_interrupt_handle());
+        *self.0.handle.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(conn.get_interrupt_handle());
         if self.is_cancelled() {
             self.disarm();
             return None;
@@ -519,7 +545,7 @@ impl Cancel {
     fn disarm(&self) {
         // Release first, then return the connection: a late cancellation thus never hits the
         // next query on the same connection.
-        *self.handle.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.0.handle.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -536,6 +562,7 @@ pub struct ArmedExtra<'a>(&'a Cancel, u64);
 impl Drop for ArmedExtra<'_> {
     fn drop(&mut self) {
         self.0
+            .0
             .extra
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -613,6 +640,34 @@ mod tests {
             "{err}"
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    /// The cancellation arrives while no statement runs (between two of a request, or before the
+    /// first): it still ends the next one, and nothing after the connection is released.
+    #[test]
+    fn cancel_between_two_queries_is_not_lost() {
+        let cancel = Cancel::default();
+        let conn = Connection::open_in_memory().expect("mem");
+        let armed = cancel.arm(&conn).expect("armed");
+        cancel.cancel();
+        // Bounded, so that a lost cancellation fails the test instead of hanging it.
+        let r = conn.query_row(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n LIMIT 200000000) SELECT count(*) FROM n",
+            [],
+            |r| r.get::<_, i64>(0),
+        );
+        assert!(
+            matches!(&r, Err(rusqlite::Error::SqliteFailure(f, _)) if f.code == rusqlite::ErrorCode::OperationInterrupted),
+            "{r:?}"
+        );
+        drop(armed);
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let n: i64 = conn
+                .query_row("SELECT 1", [], |r| r.get(0))
+                .expect("released");
+            assert_eq!(n, 1);
+        }
     }
 
     /// One user with many slow queries holds at most their share; another user still gets in,
