@@ -2850,8 +2850,11 @@ mod tests {
             }
             let csv = std::fs::read_to_string(Path::new(&target).with_extension("files.csv"))
                 .expect("csv");
-            assert!(csv.contains(",626164ff2e747874,bad\u{FFFD}.txt\n"), "{csv}");
-            assert!(csv.contains(",615c622e747874,a\\b.txt\n"), "{csv}");
+            assert!(
+                csv.contains(",626164ff2e747874,bad\u{FFFD}.txt,\n"),
+                "{csv}"
+            );
+            assert!(csv.contains(",615c622e747874,a\\b.txt,\n"), "{csv}");
             assert!(
                 csv.lines()
                     .any(|x| x.starts_with("normal 100%.txt,") && x.ends_with(",,"))
