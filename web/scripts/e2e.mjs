@@ -209,7 +209,9 @@ await test("every view opens without errors", async () => {
 
 await test("detail: record opens with fields and origin", async () => {
   await home();
-  await rows().nth(5).click();
+  // By type, not by position: records of the same time stand in no fixed order, and a picture opens
+  // with its preview instead of the fields.
+  await rows().filter({ hasText: "File system timestamps" }).nth(3).click();
   const frame = page.locator(".viewer-frame");
   await frame.waitFor();
   await frame.locator(".st-rows__row").first().waitFor();
